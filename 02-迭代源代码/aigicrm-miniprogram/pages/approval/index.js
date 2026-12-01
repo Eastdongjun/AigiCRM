@@ -182,6 +182,15 @@ Page({
     this.setData({ approvalView: buildApprovalView(this.data) })
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    const demo = getApp().globalData.demoMode
+    this.setApprovalData({
+      canApprove: demo || hasPermission('approval:approve'),
+      canReject: demo || hasPermission('approval:reject')
+    })
+  },
+
   onLoad() {
     if (!requireLogin()) return
     return whenPermissionsReady(() => {
@@ -191,10 +200,7 @@ Page({
         return
       }
 
-      this.setApprovalData({
-        canApprove: getApp().globalData.demoMode || hasPermission('approval:approve'),
-        canReject: getApp().globalData.demoMode || hasPermission('approval:reject')
-      })
+      this.applyPermissionState()
       this.loadFilters()
       this.loadApprovals()
       this.loadStats()
@@ -206,11 +212,13 @@ Page({
   onPermissionChanged() {
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时交给 onLoad 统一取数, 避免双拉。
     if (!this._loadedOnce) return
+    this.applyPermissionState()
     this.loadApprovals(); this.loadStats();
   },
 
   onShow() {
     if (this._loadedOnce) {
+      this.applyPermissionState()
       this.loadApprovals()
       this.loadStats()
     }

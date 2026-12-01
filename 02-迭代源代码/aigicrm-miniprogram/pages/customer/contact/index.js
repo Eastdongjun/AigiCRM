@@ -42,6 +42,11 @@ Page({
     const next = { ...this.data, ...patch }
     this.setData({ ...patch, contactView: buildContactView(next) })
   },
+
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    this.applyState({ canEdit: getApp().globalData.demoMode || hasPermission('customer:edit') })
+  },
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
@@ -51,6 +56,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
+    this.applyPermissionState()
     this.load()
   },
 
@@ -62,7 +68,8 @@ Page({
         wx.navigateBack()
         return
       }
-      this.applyState({ id: options.id || '', canEdit: getApp().globalData.demoMode || hasPermission('customer:edit') })
+      this.applyState({ id: options.id || '' })
+      this.applyPermissionState()
       this.load()
       this._loadedOnce = true
     })
@@ -75,6 +82,7 @@ Page({
       this.didInitialShow = true
       return
     }
+    this.applyPermissionState()
     if (!this.data.loading) this.load()
   },
   load() {

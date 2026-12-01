@@ -102,6 +102,12 @@ Page({
     stageView: buildStageView({ loading: false })
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    const demo = getApp().globalData.demoMode
+    this.setData({ canEdit: demo || hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')) })
+  },
+
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
@@ -111,6 +117,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
+    this.applyPermissionState()
     this.load()
   },
 
@@ -123,7 +130,8 @@ Page({
         return
       }
       // 【2026-11-03 拆码对齐】后端第三通道 customer:finance:edit(开票回款编辑, 带独立数据范围)
-      this.setData({ id: options.id || '', canEdit: getApp().globalData.demoMode || hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')) }, () => this.refreshStageView())
+      this.setData({ id: options.id || '' }, () => this.refreshStageView())
+      this.applyPermissionState()
       this.load()
       this._loadedOnce = true
     })
@@ -135,6 +143,7 @@ Page({
       this.didInitialShow = true
       return
     }
+    this.applyPermissionState()
     if (!this.data.loading) this.load()
   },
 

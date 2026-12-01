@@ -71,6 +71,11 @@ Page({
     readingBook: null
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    this.setData({ canCreate: hasPermission('fabushi:create') })
+  },
+
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127】冷启动回填也会触发本回调: 页面尚未初始化时
@@ -81,6 +86,7 @@ Page({
       setTimeout(() => wx.switchTab({ url: '/pages/home/index' }), 300)
       return
     }
+    this.applyPermissionState()
     this.loadAll()
   },
 
@@ -93,7 +99,7 @@ Page({
         wx.switchTab({ url: '/pages/home/index' })
         return
       }
-      this.setData({ canCreate: hasPermission('fabushi:create') })
+      this.applyPermissionState()
       this.loadAll()
       this.refreshReading()
       this.loadReminder()

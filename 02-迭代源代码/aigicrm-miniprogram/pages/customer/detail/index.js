@@ -295,6 +295,18 @@ Page({
     this.setData({ ...patch, detailView: buildDetailView(nextData) })
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算，供 onPermissionChanged/onShow 复用
+  applyPermissionState() {
+    const demoMode = getApp().globalData.demoMode
+    this.setDetailData({
+      canEdit: demoMode || hasPermission(PERMISSION_CODES.CUSTOMER_EDIT),
+      canDelete: !demoMode && hasPermission(PERMISSION_CODES.CUSTOMER_DELETE),
+      canViewFinance: demoMode || hasPermission(PERMISSION_CODES.FINANCE_VIEW),
+      canViewContacts: demoMode || hasPermission(PERMISSION_CODES.CONTACT_VIEW),
+      relationshipOptionsView: buildRelationshipOptions(this.data.relationshipOptions, this.data.indicator, demoMode || hasPermission(PERMISSION_CODES.CUSTOMER_EDIT))
+    })
+  },
+
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
@@ -304,6 +316,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
+    this.applyPermissionState()
     this.loadDetail()
   },
 
@@ -316,15 +329,8 @@ Page({
         return
       }
       const demoMode = getApp().globalData.demoMode
-      this.setDetailData({
-        id: options.id || '',
-        from: options.from || '',
-        canEdit: demoMode || hasPermission(PERMISSION_CODES.CUSTOMER_EDIT),
-        canDelete: !demoMode && hasPermission(PERMISSION_CODES.CUSTOMER_DELETE),
-        canViewFinance: demoMode || hasPermission(PERMISSION_CODES.FINANCE_VIEW),
-        canViewContacts: demoMode || hasPermission(PERMISSION_CODES.CONTACT_VIEW),
-        relationshipOptionsView: buildRelationshipOptions(this.data.relationshipOptions, this.data.indicator, demoMode || hasPermission(PERMISSION_CODES.CUSTOMER_EDIT))
-      })
+      this.setDetailData({ id: options.id || '', from: options.from || '' })
+      this.applyPermissionState()
       this.loadRelationshipDict()
       this.loadDetail()
       this._loadedOnce = true
@@ -358,6 +364,7 @@ Page({
       this.didInitialShow = true
       return
     }
+    this.applyPermissionState()
     if (!this.data.loading) this.loadDetail()
   },
 

@@ -166,6 +166,13 @@ db "UPDATE sys_role SET data_scope='self' WHERE id=$BOT_RID;
 FT=$(login_token "$TMP_USER" "$TMP_PW")
 ADMIN_ID=$(db "SELECT id FROM sys_user WHERE username='$API_USER'" | tail -1)
 TARGET_CID=$(db "SELECT id FROM biz_customer WHERE owner_id=$ADMIN_ID AND deleted=0 LIMIT 1" | tail -1)
+# 【2026-12-01】临时 admin fixture 可能没有名下客户，TARGET_CID 为空会把 URL 变成
+# /api/customer//stage-amounts，被 nginx/Tomcat 归一成 /api/customer/stage-amounts，
+# 命中 /{id} 的 GET/PUT/DELETE 映射而返回 405，误判为“权限穿透”。
+# 回退到任意一个未删除客户（目标 bot 是 self 范围，仍能验证范围外拒绝）。
+if [ -z "$TARGET_CID" ]; then
+  TARGET_CID=$(db "SELECT id FROM biz_customer WHERE deleted=0 LIMIT 1" | tail -1)
+fi
 # 服务层归属拒绝走 BusinessException, HTTP 可能是 400/403 —— 以"拒绝且原因为权限"为准, 与参数校验错误(=已穿透服务层)区分
 # 【死码清理 2026-11-08】原探针 POST /invoices/999999/confirm(逐笔确认端点已删)重锚到同守卫链的
 # 阶段总额写端点 /stage-amounts(同一 assertCanManageFinance 且先于参数校验执行; 空 body 防穿透误写)

@@ -594,6 +594,17 @@ Page({
     this.setData({ incentiveView: buildIncentiveView(this.data) })
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    const demo = getApp().globalData.demoMode
+    this.setData({
+      canViewReadStats: demo || hasPermission(PERMISSION_CODES.INCENTIVE_READ_STATS) || isAdmin(),
+      canViewReadRanking: demo || hasPermission(PERMISSION_CODES.INCENTIVE_READ_RANKING_VIEW) || isAdmin(),
+      canUploadEvidence: !demo && hasPermission(PERMISSION_CODES.INCENTIVE_ADD),
+      canDeleteRecords: !demo && isAdmin()
+    })
+  },
+
   onLoad(options) {
     if (!requireLogin()) return
     return whenPermissionsReady(() => {
@@ -638,12 +649,7 @@ Page({
         wx.switchTab({ url: '/pages/home/index' })
         return
       }
-      this.setData({
-        canViewReadStats: getApp().globalData.demoMode || hasPermission(PERMISSION_CODES.INCENTIVE_READ_STATS) || isAdmin(),
-        canViewReadRanking: getApp().globalData.demoMode || hasPermission(PERMISSION_CODES.INCENTIVE_READ_RANKING_VIEW) || isAdmin(),
-        canUploadEvidence: !getApp().globalData.demoMode && hasPermission(PERMISSION_CODES.INCENTIVE_ADD),
-        canDeleteRecords: !getApp().globalData.demoMode && isAdmin()
-      })
+      this.applyPermissionState()
       this.loadGrantCheck()
       this.ensureDlToken().then(() => {
         this.loadRecords()
@@ -671,11 +677,13 @@ Page({
   onPermissionChanged() {
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时交给 onLoad 统一取数, 避免双拉。
     if (!this._loadedOnce) return
+    this.applyPermissionState()
     this.loadRecords();
   },
 
   onShow() {
     if (this._loadedOnce) {
+      this.applyPermissionState()
       // 【PR-12 契约修复 2026-10-07】写后回流的强制刷新: 上传/追加(upload finishSubmit)与
       // 删除(detail removeRecord)成功后置 globalData.forceRefresh.incentive, 此处命中即清标记
       // 并把 _lastShowTs 归零 —— 绕过下方 30s 节流一次。"写完回来立刻见结果"是 PR-12 契约,

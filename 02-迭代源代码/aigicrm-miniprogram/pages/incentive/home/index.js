@@ -251,6 +251,11 @@ Page({
     this.setData({ incentiveView: buildIncentiveView(this.data) })
   },
 
+  // 【P1 2026-12-01】权限派生字段统一重算
+  applyPermissionState() {
+    this.setData({ canUploadEvidence: !getApp().globalData.demoMode && hasPermission('incentive:add') })
+  },
+
   onLoad() {
     if (!requireLogin()) return
     this.setData({ apiBase: (getApp().globalData && getApp().globalData.apiBaseUrl) || '' })
@@ -263,7 +268,7 @@ Page({
         wx.switchTab({ url: '/pages/home/index' })
         return
       }
-      this.setData({ canUploadEvidence: !getApp().globalData.demoMode && hasPermission('incentive:add') })
+      this.applyPermissionState()
       this._categoryChildrenByMain = null
       this.loadCategoryTree()
       this.loadIndustryOptions()
@@ -282,6 +287,7 @@ Page({
     // 【BUG-MP-TABBAR-PERM-RACE-20261127】冷启动回填也会触发本回调: 页面尚未初始化时
     // 交给 onLoad 的 init 统一取数, 避免同一份记录被拉两次。
     if (!this._loadedOnce) return
+    this.applyPermissionState()
     this.loadRecords();
   },
 
@@ -289,6 +295,7 @@ Page({
     // 【2026-10-24 自定义 tabBar】每页独立实例, onShow 同步选中态(勿删, 否则选中滞留旧页)
     if (typeof this.getTabBar === 'function' && this.getTabBar()) this.getTabBar().setData({ selected: 1 })
     if (this._loadedOnce) {
+      this.applyPermissionState()
       const forceRefresh = getApp().globalData.forceRefresh
       if (forceRefresh && forceRefresh.incentive) {
         forceRefresh.incentive = false

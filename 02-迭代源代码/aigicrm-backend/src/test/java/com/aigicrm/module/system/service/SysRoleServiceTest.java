@@ -434,6 +434,86 @@ class SysRoleServiceTest {
     }
 
     @Test
+    void update_dataScopeOnly_doesNotRenameCodeWithNull() {
+        // 【P1 2026-12-01】只改 dataScope 时 roleCode 为 null；旧实现会调用
+        // renameRoleCode(old, null) → role_perm_scope.role_code NOT NULL 500。
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        RolePermScopeService scopeService = mock(RolePermScopeService.class);
+        SysRoleService service = new SysRoleService(roleMapper,
+                mock(SysRoleMenuMapper.class),
+                mock(SysMenuMapper.class),
+                mock(SysRoleOrgMapper.class),
+                mock(SysDeptMapper.class),
+                mock(com.aigicrm.security.PermissionCacheService.class),
+                scopeService,
+                mock(com.aigicrm.module.system.mapper.SysUserRoleMapper.class),
+                mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                mock(com.aigicrm.security.SecurityAuditService.class));
+        when(roleMapper.selectById(5L)).thenReturn(roleOf(5L, 1L));
+        SysRole payload = roleOf(5L, null);
+        payload.setDataScope("region");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentDataScope).thenReturn("all");
+            service.update(payload);
+        }
+        verify(roleMapper).updateById(payload);
+        verify(scopeService, never()).renameRoleCode(any(), any());
+    }
+
+    /**
+     * 【权限审计 2026-11-30】非超管编辑自己的角色时，禁止移除自己当前持有的权限码。
+     * 原缺口：移除成功 → 调用者失去该码 → 再提交原集合被 requireGrantableMenus 403，
+     * 角色卡在缺码状态且无法自助恢复。
+     */
+    @Test
+    void update_selfRoleRemovingOwnCode_rejected() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRoleMenuMapper roleMenuMapper = mock(SysRoleMenuMapper.class);
+        SysMenuMapper menuMapper = mock(SysMenuMapper.class);
+        SysRoleService service = new SysRoleService(
+                roleMapper,
+                roleMenuMapper,
+                menuMapper,
+                mock(SysRoleOrgMapper.class),
+                mock(SysDeptMapper.class),
+                mock(com.aigicrm.security.PermissionCacheService.class),
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class),
+                mock(com.aigicrm.module.system.mapper.SysUserRoleMapper.class),
+                mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                mock(com.aigicrm.security.SecurityAuditService.class));
+        SysRole existing = roleOf(5L, 1L);
+        when(roleMapper.selectById(5L)).thenReturn(existing);
+        when(roleMapper.selectRolesByUserId(11L)).thenReturn(List.of(existing));
+        com.aigicrm.module.system.entity.SysMenu parent = new com.aigicrm.module.system.entity.SysMenu();
+        parent.setId(41L); parent.setPermission("customer:edit");
+        com.aigicrm.module.system.entity.SysMenu child = new com.aigicrm.module.system.entity.SysMenu();
+        child.setId(144L); child.setPermission("customer:invoice-date:edit");
+        SysRoleMenu oldParent = new SysRoleMenu(); oldParent.setRoleId(5L); oldParent.setMenuId(41L);
+        SysRoleMenu oldChild = new SysRoleMenu(); oldChild.setRoleId(5L); oldChild.setMenuId(144L);
+        when(roleMenuMapper.selectList(any())).thenReturn(List.of(oldParent, oldChild));
+        when(menuMapper.selectList(any())).thenReturn(List.of(parent, child));
+        when(menuMapper.selectByIds(any())).thenReturn(List.of(parent));
+
+        SysRole payload = roleOf(5L, null);
+        payload.setMenuIds(List.of(41L)); // 移除 144
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
+            m.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+            m.when(SecurityUtils::getCurrentDataScope).thenReturn("all");
+            m.when(() -> SecurityUtils.hasAuthority("system:role:grant")).thenReturn(false);
+            com.aigicrm.security.SecurityUser caller = new com.aigicrm.security.SecurityUser();
+            caller.setPermissions(new java.util.HashSet<>(java.util.Set.of("customer:edit", "customer:invoice-date:edit")));
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller);
+
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.update(payload));
+            assertEquals("SELF_PERM_LOCKOUT", ex.getErrorCode());
+            verify(roleMapper, never()).updateById(any(SysRole.class));
+            verify(roleMenuMapper, never()).delete(any());
+        }
+    }
+
+    @Test
     void delete_otherGroupRoleRejected() {
         SysRoleMapper roleMapper = mock(SysRoleMapper.class);
         SysRoleService service = newServiceWith(roleMapper);

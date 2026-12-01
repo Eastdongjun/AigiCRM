@@ -447,8 +447,12 @@ public class RolePermScopeService {
         String scope = scopeLevel.toString();
         validateScopeValue(assigneeType, assigneeKey, scope);
         // 【T7 2026-11-12】写入面档位校验: 后端未消费的 (module,action) 拒绝配置(防新增死配置)
+        // 【P1 2026-12-01】ROLE 级 */* 是“角色全局默认范围”，不是死配置；允许管理员改它，
+        // 否则角色默认只能靠 sys_role.data_scope，却被存量 */* 行遮蔽（行政 office→region 即此问题）。
         String axisKey = module + "|" + action;
-        if (!CONSUMED_AXIS.contains(axisKey)) {
+        boolean roleWildcard = ScopeConfig.ASSIGNEE_ROLE.equals(assigneeType)
+                && "*".equals(String.valueOf(module)) && "*".equals(String.valueOf(action));
+        if (!CONSUMED_AXIS.contains(axisKey) && !roleWildcard) {
             throw new com.aigicrm.common.BusinessException(400,
                     "该档位(" + axisKey + ")后端未消费，禁止配置——请选择有效的功能×范围档");
         }

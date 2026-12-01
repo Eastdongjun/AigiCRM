@@ -117,6 +117,42 @@ public class SysRoleService {
         }
     }
 
+    /**
+     * 【权限审计 2026-11-30】非超管编辑自己所属角色时，禁止移除自己当前持有的权限码。
+     *
+     * <p>否则会出现：移除成功 → 调用者立即失去该码 → 再次提交原集合时
+     * {@link #requireGrantableMenus} 因当前权限不足而 403，无法自助恢复。
+     * 此守卫只拦截“目标角色是调用者自己的角色，且被移除的码是调用者当前持有的码”；
+     * 超管（system:role:grant）不做此限制。</p>
+     */
+    private void assertNoSelfPrivilegeRemoval(SysRole requested) {
+        if (SecurityUtils.hasAuthority(LIT_SYSTEM_ROLE_GRANT)) return;
+        if (requested == null || requested.getId() == null || requested.getMenuIds() == null) return;
+        Long uid = SecurityUtils.getCurrentUserId();
+        if (uid == null) return;
+        boolean ownsRole = roleMapper.selectRolesByUserId(uid).stream()
+                .anyMatch(r -> requested.getId().equals(r.getId()));
+        if (!ownsRole) return;
+        Set<String> callerPerms = SecurityUtils.getCurrentUser() != null
+                ? SecurityUtils.getCurrentUser().getPermissions() : Set.of();
+        if (callerPerms == null || callerPerms.isEmpty()) return;
+        Set<String> before = menuCodesOfRole(requested.getId());
+        Set<String> after = new java.util.HashSet<>();
+        for (SysMenu m : menuMapper.selectByIds(requested.getMenuIds())) {
+            if (m != null && m.getPermission() != null && !m.getPermission().isBlank()) {
+                after.add(m.getPermission());
+            }
+        }
+        Set<String> removed = new java.util.HashSet<>(before);
+        removed.removeAll(after);
+        removed.retainAll(callerPerms);
+        if (!removed.isEmpty()) {
+            throw new BusinessException(400, "SELF_PERM_LOCKOUT",
+                    "不能移除自己当前持有的权限码（会失去自助恢复能力），请由系统管理员调整: "
+                            + String.join(",", new java.util.TreeSet<>(removed)));
+        }
+    }
+
     /** 新增角色（编码唯一校验 + 菜单/组织关联保存；集团归属兜底，越权集团拒绝） */
     @Transactional
     public void create(SysRole role) {
@@ -172,6 +208,11 @@ public class SysRoleService {
         if (!GroupScopeUtil.canAccessGroup(existing.getGroupId())) {
             throw new BusinessException(403, "无权操作其他集团的角色");
         }
+        // 【权限审计 2026-11-30】非超管不得移除自己当前持有的权限码：
+        // 原实现允许 system:role:edit 持有者把自己角色上的码删掉，但删完后
+        // requireGrantableMenus 会因“调用者已不再持有该码”拒绝再次提交，造成
+        // 无法自助恢复（403 自助锁死）。在删除发生前 fail-closed。
+        assertNoSelfPrivilegeRemoval(role);
         validateGrantableRole(role, existing);
         if (role.getGroupId() != null && !GroupScopeUtil.canAccessGroup(role.getGroupId())) {
             throw new BusinessException(403, "无权将角色归属到其他集团");
@@ -184,7 +225,11 @@ public class SysRoleService {
         if (hasRoleFields) {
             // 【修复 2026-08-10 P2-09】role_code 改名时同步迁移 role_perm_scope 范围配置,
             // 否则旧 code 配置成孤儿、新 code 无配置回落默认(edit/delete 意外收紧为 self)
-            if (existing.getRoleCode() != null && !existing.getRoleCode().equals(role.getRoleCode())) {
+            // 【P1 2026-12-01】只有本次显式传了 roleCode 且确实改名才迁移范围配置；
+            // 只改 dataScope/状态等字段时 roleCode 为 null，旧写法会把 null 传给
+            // renameRoleCode → role_perm_scope.role_code NOT NULL 500，阻断管理员改数据范围。
+            if (role.getRoleCode() != null && existing.getRoleCode() != null
+                    && !existing.getRoleCode().equals(role.getRoleCode())) {
                 rolePermScopeService.renameRoleCode(existing.getRoleCode(), role.getRoleCode());
             }
             roleMapper.updateById(role);
@@ -199,8 +244,10 @@ public class SysRoleService {
         if (role.getDataScope() != null) {
             saveRoleOrgs(role);
         }
-        // 【P1-5 2026-11-15】缓存失效放到事务提交后: 避免提交前并发请求回填旧权限
-        com.aigicrm.common.tx.AfterCommit.run(() -> permissionCacheService.evictByRole(role.getId()));
+        // 【P1-5 2026-11-15】缓存失效由 evictByRole 内部注册 afterCommit；
+        // 不要再套一层 AfterCommit.run：afterCommit 回调内 isSynchronizationActive 仍为 true，
+        // 二次注册的 afterCommit 永远不会执行，导致 sys_perm_epoch 不推进（2026-11-30 测试服实证）。
+        permissionCacheService.evictByRole(role.getId());
         // 【2026-08-14 缓存自愈】版本递增兜底：evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈
         bumpUserPermVersionsByRole(role.getId());
     }

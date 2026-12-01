@@ -110,6 +110,17 @@ Page({
     this.setData({ ...patch, customerView: buildCustomerView(nextData) })
   },
 
+  // 【P1 2026-12-01】权限派生字段必须在每次权限版本变化后重算：
+  // 原实现只在 onLoad 计算 canAdd/canViewSea，onPermissionChanged 只重拉列表，
+  // 导致管理员取消 customer:add 后小程序按钮仍显示。
+  applyPermissionState() {
+    const demo = getApp().globalData.demoMode
+    this.setCustomerData({
+      canAdd: demo || hasPermission('customer:add'),
+      canViewSea: demo || hasPermission('sea:view')
+    })
+  },
+
   onLoad() {
     if (!requireLogin()) return
     return whenPermissionsReady(() => {
@@ -118,10 +129,7 @@ Page({
         wx.switchTab({ url: '/pages/home/index' })
         return
       }
-      this.setCustomerData({
-        canAdd: getApp().globalData.demoMode || hasPermission('customer:add'),
-        canViewSea: getApp().globalData.demoMode || hasPermission('sea:view')
-      })
+      this.applyPermissionState()
       this.refresh()
       this._loadedOnce = true
     })
@@ -130,6 +138,7 @@ Page({
   onPermissionChanged() {
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时交给 onLoad 统一取数, 避免双拉。
     if (!this._loadedOnce) return
+    this.applyPermissionState()
     this.loadCounts(); this.loadCustomers();
   },
 
@@ -144,7 +153,10 @@ Page({
       clearFilterDraft()
       this.setCustomerData(parseFilterDraft(draft))
     }
-    if (this.hasLoaded) this.loadCustomers()
+    if (this.hasLoaded) {
+      this.applyPermissionState()
+      this.loadCustomers()
+    }
   },
 
   onKeywordInput(e) {

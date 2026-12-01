@@ -75,11 +75,23 @@ Page({
         wx.showToast({ title: '参数缺失', icon: 'none' })
         return setTimeout(() => wx.navigateBack(), 600)
       }
-      this.setData({ canCreate: hasPermission('fabushi:create') })
+      this.applyPermissionState()
       wx.setNavigationBarTitle({ title: '按书浏览' })
       this.loadBook()
       this.loadPosts(true)
+      this._loadedOnce = true
     })
+  },
+
+  // 【P1 2026-12-01】权限派生字段统一重算；按书浏览页原先缺 onPermissionChanged
+  applyPermissionState() {
+    this.setData({ canCreate: hasPermission('fabushi:create') })
+  },
+
+  onPermissionChanged() {
+    if (!this._loadedOnce) return
+    this.applyPermissionState()
+    this.loadPosts(true)
   },
 
   onPullDownRefresh() {
