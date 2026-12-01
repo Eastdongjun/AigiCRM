@@ -7,6 +7,7 @@ import com.aigicrm.module.file.entity.BizFileFolder;
 import com.aigicrm.module.file.entity.BizFileVersion;
 import com.aigicrm.module.file.mapper.BizFileMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
+import com.aigicrm.security.SecurityUser;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -172,7 +173,7 @@ public class FileService {
             // 【V2026.11.14.1 版本历史】主行覆盖前先快照旧版本(旧 key/type/size/version):
             // 归档行与主行更新同事务, 台账与归档原子一致; 旧字节不再物理删除(下方 deleteStorage 拔除)。
             BizFileVersion archived = new BizFileVersion();
-            archived.setTenantId(1L);
+            archived.setTenantId(tenantId());
             archived.setFileId(fileId);
             archived.setVersionNo(file.getVersion() == null ? 1 : file.getVersion());
             archived.setOssKey(oldKey);
@@ -541,5 +542,12 @@ public class FileService {
 
     public long countSharedToMe() {
         return fileShareService.countSharedToMe();
+    }
+
+    /** 版本归档行的租户归属:当前用户集团, 无归属回落主集团(与 FileGrantService.tenantId 同口径; 禁写字面量) */
+    private Long tenantId() {
+        SecurityUser u = SecurityUtils.getCurrentUser();
+        Long id = u == null ? null : u.getCurrentGroupId();
+        return id == null ? 1L : id;
     }
 }

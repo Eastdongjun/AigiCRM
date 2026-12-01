@@ -7,6 +7,7 @@ import com.aigicrm.module.file.mapper.BizFileMapper;
 import com.aigicrm.module.file.mapper.BizFileVersionMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.module.system.service.SysConfigService;
+import com.aigicrm.security.SecurityUser;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -149,7 +150,7 @@ public class FileVersionService {
         int curVersion = file.getVersion() == null ? 1 : file.getVersion();
         // ① 回滚前的现行内容归档(数据不丢; 与 replace 归档同构)
         BizFileVersion cur = new BizFileVersion();
-        cur.setTenantId(1L);
+        cur.setTenantId(tenantId());
         cur.setFileId(fileId);
         cur.setVersionNo(curVersion);
         cur.setOssKey(file.getOssKey());
@@ -177,5 +178,12 @@ public class FileVersionService {
             userMapper.adjustStorageUsed(file.getUploaderId(), newSize - oldSize);
         }
         return file;
+    }
+
+    /** 版本归档行的租户归属:当前用户集团, 无归属回落主集团(与 FileGrantService.tenantId 同口径; 禁写字面量) */
+    private Long tenantId() {
+        SecurityUser u = SecurityUtils.getCurrentUser();
+        Long id = u == null ? null : u.getCurrentGroupId();
+        return id == null ? 1L : id;
     }
 }

@@ -174,6 +174,10 @@ class FolderFileVersionBatchTest {
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
             m.when(SecurityUtils::isAdmin).thenReturn(false);
+            // 【2026-12-01 硬编码清点 A2】归档行租户=当前用户集团, 不再写死 1L
+            com.aigicrm.security.SecurityUser su = new com.aigicrm.security.SecurityUser();
+            su.setCurrentGroupId(7L);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(su);
             BizFile after = svc.rollbackToVersion(11L, 1);
             assertEquals("private/7/old-key.docx", after.getOssKey(), "主行 key=回滚目标版本");
             assertEquals(3, after.getVersion(), "回滚也 +1(审计连续)");
@@ -184,6 +188,7 @@ class FolderFileVersionBatchTest {
         verify(fileVersionMapper, times(1)).insert(cap.capture());
         assertEquals(2, cap.getValue().getVersionNo(), "回滚前现行内容归档为 v2");
         assertEquals("private/7/new-key.docx", cap.getValue().getOssKey());
+        assertEquals(7L, cap.getValue().getTenantId(), "归档行租户=当前用户集团(修复: 原写死 1L)");
         // 配额差额: 100-300 = -200 私有文件归还
         verify(userMapper, times(1)).adjustStorageUsed(7L, -200L);
     }

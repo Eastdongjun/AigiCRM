@@ -451,7 +451,8 @@ public class ApprovalService {
         // customer.extend.days;申请人显式传 extendDays 时校验 1~3650 后采用。存量/未带天数的
         // 在途单由执行侧回退 sys_config,兼容 2026-10-17 前发起的单据。
         Integer requestedDays = extractExtendDaysOrNull(extraData);
-        int days = requestedDays != null ? requestedDays : getConfigInt("customer.extend.days", 360);
+        // 兜底 365 = 2026-11-02 裁决A 终值(V2026.11.02.4 已把种子 360→365),配置缺失/脏值时与配置现值同口径
+        int days = requestedDays != null ? requestedDays : getConfigInt("customer.extend.days", 365);
         return mergeExtraDataField(extraData, LIT_EXTENDDAYS, days);
     }
 
@@ -1201,10 +1202,10 @@ public class ApprovalService {
         }
     }
 
-    /** 执行侧取延期天数:审批单 extraData.extendDays 优先,存量单无此键回退 sys_config */
+    /** 执行侧取延期天数:审批单 extraData.extendDays 优先,存量单无此键回退 sys_config(兜底 365=2026-11-02 裁决A 终值) */
     private int resolveExtendDays(BizApproval approval) {
         Integer fromApproval = extractExtendDaysOrNull(approval.getExtraData());
-        return fromApproval != null ? fromApproval : getConfigInt("customer.extend.days", 360);
+        return fromApproval != null ? fromApproval : getConfigInt("customer.extend.days", 365);
     }
 
     /** 合并字段进 extraData JSON(保留其他键,如转移的 newOwnerId);输入脏 JSON 时以新对象重建 */

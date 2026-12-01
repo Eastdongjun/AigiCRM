@@ -1080,10 +1080,10 @@ class ApprovalServiceTest {
                 ArgumentCaptor.forClass(com.aigicrm.module.customer.entity.BizCustomer.class);
         verify(customerMapper).updateById(cap.capture());
         com.aigicrm.module.customer.entity.BizCustomer saved = cap.getValue();
-        // 基准=max(2015-05-12, 2026-07-28)=注册日: expire=2026-07-28+365(保护,2026-11-02口径A)+360(本次延期)
-        java.time.LocalDate expected = java.time.LocalDate.of(2026, 7, 28).plusDays(365).plusDays(360);
+        // 基准=max(2015-05-12, 2026-07-28)=注册日: expire=2026-07-28+365(保护,2026-11-02口径A)+365(本次延期, 2026-12-01 兜底对齐裁决终值, 原 360)
+        java.time.LocalDate expected = java.time.LocalDate.of(2026, 7, 28).plusDays(365).plusDays(365);
         assertEquals(expected, saved.getExpireDate(), "实际: " + saved.getExpireDate());
-        assertEquals(360, saved.getApprovedExtendDays());
+        assertEquals(365, saved.getApprovedExtendDays());
         assertTrue(saved.getExpireDate().isAfter(java.time.LocalDate.now()), "延期后到期日必须在未来");
     }
 
@@ -1272,9 +1272,60 @@ class ApprovalServiceTest {
                 ArgumentCaptor.forClass(com.aigicrm.module.customer.entity.BizCustomer.class);
         verify(customerMapper).updateById(cap.capture());
         com.aigicrm.module.customer.entity.BizCustomer saved = cap.getValue();
-        assertEquals(90, saved.getApprovedExtendDays(), "执行天数须取审批单 extraData(90), 非 sys_config 默认(360)");
+        assertEquals(90, saved.getApprovedExtendDays(), "执行天数须取审批单 extraData(90), 非 sys_config 默认(365)");
         java.time.LocalDate expected = java.time.LocalDate.of(2026, 1, 1).plusDays(365).plusDays(90);
         assertEquals(expected, saved.getExpireDate(), "实际: " + saved.getExpireDate());
+    }
+
+    /** 【2026-12-01 硬编码清点 A1】extraData 无天数且配置缺失 → 兜底 365(=2026-11-02 裁决A 终值 V2026.11.02.4); 原兜底 360 双源不一致已修 */
+    @Test
+    void approve_extend_fallbackIs365_whenNoDaysAndNoConfig() {
+        SecurityUser u = new SecurityUser();
+        u.setUserId(7L);
+        setCurrentUser(u, "approval:view");
+
+        com.aigicrm.module.approval.entity.BizApproval approval = approvalOf(33L, "extend", 42L);
+        approval.setExtraData(null);
+        BizApprovalMapper approvalMapper = mock(BizApprovalMapper.class);
+        when(approvalMapper.selectById(33L)).thenReturn(approval);
+        when(approvalMapper.selectByIdForUpdate(33L)).thenReturn(approval);
+        when(approvalMapper.update(isNull(), any())).thenReturn(1);
+
+        com.aigicrm.module.approval.entity.BizApprovalNode mine = node(631L, 7L, 1, null, null, "approved");
+        BizApprovalNodeMapper nodeMapper = mock(BizApprovalNodeMapper.class);
+        when(nodeMapper.selectOne(any())).thenReturn(node(631L, 7L, 1, null, null, "pending"));
+        when(nodeMapper.update(isNull(), any())).thenReturn(1);
+        when(nodeMapper.selectList(any())).thenReturn(java.util.List.of(mine));
+
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        com.aigicrm.module.customer.entity.BizCustomer customer = new com.aigicrm.module.customer.entity.BizCustomer();
+        customer.setId(42L);
+        customer.setRegisterDate(java.time.LocalDate.of(2026, 1, 1));
+        customer.setApprovedExtendDays(0);
+        when(customerMapper.selectById(42L)).thenReturn(customer);
+        when(customerMapper.selectByIdForUpdate(42L)).thenReturn(customer);
+
+        ApprovalService svc = new ApprovalService(
+                mock(BizApprovalConfigMapper.class), approvalMapper, nodeMapper,
+                mock(BizApprovalFlowMapper.class), customerMapper,
+                mock(SysUserMapper.class), mock(SysUserRoleMapper.class), mock(SysDeptMapper.class),
+                mock(BizSeaPoolMapper.class), mock(SeaService.class),
+                mock(com.aigicrm.common.scope.OrgScopeResolver.class), mock(SeaConfigService.class),
+                mock(com.aigicrm.common.engine.CustomerAccessService.class), mock(SysUserService.class),
+                realCustomerService(customerMapper),
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class),
+                mock(ApprovalConfigService.class),
+                mock(com.aigicrm.module.system.service.SysConfigService.class),
+                mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                mock(com.aigicrm.security.SecurityAuditService.class));
+
+        assertDoesNotThrow(() -> svc.approve(33L, "同意", null));
+
+        ArgumentCaptor<com.aigicrm.module.customer.entity.BizCustomer> cap =
+                ArgumentCaptor.forClass(com.aigicrm.module.customer.entity.BizCustomer.class);
+        verify(customerMapper).updateById(cap.capture());
+        assertEquals(365, cap.getValue().getApprovedExtendDays(),
+                "配置缺失时兜底须=裁决终值 365(修复: 原兜底 360 与 V2026.11.02.4 双源不一致)");
     }
 
     /** 审批人调整:approve 带 extendDays=180 → 合并进 extraData(执行/留痕单源)且按 180 生效 */
