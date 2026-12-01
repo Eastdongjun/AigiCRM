@@ -89,6 +89,8 @@ class PermissionBehaviorMatrixTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean CustomerService customerService;
     @MockitoBean SeaService seaService;
+    // 【SEA-EXPORT-DELTA-20261201】/sea/export 后 SeaController 构造注入新增参数(瘦上下文 Mock 供给)
+    @MockitoBean com.aigicrm.module.sea.service.SeaExportService seaExportService;
     @MockitoBean IdempotencyService idempotencyService;
     @MockitoBean CustomerAccessService accessService;
     @MockitoBean CustomerEventService customerEventService;
@@ -293,6 +295,33 @@ class PermissionBehaviorMatrixTest {
 
     // ==================== 【B8 扩面 2026-11-12】approval / incentive / sea / reminder / system 五模块 ====================
     // 每模块钉两格: 无码(或错码)=403 且 service 零触达 / 正码=200 到达 service。
+
+    // ==================== 【SEA-EXPORT-DELTA-20261201】公海导出(sea:export 新码) ====================
+
+    @Test
+    void seaExport_withViewOnly_403() throws Exception {
+        // sea:view(能看公海)≠能导出——导出独立成码, 用户拍板(2026-12-01)
+        mockMvc.perform(get("/api/sea/export").accept(MediaType.APPLICATION_JSON).with(as("sea:view")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(seaExportService);
+    }
+
+    @Test
+    void seaExport_withExportCode_200() throws Exception {
+        mockMvc.perform(get("/api/sea/export").accept(MediaType.APPLICATION_JSON).with(as("sea:export")))
+                .andExpect(status().isOk());
+        verify(seaExportService).writeExport(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void seaExport_withoutAnyCode_401() throws Exception {
+        mockMvc.perform(get("/api/sea/export").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(seaExportService);
+    }
 
     @Test
     void approvalList_withoutView_403() throws Exception {

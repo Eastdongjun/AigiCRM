@@ -14,6 +14,8 @@
         </el-select>
         <el-button @click="router.push('/sea/records')"><el-icon><Tickets /></el-icon> 捞取记录</el-button>
         <el-button v-if="canImport" type="primary" @click="showImportDialog=true"><el-icon><Upload /></el-icon> 批量导入</el-button>
+        <!-- 【SEA-EXPORT-DELTA-20261201】公海列表导出(sea:export 新码, 导出所见即所得+明细 4 页签) -->
+        <el-button v-if="canExport" @click="handleExport"><el-icon><Download /></el-icon> 导出</el-button>
       </div>
     </div>
 
@@ -143,8 +145,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Upload, Tickets } from '@element-plus/icons-vue'
-import { getSeaList, getSeaStatistics, getVisibleSeaConfigs, deleteSeaPool, importSeaCustomers } from '@/api/sea'
+import { Upload, Tickets, Download } from '@element-plus/icons-vue'
+import { getSeaList, getSeaStatistics, getVisibleSeaConfigs, deleteSeaPool, importSeaCustomers, exportSeaCustomers } from '@/api/sea'
 import { downloadImportTemplate } from '@/api/customer'
 import { getDictData, getScopeDepts } from '@/api/system'
 import { INDUSTRY_FALLBACK_OPTIONS } from '@/utils/dict-fallback'
@@ -162,6 +164,8 @@ import { useTableHeight } from './useTableHeight'
 const router = useRouter()
 const userStore = useUserStore()
 const canImport = computed(() => userStore.hasPermission('sea:import'))
+// 【SEA-EXPORT-DELTA-20261201】公海导出(新码 sea:export, 2026-08-05 设计今天落地)
+const canExport = computed(() => userStore.hasPermission('sea:export'))
 const emptyTableText = computed(() => pools.value.length
   ? '暂无符合条件的公海客户'
   : '当前账号暂无可见公海池，请联系管理员检查数据范围')
@@ -180,6 +184,22 @@ const handleDownloadTemplate = async () => {
     ElMessage.success('模板下载成功')
   } catch (e) {
     ElMessage.error('模板下载失败')
+  }
+}
+// 【SEA-EXPORT-DELTA-20261201】导出所见即所得: 传当前全部筛选(不含分页)
+const handleExport = async () => {
+  try {
+    await exportSeaCustomers({
+      industry: query.industry,
+      enterReason: query.enterReason,
+      keyword: query.keyword,
+      poolId: selectedPool.value,
+      deptId: query.deptId,
+      status: statusFilter.value
+    })
+    ElMessage.success('导出成功')
+  } catch (e) {
+    ElMessage.error('导出失败')
   }
 }
 const handleImport = async () => {

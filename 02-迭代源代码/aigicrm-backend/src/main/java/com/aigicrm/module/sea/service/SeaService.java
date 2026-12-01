@@ -73,6 +73,45 @@ public class SeaService {
             return new Page<>(current, size); // 无可见公海池
         }
 
+        LambdaQueryWrapper<BizSeaPool> wrapper = seaListWrapper(industry, enterReason, keyword, poolId, deptId, status, visiblePoolIds);
+        if (wrapper == null) {
+            return new Page<>(current, size); // 指定了不可见的池 / 部门子树无客户
+        }
+
+        IPage<BizSeaPool> page = seaPoolMapper.selectPage(new Page<>(current, size), wrapper);
+        fillPoolRows(page.getRecords());
+        return page;
+    }
+
+    /** 【SEA-EXPORT-DELTA-20261201】公海导出行装配——与列表(page)同一可见性口径
+     *  （可见公海池 ∩ 同款筛选，seaListWrapper 单一源），不分页全量。
+     *  fillPoolRows 装配客户编号/名称/行业/办事处(region 瞬态)与原负责人姓名，另补公海池名。 */
+    public java.util.List<BizSeaPool> exportList(String industry, String enterReason, String keyword,
+                                                 Long poolId, Long deptId, String status) {
+        List<Long> visiblePoolIds = visiblePoolIds();
+        if (visiblePoolIds.isEmpty()) {
+            return List.of();
+        }
+        LambdaQueryWrapper<BizSeaPool> wrapper = seaListWrapper(industry, enterReason, keyword, poolId, deptId, status, visiblePoolIds);
+        if (wrapper == null) {
+            return List.of();
+        }
+        List<BizSeaPool> rows = seaPoolMapper.selectList(wrapper);
+        fillPoolRows(rows);
+        for (BizSeaPool sp : rows) {
+            BizSeaConfig config = sp.getPoolId() == null ? null : seaConfigMapper.selectById(sp.getPoolId());
+            if (config != null) {
+                sp.setPoolName(config.getPoolName());
+            }
+        }
+        return rows;
+    }
+
+    /** 列表与导出共用的查询构建（可见性口径单一源, SEA-EXPORT-DELTA-20261201 抽取）。
+     *  返回 null 表示「筛选后必然为空」（指定不可见的池 / 部门子树无客户），调用方应返回空结果。 */
+    private LambdaQueryWrapper<BizSeaPool> seaListWrapper(String industry, String enterReason, String keyword,
+                                                          Long poolId, Long deptId, String status,
+                                                          List<Long> visiblePoolIds) {
         LambdaQueryWrapper<BizSeaPool> wrapper = new LambdaQueryWrapper<>();
         applyStatus(wrapper, status);
         wrapper.orderByDesc(BizSeaPool::getEnterDate);
@@ -83,16 +122,13 @@ public class SeaService {
         wrapper.in(BizSeaPool::getPoolId, visiblePoolIds);
         if (poolId != null) {
             if (!visiblePoolIds.contains(poolId)) {
-                return new Page<>(current, size); // 指定了不可见的池
+                return null; // 指定了不可见的池
             }
             wrapper.eq(BizSeaPool::getPoolId, poolId);
         }
-        if (!applyDeptFilter(wrapper, deptId)) return new Page<>(current, size);
+        if (!applyDeptFilter(wrapper, deptId)) return null;
         applyCustomerFilter(wrapper, keyword, industry);
-
-        IPage<BizSeaPool> page = seaPoolMapper.selectPage(new Page<>(current, size), wrapper);
-        fillPoolRows(page.getRecords());
-        return page;
+        return wrapper;
     }
 
     private void applyStatus(LambdaQueryWrapper<BizSeaPool> wrapper, String status) {

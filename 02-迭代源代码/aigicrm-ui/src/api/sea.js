@@ -1,7 +1,27 @@
 import request from '@/utils/request'
+import { downloadFile } from '@/utils/download'
+import { getToken } from '@/utils/token'
 
 export function getSeaList(params) {
   return request.get('/sea/list', { params })
+}
+
+// 【SEA-EXPORT-DELTA-20261201】公海列表导出(主表公海视角+明细 4 页签, 与客户导出同构)。
+// GET /sea/export, 权限码 sea:export; download.js 是裸 fetch(无 params 支持)→ 自行拼查询串,
+// 空值不传; 默认不设总超时(空闲超时兜底, 大文件友好)。
+// 路径用单引号纯字面量(check-endpoint-parity 按 /api/ 字面量对账, 嵌套模板串会被提错)。
+const SEA_EXPORT_URL = '/api/sea/export'
+export function exportSeaCustomers(params = {}) {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') qs.append(k, v)
+  }
+  const query = qs.toString()
+  const url = query ? SEA_EXPORT_URL + '?' + query : SEA_EXPORT_URL
+  return downloadFile(url, {
+    name: '公海客户导出.xlsx',
+    headers: { Authorization: `Bearer ${getToken() || ''}` }
+  })
 }
 
 export function getSeaStatistics() {

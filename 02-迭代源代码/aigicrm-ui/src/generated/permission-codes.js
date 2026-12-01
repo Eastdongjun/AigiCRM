@@ -55,6 +55,7 @@ export const PERMISSION_CODES = Object.freeze({
   SEA_CLAIM: 'sea:claim',
   SEA_CONFIG_EDIT: 'sea:config:edit',
   SEA_CONFIG_VIEW: 'sea:config:view',
+  SEA_EXPORT: 'sea:export',
   SEA_IMPORT: 'sea:import',
   SEA_VIEW: 'sea:view',
   STATISTICS_VIEW: 'statistics:view',

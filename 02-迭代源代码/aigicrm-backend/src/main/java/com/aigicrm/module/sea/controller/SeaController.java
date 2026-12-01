@@ -15,6 +15,7 @@ import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.sea.entity.BizSeaConfig;
 import com.aigicrm.module.sea.entity.BizSeaPool;
 import com.aigicrm.module.sea.service.SeaConfigService;
+import com.aigicrm.module.sea.service.SeaExportService;
 import com.aigicrm.module.sea.service.SeaService;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysUserMapper;
@@ -25,6 +26,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @RestController
@@ -42,6 +44,7 @@ public class SeaController {
     private final BizCustomerMapper customerMapper;
     private final SysUserMapper userMapper;
     private final OrgScopeResolver scopeResolver;
+    private final SeaExportService seaExportService;
 
     // ===== 公海池列表 =====
 
@@ -85,6 +88,26 @@ public class SeaController {
         // 【BS-D 2026-09-19】导入资源上限统一收口(非空/扩展名/大小 5MB)
         com.aigicrm.common.util.ImportGuard.checkFile(file);
         return Result.ok(seaService.importToSea(file));
+    }
+
+    // ===== 公海列表导出（SEA-EXPORT-DELTA-20261201）=====
+
+    /** 公海列表导出：主表「公海列表」11 列公海视角 + 明细 4 页签（联系人/开票记录/回款记录/阶段金额，
+     *  列头与客户导出同一 Row 模型）。参数=列表同款筛选，所见即所得；数据范围=可见公海池。 */
+    @PreAuthorize("hasAuthority('sea:export')")
+    @GetMapping("/export")
+    public void export(
+            @RequestParam(required = false) String industry,
+            @RequestParam(required = false) String enterReason,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long poolId,
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String status,
+            jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment;filename=" +
+                java.net.URLEncoder.encode("公海客户导出.xlsx", StandardCharsets.UTF_8));
+        seaExportService.writeExport(response.getOutputStream(), industry, enterReason, keyword, poolId, deptId, status);
     }
 
     // ===== 公海池配置 =====

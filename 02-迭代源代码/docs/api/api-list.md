@@ -4,7 +4,7 @@
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(353 个)
+## 接口清单(354 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -234,6 +234,7 @@
 | GET | `/api/sea/configs/visible` | `hasAuthority('sea:view')` | listVisibleConfigs | SeaController.java |
 | DELETE | `/api/sea/configs/{id}` | `hasAuthority('sea:config:edit')` | deleteConfig | SeaController.java |
 | PUT | `/api/sea/configs/{id}` | `hasAuthority('sea:config:edit')` | updateConfig | SeaController.java |
+| GET | `/api/sea/export` | `hasAuthority('sea:export')` | export | SeaController.java |
 | POST | `/api/sea/import` | `hasAuthority('sea:import')` | importToSea | SeaController.java |
 | GET | `/api/sea/list` | `hasAuthority('sea:view')` | page | SeaController.java |
 | GET | `/api/sea/org-tree` | `hasAuthority('sea:config:view')` | orgTree | SeaController.java |
