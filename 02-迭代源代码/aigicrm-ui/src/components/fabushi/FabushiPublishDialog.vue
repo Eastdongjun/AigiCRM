@@ -497,7 +497,7 @@ const startRec = async () => {
     rec.seconds = 0
     timer = setInterval(() => {
       rec.seconds += 1
-      // 【P6】后端单段上限 60s，前端到点自动停，避免录完才被 400 打回、白录一遍
+      // 【P6/S1】后端单段上限 5 分钟(300s)，前端到点自动停，避免录完才被 400 打回、白录一遍
       if (rec.seconds >= MAX_AUDIO_SECONDS) {
         stopRec()
         ElMessage.info(`单段语音上限 ${MAX_AUDIO_SECONDS} 秒，已自动停止`)
@@ -565,9 +565,10 @@ const emptyImageSlots = computed(() => Math.max(0, gridCells.value - images.valu
 const images = computed(() => attachments.value.filter((a) => a.fileType === 'image'))
 // 语音有独立可播放列表（FabushiAudioList），文件胶囊只列其余非图片附件，避免同一段出现两次
 const nonImages = computed(() => attachments.value.filter((a) => a.fileType !== 'image' && a.fileType !== 'audio'))
-// 【P6 2026-11-23】原型「语音 1-10 段 × ≤60s」：已保存段可逐条试听/删除，超限与超时前端先挡
+// 【P6 2026-11-23】原型「语音 1-10 段」：已保存段可逐条试听/删除，超限与超时前端先挡。
+// 【S1 2026-11-28】单段上限 60s→5 分钟（FABUSHI-DELTA-20261128 S1，与后端 FabushiPostService.MAX_AUDIO_SECONDS=300 同批；2026-12-01 补齐 PC 端漏改）
 const MAX_AUDIO = 10
-const MAX_AUDIO_SECONDS = 60
+const MAX_AUDIO_SECONDS = 300
 
 /* 图片编辑针对哪一张（P6 / P7 的裁剪、标注、放大）：默认第一张；有多张时点哪张就对哪张做 */
 const currentImage = ref(0)

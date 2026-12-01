@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 //         接口失败时不重复提示、不发出 published;
 //   上传——图片上限随施 9 张、其余 5 张, 超出的不再上传; 选文件入口的 accept / capture;
 //   录音——HTTP 或不支持麦克风的浏览器: 明确提示并切到“上传录音”(修复 a93eed71, 不再静默失败);
-//         语音满了 10 段不再录; 麦克风被拒时提示; 录完按实际格式命名(m4a / ogg / webm); 到 60 秒自动停;
+//         语音满了 10 段不再录; 麦克风被拒时提示; 录完按实际格式命名(m4a / ogg / webm); 到 300 秒(5 分钟, S1)自动停;
 //   切换类型——切到随施清掉书目选择。
 // 接口与 request 用替身; MediaRecorder / getUserMedia / isSecureContext 用可控的替身; Element Plus 组件用会渲染插槽的桩。
 
@@ -360,7 +360,7 @@ describe('FabushiPublishDialog 发布器', () => {
       expect(vm(wrapper).rec.url).toBe('blob:preview')
     })
 
-    it('到 60 秒自动停止并提示', async () => {
+    it('到 300 秒(5 分钟)自动停止并提示——S1 对齐后端上限', async () => {
       const browser = recordingBrowser('audio/webm')
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
       const wrapper = await open()
@@ -369,15 +369,15 @@ describe('FabushiPublishDialog 发布器', () => {
       await Promise.resolve()
       await Promise.resolve()
       await starting
-      await vi.advanceTimersByTimeAsync(59_000)
-      expect(vm(wrapper).rec.seconds).toBe(59)
+      await vi.advanceTimersByTimeAsync(299_000)
+      expect(vm(wrapper).rec.seconds).toBe(299)
       expect(browser.instances[0].state).toBe('recording')
       await vi.advanceTimersByTimeAsync(1_000)
 
-      expect(vm(wrapper).rec.seconds).toBe(60)
+      expect(vm(wrapper).rec.seconds).toBe(300)
       expect(browser.instances[0].state).toBe('inactive')
       expect(vm(wrapper).rec.active).toBe(false)
-      expect(message.info).toHaveBeenCalledWith('单段语音上限 60 秒，已自动停止')
+      expect(message.info).toHaveBeenCalledWith('单段语音上限 300 秒，已自动停止')
     })
 
     it('保存语音: 上传后进入附件, 录音态清空', async () => {
