@@ -112,6 +112,15 @@ done
 ad="$(find "$MIG" -maxdepth 1 -name '._*' -print 2>/dev/null | head -5)"
 [ -z "$ad" ] || fail "存在 macOS AppleDouble 文件，会让 Flyway 少跑迁移: $(echo "$ad" | tr '\n' ' ')"
 
+# [7] 【2026-12-02】rule_key 参与跨表字符串比较时必须显式 COLLATE。
+# sys_rule_version 建表只钉 CHARSET 未钉 COLLATE(V2026.09.19.5)，MySQL 8 默认 0900_ai_ci，与业务表的 general_ci 列
+# 直接 "=" 比较会报 Illegal mix of collations——迁移首跑失败、flyway_schema_history 留失败行(V2026.12.02.1 测试服实测)。
+for f in "${sql_files[@]}"; do
+  grep -q -i 'sys_rule_version' "$f" || continue
+  uncollated="$(grep -n -i -E 'rule_key[[:space:]]*=|=.*[.]rule_key' "$f" | grep -v -i 'COLLATE' || true)"
+  [ -z "$uncollated" ] || fail "$(basename "$f") 第 $(echo "$uncollated" | cut -d: -f1 | tr '\n' ',' | sed 's/,$//') 行: rule_key 参与比较却未显式 COLLATE（与 sys_rule_version 比较的另一列是 general_ci，会报 Illegal mix of collations）"
+done
+
 if [ "$FAILED" -gt 0 ]; then
   echo "FAIL: 迁移契约校验未通过（$FAILED 项）—— Flyway 会静默跳过非法文件名的迁移，必须修掉" >&2
   exit 1

@@ -9,6 +9,9 @@
 -- 自然键锚定: config_key / code, 无硬编码行 id(INV-MIG-001)。
 
 -- ① 变更前审计留痕(只对现值不是 false 的键写; remark 标明依据)
+-- ⚠️ 比较两侧显式 COLLATE utf8mb4_general_ci: sys_rule_version 建表只钉 CHARSET 未钉 COLLATE(V2026.09.19.5),
+-- MySQL 8 环境默认 0900_ai_ci, 与 sys_config.config_key 的 general_ci 比较会报 "Illegal mix of collations"
+-- (2026-12-02 测试服首跑实测抓出, 同 V2026.11.13.1 的坑); 双侧显式钉死, 跨版本可移植。
 INSERT INTO sys_rule_version (rule_key, old_value, new_value, remark, operator_name)
 SELECT config_key,
        config_value,
@@ -20,8 +23,8 @@ WHERE config_key IN ('perm.superior.see.subordinate', 'perm.org.leader.see.org')
   AND config_value <> 'false'
   AND NOT EXISTS (
     SELECT 1 FROM sys_rule_version rv
-    WHERE rv.rule_key = sys_config.config_key
-      AND rv.operator_name = 'flyway:V2026.12.02.1'
+    WHERE rv.rule_key COLLATE utf8mb4_general_ci = sys_config.config_key COLLATE utf8mb4_general_ci
+      AND rv.operator_name COLLATE utf8mb4_general_ci = 'flyway:V2026.12.02.1' COLLATE utf8mb4_general_ci
   );
 
 -- ② 两键现值钉为 false(缺行不补插: 代码已不读取, 补插只会留下让人以为还能开的死配置)
