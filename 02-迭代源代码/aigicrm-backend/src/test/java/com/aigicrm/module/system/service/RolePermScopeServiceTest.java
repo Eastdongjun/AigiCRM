@@ -110,10 +110,16 @@ class RolePermScopeServiceTest {
                 svc.anchorOf(user("xingzheng"), "customer", "view");
 
         assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG, anchor);
+        // 【PERM-SCOPE-DELTA-20261202】anchorOf 先读生效档位(判断是否按人档)再读锚点: 两次读表都必须确定性排序
         org.mockito.ArgumentCaptor<String> sql = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(jdbc).queryForList(sql.capture(), eq(String.class), eq("xingzheng"), eq("customer"), eq("view"));
-        org.junit.jupiter.api.Assertions.assertTrue(sql.getValue().contains("ORDER BY id ASC"),
-                "锚点读取必须确定性排序: " + sql.getValue());
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).queryForList(sql.capture(), eq(String.class), eq("xingzheng"), eq("customer"), eq("view"));
+        org.junit.jupiter.api.Assertions.assertFalse(sql.getAllValues().isEmpty());
+        for (String s : sql.getAllValues()) {
+            org.junit.jupiter.api.Assertions.assertTrue(s.contains("ORDER BY id ASC"),
+                    "范围/锚点读取必须确定性排序: " + s);
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(
+                sql.getAllValues().stream().anyMatch(s -> s.contains("SELECT anchor")), "其中一次是锚点读取");
     }
 
     /** 范围读取同样带确定性排序(id ASC) */
@@ -231,5 +237,160 @@ class RolePermScopeServiceTest {
                         List.of(Map.of("module", "*", "action", "*", "scopeLevel", "self"))));
         org.junit.jupiter.api.Assertions.assertEquals("SCOPE_WILDCARD_FORBIDDEN", ex.getErrorCode());
         org.mockito.Mockito.verifyNoInteractions(jdbc);
+    }
+
+    // ===== 【PERM-SCOPE-DELTA-20261202】Q2 以人为锚档位恒 OWNER / Q3 三个新档位 / 角色默认范围行 =====
+
+    private RolePermScopeService svc(JdbcTemplate jdbc) {
+        return new RolePermScopeService(jdbc, mock(com.aigicrm.security.PermissionCacheService.class),
+                mock(com.aigicrm.module.system.mapper.SysRuleVersionMapper.class),
+                mock(com.aigicrm.common.auth.PermActionRegistry.class));
+    }
+
+    /** 多角色并集里只要有一档按人(仅本人/直接下级/下级链), anchorOf 恒 OWNER——即使配置行存的是 ORG */
+    @Test
+    void anchorOf_personTierMixedWithOrgTier_returnsOwner() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        // 角色 sales=仅本人, manager=本办事处(及以下); 两个角色的锚点行存的都是 ORG
+        when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of("self"));
+        when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("manager"), eq("customer"), eq("view")))
+                .thenReturn(List.of("office"));
+        when(jdbc.queryForList(contains("SELECT anchor"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of("ORG"));
+        when(jdbc.queryForList(contains("SELECT anchor"), eq(String.class), eq("manager"), eq("customer"), eq("view")))
+                .thenReturn(List.of("ORG"));
+        SecurityUser u = user("sales", "manager");
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                svc.anchorOf(u, "customer", "view"), "并集含按人档 → 按负责人(不把'仅本人'放大成本部门)");
+    }
+
+    /** 纯组织档位并集仍尊重配置的 ORG 锚(按客户归属组织过滤是可选项) */
+    @Test
+    void anchorOf_orgTiersOnly_keepsConfiguredOrgAnchor() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of("region_only"));
+        when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("manager"), eq("customer"), eq("view")))
+                .thenReturn(List.of("office"));
+        when(jdbc.queryForList(contains("SELECT anchor"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of("ORG"));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG,
+                svc.anchorOf(user("sales", "manager"), "customer", "view"));
+    }
+
+    /** 三个按人档位逐个验证: 存量把锚点写成 ORG 也按 OWNER 回 */
+    @Test
+    void anchorOf_eachPersonTierForcesOwner() {
+        for (String tier : List.of("self", "direct", "team")) {
+            JdbcTemplate jdbc = mock(JdbcTemplate.class);
+            RolePermScopeService svc = svc(jdbc);
+            when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("xingzheng"), eq("customer"), eq("view")))
+                    .thenReturn(List.of(tier));
+            when(jdbc.queryForList(contains("SELECT anchor"), eq(String.class), eq("xingzheng"), eq("customer"), eq("view")))
+                    .thenReturn(List.of("ORG"));
+            assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                    svc.anchorOf(user("xingzheng"), "customer", "view"), "档位 " + tier);
+        }
+    }
+
+    /** 未单独配置时回退角色基础范围: 角色是"仅本人"→锚点恒 OWNER(E2-S3 场景) */
+    @Test
+    void anchorOf_unconfiguredRoleWithSelfDataScope_returnsOwner() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        when(jdbc.queryForList(contains("SELECT scope_level"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of());
+        SecurityUser u = user("sales");
+        u.setDataScope("self");
+        u.setDataScopes(List.of("self"));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                svc.anchorOf(u, "customer", "view"));
+        assertEquals("self", svc.effectiveScopeCode(u, "customer", "view"));
+    }
+
+    /** 保存: 按人档位即使请求带 ORG 也落 OWNER; 组织档位保留请求的锚点 */
+    @Test
+    void updateScopes_personTierIgnoresOrgAnchor() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        for (String tier : List.of("self", "direct", "team")) {
+            svc.updateScopes(com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, "sales", List.of(Map.of(
+                    "module", "customer", "action", "view", "scopeLevel", tier, "anchor", "ORG")));
+            verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                    eq("sales"), eq("ROLE"), eq("sales"), eq("customer"), eq("view"), eq(tier), eq("OWNER"));
+        }
+    }
+
+    /** 保存: 三个新档位(本大区·本级/本办事处·本级/本人及直接下级)与"本部门"精确档都放行落库 */
+    @Test
+    void updateScopes_newTiersAccepted() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        // 角色成员 1 在部门 10(办事处 3 之下): 大区/办事处祖先齐全 → 本级档的角色保存面校验通过
+        when(jdbc.queryForList(contains("SELECT u.id"), eq(Long.class), eq("sales"))).thenReturn(List.of(1L));
+        when(jdbc.queryForList(contains("SELECT dept_id FROM sys_user"), eq(Long.class), eq(1L))).thenReturn(List.of(10L));
+        when(jdbc.queryForList(contains("FROM sys_dept WHERE id=?"), eq(10L)))
+                .thenReturn(List.of(Map.of("id", 10L, "parent_id", 3L, "dept_type", 4)));
+        when(jdbc.queryForList(contains("FROM sys_dept WHERE id=?"), eq(3L)))
+                .thenReturn(List.of(Map.of("id", 3L, "parent_id", 2L, "dept_type", 3)));
+        when(jdbc.queryForList(contains("FROM sys_dept WHERE id=?"), eq(2L)))
+                .thenReturn(List.of(Map.of("id", 2L, "parent_id", 1L, "dept_type", 2)));
+        svc.updateScopes(com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, "sales", List.of(
+                Map.of("module", "customer", "action", "view", "scopeLevel", "region_only"),
+                Map.of("module", "customer", "action", "view", "scopeLevel", "office_only", "anchor", "ORG"),
+                Map.of("module", "customer", "action", "edit", "scopeLevel", "direct"),
+                Map.of("module", "customer", "action", "delete", "scopeLevel", "org")));
+        verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                eq("sales"), eq("ROLE"), eq("sales"), eq("customer"), eq("view"), eq("region_only"), eq("OWNER"));
+        verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                eq("sales"), eq("ROLE"), eq("sales"), eq("customer"), eq("view"), eq("office_only"), eq("ORG"));
+        verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                eq("sales"), eq("ROLE"), eq("sales"), eq("customer"), eq("edit"), eq("direct"), eq("OWNER"));
+        verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                eq("sales"), eq("ROLE"), eq("sales"), eq("customer"), eq("delete"), eq("org"), eq("OWNER"));
+    }
+
+    /** 保存: 未知档位码仍拒绝(新档位要先进枚举/词表) */
+    @Test
+    void updateScopes_unknownTierRejected() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        com.aigicrm.common.BusinessException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.aigicrm.common.BusinessException.class, () -> svc.updateScopes("ROLE", "sales",
+                        List.of(Map.of("module", "customer", "action", "view", "scopeLevel", "galaxy"))));
+        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(ex.getMessage()).contains("非法的数据范围"));
+    }
+
+    /** 角色默认范围行: ROLE 级"模块通配+动作通配"放行落库(权限中心默认范围行写的就是它) */
+    @Test
+    void updateScopes_roleWildcardDefaultRowAccepted() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        svc.updateScopes(com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, "sales", List.of(Map.of(
+                "module", "*", "action", "*", "scopeLevel", "dept", "anchor", "OWNER")));
+        verify(jdbc).update(contains("INSERT INTO role_perm_scope"),
+                eq("sales"), eq("ROLE"), eq("sales"), eq("*"), eq("*"), eq("dept"), eq("OWNER"));
+    }
+
+    /** 保存: 按人员配"本办事处·本级"但该人不在任何办事处下(任职部门链查不到) → 400 并说明原因 */
+    @Test
+    void updateScopes_userOfficeOnlyWithoutAncestor_rejected400() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        when(jdbc.queryForList(contains("SELECT dept_id FROM sys_user"), eq(Long.class), eq(40L))).thenReturn(List.of());
+        com.aigicrm.common.BusinessException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.aigicrm.common.BusinessException.class, () -> svc.updateScopes("USER", "40",
+                        List.of(Map.of("module", "customer", "action", "view", "scopeLevel", "office_only"))));
+        org.junit.jupiter.api.Assertions.assertEquals(400, ex.getCode());
+        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(ex.getMessage()).contains("本办事处"));
+        org.mockito.Mockito.verify(jdbc, org.mockito.Mockito.never()).update(
+                org.mockito.ArgumentMatchers.contains("INSERT INTO role_perm_scope"),
+                org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any(),
+                org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any(),
+                org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any(),
+                org.mockito.ArgumentMatchers.<Object>any());
     }
 }

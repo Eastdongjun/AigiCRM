@@ -19,14 +19,33 @@ grep -q "x-perm-epoch" "$UI/utils/request.js" && grep -q "x-perm-epoch" "$MP/uti
 grep -q "markChanged" "$BE/security/PermissionCacheService.java" || fail "① evictAll 未汇聚 markChanged"
 pass "① epoch 消费链(回传/响应头/双端比对/写点汇聚)"
 
-# ---- ② 开关只读契约(锁定决策#8): admin-only 硬校验 + fail-closed 默认 + 前端归一 false ----
-grep -q "ADMIN_ONLY_KEYS" "$BE/module/system/service/SysConfigService.java" || fail "② 缺 admin-only 键集"
+# ---- ② 系统开关下线 + 以人为锚档位契约(PERM-SCOPE-DELTA-20261202 Q1/Q2, 取代原"开关只读"契约) ----
+# 用户口径: 可见范围只来自权限中心显式配置的档位——"上级看下属/组织负责人看本组织"两个系统开关下线;
+#          "仅本人/本人及直接下级/本人及下级"固定按负责人, 不得被 ORG 锚放大成"本部门"。
+grep -q "ADMIN_ONLY_KEYS" "$BE/module/system/service/SysConfigService.java" || fail "② 缺 admin-only 键集(已下线开关的写入守卫)"
 grep -q "该开关仅系统管理员可修改" "$BE/module/system/service/SysConfigService.java" || fail "② 缺 admin-only 拒绝"
-grep -q "getBooleanValue(KEY_SUPERIOR_SEE_SUBORDINATE, false)" "$BE/common/scope/OrgScopeResolver.java" \
-  || fail "② 开关缺 fail-closed 默认 false"
-grep -q "normalizeSwitchValue(configMap\['perm.superior.see.subordinate'\], 'false')" "$UI/views/system/BasicSettings.vue" \
-  || fail "② 前端缺行归一未钉 false"
-pass "② 开关只读(admin-only + fail-closed + 前端归一)"
+grep -q "getBooleanValue(KEY_SUPERIOR_SEE_SUBORDINATE" "$BE/common/scope/OrgScopeResolver.java" \
+  && fail "② 解析器仍在读取已下线的上级开关(开关复活)"
+grep -q "appendSystemLevelScopes" "$BE/common/scope/OrgScopeResolver.java" \
+  && fail "② 解析器仍有系统级开关并集入口(已下线)"
+grep -q "switchFlags" "$BE/common/auth/AuthorizationService.java" \
+  && fail "② 新轨仍在读取系统开关(已下线)"
+grep -q "anyPersonScoped(scopeCodes(req))" "$BE/common/scope/OrgScopeResolver.java" \
+  || fail "② resolveScopeLegacy 缺以人为锚档位的 ORG→OWNER 守卫(Q2; 并集里有一档按人即整体按负责人)"
+grep -q "PERSON_SCOPES.contains(code)" "$BE/module/system/service/RolePermScopeService.java" \
+  && grep -q "effectiveScopes(user, module, action)" "$BE/module/system/service/RolePermScopeService.java" \
+  || fail "② anchorOf 缺以人为锚档位恒 OWNER 守卫(Q2)"
+grep -q 'case LIT_DIRECT ->' "$BE/common/scope/OrgScopeResolver.java" \
+  && grep -q 'case LIT_REGION_ONLY ->' "$BE/common/scope/OrgScopeResolver.java" \
+  && grep -q 'case LIT_OFFICE_ONLY ->' "$BE/common/scope/OrgScopeResolver.java" \
+  || fail "② 解析器缺 本大区/本办事处/本人及直接下级 三个新档位(Q3)"
+# 基本设置不得再渲染这两个开关: 键名只允许出现在"下线剔除清单"那一行(旧配置回包时据此剔除, 不重新渲染)
+retired_hits=$({ grep -n "perm.superior.see.subordinate\|perm.org.leader.see.org" "$UI/views/system/BasicSettings.vue" \
+  | grep -v "RETIRED_SCOPE_SWITCHES = " || true; })
+[ -z "$retired_hits" ] || fail "② 基本设置仍暴露已下线的系统开关: $retired_hits"
+grep -q "RETIRED_SCOPE_SWITCHES.forEach(k => { delete configMap\[k\] })" "$UI/views/system/BasicSettings.vue" \
+  || fail "② 基本设置缺已下线开关的剔除(旧配置回包会把开关重新渲染出来)"
+pass "② 系统开关下线 + 仅本人/下级档固定按负责人(解析器/新轨/锚点/界面四处把口)"
 
 # ---- ③ 双轨守卫契约(WP7): resolveModuleUsers 入口守卫 + 锚点保真 + ObjectProvider 断环 ----
 grep -q "auth.isNewTrack(module)" "$BE/common/scope/OrgScopeResolver.java" || fail "③ resolveModuleUsers 缺双轨守卫"
@@ -113,10 +132,7 @@ grep -q "READ_SWITCH_PREFIX" "$BE/module/system/service/SysConfigService.java" \
   || fail "⑨ SysConfigService 未识别 perm.read.* 变更"
 grep -q "evictReadMode()" "$BE/module/system/service/SysConfigService.java" \
   || fail "⑨ perm.read.* 变更未清读模式缓存"
-grep -q "evictSwitchCache()" "$BE/module/system/service/SysConfigService.java" \
-  || fail "⑨ 范围开关变更未清 30s 开关缓存"
-grep -q "public void evictSwitchCache()" "$BE/common/scope/OrgScopeResolver.java" \
-  || fail "⑨ OrgScopeResolver 缺 evictSwitchCache"
+# 【PERM-SCOPE-DELTA-20261202 Q1】范围开关缓存(evictSwitchCache)随开关下线一并移除, 不再是写点
 pass "⑨ P4.2 写点通知(文件/激励/公海/审批/夹开关 + perm.read 缓存失效)"
 
 # ---- 负例自证: 构造违规内容必须被本契约抓出(防扫描器假绿) ----

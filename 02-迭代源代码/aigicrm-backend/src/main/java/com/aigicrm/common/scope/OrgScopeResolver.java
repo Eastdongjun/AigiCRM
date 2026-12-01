@@ -5,7 +5,6 @@ import com.aigicrm.module.system.entity.SysDept;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
-import com.aigicrm.module.system.service.SysConfigService;
 import com.aigicrm.security.SecurityUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,14 +12,23 @@ import org.springframework.stereotype.Component;
 import java.util.*;
 
 /**
- * 六级数据范围统一解析器（设计文档 §4.2）
- * 输出可见用户集合 U：null=本集团不过滤(all)；空=仅本人；其余=可见 userIds（恒含本人）
+ * 数据范围统一解析器（设计文档 §4.2；档位清单见 {@link com.aigicrm.common.enums.DataScopeType}，共 11 档）。
+ * 输出可见用户集合 U：null=本集团不过滤(all)；空=仅本人；其余=可见 userIds（恒含本人）。
+ *
+ * <p>【PERM-SCOPE-DELTA-20261202 Q1】系统级"上级看下属/组织负责人看本组织"两个开关已下线：
+ * 可见范围只来自显式配置的档位（要下属就配 本人及下级/本人及直接下级），本类不再读取任何系统开关。</p>
  */
 @Component
 @RequiredArgsConstructor
 public class OrgScopeResolver {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_ORG_AND_CHILDREN = "org_and_children";
+    private static final String LIT_REGION_ONLY = "region_only";
+    private static final String LIT_OFFICE_ONLY = "office_only";
+    private static final String LIT_DIRECT = "direct";
+
+    /** 以"人"为锚的档位：本人/直接下级/下级链——这些档位下 ORG 锚点没有意义，恒按负责人解析（Q2：仅本人严格=本人） */
+    private static final java.util.Set<String> PERSON_SCOPES = java.util.Set.of("self", LIT_DIRECT, "team");
 
 
     /** 团队递归上限（manager_id 链） */
@@ -32,16 +40,18 @@ public class OrgScopeResolver {
     public static final int TYPE_OFFICE = 3;
     public static final int TYPE_DEPT = 4;
 
-    /** 系统级开关配置键：直接上级默认可见递归下属链 */
+    /**
+     * 已下线的系统级开关配置键（PERM-SCOPE-DELTA-20261202 Q1）。常量仅保留给配置写入口做 admin-only 守卫
+     * （历史客户端若仍写这两键，非 admin 一律拒绝；写入不再影响任何解析）。
+     */
+    @Deprecated
     public static final String KEY_SUPERIOR_SEE_SUBORDINATE = "perm.superior.see.subordinate";
-    /** 系统级开关配置键：组织负责人默认可见本组织整棵子树 */
+    /** @deprecated 已下线，见 {@link #KEY_SUPERIOR_SEE_SUBORDINATE} */
+    @Deprecated
     public static final String KEY_ORG_LEADER_SEE_ORG = "perm.org.leader.see.org";
 
     /**
-     * 【WP1.4 2026-11-13】上级/负责人开关仅对 view_like 动作生效（锁定决策#8）：
-     * edit/delete/approve/share 等写动作解析时**不追加**开关集合——
-     * "customer|delete=self + 开关开 → 仍不能删下属客户"是验收红线。
-     * export 为只读语义（导出所见即列表所见）计入 view_like。
+     * 动作是否 view_like。保留给调用方判断动作语义（写动作不得被任何"看"类规则放宽）。
      */
     private static final java.util.Set<String> VIEW_LIKE_ACTIONS =
             java.util.Set.of("view", "stats_view", "export", "rank_view");
@@ -51,74 +61,36 @@ public class OrgScopeResolver {
         return action == null || action.isBlank() || VIEW_LIKE_ACTIONS.contains(action);
     }
 
+    /** 档位是否以"人"为锚（仅本人/本人及直接下级/本人及下级） */
+    public static boolean isPersonScoped(String scope) {
+        return scope != null && PERSON_SCOPES.contains(scope);
+    }
+
     private final SysUserMapper userMapper;
     private final SysDeptMapper deptMapper;
-    private final SysConfigService configService;
     private final com.aigicrm.module.system.mapper.SysRoleOrgMapper roleOrgMapper;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
-    /** 开关配置短 TTL 缓存：避免每次数据范围解析都查库（多页面累计卡顿） */
-    private static final long SWITCH_CACHE_TTL_MS = 30_000L;
-    private volatile long switchCacheExpire = 0L;
-    private volatile boolean cachedSuperior = true;
-    private volatile boolean cachedLeader = true;
-
-    /** 读取两个开关（30s 缓存；切换开关最长 30s 生效，与"即时生效"权衡取短 TTL） */
-    private boolean[] readSwitchFlags() {
-        long now = System.currentTimeMillis();
-        if (now >= switchCacheExpire) {
-            synchronized (this) {
-                if (now >= switchCacheExpire) {
-                    // 【G3 2026-09-21 安全默认收敛】配置行缺失/置空时默认 false(收窄):
-                    // 原默认 true 属 fail-open——配置丢失时"上级可见下属链/负责人可见组织子树"静默开启。
-                    // 现行为"显式开启才放宽"; 两键在用环境应显式配置 true。
-                    cachedSuperior = configService.getBooleanValue(KEY_SUPERIOR_SEE_SUBORDINATE, false);
-                    cachedLeader = configService.getBooleanValue(KEY_ORG_LEADER_SEE_ORG, false);
-                    switchCacheExpire = now + SWITCH_CACHE_TTL_MS;
-                }
-            }
-        }
-        return new boolean[]{cachedSuperior, cachedLeader};
-    }
-
-    /** 【WP3 2026-11-13】开关旗标单一源公开访问(新内核 AuthorizationService 与旧解析器共用, 不复制实现) */
-    public boolean[] switchFlags() {
-        return readSwitchFlags();
-    }
-
-    /** 【P4.2 2026-11-27】配置写点调用：开关改动后下一次解析立刻读库，不吃 30s 旧缓存。 */
-    public void evictSwitchCache() {
-        synchronized (this) {
-            switchCacheExpire = 0L;
-        }
-    }
-
-    /** 解析当前用户可见 userIds（恒含本人；all 返回 null） */
+    /** 解析当前用户可见 userIds（恒含本人；all 返回 null）；不再叠加任何系统级开关 */
     /** @return empty=all（不过滤），of(list)=可见 userIds（list 可为空=无人可见） */
     public Optional<List<Long>> resolve(SecurityUser user) {
         if (user == null) return Optional.of(List.of());
         List<String> scopes = user.getDataScopes();
-        Optional<List<Long>> base;
         if (scopes != null && scopes.size() > 1) {
-            base = resolveUnion(user, scopes);
-        } else {
-            base = resolveSingle(user, user.getDataScope() != null ? user.getDataScope() : "self");
+            return resolveUnion(user, scopes);
         }
-        if (base.isEmpty()) return Optional.empty(); // all
-        return appendSystemLevelScopes(user, base.get());
+        return resolveSingle(user, user.getDataScope() != null ? user.getDataScope() : "self");
     }
 
-    /** 按指定范围 code 解析可见 userIds（empty=全部；含系统级开关）——每模块/动作独立范围 */
+    /** 按指定范围 code 解析可见 userIds（empty=全部）——每模块/动作独立范围；不再叠加系统级开关 */
     public Optional<List<Long>> resolveScope(SecurityUser user, String scope) {
         return resolveScope(user, scope, "view");
     }
 
-    /** 【WP1.4】带动作版: 系统开关仅 view_like 动作追加（写动作不放宽） */
+    /** 带动作版（动作参数保留给调用方语义；解析本身只看档位） */
     public Optional<List<Long>> resolveScope(SecurityUser user, String scope, String action) {
         if (user == null || scope == null) return Optional.of(List.of());
-        Optional<List<Long>> base = resolveSingle(user, scope);
-        if (base.isEmpty()) return Optional.empty(); // all
-        return appendSystemLevelScopes(user, base.get(), action);
+        return resolveSingle(user, scope);
     }
 
     // ==================== 统一数据访问层入口(批② 2026-08-10) ====================
@@ -126,7 +98,7 @@ public class OrgScopeResolver {
     /**
      * 【权限矩阵统一消费入口 2026-09-19】按模块解析查看范围(OWNER 锚点)。
      * 优先级: role_perm_scope (module, view) 显式配置(USER>POSITION>ROLE, 精确>通配)
-     * → 未配置回退角色 dataScope 默认(多角色并集+系统开关)。
+     * → 未配置回退角色 dataScope 默认(多角色并集; 不叠加系统开关——PERM-SCOPE-DELTA-20261202 Q1 已下线)。
      * 供以"负责人"维度过滤数据的模块(学分/提醒/审批/公海等)统一接入权限矩阵,
      * 使系统设置→权限管理勾选的范围对本模块立即生效(变更走 evictAll+permVersion 自愈)。
      *
@@ -195,7 +167,7 @@ public class OrgScopeResolver {
     /**
      * 统一解析: 列表/统计/单条判定共用。
      * OWNER 锚点 → visibleUserIds(负责人集合, null=全部); ORG 锚点 → visibleDeptIds(部门集合)。
-     * 多角色并集; 任一 all → 全量; 系统开关仅 OWNER 锚点生效(ORG 由部门树天然覆盖)。
+     * 多角色并集; 任一 all → 全量; 以"人"为锚的档位(self/direct/team)即使带 ORG 锚也按负责人解析(Q2)。
      * 【A6 2026-10-20 审计】ORG 锚点同时把 visibleDeptIds 展开为部门下在职用户集(deleted=0,status=1)
      * 写入 visibleUserIds——旧实现固定 List.of(), 使按负责人维度消费 ScopeDecision 的链路
      * (CustomerService.getCurrentScopeUserIds → 统计 applyCustomerScope/applyFileScope)在管理员
@@ -229,15 +201,28 @@ public class OrgScopeResolver {
     }
 
     /**
-     * 【P1-6 三轮修复 2026-11-13】强制旧轨解析(绕过双轨守卫)——供对账工具使用:
+     * 【PERM-SCOPE-DELTA-20261202 Q2】强制旧轨解析(绕过双轨守卫)——供对账工具使用:
      * 切 new 后 resolveScope 已走新轨, 对账若再用它当"旧轨"则 diffCount=0 是假象;
      * 对账必须显式调本方法才能拿到真正的旧轨基线。
+     * 以"人"为锚的档位(仅本人/直接下级/下级链)即使请求带 ORG 锚也按负责人解析——
+     * 否则 ORG 锚会把"仅本人"放大成"本部门"(E2-S3 实测)，单一出口守住 Q2 语义。
      */
     public ScopeDecision resolveScopeLegacy(ScopeRequest req) {
         if (req == null || req.getUser() == null) return ScopeDecision.none();
         ScopeRequest.AnchorType anchor = req.getAnchor() != null ? req.getAnchor() : ScopeRequest.AnchorType.OWNER;
+        // 并集里只要有一档按人就整体按负责人: ORG 锚下"仅本人"只能退化成"本人所在部门", 会放大成同部门可见
+        if (anchor == ScopeRequest.AnchorType.ORG && anyPersonScoped(scopeCodes(req))) {
+            anchor = ScopeRequest.AnchorType.OWNER;
+        }
         if (anchor == ScopeRequest.AnchorType.ORG) return resolveLegacyOrg(req);
         return resolveLegacyOwner(req);
+    }
+
+    private boolean anyPersonScoped(List<String> codes) {
+        for (String code : codes) {
+            if (isPersonScoped(code)) return true;
+        }
+        return false;
     }
 
     private ScopeDecision resolveLegacyOrg(ScopeRequest req) {
@@ -259,8 +244,7 @@ public class OrgScopeResolver {
         SecurityUser user = req.getUser();
         List<Long> visible = null;
         for (String scope : scopeCodes(req)) {
-            // 【WP1.4】动作贯通: 写动作不追加上级/负责人开关
-            java.util.Optional<List<Long>> partOpt = resolveScope(user, scope, req.getAction());
+            Optional<List<Long>> partOpt = resolveSingle(user, scope);
             if (partOpt.isEmpty()) { visible = null; break; }
             List<Long> part = partOpt.get();
             if (visible == null) visible = new ArrayList<>(part);
@@ -378,12 +362,36 @@ public class OrgScopeResolver {
             case "custom" -> resolveCustomScope(user);
             case "region" -> resolveAncestorScope(user, TYPE_REGION);
             case "office" -> resolveAncestorScope(user, TYPE_OFFICE);
+            // 【PERM-SCOPE-DELTA-20261202】"本级"档: 只取该类型祖先部门本身(不含其子树)
+            case LIT_REGION_ONLY -> resolveAncestorOnlyScope(user, TYPE_REGION);
+            case LIT_OFFICE_ONLY -> resolveAncestorOnlyScope(user, TYPE_OFFICE);
             case "dept", "dept_and_children", LIT_ORG_AND_CHILDREN -> resolveDeptTreeScope(user, scope);
             case "org" -> resolveOwnDept(user);
             case "team" -> resolveTeamScope(user);
+            // 直接下级: 本人部门 + 直接下级所在部门
+            case LIT_DIRECT -> resolveDirectScope(user);
             case "self" -> resolveOwnDept(user);
             default -> resolveOwnDept(user);
         };
+    }
+
+    private List<Long> resolveAncestorOnlyScope(SecurityUser user, int type) {
+        Long deptId = user.getDeptId();
+        Long anchor = deptId == null ? null : findAncestorOfType(deptId, type);
+        // 与 region/office 同口径 fail-closed: 无该类型祖先 → 不可见
+        return anchor == null ? List.of() : List.of(anchor);
+    }
+
+    private List<Long> resolveDirectScope(SecurityUser user) {
+        Long deptId = user.getDeptId();
+        if (deptId == null) return List.of();
+        Set<Long> deptIds = new LinkedHashSet<>();
+        for (Long sub : directReportsOf(user.getUserId())) {
+            SysUser u = userMapper.selectById(sub);
+            if (u != null && u.getDeptId() != null) deptIds.add(u.getDeptId());
+        }
+        deptIds.add(deptId); // 恒含本人部门
+        return new ArrayList<>(deptIds);
     }
 
     private List<Long> resolveOwnDept(SecurityUser user) {
@@ -450,66 +458,6 @@ public class OrgScopeResolver {
         return new ArrayList<>(acc);
     }
 
-    /**
-     * 【系统级默认规则 2026-08-07】在数据范围基础上并集追加系统开关集合：
-     * <ul>
-     *   <li>开关1 KEY_SUPERIOR_SEE_SUBORDINATE（默认开）：直接上级默认可见递归下属链（≤5层，复用 resolveTeam）。</li>
-     *   <li>开关2 KEY_ORG_LEADER_SEE_ORG（默认开）：组织负责人（任意层级 leader_id=本人）默认可见本组织整棵子树。</li>
-     * </ul>
-     * base 为 null（全量不过滤）时原样返回；供旁路（激励/客户统计的本地分支）显式调用以统一生效。
-     * 【WP1.4 2026-11-13】本重载为存量查看路径兼容入口（按 view_like 处理）；带动作的解析
-     * 走 {@link #appendSystemLevelScopes(SecurityUser, Collection, String)}——写动作不追加开关。
-     */
-    public Optional<List<Long>> appendSystemLevelScopes(SecurityUser user, Collection<Long> base) {
-        return appendSystemLevelScopes(user, base, "view");
-    }
-
-    /**
-     * 【WP1.4 2026-11-13】带动作语义的系统开关追加：仅 view_like 动作生效（锁定决策#8）。
-     * 写动作(edit/delete/approve/share...)恒不追加——开关只放宽"看"，不放宽"改"。
-     */
-    public Optional<List<Long>> appendSystemLevelScopes(SecurityUser user, Collection<Long> base, String action) {
-        if (base == null) return Optional.empty();
-        if (user == null || user.getUserId() == null) return Optional.of(new ArrayList<>(base));
-        if (configService == null) return Optional.of(new ArrayList<>(base)); // 防御（测试匿名子类）
-        if (!isViewLikeAction(action)) return Optional.of(new ArrayList<>(base)); // 写动作 fail-closed: 开关不生效
-
-        boolean[] switches = readSwitchFlags();
-        boolean superiorOn = switches[0];
-        boolean leaderOn = switches[1];
-        if (!superiorOn && !leaderOn) return Optional.of(new ArrayList<>(base));
-
-        Set<Long> merged = new LinkedHashSet<>(base);
-        Long userId = user.getUserId();
-        // 开关1：team 范围已含整条链，守卫避免重复解析
-        if (superiorOn && !isTeamScoped(user)) merged.addAll(resolveTeam(userId));
-        // 开关2：组织负责人子树
-        if (leaderOn) merged.addAll(resolveLedOrgs(userId));
-        return Optional.of(new ArrayList<>(merged));
-    }
-
-    /** 用户是否已按 team 范围解析（此时开关1 的集合已含在 base，无需重复查询） */
-    private boolean isTeamScoped(SecurityUser user) {
-        return "team".equals(user.getDataScope())
-                || (user.getDataScopes() != null && user.getDataScopes().contains("team"));
-    }
-
-    /** 本人负责的组织（任意层级 leader_id=本人）整棵子树全部用户 */
-    private List<Long> resolveLedOrgs(Long userId) {
-        List<Long> roots = deptMapper.selectList(new LambdaQueryWrapper<SysDept>()
-                        .eq(SysDept::getLeaderId, userId)
-                        .eq(SysDept::getStatus, 1))
-                .stream().map(SysDept::getId).toList();
-        Set<Long> deptIds = new LinkedHashSet<>();
-        for (Long root : roots) {
-            if (root == null) continue; // 脏数据防御
-            collectSubtree(root, deptIds); // 环保护 + Set 天然去重
-        }
-        List<Long> u = usersInDepts(deptIds);
-        if (!u.contains(userId)) u.add(userId);
-        return u;
-    }
-
     /** 多角色并集合并（逐 code 各自解析；任一角色为 all → 本集团不过滤） */
     private Optional<List<Long>> resolveUnion(SecurityUser user, List<String> scopes) {
         Set<Long> merged = new LinkedHashSet<>();
@@ -533,6 +481,9 @@ public class OrgScopeResolver {
             case "custom": return Optional.of(resolveCustom(user, userId));
             case "region": return Optional.of(resolveByAncestorType(userId, deptId, TYPE_REGION));
             case "office": return Optional.of(resolveByAncestorType(userId, deptId, TYPE_OFFICE));
+            // 【PERM-SCOPE-DELTA-20261202】"本级"档: 只看直接挂在该层级部门上的人(不含其下属办事处/部门)
+            case LIT_REGION_ONLY: return Optional.of(resolveByAncestorTypeOnly(userId, deptId, TYPE_REGION));
+            case LIT_OFFICE_ONLY: return Optional.of(resolveByAncestorTypeOnly(userId, deptId, TYPE_OFFICE));
             case "dept": return Optional.of(resolveDeptTree(userId, deptId));
             // 【修复 2026-08-10 P2-03】dept_and_children 是 V7 注释允许值, 此前落入 default 静默降级 self;
             // 与 applyDataScope 的 dept_and_children 分支同语义(本部门及子部门)
@@ -542,9 +493,38 @@ public class OrgScopeResolver {
             // org=仅本部门（不含子级）。组织管理员升级路径仍产出 org_and_children，必须可解析。
             case LIT_ORG_AND_CHILDREN: return Optional.of(resolveOrgAndChildren(user, userId, deptId));
             case "org": return Optional.of(resolveDeptOnly(userId, deptId));
+            // 本人及直接下级(只 1 层)
+            case LIT_DIRECT: return Optional.of(resolveDirect(userId));
             case "self":
             default: return Optional.of(List.of(userId));
         }
+    }
+
+    /** 该类型祖先部门(不含子树)内的在职用户——"本大区"/"本办事处"本级档; 无祖先 fail-closed 仅本人 */
+    private List<Long> resolveByAncestorTypeOnly(Long userId, Long deptId, int targetType) {
+        if (deptId == null) return List.of(userId);
+        Long anchor = findAncestorOfType(deptId, targetType);
+        if (anchor == null) return List.of(userId);
+        List<Long> u = usersInDepts(new LinkedHashSet<>(List.of(anchor)));
+        if (!u.contains(userId)) u.add(userId);
+        return u;
+    }
+
+    /** 本人 + 直接汇报给本人的人(manager_id=本人, 在职启用)——只 1 层 */
+    private List<Long> resolveDirect(Long userId) {
+        Set<Long> result = new LinkedHashSet<>();
+        result.addAll(directReportsOf(userId));
+        result.add(userId);
+        return new ArrayList<>(result);
+    }
+
+    private List<Long> directReportsOf(Long userId) {
+        if (userId == null) return List.of();
+        return userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                        .eq(SysUser::getManagerId, userId)
+                        .eq(SysUser::getDeleted, 0)
+                        .eq(SysUser::getStatus, 1))
+                .stream().map(SysUser::getId).toList();
     }
 
     /** 仅本部门（不含子级）—— 旧码 org 语义 */

@@ -33,11 +33,22 @@ public class RolePermScopeService {
     private static final String LIT_ACTION = "action";
     private static final String LIT_X = "权限范围配置读取失败，暂不可用";
     private static final String LIT_WILDCARD = "*";
+    private static final String LIT_REGION_ONLY = "region_only";
+    private static final String LIT_OFFICE_ONLY = "office_only";
+    private static final String LIT_DIRECT = "direct";
+    private static final String LIT_TEAM = "team";
+    private static final String LIT_SELF = "self";
 
-
-    /** 合法范围级别(与 DataScopeType 主码一致; dept_and_children 为 V7 注释遗留值, 解析器按 dept 语义降级) */
+    /**
+     * 合法范围级别（与 DataScopeType 的 11 档一致; dept_and_children/org_and_children 为历史遗留值,
+     * 解析器按 dept/org_and_children 语义处理）。档位清单以 DataScopeType 为单一源，这里只做白名单。
+     */
     private static final java.util.Set<String> VALID_SCOPES = java.util.Set.of(
-            "all", LIT_CUSTOM, LIT_REGION, LIT_OFFICE, "dept", "dept_and_children", "org", "org_and_children", "team", "self");
+            "all", LIT_CUSTOM, LIT_REGION, LIT_REGION_ONLY, LIT_OFFICE, LIT_OFFICE_ONLY,
+            "dept", "dept_and_children", "org", "org_and_children", LIT_TEAM, LIT_DIRECT, LIT_SELF);
+
+    /** 以"人"为锚的档位：保存时锚点恒为 OWNER（Q2：仅本人严格=本人，ORG 锚会把它放大成本部门） */
+    private static final java.util.Set<String> PERSON_SCOPES = java.util.Set.of(LIT_SELF, LIT_DIRECT, LIT_TEAM);
 
     /** 短 TTL 本地缓存(30s): effectiveScopes 在 canView/canEdit/canDelete 热路径上, 避免每判定 1 条 JDBC */
     private static final long CACHE_TTL_MS = 30_000L;
@@ -310,9 +321,16 @@ public class RolePermScopeService {
         return widest.getCode();
     }
 
-    /** 模块级锚点: 配置行 anchor 列(OWNER/ORG), 未配置默认 OWNER(批②: 客户模块可配 ORG) */
+    /** 模块级锚点: 配置行 anchor 列(OWNER/ORG), 未配置默认 OWNER(批②: 客户模块可配 ORG)。
+     *  【PERM-SCOPE-DELTA-20261202 Q2】生效档位里只要有一档以"人"为锚(仅本人/直接下级/下级链)就恒返回 OWNER——
+     *  ORG 锚按客户归属部门过滤, 会把"仅本人"放大成"本部门"(E2-S3 实测); 多角色并集里混有一档按人也不例外
+     *  (并集无法同时表达"部门 ∈ X 或 负责人 ∈ Y", 按负责人解析是唯一不放大"仅本人"的选择)。
+     *  单一出口: 列表/单条判定/统计/预览都经这里取锚, 解析器 resolveScopeLegacy 另有同口径守卫兜底。 */
     public ScopeRequest.AnchorType anchorOf(SecurityUser user, String module, String action) {
         if (user == null) return ScopeRequest.AnchorType.OWNER;
+        for (String code : effectiveScopes(user, module, action)) {
+            if (PERSON_SCOPES.contains(code)) return ScopeRequest.AnchorType.OWNER;
+        }
         // 【批③】优先内存配置(登录装载)
         ScopeRequest.AnchorType memoryAnchor = anchorFromMemory(user, module, action);
         if (memoryAnchor != null) return memoryAnchor;
@@ -456,14 +474,19 @@ public class RolePermScopeService {
             throw new com.aigicrm.common.BusinessException(400,
                     "该档位(" + axisKey + ")后端未消费，禁止配置——请选择有效的功能×范围档");
         }
-        // 【WP1.3 2026-11-13 fail-closed】USER 级 region/office 档写入面拦截
-        if (ScopeConfig.ASSIGNEE_USER.equals(assigneeType)
-                && (LIT_REGION.equals(scope) || LIT_OFFICE.equals(scope))) {
+        // 【WP1.3 2026-11-13 fail-closed】USER 级 大区/办事处(及以下/本级) 档写入面拦截
+        if (ScopeConfig.ASSIGNEE_USER.equals(assigneeType) && isAncestorScope(scope)) {
             validateUserAncestorScope(assigneeKey, scope);
         }
-        String anchor = cfg.get(LIT_ANCHOR) != null ? cfg.get(LIT_ANCHOR).toString() : LIT_OWNER;
-        if (!LIT_OWNER.equalsIgnoreCase(anchor) && !"ORG".equalsIgnoreCase(anchor)) {
-            throw new com.aigicrm.common.BusinessException("非法的范围锚点取值: " + anchor);
+        String anchor;
+        if (PERSON_SCOPES.contains(scope)) {
+            // 【PERM-SCOPE-DELTA-20261202 Q2】以人为锚的档位锚点恒 OWNER(忽略请求里的 ORG, 界面也不再提供选择)
+            anchor = LIT_OWNER;
+        } else {
+            anchor = cfg.get(LIT_ANCHOR) != null ? cfg.get(LIT_ANCHOR).toString() : LIT_OWNER;
+            if (!LIT_OWNER.equalsIgnoreCase(anchor) && !"ORG".equalsIgnoreCase(anchor)) {
+                throw new com.aigicrm.common.BusinessException("非法的范围锚点取值: " + anchor);
+            }
         }
         // role_code 列同步写(兼容 V7 查询/回滚窗口)
         String roleCode = ScopeConfig.ASSIGNEE_ROLE.equals(assigneeType) ? assigneeKey : "";
@@ -493,11 +516,22 @@ public class RolePermScopeService {
         validateRoleScopeForSave(assigneeType, assigneeKey, scope);
     }
 
+    /** 依赖"大区/办事处祖先"的档位(本级与及以下) */
+    private static boolean isAncestorScope(String scope) {
+        return LIT_REGION.equals(scope) || LIT_REGION_ONLY.equals(scope)
+                || LIT_OFFICE.equals(scope) || LIT_OFFICE_ONLY.equals(scope);
+    }
+
+    /** 该档位要求的祖先部门类型: 大区=2 / 办事处=3 */
+    private static int ancestorTypeOf(String scope) {
+        return (LIT_REGION.equals(scope) || LIT_REGION_ONLY.equals(scope)) ? 2 : 3;
+    }
+
     private void validateUserAncestorScope(String assigneeKey, String scope) {
-        // 【WP1.3 2026-11-13 fail-closed】USER 级 region/office 档写入面拦截:
+        // 【WP1.3 2026-11-13 fail-closed】USER 级 大区/办事处(及以下/本级) 档写入面拦截:
         // 目标用户任职组织无对应 dept_type 祖先(大区=2/办事处=3)时拒绝配置(400)——
         // 否则运行时解析 fail-closed 返回空集, 勾了等于没勾("配置成功但不生效"体验)
-        int wantType = LIT_REGION.equals(scope) ? 2 : 3;
+        int wantType = ancestorTypeOf(scope);
         if (!userHasAncestorOfType(assigneeKey, wantType)) {
             throw new com.aigicrm.common.BusinessException(400, wantType == 2
                     ? "该用户不在任何大区下，无法配置“本大区”范围"
@@ -527,12 +561,15 @@ public class RolePermScopeService {
             case "all": return "ALL";
             case LIT_CUSTOM: return "CUSTOM";
             case LIT_REGION: return "MY_REGION_SUB";
+            case LIT_REGION_ONLY: return "MY_REGION";
             case LIT_OFFICE: return "MY_OFFICE_SUB";
+            case LIT_OFFICE_ONLY: return "MY_OFFICE";
             case "dept":
             case "dept_and_children":
             case "org_and_children": return "MY_DEPT_SUB";
             case "org": return "MY_DEPT";
-            case "team": return "MY_TEAM";
+            case LIT_TEAM: return "MY_TEAM";
+            case LIT_DIRECT: return "MY_DIRECT_REPORTS";
             default: return "SELF";
         }
     }
@@ -673,11 +710,11 @@ public class RolePermScopeService {
                 throw new BusinessException(400, "DATA_SCOPE_INVALID", "自定义范围需先在角色管理中选择组织");
             }
         }
-        if (LIT_REGION.equals(scope) || LIT_OFFICE.equals(scope)) {
-            int wantType = LIT_REGION.equals(scope) ? 2 : 3;
+        if (isAncestorScope(scope)) {
+            int wantType = ancestorTypeOf(scope);
             if (!roleHasMemberWithAncestor(assigneeKey, wantType)) {
                 throw new BusinessException(400, "DATA_SCOPE_INVALID",
-                        "该角色成员均无" + (LIT_REGION.equals(scope) ? "大区" : "办事处")
+                        "该角色成员均无" + (wantType == 2 ? "大区" : "办事处")
                                 + "归属，无法配置该范围（请改用自定义/全部或先调整组织）");
             }
         }

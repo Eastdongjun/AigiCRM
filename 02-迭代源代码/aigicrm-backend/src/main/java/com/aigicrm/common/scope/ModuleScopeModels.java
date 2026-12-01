@@ -1,0 +1,189 @@
+package com.aigicrm.common.scope;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 数据范围模型 → 哪些模块/档位槽走哪种模型的单一源（PERM-SCOPE-DELTA-20261202 Q4）。
+ *
+ * <p>并非所有模块都走"11 档"：公海按池名单、激励记录按专项授权、文件按文件夹权限。
+ * 同一模块里不同的码也可以走不同模型（四项激励统计 {@code incentive:stats_view} 是独立档位，
+ * 激励记录本身却是专项授权），所以模型分两层登记：
+ * <ul>
+ *   <li>模块层 {@code MODEL_OF_MODULE}：给"我的数据范围"展示用（按模块的 view 档）；</li>
+ *   <li>档位槽层 {@code MODEL_OF_SLOT}（module:action）：给权限中心按码决定"给不给档位下拉"，
+ *       与 PermCenterService.SCOPE_TARGETS 一一对应（ModuleScopeModelsTest 对账）。</li>
+ * </ul>
+ * 前端(PC/小程序)渲染"我的数据范围"、权限中心决定某行给不给档位下拉，都以本类为准，不在各端写死模块清单。</p>
+ */
+public final class ModuleScopeModels {
+
+    /** 走 11 档配置 */
+    public static final String TIER = "tier";
+    /** 按公海池名单（每个池单独配可见部门/角色/人） */
+    public static final String POOL = "pool";
+    /** 按激励专项授权（查看已分享/查看全部/可编辑/可删除，按人授权） */
+    public static final String GRANT = "grant";
+    /** 按文件夹权限（文件可见性由文件夹授权决定，不按组织档位） */
+    public static final String FOLDER = "folder";
+
+    /**
+     * 文件授权"相对范围"的档位词表（由宽到窄；PERM-SCOPE-DELTA-20261202 Q3 备注）。
+     *
+     * <p>文件域的类型默认授权/例外授权仍是经典 4 档 + "不限"({@link #FILE_SCOPE_LEVEL_ALL} 或 null)。
+     * 解析与 11 档共用同一个 OrgScopeResolver(同码同义)，所以文案直接取 DataScopeType 的标签(dept=本部门及以下)。
+     * 放开到全部档位要先加宽 biz_folder_type_default.scope_level(VARCHAR(10) 放不下 region_only)并做文件域回归，
+     * 在 Owner 裁决前不要往这里加档位。</p>
+     */
+    public static final List<String> FILE_RELATIVE_LEVELS = List.of("region", "office", "dept", "self");
+    /** 文件授权"不限数据范围"的档位码（旧表存 null，新表 RELATIVE 不收它） */
+    public static final String FILE_SCOPE_LEVEL_ALL = "all";
+
+    private static final Map<String, String> MODEL_OF_MODULE = new LinkedHashMap<>();
+    private static final Map<String, String> MODEL_OF_SLOT = new LinkedHashMap<>();
+    private static final Map<String, String> LABEL_OF_MODEL = new LinkedHashMap<>();
+    /** 模块的中文名（"我的数据范围"按模块展示用，三端同源） */
+    private static final Map<String, String> LABEL_OF_MODULE = new LinkedHashMap<>();
+
+    static {
+        // 模块层(展示口径): 统计看板跟随客户查看的档(WP1.5: (statistics,view) 档已退役, 统计按来源动作过滤)
+        MODEL_OF_MODULE.put("customer", TIER);
+        MODEL_OF_MODULE.put("reminder", TIER);
+        MODEL_OF_MODULE.put("approval", TIER);
+        MODEL_OF_MODULE.put("task", TIER);
+        MODEL_OF_MODULE.put("score", TIER);
+        MODEL_OF_MODULE.put("statistics", TIER);
+        MODEL_OF_MODULE.put("file", FOLDER);
+        MODEL_OF_MODULE.put("sea", POOL);
+        MODEL_OF_MODULE.put("incentive", GRANT);
+
+        LABEL_OF_MODULE.put("customer", "客户");
+        LABEL_OF_MODULE.put("reminder", "提醒");
+        LABEL_OF_MODULE.put("approval", "审批");
+        LABEL_OF_MODULE.put("task", "任务");
+        LABEL_OF_MODULE.put("score", "学分");
+        LABEL_OF_MODULE.put("statistics", "统计看板");
+        LABEL_OF_MODULE.put("file", "文件");
+        LABEL_OF_MODULE.put("sea", "公海");
+        LABEL_OF_MODULE.put("incentive", "激励");
+
+        // 档位槽层(配置口径): 与 PermCenterService.SCOPE_TARGETS 的 (module, action) 一一对应
+        for (String action : new String[]{"view", "edit", "delete", "finance_edit"}) {
+            MODEL_OF_SLOT.put(slot("customer", action), TIER);
+        }
+        MODEL_OF_SLOT.put(slot("reminder", "view"), TIER);
+        MODEL_OF_SLOT.put(slot("approval", "view"), TIER);
+        MODEL_OF_SLOT.put(slot("task", "view"), TIER);
+        MODEL_OF_SLOT.put(slot("system", "view"), TIER);
+        MODEL_OF_SLOT.put(slot("score", "view"), TIER);
+        // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】两码共用 (incentive, stats_view) 独立档位
+        MODEL_OF_SLOT.put(slot("incentive", "stats_view"), TIER);
+        // 【法布施一期 2026-11-15】团队统计独立档
+        MODEL_OF_SLOT.put(slot("fabushi", "stats_view"), TIER);
+        MODEL_OF_SLOT.put(slot("sea", "view"), POOL);
+
+        LABEL_OF_MODEL.put(POOL, "按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）");
+        LABEL_OF_MODEL.put(GRANT, "按激励专项授权（在「激励授权」面板按人配置）");
+        LABEL_OF_MODEL.put(FOLDER, "按文件夹权限（在「文件夹权限」面板按文件夹配置）");
+    }
+
+    private ModuleScopeModels() {
+    }
+
+    private static String slot(String module, String action) {
+        return module + ":" + action;
+    }
+
+    /**
+     * 某档位槽的范围模型：槽层登记优先，其次模块层，都未登记按 11 档处理。
+     * action 传 null 表示只问模块层（展示口径）。
+     */
+    public static String modelOf(String module, String action) {
+        if (module == null) return TIER;
+        String model = action == null ? null : MODEL_OF_SLOT.get(slot(module, action));
+        if (model == null) model = MODEL_OF_MODULE.get(module);
+        return model != null ? model : TIER;
+    }
+
+    /** 某模块的范围模型（展示口径） */
+    public static String modelOf(String module) {
+        return modelOf(module, null);
+    }
+
+    /** 该 (module, action) 是否在槽层显式登记——新增范围消费槽必须同时登记模型 */
+    public static boolean hasSlot(String module, String action) {
+        return module != null && action != null && MODEL_OF_SLOT.containsKey(slot(module, action));
+    }
+
+    /** 模块层 + 槽层 的扁平映射（键为模块名或 "module:action"；/auth/info 下发给双端） */
+    public static Map<String, String> asMap() {
+        Map<String, String> out = new LinkedHashMap<>(MODEL_OF_MODULE);
+        out.putAll(MODEL_OF_SLOT);
+        return out;
+    }
+
+    /** 模块层映射（"我的数据范围"按模块展示的清单与顺序） */
+    public static Map<String, String> moduleModels() {
+        return new LinkedHashMap<>(MODEL_OF_MODULE);
+    }
+
+    /** 模块 → 中文名（与 moduleModels() 同键同序） */
+    public static Map<String, String> moduleLabels() {
+        return new LinkedHashMap<>(LABEL_OF_MODULE);
+    }
+
+    /** 某模块的中文名；未登记回模块码 */
+    public static String moduleLabel(String module) {
+        String label = module == null ? null : LABEL_OF_MODULE.get(module);
+        return label != null ? label : module;
+    }
+
+    /** 模型 → 给管理员看的说明（非 11 档模型才有） */
+    public static Map<String, String> labels() {
+        return new LinkedHashMap<>(LABEL_OF_MODEL);
+    }
+
+    /** 11 档清单（声明序即宽松度降序），供权限中心下拉与双端文案使用；orgSelectable=该档位要勾选组织(自定义组织) */
+    public static List<Map<String, Object>> tiers() {
+        return java.util.Arrays.stream(com.aigicrm.common.enums.DataScopeType.activeTiers())
+                .map(t -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("value", t.getCode());
+                    m.put("label", t.getLabel());
+                    m.put("description", t.getDescription());
+                    m.put("anchorOptional", t.isAnchorOptional());
+                    m.put("orgSelectable", t == com.aigicrm.common.enums.DataScopeType.CUSTOM);
+                    return m;
+                })
+                .toList();
+    }
+
+    /**
+     * 兜底档位码：未传/未知档位时后端解析采用的档（{@link com.aigicrm.common.enums.DataScopeType#fromCode}），
+     * 须与 sys_role.data_scope 的库默认一致。新建角色不带档位时由它兜底，前端不自己写默认档位码。
+     */
+    public static String defaultTier() {
+        return com.aigicrm.common.enums.DataScopeType.fromCode(null).getCode();
+    }
+
+    /** 文件授权可选的相对范围(含"不限")，由宽到窄；unlimited=true 表示不限数据范围(旧表落 null)。供文件权限面板下拉使用 */
+    public static List<Map<String, Object>> fileRelativeLevelOptions() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        out.add(levelOption(FILE_SCOPE_LEVEL_ALL, com.aigicrm.common.enums.DataScopeType.ALL, true));
+        for (String code : FILE_RELATIVE_LEVELS) {
+            out.add(levelOption(code, com.aigicrm.common.enums.DataScopeType.fromCode(code), false));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> levelOption(String code, com.aigicrm.common.enums.DataScopeType tier, boolean unlimited) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("value", code);
+        m.put("label", tier.getLabel());
+        m.put("description", tier.getDescription());
+        m.put("unlimited", unlimited);
+        return m;
+    }
+}

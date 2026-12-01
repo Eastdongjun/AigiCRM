@@ -136,6 +136,16 @@ class KernelScopeTest {
     }
 
     @Test
+    void resolver_directReports_onlyOneLevel() {
+        // 【PERM-SCOPE-DELTA-20261202 Q3】本人及直接下级: 只取 manager_id=本人 的一层(8), 8 的下级(9)不算, 也不再往下查
+        when(jdbc.queryForList(contains("manager_id = ?"), eq(Long.class), eq(7L))).thenReturn(List.of(8L));
+        ScopeSpecResolver r = resolver();
+        GrantReader.GrantRow row = new GrantReader.GrantRow("MY_DIRECT_REPORTS", "OWNER", "ROLE", "sales");
+        assertEquals(Set.of(7L, 8L), r.resolve(su(7L, List.of(), null), row).getOwnerIds());
+        verify(jdbc, never()).queryForList(anyString(), eq(Long.class), eq(8L));
+    }
+
+    @Test
     void resolver_unknownScopeType_failClosedEmpty() {
         ScopeSpecResolver r = resolver();
         GrantReader.GrantRow row = new GrantReader.GrantRow("HACKED", "OWNER", "ROLE", "sales");
@@ -263,7 +273,6 @@ class KernelScopeTest {
         when(reader.grantsOf(any(), eq("customer:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("MY_DEPT", "OWNER", "ROLE", "sales")));
         AuthorizationService svc = auth(reader, registry);
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{false, false});
         // 部门 10 在职用户 = 7, 88(88=同部门同事)——usersInDepts({10}) 单元素 varargs
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(10L))).thenReturn(List.of(7L, 88L));
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L), eq(88L))).thenReturn(List.of(10L));
@@ -287,7 +296,6 @@ class KernelScopeTest {
         GrantReader reader = mock(GrantReader.class);
         when(reader.grantsOf(any(), eq("customer:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{false, false});
         AuthorizationService svc = auth(reader, registry);
         SecurityUser su = suPerm(7L, "customer:view");
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
@@ -475,16 +483,14 @@ class KernelScopeTest {
         when(registry.slotOf("file:view")).thenReturn(new String[]{"file", "view"});
         when(registry.codesOf("file", "view")).thenReturn(List.of("file:view"));
         when(configService.getValue("perm.read.file")).thenReturn("new");
-        // 闭包{11}; 部门{10,11}在职={7,88}; 上级开关开 → teamOf(7)={8}
+        // 闭包{11}; 部门{10,11}在职={7,88}; 上级开关已下线 → 不再有 teamOf(7)={8}
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("sys_org_closure"), eq(Long.class), eq(10L)))
                 .thenReturn(List.of(11L));
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("dept_id IN"), eq(Long.class), eq(10L), eq(11L)))
                 .thenReturn(List.of(7L, 88L));
-        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("manager_id"), eq(Long.class), eq(7L)))
-                .thenReturn(List.of(8L));
         // 配置锚故意 ORG(漂移源)——若 resolveModuleUsers 透传配置锚, ORG 分支用户维={7,88} 丢 {8}
         when(rolePermScopeService.anchorOf(any(), eq("file"), eq("view"))).thenReturn(ScopeRequest.AnchorType.ORG);
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{true, false}); // 上级开关开
+        // 【PERM-SCOPE-DELTA-20261202 Q1】上级开关已下线: 不再有 teamOf 追加, 下属 8 不在可见集内
         GrantReader reader = mock(GrantReader.class);
         when(reader.grantsOf(any(), eq("file:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("MY_DEPT_SUB", "OWNER", "ROLE", "sales")));
@@ -495,15 +501,14 @@ class KernelScopeTest {
         OrgScopeResolver resolver = new OrgScopeResolver(
                 mock(com.aigicrm.module.system.mapper.SysUserMapper.class),
                 mock(com.aigicrm.module.system.mapper.SysDeptMapper.class),
-                configService,
                 mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class),
                 jdbc, provider);
         SecurityUser su = suPerm(7L, "customer:view");
         su.setEmploymentOrgIds(List.of(10L));
         su.setPrimaryEmploymentOrgId(10L);
         List<Long> owners = resolver.resolveModuleUsers(su, "file", "view");
-        assertEquals(Set.of(7L, 8L, 88L), Set.copyOf(owners),
-                "新轨 resolveModuleUsers 恒 OWNER 维: DEPT 型部门用户{7,88}+上级开关追加下属{8}——配置 ORG 不漂移");
+        assertEquals(Set.of(7L, 88L), Set.copyOf(owners),
+                "新轨 resolveModuleUsers 恒 OWNER 维: DEPT 型部门用户{7,88}——配置 ORG 不漂移; 上级开关已下线不追加下属");
     }
 
     /** 【FILE-07 P0 正例 / FILE-12 改生产码】resolveScope 请求锚 ORG 透传(配置 OWNER): ORG 通道
@@ -535,7 +540,6 @@ class KernelScopeTest {
         OrgScopeResolver resolver = new OrgScopeResolver(
                 mock(com.aigicrm.module.system.mapper.SysUserMapper.class),
                 mock(com.aigicrm.module.system.mapper.SysDeptMapper.class),
-                configService,
                 mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class),
                 jdbc, provider);
         SecurityUser su = suPerm(7L, "customer:view");
@@ -576,7 +580,6 @@ class KernelScopeTest {
         OrgScopeResolver resolver = new OrgScopeResolver(
                 mock(com.aigicrm.module.system.mapper.SysUserMapper.class),
                 mock(com.aigicrm.module.system.mapper.SysDeptMapper.class),
-                configService,
                 mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class),
                 jdbc, provider);
         SecurityUser su = suPerm(7L, "customer:view");
@@ -605,7 +608,6 @@ class KernelScopeTest {
         when(reader.grantsOf(any(), eq("customer:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("MY_DEPT_SUB", "OWNER", "ROLE", "sales")));
         AuthorizationService svc = auth(reader, registry);
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{false, false});
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(10L))).thenReturn(List.of(11L));
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(10L), eq(11L))).thenReturn(List.of(7L, 8L));
         SecurityUser su = suPerm(7L, "customer:view");
@@ -632,7 +634,6 @@ class KernelScopeTest {
         when(reader.grantsOf(any(), eq("customer:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
         AuthorizationService svc = auth(reader, registry);
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{false, false});
         // 任职: 主职 10 + 兼职 20; 20 部门同事=99; deptsOfUsers({7})=[10,20]
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(10L, 20L));
         SecurityUser su = suPerm(7L, "customer:view");
@@ -655,7 +656,6 @@ class KernelScopeTest {
         when(reader.grantsOf(any(), eq("customer:view"))).thenReturn(List.of(
                 new GrantReader.GrantRow("MY_TEAM", "OWNER", "ROLE", "manager")));
         AuthorizationService svc = auth(reader, registry);
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{false, false});
         // 团队链 7→8; 8 的部门同事 88 不得出现
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(8L));
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(8L))).thenReturn(List.of());
@@ -699,9 +699,10 @@ class KernelScopeTest {
         }
     }
 
-    /** 【WP8 对账】双轨显式对比: 新轨 view_like 动作受上级开关放宽, 写动作不受(锁定决策#8 内核面) */
+    /** 【PERM-SCOPE-DELTA-20261202 Q1】上级/负责人系统开关已下线: 新轨查看类动作也不再并入下属链——
+     *  要看下属必须显式授 MY_TEAM / MY_DIRECT_REPORTS。写动作同样仅本人（验收红线 customer|delete=self 不变）。 */
     @Test
-    void scopeNewTrack_switchAppliesOnlyToViewLike() {
+    void scopeNewTrack_viewLikeDoesNotAppendSubordinates_retiredSwitch() {
         PermActionRegistry registry = mock(PermActionRegistry.class);
         when(registry.of("customer:view")).thenReturn(def("customer:view", "customer", true, true));
         when(registry.of("customer:delete")).thenReturn(def("customer:delete", "customer", true, false));
@@ -710,21 +711,18 @@ class KernelScopeTest {
                 new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
         when(reader.grantsOf(any(), eq("customer:delete"))).thenReturn(List.of(
                 new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
-        when(legacyResolver.switchFlags()).thenReturn(new boolean[]{true, false}); // 上级开关开
         AuthorizationService svc = auth(reader, registry);
-        // team 链: 7 → 8
-        when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(8L));
-        when(jdbc.queryForList(anyString(), eq(Long.class), eq(8L))).thenReturn(List.of());
+        // 本人 7 有下属 8（旧实现会经 teamOf 并入）——现在不再发起下属链查询, 无需为它打桩
         SecurityUser su = suPerm(7L, "customer:view");
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUser).thenReturn(su);
             var view = svc.scopeNewTrack(su, "customer:view");
-            assertTrue(view.getVisibleUserIds().containsAll(List.of(7L, 8L)),
-                    "view_like + 开关开 → 并入下属链");
+            assertEquals(List.of(7L), view.getVisibleUserIds(),
+                    "查看类动作不再因系统开关并入下属链——仅本人就是仅本人");
 
             var del = svc.scopeNewTrack(su, "customer:delete");
             assertEquals(List.of(7L), del.getVisibleUserIds(),
-                    "写动作(delete) 开关开也不放宽——验收红线 customer|delete=self");
+                    "写动作(delete) 同样仅本人——验收红线 customer|delete=self");
         }
     }
 

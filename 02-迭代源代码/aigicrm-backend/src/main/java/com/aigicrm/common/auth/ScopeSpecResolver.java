@@ -62,6 +62,8 @@ public class ScopeSpecResolver {
             case "MY_REGION": return ScopeSpec.ofDepts(nearestAncestors(employmentOrgs(user), TYPE_REGION));
             case "MY_REGION_SUB": return ScopeSpec.ofDepts(expandSubtrees(nearestAncestors(employmentOrgs(user), TYPE_REGION)));
             case "MY_TEAM": return ScopeSpec.ofOwners(teamOf(self));
+            // 【PERM-SCOPE-DELTA-20261202】本人及直接下级: 只 1 层(manager_id=本人)
+            case "MY_DIRECT_REPORTS": return ScopeSpec.ofOwners(directReportsOf(self));
             case "CUSTOM": return resolveCustom(user, grant);
             default:
                 // 未知档 fail-closed: 空集(不放大不报错)
@@ -229,6 +231,21 @@ public class ScopeSpecResolver {
             }
         } catch (Exception e) {
             log.warn("team 链解析失败: {}", e.getMessage());
+        }
+        return new ArrayList<>(result);
+    }
+
+    /** 本人 + 直接下级(只 1 层, 与旧 resolveDirect 同算法) */
+    public List<Long> directReportsOf(Long userId) {
+        if (userId == null) return List.of();
+        Set<Long> result = new LinkedHashSet<>();
+        result.add(userId);
+        try {
+            result.addAll(jdbc.queryForList(
+                    "SELECT id FROM sys_user WHERE manager_id = ? AND deleted = 0 AND status = 1",
+                    Long.class, userId));
+        } catch (Exception e) {
+            log.warn("直接下级解析失败: {}", e.getMessage());
         }
         return new ArrayList<>(result);
     }

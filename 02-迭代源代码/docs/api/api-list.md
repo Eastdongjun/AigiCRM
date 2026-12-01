@@ -1,10 +1,10 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-01 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-02 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(354 个)
+## 接口清单(355 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -287,6 +287,7 @@
 | GET | `/api/system/menus/tree` | `hasAuthority('system:menu:view')` | tree | SysMenuController.java |
 | GET | `/api/system/perm-center/meta` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | meta | PermCenterController.java |
 | GET | `/api/system/perm-center/preview` | `hasAuthority('system:config:view')` | preview | PermCenterController.java |
+| GET | `/api/system/perm-center/scope-tiers` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | scopeTiers | PermCenterController.java |
 | GET | `/api/system/perm-scopes/assignee/{type}/{key}` | `hasAuthority('system:config:view')` | getAssigneeScopes | RolePermScopeController.java |
 | PUT | `/api/system/perm-scopes/assignee/{type}/{key}` | `hasAuthority('system:scope:grant')` | updateAssigneeScopes | RolePermScopeController.java |
 | GET | `/api/system/perm-scopes/impact/{type}/{key}` | `hasAuthority('system:scope:grant')` | impact | RolePermScopeController.java |

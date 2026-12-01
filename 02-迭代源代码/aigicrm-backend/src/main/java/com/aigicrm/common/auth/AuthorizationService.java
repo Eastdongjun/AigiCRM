@@ -336,18 +336,10 @@ public class AuthorizationService {
     }
 
     private ScopeDecision buildOwnerDecision(SecurityUser user, PermActionRegistry.ActionDef def, Set<Long> owners) {
-        // OWNER 锚: 用户维=OWNER 型人员 ∪ DEPT 型部门用户 ∪ 本人; 上级/负责人开关仅此处追加
+        // OWNER 锚: 用户维=OWNER 型人员 ∪ DEPT 型部门用户 ∪ 本人。
+        // 【PERM-SCOPE-DELTA-20261202 Q1】上级/负责人两个系统级开关已下线——新轨同样只按授予表解析, 不再追加。
         ScopeDecision d = new ScopeDecision();
-        if (def.isViewLike()) {
-            boolean[] sw = legacyResolver.switchFlags();
-            boolean superiorOn = sw != null && sw.length > 0 && sw[0];
-            boolean leaderOn = sw != null && sw.length > 1 && sw[1];
-            if (superiorOn) owners.addAll(specResolver.teamOf(user.getUserId()));
-            if (leaderOn) {
-                for (Long uid : ledOrgSpec(user.getUserId()).getOwnerIds()) owners.add(uid);
-            }
-        }
-        owners.add(user.getUserId()); // 开关合并后重保本人
+        owners.add(user.getUserId());
         d.setVisibleUserIds(new ArrayList<>(owners));
         d.setVisibleDeptIds(List.of()); // 镜像旧轨 OWNER 分支(deptIds 恒空 list)
         return d;
@@ -390,35 +382,11 @@ public class AuthorizationService {
     /** 【P2 四轮修复】已知 scope_type 全集(12 档; 未知 → fail-closed none) */
     private static boolean isKnownScopeType(String scopeType) {
         return switch (scopeType == null ? "" : scopeType) {
-            case "SELF", "MY_TEAM", "ALL",
+            case "SELF", "MY_TEAM", "MY_DIRECT_REPORTS", "ALL",
                  "MY_DEPT", "MY_DEPT_SUB", "MY_PRIMARY_DEPT", "MY_PRIMARY_DEPT_SUB",
                  "MY_OFFICE", "MY_OFFICE_SUB", "MY_REGION", "MY_REGION_SUB", "CUSTOM" -> true;
             default -> false;
         };
-    }
-
-    /** 负责人开关: leader_id=本人 的组织子树(ORG 维=部门集; OWNER 维=部门内在职用户集) */
-    private ScopeSpec ledOrgSpec(Long userId) {
-        Set<Long> roots = new HashSet<>();
-        try {
-            roots.addAll(jdbc.queryForList(
-                    "SELECT id FROM sys_dept WHERE leader_id = ? AND status = 1", Long.class, userId));
-        } catch (Exception e) {
-            return ScopeSpec.none();
-        }
-        Set<Long> depts = specResolver.expandSubtrees(roots);
-        if (depts.isEmpty()) return ScopeSpec.none();
-        ScopeSpec s = ScopeSpec.ofDepts(depts);
-        try {
-            String ph = String.join(",", depts.stream().map(x -> "?").toArray(String[]::new));
-            List<Long> users = jdbc.queryForList(
-                    "SELECT id FROM sys_user WHERE dept_id IN (" + ph + ") AND deleted = 0 AND status = 1",
-                    Long.class, depts.toArray());
-            s.merge(ScopeSpec.ofOwners(users));
-        } catch (Exception ignore) {
-            // OWNER 维失败不回滚 ORG 维(两维独立并集)
-        }
-        return s;
     }
 
     // ==================== 旧轨(现有链路, WP8 前权威) ====================

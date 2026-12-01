@@ -276,7 +276,8 @@ public class AuthService {
         // 鉴权（鉴权已经过 UserDetailsServiceImpl 正确计算）。这里改为直接读取当前登录态已计算
         // 好的有效 dataScope，与实际生效范围保持一致。
         String effectiveDataScope = SecurityUtils.getCurrentDataScope();
-        response.setDataScope(effectiveDataScope != null ? effectiveDataScope : "self");
+        response.setDataScope(effectiveDataScope != null ? effectiveDataScope
+                : com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
         response.setPositions(positionMapper.selectByUserId(userId).stream()
                 .map(position -> new PositionSummary(
                         position.getId(), position.getName(), position.getCode(),
@@ -289,13 +290,31 @@ public class AuthService {
         response.setCurrentGroupName(response.getGroupNames().get(response.getCurrentGroupId()));
         response.setPermissions(permissions);
         response.setOrgAdmin(SecurityUtils.isOrgAdmin());
-        // 【2026-11-15 小程序范围摘要】模块级有效范围，供小程序展示“以实际范围为准”
+        // 【2026-11-15 小程序范围摘要】模块级有效范围，供双端展示"以实际范围为准"
+        // （PC 此前只读角色级 dataScope——按码配了"仅本人"时界面仍显示"本大区", PERM-SCOPE-DELTA-20261202 已改读本字段）
+        // 【PERM-SCOPE-DELTA-20261202】模块清单与范围模型以 ModuleScopeModels 为单一源; statistics 跟随 customer:view
+        // (WP1.5: (statistics,view) 档已退役, 统计按来源动作过滤)
         java.util.Map<String, String> moduleScopes = new java.util.LinkedHashMap<>();
         com.aigicrm.security.SecurityUser currentUser = SecurityUtils.getCurrentUser();
-        for (String module : java.util.List.of("customer", "incentive", "file", "sea", "approval", "reminder", "statistics")) {
+        for (String module : com.aigicrm.common.scope.ModuleScopeModels.moduleModels().keySet()) {
             moduleScopes.put(module, rolePermScopeService.effectiveScopeCode(currentUser, module, "view"));
         }
+        moduleScopes.put("statistics", moduleScopes.get("customer"));
         response.setModuleScopes(moduleScopes);
+        java.util.Map<String, String> moduleScopeLabels = new java.util.LinkedHashMap<>();
+        moduleScopes.forEach((m, code) -> {
+            // 解析不出范围码时按兜底档位下发, 不给双端留 null(文案与码都不缺)
+            String effective = code != null ? code : com.aigicrm.common.scope.ModuleScopeModels.defaultTier();
+            moduleScopes.put(m, effective);
+            moduleScopeLabels.put(m, com.aigicrm.common.enums.DataScopeType.fromCode(effective).getLabel());
+        });
+        response.setModuleScopeLabels(moduleScopeLabels);
+        response.setScopeModuleLabels(com.aigicrm.common.scope.ModuleScopeModels.moduleLabels());
+        response.setScopeTiers(com.aigicrm.common.scope.ModuleScopeModels.tiers());
+        response.setScopeModels(com.aigicrm.common.scope.ModuleScopeModels.asMap());
+        response.setScopeModelLabels(com.aigicrm.common.scope.ModuleScopeModels.labels());
+        response.setScopeDefault(com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
+        response.setFileRelativeLevels(com.aigicrm.common.scope.ModuleScopeModels.fileRelativeLevelOptions());
         response.setMenus(menuTree);
         // 【WP5 2026-11-13】权限版本号(/auth/info 回传; 双端比对变更即拉新用户信息)
         response.setPermEpoch(permEpochService.current());

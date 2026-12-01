@@ -28,6 +28,20 @@ public class UserInfoResponse {
     private Boolean orgAdmin;
     /** 【2026-11-15 小程序范围摘要】模块 -> 当前生效范围 code */
     private java.util.Map<String, String> moduleScopes;
+    /** 模块 -> 生效范围的中文档位（后端翻译；含未下发的兼容档如组织管理员通道的 org_and_children） */
+    private java.util.Map<String, String> moduleScopeLabels;
+    /** 模块 -> 中文名（与 moduleScopes 同键同序） */
+    private java.util.Map<String, String> scopeModuleLabels;
+    /** 【PERM-SCOPE-DELTA-20261202 Q3】11 档清单(value/label/description/anchorOptional/orgSelectable), 后端枚举单一源, 双端据此渲染文案 */
+    private List<java.util.Map<String, Object>> scopeTiers;
+    /** 兜底档位码(新建角色/未配置时后端采用的档), 前端不自己写默认档位 */
+    private String scopeDefault;
+    /** 文件授权可选的相对范围(含"不限"; value/label/description/unlimited)——文件权限面板下拉用, 前端不写档位码 */
+    private List<java.util.Map<String, Object>> fileRelativeLevels;
+    /** 【PERM-SCOPE-DELTA-20261202 Q4】模块 -> 范围模型(tier=11档 / pool=公海池名单 / grant=激励专项授权) */
+    private java.util.Map<String, String> scopeModels;
+    /** 非 11 档模型的说明文案(给用户看"范围在哪配") */
+    private java.util.Map<String, String> scopeModelLabels;
     private List<SysMenu> menus;
     /** 【WP5 2026-11-13】权限版本号: 双端比对, 变更即拉新用户信息(菜单/按钮即时生效) */
     private Long permEpoch;

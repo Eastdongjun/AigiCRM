@@ -70,9 +70,9 @@ public class FileGrantService {
     /** SPACE 空间类型词表（§2.7；space_type=NULL=任意空间，仅存量迁移行） */
     public static final java.util.Set<String> SPACE_TYPES =
             java.util.Set.of("public", "private", "incentive", "fabushi");
-    /** RELATIVE 档位词表（旧表 scope_level 数据范围） */
+    /** RELATIVE 档位词表（旧表 scope_level 数据范围）——单一源在 ModuleScopeModels.FILE_RELATIVE_LEVELS(与类型默认授权同词表) */
     public static final java.util.Set<String> RELATIVE_LEVELS =
-            java.util.Set.of("self", "dept", "office", "region");
+            java.util.Set.copyOf(com.aigicrm.common.scope.ModuleScopeModels.FILE_RELATIVE_LEVELS);
 
     private final BizFileGrantMapper grantMapper;
     private final SysRoleMapper roleMapper;
@@ -495,7 +495,8 @@ public class FileGrantService {
 
     private void validateRelativeScope(BizFileGrant g) {
         if (g.getScopeLevel() == null || !RELATIVE_LEVELS.contains(g.getScopeLevel())) {
-            throw new BusinessException("RELATIVE 范围必须指定 self/dept/office/region");
+            throw new BusinessException("RELATIVE 范围必须指定 " + String.join("/",
+                    com.aigicrm.common.scope.ModuleScopeModels.FILE_RELATIVE_LEVELS));
         }
         if (g.getScopeOrgId() != null) {
             throw new BusinessException("RELATIVE 范围是相对当前查看人的档位，不能携带组织节点");

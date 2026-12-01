@@ -8,15 +8,69 @@
     "     ③ 改裁决值时: 先改本表 final + 出处, 再改代码兜底与迁移种子, 契约红到改齐为止。"
   ],
   "keys": {
-    "customer.protection.days": { "final": 365, "ruling": "2026-11-02 裁决A(一年=365)", "migration": "V2026.11.02.4" },
-    "customer.adjust.days": { "final": 180, "ruling": "2026-11-02 裁决B(捞取线=捞取日+180)", "migration": "V2026.09.19.2(种子)" },
-    "customer.extend.days": { "final": 365, "ruling": "2026-11-02 裁决A(延期一年=365, 原 360)", "migration": "V2026.11.02.4" },
-    "customer.warning.days": { "final": 30, "ruling": "临期预警窗口(种子注释默认)", "migration": "V2026.11.02.2(注释)" },
-    "sea.claim.lock.days": { "final": 3, "ruling": "公海捞取锁自动释放天数(管理员可改)", "migration": "种子注释默认" },
-    "invoice.overdue.days": { "final": 365, "ruling": "2026-11-02 裁决(原 365 维持)", "migration": "V2026.11.02" },
-    "invoice.never.grace.days": { "final": 365, "ruling": "2026-11-02 裁决(30→360→365 漂移链终值)", "migration": "V2026.11.02.4" },
-    "file.version.max-per-file": { "final": 20, "ruling": "V2026.11.14.3 P1 版本上限", "migration": "V2026.11.14.3" },
-    "file.version.retention-days": { "final": 180, "ruling": "版本内容保留期(天)", "migration": "V2026.11.14.3" },
-    "file.recycle.retention.days": { "final": 30, "ruling": "回收站保留期(天, 0=不自动清理)", "migration": "V2026.10.18.2" }
+    "customer.protection.days": {
+      "final": 365,
+      "ruling": "2026-11-02 裁决A(一年=365)",
+      "migration": "V2026.11.02.4"
+    },
+    "customer.adjust.days": {
+      "final": 180,
+      "ruling": "2026-11-02 裁决B(捞取线=捞取日+180)",
+      "migration": "V2026.09.19.2(种子)"
+    },
+    "customer.extend.days": {
+      "final": 365,
+      "ruling": "2026-11-02 裁决A(延期一年=365, 原 360)",
+      "migration": "V2026.11.02.4"
+    },
+    "customer.warning.days": {
+      "final": 30,
+      "ruling": "临期预警窗口(种子注释默认)",
+      "migration": "V2026.11.02.2(注释)"
+    },
+    "sea.claim.lock.days": {
+      "final": 3,
+      "ruling": "公海捞取锁自动释放天数(管理员可改)",
+      "migration": "种子注释默认"
+    },
+    "invoice.overdue.days": {
+      "final": 365,
+      "ruling": "2026-11-02 裁决(原 365 维持)",
+      "migration": "V2026.11.02"
+    },
+    "invoice.never.grace.days": {
+      "final": 365,
+      "ruling": "2026-11-02 裁决(30→360→365 漂移链终值)",
+      "migration": "V2026.11.02.4"
+    },
+    "file.version.max-per-file": {
+      "final": 20,
+      "ruling": "V2026.11.14.3 P1 版本上限",
+      "migration": "V2026.11.14.3"
+    },
+    "file.version.retention-days": {
+      "final": 180,
+      "ruling": "版本内容保留期(天)",
+      "migration": "V2026.11.14.3"
+    },
+    "file.recycle.retention.days": {
+      "final": 30,
+      "ruling": "回收站保留期(天, 0=不自动清理)",
+      "migration": "V2026.10.18.2"
+    },
+    "perm.superior.see.subordinate": {
+      "final": false,
+      "retired": true,
+      "ruling": "2026-12-02 PERM-SCOPE-DELTA-20261202 Q1(Owner): 两个系统级开关都关——可见范围只来自显式配置的档位",
+      "migration": "V2026.12.02.1",
+      "note": "已下线: OrgScopeResolver/AuthorizationService 不再读取; 界面已移除; 本登记只为钉住终值并防复活(契约④)"
+    },
+    "perm.org.leader.see.org": {
+      "final": false,
+      "retired": true,
+      "ruling": "2026-12-02 PERM-SCOPE-DELTA-20261202 Q1(Owner): 两个系统级开关都关——可见范围只来自显式配置的档位",
+      "migration": "V2026.12.02.1",
+      "note": "已下线: OrgScopeResolver/AuthorizationService 不再读取; 界面已移除; 本登记只为钉住终值并防复活(契约④)"
+    }
   }
 }

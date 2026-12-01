@@ -8,7 +8,6 @@ import com.aigicrm.module.system.entity.SysDept;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
-import com.aigicrm.module.system.service.SysConfigService;
 import com.aigicrm.security.SecurityUser;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,16 +35,11 @@ class OrgScopeResolverTest {
 
     @Mock SysUserMapper userMapper;
     @Mock SysDeptMapper deptMapper;
-    @Mock SysConfigService configService;
 
-    /** 开关 OFF（保持既有范围行为；未 stub 时 Mockito 布尔默认 false 等同 OFF） */
-    private void switchesOff() {
-        when(configService.getBooleanValue(anyString(), anyBoolean())).thenReturn(false);
-    }
-
-    /** 开关 ON（系统级默认规则生效） */
-    private void switchesOn() {
-        when(configService.getBooleanValue(anyString(), anyBoolean())).thenReturn(true);
+    /** 被测解析器：无系统开关依赖（PERM-SCOPE-DELTA-20261202 Q1 已下线） */
+    private OrgScopeResolver newResolver() {
+        return new OrgScopeResolver(userMapper, deptMapper,
+                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
     }
 
     /** 列表达式：col IN (?,…) 或 col = ? / col <> ? 等（占位符为 #{ew.paramNameValuePairs.MPGENVALn} 命名引用） */
@@ -128,8 +122,7 @@ class OrgScopeResolverTest {
             if (managers.contains(3L)) return List.of(user(4, 12L, 3L));
             return List.of();
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "team", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L, 3L, 4L), new HashSet<>(u));
         // 4 层链：in(1) → in(2) → in(3) → in(4) 空，逐层各查一次
@@ -148,8 +141,7 @@ class OrgScopeResolverTest {
             }
             return List.of();
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "team", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L, 3L, 4L, 5L, 6L), new HashSet<>(u));
         assertFalse(u.contains(7L), "第 6 级下级（本人+6）不可见");
@@ -165,8 +157,7 @@ class OrgScopeResolverTest {
             assertStatusFiltered(w);
             return List.of();
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         assertEquals(Set.of(1L), new HashSet<>(r.resolve(su(1L, "team", 11L)).orElseThrow()));
         verify(userMapper, times(1)).selectList(any(LambdaQueryWrapper.class));
     }
@@ -191,8 +182,7 @@ class OrgScopeResolverTest {
                     "usersInDepts 必须按收集到的子树 deptIds 查询");
             return List.of(user(2, 12L, null));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "dept", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L), new HashSet<>(u));
         verify(deptMapper, times(2)).selectList(any(LambdaQueryWrapper.class)); // 查 11、12 的子
@@ -216,8 +206,7 @@ class OrgScopeResolverTest {
             assertStatusFiltered(w);
             return List.of(user(2, 12L, null), user(3, 13L, null));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "dept", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L, 3L), new HashSet<>(u), "环数据不误伤、不无限递归");
         // 恰 3 次子树查询（13 的子 11 已收集，不再递归查 11）
@@ -229,15 +218,13 @@ class OrgScopeResolverTest {
 
     @Test
     void allReturnsNull() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         assertTrue(r.resolve(su(1L, "all", 11L)).isEmpty());
     }
 
     @Test
     void selfReturnsOnlySelf() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         assertEquals(Set.of(1L), new HashSet<>(r.resolve(su(1L, "self", 11L)).orElseThrow()));
     }
 
@@ -255,8 +242,7 @@ class OrgScopeResolverTest {
      */
     @Test
     void selfOnOrgAnchorCharacterizedAsOwnDept() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         // userId=7 属部门11: OWNER 锚 self→{7}(仅本人); ORG 锚 self→{11}(本部门全体) —— 两条锚点语义对照
         assertEquals(Set.of(11L), new HashSet<>(r.resolveDeptScope(su(7L, "self", 11L), "self")));
         assertEquals(Set.of(7L), new HashSet<>(r.resolveScope(su(7L, "self", 11L), "self").orElseThrow()));
@@ -299,8 +285,7 @@ class OrgScopeResolverTest {
             if (parents.contains(11L)) return List.of(dept(12, 11L));
             return List.of();
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(suMulti(1L, List.of("team", "dept"), 11L)).orElseThrow();
         // team={1,2,3} ∪ dept={1,2,5} = {1,2,3,5}
         assertEquals(Set.of(1L, 2L, 3L, 5L), new HashSet<>(u), "并集=两角色各自可见集合并集");
@@ -309,8 +294,7 @@ class OrgScopeResolverTest {
     /** 任一角色 all → 本集团不过滤（null 短路），不做无谓解析 */
     @Test
     void unionShortCircuitsOnAll() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         assertTrue(r.resolve(suMulti(1L, List.of("all", "team"), 11L)).isEmpty());
         verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
     }
@@ -331,8 +315,7 @@ class OrgScopeResolverTest {
             assertStatusFiltered(w);
             return List.of(user(2, 12L, null));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(s).orElseThrow(); // dataScopes size=1 → 单值路径 dataScope=dept
         assertEquals(Set.of(1L, 2L), new HashSet<>(u));
     }
@@ -357,8 +340,7 @@ class OrgScopeResolverTest {
                     "org_and_children 必须按子树 deptIds 查询");
             return List.of(user(2, 12L, null));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "org_and_children", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L), new HashSet<>(u), "org_and_children 组织管理员可见部门树（含子级）");
     }
@@ -373,127 +355,101 @@ class OrgScopeResolverTest {
             assertEquals(Set.of(11L), deptIds, "org 只查询本部门，不递归子部门");
             return List.of(user(7, 11L, null));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "org", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 7L), new HashSet<>(u), "org 仅本部门，不含子部门用户");
         verify(deptMapper, never()).selectList(any(LambdaQueryWrapper.class));
     }
 
-    // ---- 系统级开关（2026-08-07）：上级看递归下属链 + 组织负责人看本组织子树 ----
+    // ---- 系统级开关已下线（PERM-SCOPE-DELTA-20261202 Q1）：可见范围只来自显式配置的档位 ----
 
     @Test
-    void selfWithSuperiorSwitchAppendsTeam() {
-        // 开关1 ON、开关2 OFF：self 范围 + 上级开关 → 可见递归下属链
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE), anyBoolean())).thenReturn(true);
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG), anyBoolean())).thenReturn(false);
-        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
-            assertStatusFiltered(w);
-            Set<Long> managers = new HashSet<>(columnValues(w).getOrDefault("manager_id", List.of()));
-            if (managers.contains(1L)) return List.of(user(2, 11L, 1L));
-            if (managers.contains(2L)) return List.of(user(3, 11L, 2L));
-            return List.of();
-        });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+    void selfNeverAppendsSubordinates_evenWhenUserHasASubordinateChain() {
+        // 本人若有下属链(2→3)，旧实现会发起 manager_id 查询；现在不得发起任何查询（verify never 即为断言）
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "self", 11L)).orElseThrow();
-        assertEquals(Set.of(1L, 2L, 3L), new HashSet<>(u), "self+上级开关: 可见递归下属链(≤5层)");
-        verify(userMapper, times(3)).selectList(any(LambdaQueryWrapper.class)); // in(1)→in(2)→in(3)空
+        assertEquals(Set.of(1L), new HashSet<>(u), "self 严格=本人, 不追加下属链");
+        verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class)); // 不发起任何 team 查询
     }
 
     @Test
-    void selfWithLeaderSwitchAppendsLedOrgSubtree() {
-        // 开关2 ON、开关1 OFF：本人领导 dept 11(根) 有子 12，可见整棵子树用户
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE), anyBoolean())).thenReturn(false);
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG), anyBoolean())).thenReturn(true);
-        when(deptMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysDept> w = inv.getArgument(0);
-            assertStatusFiltered(w);
-            if (columnValues(w).containsKey("leader_id")) return List.of(dept(11, null));
-            Set<Long> parents = new HashSet<>(columnValues(w).getOrDefault("parent_id", List.of()));
-            if (parents.contains(11L)) return List.of(dept(12, 11L));
-            if (parents.contains(12L)) return List.of();
-            return List.of();
-        });
-        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
-            assertStatusFiltered(w);
-            Set<Long> deptIds = new HashSet<>(columnValues(w).getOrDefault("dept_id", List.of()));
-            assertTrue(deptIds.containsAll(List.of(11L, 12L)), "负责人子树必须含全部子部门");
-            return List.of(user(2, 12L, null), user(3, 11L, null));
-        });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
-        List<Long> u = r.resolve(su(1L, "self", 11L)).orElseThrow();
-        assertEquals(Set.of(1L, 2L, 3L), new HashSet<>(u), "self+负责人开关: 可见负责组织整棵子树");
+    void retiredSwitchApiIsGone() {
+        // 防复发：两个系统级开关的读取/缓存/并集入口必须不存在（重新引入需有意识地改本断言）
+        assertThrows(NoSuchMethodException.class, () -> OrgScopeResolver.class.getMethod("switchFlags"));
+        assertThrows(NoSuchMethodException.class, () -> OrgScopeResolver.class.getMethod("evictSwitchCache"));
+        assertThrows(NoSuchMethodException.class, () -> OrgScopeResolver.class.getMethod("appendSystemLevelScopes", SecurityUser.class, Collection.class));
     }
 
     @Test
-    void leaderMultiLevelOrgSubtree() {
-        // 负责人领导大区根 21，嵌套 办事处22 → 部门23：整棵子树递归可见
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE), anyBoolean())).thenReturn(false);
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG), anyBoolean())).thenReturn(true);
-        when(deptMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysDept> w = inv.getArgument(0);
-            assertStatusFiltered(w);
-            if (columnValues(w).containsKey("leader_id")) return List.of(dept(21, 1L));
-            Set<Long> parents = new HashSet<>(columnValues(w).getOrDefault("parent_id", List.of()));
-            if (parents.contains(21L)) return List.of(dept(22, 21L));
-            if (parents.contains(22L)) return List.of(dept(23, 22L));
-            if (parents.contains(23L)) return List.of();
-            return List.of();
-        });
-        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
-            assertStatusFiltered(w);
-            Set<Long> deptIds = new HashSet<>(columnValues(w).getOrDefault("dept_id", List.of()));
-            assertTrue(deptIds.containsAll(List.of(21L, 22L, 23L)), "负责人整棵子树递归");
-            return List.of(user(4, 21L, null), user(5, 22L, null), user(6, 23L, null));
-        });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
-        List<Long> u = r.resolve(su(1L, "self", 21L)).orElseThrow();
-        assertEquals(Set.of(1L, 4L, 5L, 6L), new HashSet<>(u), "大区负责人看整棵子树(递归)");
-    }
-
-    @Test
-    void configMissingDefaultsToOff() {
-        // 【G3 2026-09-21 安全默认收敛】sys_config 无行 → getBooleanValue 返回默认值 false(收窄),
-        // 配置缺失不再静默放宽"上级可见下级/负责人可见组织"; 开关需显式配置 true 才生效
-        when(configService.getBooleanValue(anyString(), anyBoolean())).thenAnswer(inv -> inv.getArgument(1));
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+    void selfStaysSelfWhenUserLeadsAnOrganization() {
+        // 组织负责人(leader_id=本人)不再因此看到本组织子树——要看得配"本部门及以下"；不得发起任何部门查询
+        OrgScopeResolver r = newResolver();
         assertEquals(Set.of(1L), new HashSet<>(r.resolve(su(1L, "self", 11L)).orElseThrow()),
-                "配置缺失→默认 OFF, self 保持仅本人");
-        verify(configService).getBooleanValue(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE, false);
-    }
-
-
-    @Test
-    void bothSwitchesOffKeepsBase() {
-        switchesOff();
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
-        assertEquals(Set.of(1L), new HashSet<>(r.resolve(su(1L, "self", 11L)).orElseThrow()), "两开关关: self 保持仅本人");
-        verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
+                "负责人身份不放宽仅本人");
         verify(deptMapper, never()).selectList(any(LambdaQueryWrapper.class));
     }
 
-    @Test
-    void allScopeIgnoresSwitches() {
-        // all 在追加开关前短路 → 不读开关、不产生任何查询（即便开关配置存在）
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
-        assertTrue(r.resolve(su(1L, "all", 11L)).isEmpty(), "all 范围忽略开关仍不过滤");
-        verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
-        verify(deptMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    // ---- 新增三档（PERM-SCOPE-DELTA-20261202）：本大区 / 本办事处（本级）、本人及直接下级（1 层） ----
+
+    /** 组织树: 大区1 ← 办事处2 ← 部门3 ← 子部门4；另 大区1 ← 办事处9 */
+    private void stubOrgTree() {
+        SysDept region = dept(1L, null); region.setDeptType(2);
+        SysDept office = dept(2L, 1L); office.setDeptType(3);
+        SysDept office2 = dept(9L, 1L); office2.setDeptType(3);
+        SysDept team = dept(3L, 2L); team.setDeptType(4);
+        SysDept child = dept(4L, 3L); child.setDeptType(4);
+        when(deptMapper.selectById(anyLong())).thenAnswer(inv -> {
+            Long id = inv.getArgument(0, Long.class);
+            if (Objects.equals(id, 1L)) return region;
+            if (Objects.equals(id, 2L)) return office;
+            if (Objects.equals(id, 9L)) return office2;
+            if (Objects.equals(id, 3L)) return team;
+            if (Objects.equals(id, 4L)) return child;
+            return null;
+        });
     }
 
     @Test
-    void teamScopeDoesNotDoubleResolve() {
-        // 开关1 ON + team 范围：isTeamScoped 守卫避免重复 resolveTeam，查询次数不翻倍
-        switchesOn();
+    void regionOnly_seesUsersAttachedToTheRegionDeptItself() {
+        stubOrgTree();
+        // 用户挂在 部门3；大区祖先=1。"本大区"只取直接挂在 1 上的人(不含 2/3/4/9)
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
+            assertStatusFiltered(w);
+            assertEquals(List.of(1L), columnValues(w).get("dept_id"), "只查大区本级部门");
+            return List.of(user(7, 1L, null));
+        });
+        OrgScopeResolver r = newResolver();
+        List<Long> u = r.resolve(su(1L, "region_only", 3L)).orElseThrow();
+        assertEquals(Set.of(1L, 7L), new HashSet<>(u), "本大区=大区本级人员+本人");
+        verify(deptMapper, never()).selectList(any(LambdaQueryWrapper.class)); // 不展开子树
+    }
+
+    @Test
+    void officeOnly_seesUsersAttachedToTheOfficeDeptItself() {
+        stubOrgTree();
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
+            assertStatusFiltered(w);
+            assertEquals(List.of(2L), columnValues(w).get("dept_id"), "只查办事处本级部门");
+            return List.of(user(7, 2L, null));
+        });
+        OrgScopeResolver r = newResolver();
+        List<Long> u = r.resolve(su(1L, "office_only", 3L)).orElseThrow();
+        assertEquals(Set.of(1L, 7L), new HashSet<>(u), "本办事处=办事处本级人员+本人");
+    }
+
+    @Test
+    void regionOnly_withoutRegionAncestor_isSelfOnly() {
+        // 部门 30 无大区祖先 → fail-closed 仅本人（与"本大区及以下"同口径）
+        when(deptMapper.selectById(30L)).thenReturn(dept(30L, null));
+        OrgScopeResolver r = newResolver();
+        assertEquals(List.of(1L), r.resolve(su(1L, "region_only", 30L)).orElseThrow());
+    }
+
+    @Test
+    void direct_seesSelfAndFirstLevelReportsOnly() {
+        // 1 ← 2 ← 3：direct 只取 1 层(2)，第 2 层(3)不可见
         when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
             LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
             assertStatusFiltered(w);
@@ -502,24 +458,63 @@ class OrgScopeResolverTest {
             if (managers.contains(2L)) return List.of(user(3, 11L, 2L));
             return List.of();
         });
-        when(deptMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
-            LambdaQueryWrapper<SysDept> w = inv.getArgument(0);
+        OrgScopeResolver r = newResolver();
+        List<Long> u = r.resolve(su(1L, "direct", 11L)).orElseThrow();
+        assertEquals(Set.of(1L, 2L), new HashSet<>(u), "本人及直接下级=1 层");
+        assertFalse(u.contains(3L), "第 2 层不可见");
+        verify(userMapper, times(1)).selectList(any(LambdaQueryWrapper.class)); // 只查一层
+    }
+
+    @Test
+    void resolveDeptScope_regionOnlyAndOfficeOnlyReturnAncestorDeptOnly() {
+        stubOrgTree();
+        OrgScopeResolver r = newResolver();
+        assertEquals(List.of(1L), r.resolveDeptScope(su(9L, "region_only", 3L), "region_only"), "ORG 锚: 本大区=大区部门本身");
+        assertEquals(List.of(2L), r.resolveDeptScope(su(9L, "office_only", 3L), "office_only"), "ORG 锚: 本办事处=办事处部门本身");
+    }
+
+    @Test
+    void resolveDeptScope_directReturnsOwnAndReportDepts() {
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
             assertStatusFiltered(w);
-            return List.of(); // 无负责组织
+            assertEquals(List.of(1L), columnValues(w).get("manager_id"));
+            return List.of(user(2, 12L, 1L));
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        when(userMapper.selectById(2L)).thenReturn(user(2, 12L, 1L));
+        OrgScopeResolver r = newResolver();
+        assertEquals(Set.of(11L, 12L), new LinkedHashSet<>(r.resolveDeptScope(su(1L, "direct", 11L), "direct")));
+    }
+
+
+    @Test
+    void allScopePerformsNoQueries() {
+        OrgScopeResolver r = newResolver();
+        assertTrue(r.resolve(su(1L, "all", 11L)).isEmpty(), "all 不过滤");
+        verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
+        verify(deptMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    @Test
+    void teamScopeResolvesExactlyOnce() {
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
+            assertStatusFiltered(w);
+            Set<Long> managers = new HashSet<>(columnValues(w).getOrDefault("manager_id", List.of()));
+            if (managers.contains(1L)) return List.of(user(2, 11L, 1L));
+            if (managers.contains(2L)) return List.of(user(3, 11L, 2L));
+            return List.of();
+        });
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(su(1L, "team", 11L)).orElseThrow();
         assertEquals(Set.of(1L, 2L, 3L), new HashSet<>(u));
-        // team 解析一次: in(1)→in(2)→in(3) 3次；守卫避免第2次 team 查询
+        // team 解析一次: in(1)→in(2)→in(3) 3次
         verify(userMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
     }
 
     @Test
-    void unionWithSwitchesAppends() {
-        // 多角色并集 base 上追加开关集合：self∪dept={1,5}，开关1 追加 team{1,2} → {1,5,2}
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE), anyBoolean())).thenReturn(true);
-        when(configService.getBooleanValue(eq(OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG), anyBoolean())).thenReturn(false);
+    void unionOfSelfAndDeptDoesNotAppendSubordinates() {
+        // 多角色并集 self∪dept={1,5}；本人另有下属也不并入（系统开关已下线）
         when(deptMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
             LambdaQueryWrapper<SysDept> w = inv.getArgument(0);
             assertStatusFiltered(w);
@@ -530,17 +525,53 @@ class OrgScopeResolverTest {
         when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
             LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
             assertStatusFiltered(w);
-            if (columnValues(w).containsKey("manager_id")) {
-                Set<Long> managers = new HashSet<>(columnValues(w).get("manager_id"));
-                if (managers.contains(1L)) return List.of(user(2, 12L, 1L));
-                return List.of();
-            }
+            assertFalse(columnValues(w).containsKey("manager_id"), "并集解析不得发起下属链查询");
             return List.of(user(5, 11L, null)); // dept 子树用户
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         List<Long> u = r.resolve(suMulti(1L, List.of("self", "dept"), 11L)).orElseThrow();
-        assertEquals(Set.of(1L, 5L, 2L), new HashSet<>(u), "并集 base 上追加开关集合");
+        assertEquals(Set.of(1L, 5L), new HashSet<>(u), "并集不再追加开关集合");
+    }
+
+    /** 【Q2】以人为锚的档位即使请求带 ORG 锚, 也按负责人解析——"仅本人"不能被放大成"本部门" */
+    @Test
+    void orgAnchorWithPersonScope_isResolvedByOwner() {
+        // 同部门还有别人(7)；本人没有下属
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
+            assertStatusFiltered(w);
+            assertFalse(columnValues(w).containsKey("dept_id"), "以人为锚的档位不得按部门查人");
+            return List.of(); // 无下属
+        });
+        OrgScopeResolver r = newResolver();
+        for (String scope : List.of("self", "direct", "team")) {
+            SecurityUser s = su(1L, scope, 11L);
+            com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
+                    .user(s).module("customer").action("view").anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG)
+                    .build();
+            var d = r.resolveScopeLegacy(req);
+            assertEquals(List.of(1L), d.getVisibleUserIds(), scope + "+ORG 锚 必须按负责人解析");
+        }
+    }
+
+    /** 【Q2】并集里混有一档按人 + ORG 锚: 整体按负责人——按部门过滤时"仅本人"只能退化成"本人所在部门"(放大成同部门可见) */
+    @Test
+    void orgAnchorWithMixedPersonAndOrgScope_isResolvedByOwner() {
+        when(userMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(inv -> {
+            LambdaQueryWrapper<SysUser> w = inv.getArgument(0);
+            assertStatusFiltered(w);
+            // 只有"本部门"档按部门查人; "仅本人"档不得按部门查
+            assertTrue(columnValues(w).containsKey("dept_id"));
+            return List.of(user(1L, 11L, null), user(7L, 11L, null));
+        });
+        OrgScopeResolver r = newResolver();
+        com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
+                .user(suMulti(1L, List.of("self", "org"), 11L)).module("customer").action("view")
+                .anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG).build();
+        var d = r.resolveScopeLegacy(req);
+        // 可见 = 本人(仅本人档) ∪ 本部门的人(本部门档), 且不再带部门过滤(部门过滤正是把"仅本人"放大的通道)
+        assertEquals(Set.of(1L, 7L), new HashSet<>(d.getVisibleUserIds()));
+        assertEquals(List.of(), d.getVisibleDeptIds(), "按负责人解析后不带部门过滤");
     }
 
     // ===== P2-1: role_perm_scope.scope_level 接入运行时解析（2026-08-11） =====
@@ -553,8 +584,7 @@ class OrgScopeResolverTest {
         cfg.setModule("customer"); cfg.setAction("view"); cfg.setScopeLevel("all"); cfg.setAnchor("OWNER");
         s.setScopeConfigs(new java.util.ArrayList<>(java.util.List.of(cfg)));
 
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(s).module("customer").action("view").anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER)
                 .build();
@@ -569,8 +599,7 @@ class OrgScopeResolverTest {
         wildcard.setModule("*"); wildcard.setAction("*"); wildcard.setScopeLevel("all"); wildcard.setAnchor("OWNER");
         s.setScopeConfigs(new java.util.ArrayList<>(java.util.List.of(wildcard)));
 
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(s).module("approval").action("view").anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER)
                 .build();
@@ -581,8 +610,7 @@ class OrgScopeResolverTest {
     @Test
     void resolveScope_fallsBackToDataScopeWhenNoConfig() {
         SecurityUser s = su(1L, "self", 11L); // 无 scopeConfigs
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(s).module("customer").action("view").anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER)
                 .build();
@@ -611,8 +639,7 @@ class OrgScopeResolverTest {
             if (Objects.equals(parent, 3L)) return List.of(child);
             return List.of();
         });
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(List.of(2L, 3L, 4L), resolver.resolveDeptScope(su(9L, "office", 3L), "office"));
     }
@@ -636,8 +663,7 @@ class OrgScopeResolverTest {
             if (Objects.equals(parent, 2L)) return List.of(team);
             return List.of();
         });
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(List.of(1L, 2L, 3L), resolver.resolveDeptScope(su(9L, "region", 3L), "region"));
     }
@@ -656,8 +682,7 @@ class OrgScopeResolverTest {
         user.setManagedOrgRefs(java.util.List.of(
                 new com.aigicrm.security.ManagedOrgRef(10L, 1),
                 new com.aigicrm.security.ManagedOrgRef(20L, 1)));
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(Set.of(10L, 11L, 20L, 21L),
                 new LinkedHashSet<>(resolver.resolveDeptScope(user, "custom")));
@@ -670,8 +695,7 @@ class OrgScopeResolverTest {
         org.mockito.Mockito.lenient().when(deptMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         SecurityUser user = su(9L, "custom", 10L);
         user.setManagedOrgRefs(java.util.List.of(new com.aigicrm.security.ManagedOrgRef(10L, 0)));
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(Set.of(10L),
                 new LinkedHashSet<>(resolver.resolveDeptScope(user, "custom")));
@@ -683,8 +707,7 @@ class OrgScopeResolverTest {
         // dept 30 无任何 dept_type=2 祖先(parent=null 即到根)
         org.mockito.Mockito.when(deptMapper.selectById(30L)).thenReturn(dept(30L, null));
         SecurityUser user = su(9L, "region", 30L);
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(List.of(), resolver.resolveDeptScope(user, "region"));
     }
@@ -693,8 +716,7 @@ class OrgScopeResolverTest {
     @Test
     void resolveRegion_withoutAncestor_returnsSelfOnly() {
         org.mockito.Mockito.when(deptMapper.selectById(30L)).thenReturn(dept(30L, null));
-        OrgScopeResolver resolver = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver resolver = newResolver();
 
         assertEquals(List.of(9L), resolver.resolveScope(su(9L, "region", 30L), "region").orElseThrow());
     }
@@ -712,8 +734,7 @@ class OrgScopeResolverTest {
         // 装载序 USER 在前(loadScopeConfigs: USER→POSITION→ROLE)
         s.setScopeConfigs(new java.util.ArrayList<>(java.util.List.of(userWildcard, roleExact)));
 
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(s).module("customer").action("view").anchor(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER)
                 .build();
@@ -755,8 +776,7 @@ class OrgScopeResolverTest {
             }
             return List.of();
         });
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
 
         com.aigicrm.common.scope.ScopeDecision d = r.resolveScope(orgAnchorReq(su(9L, "dept", 11L), "dept"));
 
@@ -769,8 +789,7 @@ class OrgScopeResolverTest {
     /** ORG 锚点 + all 范围: visibleUserIds=null(全量不过滤), 不做无谓的用户展开查询 */
     @Test
     void resolveScope_orgAnchorAll_keepsNullVisibleUserIds() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
+        OrgScopeResolver r = newResolver();
         com.aigicrm.common.scope.ScopeDecision d = r.resolveScope(orgAnchorReq(su(9L, "all", 11L), "all"));
 
         assertNull(d.getVisibleDeptIds());
@@ -779,15 +798,24 @@ class OrgScopeResolverTest {
         verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
     }
 
-    /** ORG 锚点 + 部门集为空(用户无部门): visibleUserIds=空集合(不可见), 由消费方 1=0/空页守卫兜底 */
+    /** ORG 锚点 + 部门集为空(自定义组织未授权任何组织): visibleUserIds=空集合(不可见), 由消费方 1=0/空页守卫兜底 */
     @Test
     void resolveScope_orgAnchorEmptyDepts_yieldsEmptyVisibleUserIds() {
-        OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, configService,
-                mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class), null, null);
-        com.aigicrm.common.scope.ScopeDecision d = r.resolveScope(orgAnchorReq(su(9L, "self", null), "self"));
+        OrgScopeResolver r = newResolver();
+        com.aigicrm.common.scope.ScopeDecision d = r.resolveScope(orgAnchorReq(su(9L, "custom", 11L), "custom"));
 
         assertEquals(List.of(), d.getVisibleDeptIds());
         assertEquals(List.of(), d.getVisibleUserIds(), "空部门集 → 空用户集(不可见), 不得回退成全量");
+        verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    /** 【Q2】"仅本人"+ORG 锚 且用户无部门: 按负责人解析, 本人仍可见自己的数据(旧实现会让他连自己都看不到) */
+    @Test
+    void resolveScope_selfWithOrgAnchorAndNoDept_stillSeesSelf() {
+        OrgScopeResolver r = newResolver();
+        com.aigicrm.common.scope.ScopeDecision d = r.resolveScope(orgAnchorReq(su(9L, "self", null), "self"));
+
+        assertEquals(List.of(9L), d.getVisibleUserIds(), "以人为锚的档位不受部门为空影响");
         verify(userMapper, never()).selectList(any(LambdaQueryWrapper.class));
     }
 }

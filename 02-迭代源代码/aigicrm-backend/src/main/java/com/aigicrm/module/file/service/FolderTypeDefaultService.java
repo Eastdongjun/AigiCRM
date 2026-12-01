@@ -44,7 +44,13 @@ public class FolderTypeDefaultService {
             FolderPermissionService.P_DOWNLOAD);
     private static final String TYPE_INCENTIVE = "incentive";
     private static final Set<String> TYPES = Set.of("public", "private", TYPE_INCENTIVE);
-    private static final Set<String> SCOPES = Set.of("self", "dept", "office", "region", "all");
+    /** 可选的数据范围 = "不限" + 文件域相对范围档位(词表单一源在 ModuleScopeModels, 与例外授权同词表) */
+    private static final Set<String> SCOPES;
+    static {
+        Set<String> scopes = new java.util.HashSet<>(com.aigicrm.common.scope.ModuleScopeModels.FILE_RELATIVE_LEVELS);
+        scopes.add(com.aigicrm.common.scope.ModuleScopeModels.FILE_SCOPE_LEVEL_ALL);
+        SCOPES = java.util.Collections.unmodifiableSet(scopes);
+    }
 
     private final BizFolderTypeDefaultMapper grantMapper;
     private final BizFileFolderMapper folderMapper;

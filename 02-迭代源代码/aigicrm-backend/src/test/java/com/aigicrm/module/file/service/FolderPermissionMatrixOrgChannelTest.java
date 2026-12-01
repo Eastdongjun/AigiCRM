@@ -75,7 +75,6 @@ class FolderPermissionMatrixOrgChannelTest {
         OrgScopeResolver resolver = new OrgScopeResolver(
                 mock(com.aigicrm.module.system.mapper.SysUserMapper.class),
                 mock(com.aigicrm.module.system.mapper.SysDeptMapper.class),
-                configService,
                 mock(com.aigicrm.module.system.mapper.SysRoleOrgMapper.class),
                 jdbc, provider);
 

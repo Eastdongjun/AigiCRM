@@ -16,8 +16,6 @@ public class SysConfigService {
     private final com.aigicrm.module.system.mapper.SysRuleVersionMapper ruleVersionMapper;
     /** 【P4.2 2026-11-27】perm.read.* 切换即失效读模式缓存（ObjectProvider 防依赖环）。 */
     private final org.springframework.beans.factory.ObjectProvider<com.aigicrm.common.auth.AuthorizationService> authorizationServiceProvider;
-    /** 【P4.2 2026-11-27】上级/负责人开关变更即失效 30s 开关缓存（ObjectProvider 防依赖环）。 */
-    private final org.springframework.beans.factory.ObjectProvider<com.aigicrm.common.scope.OrgScopeResolver> orgScopeResolverProvider;
 
     public List<SysConfig> list() {
         return configMapper.selectList(new LambdaQueryWrapper<SysConfig>().orderByAsc(SysConfig::getId));
@@ -97,8 +95,9 @@ public class SysConfigService {
     }
 
     /**
-     * 【P4.2 2026-11-27】权限语义配置变更: 同步清 30s 读模式/开关缓存 + 推进 epoch,
-     * 双端已打开页面下一次比对即感知(不再等缓存 TTL)。
+     * 权限语义配置变更: 同步清 30s 读模式缓存 + 推进 epoch, 双端已打开页面下一次比对即感知(不再等缓存 TTL)。
+     * 【PERM-SCOPE-DELTA-20261202 Q1】上级/负责人两个系统级开关已下线(解析器不再读取, 界面已移除),
+     * 对这两键的写入只剩 admin-only 守卫 + 审计; 这里保留 epoch 推进是为了兼容仍在写它们的旧客户端。
      */
     private void propagatePermissionCacheChange(boolean switchChanged, boolean readModeChanged) {
         if (!switchChanged && !readModeChanged) return;
@@ -106,13 +105,11 @@ public class SysConfigService {
             com.aigicrm.common.auth.AuthorizationService auth = authorizationServiceProvider.getIfAvailable();
             if (auth != null) auth.evictReadMode();
         }
-        com.aigicrm.common.scope.OrgScopeResolver resolver = orgScopeResolverProvider.getIfAvailable();
-        if (resolver != null) resolver.evictSwitchCache();
         com.aigicrm.common.auth.PermEpochService epoch = permEpochServiceProvider.getIfAvailable();
         if (epoch != null) epoch.markChanged();
     }
 
-    /** 【WP1.4 2026-11-13 锁定决策#8】上级/负责人开关 admin-only: 非 admin 写入即 400, 并写审计 */
+    /** 【WP1.4 2026-11-13 锁定决策#8】上级/负责人开关 admin-only: 非 admin 写入即 400, 并写审计（开关已下线, 守卫保留） */
     private static final java.util.Set<String> ADMIN_ONLY_KEYS = java.util.Set.of(
             com.aigicrm.common.scope.OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE,
             com.aigicrm.common.scope.OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG);

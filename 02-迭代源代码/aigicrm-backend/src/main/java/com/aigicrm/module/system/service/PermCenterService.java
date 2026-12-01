@@ -72,6 +72,15 @@ public class PermCenterService {
             {"fabushi", "stats_view", "法布施·团队统计数据范围"},
     };
 
+    /** 范围解析目标清单的只读副本；ModuleScopeModelsTest 据此对账"每个槽都登记了范围模型"(新增槽只改这里会红) */
+    public static String[][] scopeTargets() {
+        String[][] copy = new String[SCOPE_TARGETS.length][];
+        for (int i = 0; i < SCOPE_TARGETS.length; i++) {
+            copy[i] = SCOPE_TARGETS[i].clone();
+        }
+        return copy;
+    }
+
     public Map<String, Object> preview(Long userId) {
         SecurityUser target = (SecurityUser) userDetailsService.loadUserByUsername(String.valueOf(userId));
         Map<String, Object> data = new LinkedHashMap<>();
@@ -101,8 +110,32 @@ public class PermCenterService {
         userInfo.put("realName", target.getRealName());
         userInfo.put("roleCodes", target.getRoleCodes());
         userInfo.put("dataScope", target.getDataScope());
+        // 【PERM-SCOPE-DELTA-20261202】预览给管理员看中文档位, 不再让人翻译裸码; 标签来自后端枚举单一源
+        userInfo.put("dataScopeLabel", labelOf(target.getDataScope()));
+        Map<String, String> moduleScopes = new LinkedHashMap<>();
+        for (String module : com.aigicrm.common.scope.ModuleScopeModels.moduleModels().keySet()) {
+            moduleScopes.put(module, rolePermScopeService.effectiveScopeCode(target, module, "view"));
+        }
+        moduleScopes.put("statistics", moduleScopes.get(LIT_CUSTOMER));
+        userInfo.put("moduleScopes", moduleScopes);
+        userInfo.put("moduleScopeLabels", labelMapOf(moduleScopes));
+        userInfo.put("scopeModuleLabels", com.aigicrm.common.scope.ModuleScopeModels.moduleLabels());
+        userInfo.put("scopeModels", com.aigicrm.common.scope.ModuleScopeModels.asMap());
+        userInfo.put("scopeModelLabels", com.aigicrm.common.scope.ModuleScopeModels.labels());
+        userInfo.put("scopeTiers", com.aigicrm.common.scope.ModuleScopeModels.tiers());
+        userInfo.put("scopeDefault", com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
         userInfo.put("admin", target.hasRole("admin"));
         return userInfo;
+    }
+
+    private static String labelOf(String code) {
+        return code == null ? null : com.aigicrm.common.enums.DataScopeType.fromCode(code).getLabel();
+    }
+
+    private static Map<String, String> labelMapOf(Map<String, String> scopesByModule) {
+        Map<String, String> out = new LinkedHashMap<>();
+        scopesByModule.forEach((module, code) -> out.put(module, labelOf(code)));
+        return out;
     }
 
     private List<Map<String, Object>> buildScopeRows(SecurityUser target) {
@@ -122,6 +155,10 @@ public class PermCenterService {
         row.put("label", t[2]);
         List<String> effective = rolePermScopeService.effectiveScopes(target, module, action);
         row.put("scope", effective == null || effective.isEmpty() ? "默认" : String.join(",", effective));
+        // 【PERM-SCOPE-DELTA-20261202】中文档位(多码并集逐个翻译), 管理员核对不用再查枚举
+        row.put("scopeLabel", effective == null || effective.isEmpty() ? "默认"
+                : effective.stream().map(PermCenterService::labelOf).distinct().collect(java.util.stream.Collectors.joining("、")));
+        row.put("scopeModel", com.aigicrm.common.scope.ModuleScopeModels.modelOf(module, action));
         ScopeRequest.AnchorType anchor = rolePermScopeService.anchorOf(target, module, action);
         row.put("anchor", anchor.name());
         ScopeRequest req = ScopeRequest.builder().user(target).module(module).action(action).anchor(anchor).build();

@@ -37,6 +37,22 @@ public class PermCenterController {
         return Result.ok(permissionMetadataService.list());
     }
 
+    /**
+     * 【PERM-SCOPE-DELTA-20261202 Q3/Q4】数据范围 11 档 + 模块范围模型, 后端枚举单一源。
+     * 权限中心的档位下拉、角色默认范围、文件权限面板都从这里取, 不在 PC 写死档位文案。
+     */
+    @GetMapping("/scope-tiers")
+    @PreAuthorize("hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')")
+    public Result<Map<String, Object>> scopeTiers() {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("tiers", com.aigicrm.common.scope.ModuleScopeModels.tiers());
+        out.put("models", com.aigicrm.common.scope.ModuleScopeModels.asMap());
+        out.put("modelLabels", com.aigicrm.common.scope.ModuleScopeModels.labels());
+        out.put("default", com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
+        out.put("fileRelativeLevels", com.aigicrm.common.scope.ModuleScopeModels.fileRelativeLevelOptions());
+        return Result.ok(out);
+    }
+
     @GetMapping("/preview")
     @PreAuthorize("hasAuthority('system:config:view')")
     public Result<Map<String, Object>> preview(@RequestParam Long userId) {
