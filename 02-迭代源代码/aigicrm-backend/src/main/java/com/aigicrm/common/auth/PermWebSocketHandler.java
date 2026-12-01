@@ -2,6 +2,7 @@ package com.aigicrm.common.auth;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -43,6 +44,11 @@ public class PermWebSocketHandler extends TextWebSocketHandler {
     /** sessionId → 已登记的会话；容器回调拿到的是原始会话，发送前按 id 找回包装实例。 */
     private final Map<String, WebSocketSession> sessionsById = new ConcurrentHashMap<>();
 
+    /**
+     * Spring 装配用。类里有多个构造函数时 Spring 不会自动挑选，必须显式标注——
+     * 12-01 漏标导致测试服后端启动即退出（No default constructor found），单测里都是直接 new 所以没暴露。
+     */
+    @Autowired
     public PermWebSocketHandler(ObjectProvider<PermEpochService> epochProvider) {
         this(epochProvider, DEFAULT_SEND_TIME_LIMIT_MS, DEFAULT_BUFFER_SIZE_LIMIT_BYTES);
     }

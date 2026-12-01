@@ -3,6 +3,7 @@ package com.aigicrm.common.auth;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketMessage;
@@ -15,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -73,6 +75,20 @@ class PermWebSocketHandlerTest {
 
         verify(session, times(1)).sendMessage(any());
         assertEquals(0, handler.sessionCount());
+    }
+
+    /**
+     * Spring 装配冒烟：类有两个构造函数，Spring 不会自动挑选——必须在公开构造函数上标 @Autowired。
+     * 12-01 漏标让测试服后端启动即退出（No default constructor found）；本用例真走容器装配，漏标必红。
+     */
+    @Test
+    void springCanInstantiateHandlerAsBean() {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.registerBean("permEpochService", PermEpochService.class, () -> mock(PermEpochService.class));
+            ctx.register(PermWebSocketHandler.class);
+            ctx.refresh();
+            assertNotNull(ctx.getBean(PermWebSocketHandler.class));
+        }
     }
 
     /** 多线程同时广播：每条都经装饰器送达，不丢、不关连接（Sonar S2445 改造的回归钉）。 */
