@@ -213,7 +213,7 @@ describe('发布器弹窗按 PC 原型 v8', () => {
       expect(wrapper.findAll('.pub-body .frm-label')[2].find('.frm-req').exists()).toBe(false)
       expect(wrapper.findAll('.pub-body .frm-label')[2].find('.frm-note').text()).toBe('标题、正文、图片、语音至少填一项')
       expect(wrapper.findAll('.pub-body .frm-label')[3].find('.frm-note').text()).toBe('1-5 张 · 可裁剪标注')
-      expect(wrapper.findAll('.pub-body .frm-label')[4].find('.frm-note').text()).toBe('1-10 段 × 每段 ≤60 秒')
+      expect(wrapper.findAll('.pub-body .frm-label')[4].find('.frm-note').text()).toBe('1-10 段 × 每段 ≤300 秒')
       const foot = () => texts(wrapper, '.frm-foot p')
       expect(foot()).toEqual([
         '录完先点“保存语音”；保存后可逐段试听，不满意删掉重录。',
@@ -385,7 +385,7 @@ describe('发布器弹窗按 PC 原型 v8', () => {
       vm(wrapper).rec.seconds = 7
       await nextTick()
       expect(record().text()).toBe('停止录制')
-      expect(wrapper.find('.audio-seg-text').text()).toBe('录制中 7 秒 / 60 秒')
+      expect(wrapper.find('.audio-seg-text').text()).toBe('录制中 7 秒 / 300 秒')
       vm(wrapper).rec.active = false
       vm(wrapper).rec.seconds = 0
       await nextTick()

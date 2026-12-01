@@ -82,8 +82,9 @@ require_contains "buildProductCatsFromTree" "$UI/views/incentive/search.vue" "PC
 require_contains "buildProductCatsFromTree" "$UI/composables/useIncentiveUpload.js" "PC上传弹窗产品目录未走树派生"
 # MP: 上传页树派生 + 两列表页产品清单接树(trial 分支锚)
 require_contains "deriveProductCatalog" "$MP/pages/incentive/upload/index.js" "MP上传页产品目录未走树派生"
-require_contains "'trial'" "$MP/pages/incentive/home/index.js" "MP轻量页产品清单未接树派生"
-require_contains "'trial'" "$MP/pages/incentive/index.js" "MP完整版产品清单未接树派生"
+# 【2026-12-01 B4】trial 锚可为字面量或共享常量 isTrialCategory(utils/incentive-constants.js 收敛后)
+grep -Fq "'trial'" "$MP/pages/incentive/home/index.js" || grep -Fq "isTrialCategory" "$MP/pages/incentive/home/index.js" || fail "MP轻量页产品清单未接树派生"
+grep -Fq "'trial'" "$MP/pages/incentive/index.js" || grep -Fq "isTrialCategory" "$MP/pages/incentive/index.js" || fail "MP完整版产品清单未接树派生"
 # 【2026-11-01 用户令: 三级小类不要呈现】三级自管理页撤下(数据层保留, 上传弹窗"细分产品"照常派生, 维护走SQL)——防复活
 ! grep -Fq "cat-grand" "$UI/views/system/CategoryManager.vue" || fail "激励类别管理三级小类呈现回潮(用户令移除)"
 # 记录分类只取前两级(第三级=产品目录不进记录分类; 左侧子项取值错位事故 2026-10-29)
