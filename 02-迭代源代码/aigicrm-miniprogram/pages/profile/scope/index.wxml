@@ -1,14 +1,22 @@
 <view class="page profile-doc-page">
   <view class="doc-section intro-card">
     <text class="title">{{scopeName}}</text>
-    <text class="body">系统会根据当前集团、岗位和数据范围控制可见客户及可执行操作。此处仅展示基础范围；客户/激励/文件等模块可在权限中心单独配置，以实际列表为准。</text>
-  <text wx:if="{{moduleScopeText}}" class="body">{{moduleScopeText}}</text>
+    <text class="body">{{introText}}</text>
   </view>
   <view class="doc-section">
-    <text class="heading">常见范围</text>
-    <view class="scope-row"><text class="name">本人</text><text class="desc">仅查看和处理自己负责的数据</text></view>
-    <view class="scope-row"><text class="name">本部门及以下</text><text class="desc">查看当前部门及下属组织的数据</text></view>
-    <view class="scope-row"><text class="name">全部数据</text><text class="desc">在授权集团内查看全部业务数据</text></view>
+    <text class="heading">我的数据范围</text>
+    <view wx:if="{{!moduleRows.length}}" class="scope-row"><text class="desc">暂无范围信息，请下拉刷新或重新进入本页</text></view>
+    <view wx:for="{{moduleRows}}" wx:key="key" class="scope-row">
+      <text class="name">{{item.label}}</text>
+      <text class="desc">{{item.scopeText}}</text>
+    </view>
+  </view>
+  <view class="doc-section">
+    <text class="heading">全部档位（由宽到窄）</text>
+    <view wx:for="{{tierRows}}" wx:key="value" class="scope-row">
+      <text class="name">{{item.label}}</text>
+      <text class="desc">{{item.description}}</text>
+    </view>
   </view>
   <view class="doc-section">
     <text class="heading">操作权限</text>

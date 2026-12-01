@@ -1,16 +1,12 @@
 const { loadCurrentUser, switchGroup: switchSessionGroup } = require('../../api/auth')
 const { logout, requireLogin } = require('../../utils/auth')
 const { showError } = require('../../utils/feedback')
-const { dataScopeLabel } = require('../../utils/label-maps')
+const { buildScopeRows, joinScopeRows, customerScopeText } = require('../../utils/scope-view')
 
-const MODULE_LABELS = { customer: '客户', incentive: '激励', file: '文件', sea: '公海', approval: '审批', reminder: '提醒', statistics: '统计' }
-
-function buildModuleScopeText(scopes) {
-  if (!scopes || typeof scopes !== 'object') return ''
-  return Object.keys(MODULE_LABELS)
-    .filter((key) => scopes[key])
-    .map((key) => `${MODULE_LABELS[key]} ${dataScopeLabel(scopes[key])}`)
-    .join(' · ')
+// 【PERM-SCOPE-DELTA-20261202】数据范围按模块展示, 清单/文案/模型说明来自后端下发的元数据(utils/scope-view)——
+// 在 onLoad 里算成一段文字再进 data, 不把整个用户对象塞进 setData
+function buildModuleScopeText(user) {
+  return joinScopeRows(buildScopeRows(user))
 }
 
 function buildProfileView(data) {
@@ -32,7 +28,7 @@ function buildProfileView(data) {
     groupNoteText: data.switchingGroup ? '切换中...' : '切换后刷新权限',
     groupDisabled: Boolean(data.switchingGroup),
     scopeText: data.scopeName || '按权限范围',
-    moduleScopeText: buildModuleScopeText(data.moduleScopes),
+    moduleScopeText: data.moduleScopeText || '',
     wechatStatusText: '说明',
     // 【11-08 审计项7】占位角标文案(归一化单一出处): 微信绑定=待后端 OAuth 接入(即将上线);
     // 意见反馈=草稿仅存本机、无服务端提交通道(暂未接入服务端), 入口先亮明状态防误期待
@@ -82,8 +78,9 @@ Page({
         userInitial: userName ? userName.slice(0, 1) : '用',
         roleName: user.roleName || '未设置岗位',
         orgName: user.deptName || '未设置组织',
-        scopeName: dataScopeLabel(user.dataScope) + '（基础范围）',
-        moduleScopes: user.moduleScopes || {},
+        // 范围 pill = 客户模块当前生效的范围(按权限码配置); 与 PC 个人信息同口径, 不再只显示角色级基础范围
+        scopeName: customerScopeText(user),
+        moduleScopeText: buildModuleScopeText(user),
         positionNames: (user.positions || []).map((position) => position.name).filter(Boolean).join('、') || '未设置岗位',
         groupIds: user.groupIds || [],
         groupNames: user.groupNames || {},

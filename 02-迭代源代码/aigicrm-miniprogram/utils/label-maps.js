@@ -62,22 +62,18 @@ function claimStatusText(status) {
   return map[status] || status || '-'
 }
 
-// 【C8 2026-10-22】数据范围代码 → 文案: 与 PC layout/index.vue 的 scopeMap 同源(逐键一致),
-// 未知/缺失代码回退「按权限范围」——MP 两页此前读后端不存在的 dataScopeName, 永远落此兜底。
-function dataScopeLabel(code) {
-  const map = {
-    self: '仅本人',
-    team: '本人及下级',
-    dept: '本部门及以下',
-    office: '本办事处及以下',
-    region: '本大区及以下',
-    all: '全部数据',
-    custom: '自定义',
-    org: '本部门',
-    org_and_children: '本部门及子级',
-    dept_and_children: '本部门及子级'
-  }
-  return map[code] || '按权限范围'
+// 【C8 2026-10-22】数据范围代码 → 文案。未知/缺失代码回退「按权限范围」(MP 既有界面文案契约)。
+// 【PERM-SCOPE-DELTA-20261202】文案不再手写: 读 generated/scope-tiers(由后端 DataScopeType 枚举生成,
+// scripts/gen-scope-tiers.py + check-scope-tiers-generated.py 把闸), 三端同源。
+// 运行期优先用后端在登录用户信息里下发的中文档位(utils/scope-view.js), 这里只做元数据缺失时的兜底。
+const { SCOPE_TIERS } = require('../generated/scope-tiers')
+
+function dataScopeLabel(rawCode) {
+  if (!rawCode) return '按权限范围'
+  // 旧别名(后端 fromCode 同样归一到 dept)
+  const code = rawCode === 'dept_and_children' ? 'dept' : rawCode
+  const tier = SCOPE_TIERS.find((t) => t.value === code)
+  return tier ? tier.label : '按权限范围'
 }
 
 module.exports = {

@@ -2,16 +2,14 @@ const { requireLogin } = require('../../../utils/auth')
 const { loadCurrentUser } = require('../../../api/auth')
 const permissionRefresh = require('../../../utils/permission-refresh')
 const { dataScopeLabel } = require('../../../utils/label-maps')
+const { buildScopeRows } = require('../../../utils/scope-view')
 const { showError } = require('../../../utils/feedback')
-
-const MODULE_LABELS = { customer: '客户', incentive: '激励', file: '文件', sea: '公海', approval: '审批', reminder: '提醒', statistics: '统计' }
 
 function buildView() {
   const app = getApp()
   const gd = app.globalData || {}
   const user = gd.currentUser || {}
   const perms = (gd.permissions || []).slice().sort()
-  const scopes = user.moduleScopes || {}
   let epoch = ''
   try {
     const info = wx.getStorageInfoSync()
@@ -22,10 +20,10 @@ function buildView() {
     userName: user.realName || user.username || '当前用户',
     permissionCount: perms.length,
     permissionsText: perms.join('、') || '无',
+    // 诊断页如实展示: 角色级基础范围(兼容字段) + 各模块生效范围(按权限码配置, 文案与模型说明来自后端元数据);
+    // 模板里的派生字段(item.scopeText)在本页 JS 里逐字产出(视图绑定守卫要求同目录有产出证据)
     baseScopeText: dataScopeLabel(user.dataScope) + '（基础范围）',
-    moduleRows: Object.keys(MODULE_LABELS).filter((k) => scopes[k]).map((k) => ({
-      key: k, label: MODULE_LABELS[k], scopeText: dataScopeLabel(scopes[k])
-    })),
+    moduleRows: buildScopeRows(user).map((r) => ({ key: r.key, label: r.label, scopeText: r.scopeText })),
     permVersion: permissionRefresh.getVersion(),
     permEpoch: epoch || '未记录'
   }

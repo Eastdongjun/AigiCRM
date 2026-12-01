@@ -555,6 +555,10 @@ local_contracts() {
   run "$ROOT/scripts/check-permission-code-consumption.sh"
   # 【底座收敛 P1】权限码生成物(PC/MP 常量)与后端权威集一致
   run "$ROOT/scripts/check-permission-codes-generated.sh"
+  # 【PERM-SCOPE-DELTA-20261202】数据范围档位生成物(MP 常量)与后端 DataScopeType 枚举一致: 新鲜度闸 + 独立真值(码集/文案)
+  run python3 "$ROOT/scripts/gen-scope-tiers.py" --check
+  run python3 "$ROOT/scripts/check-scope-tiers-generated.py" --self-test
+  run python3 "$ROOT/scripts/check-scope-tiers-generated.py"
   # 【底座评估 2026-11-11】数据范围"配置面=消费面"动作轴声明对账
   run "$ROOT/scripts/check-scope-axis-contract.sh"
   # 【WP9 2026-11-13】权限内核契约: epoch 消费链/开关只读/双轨守卫/双写四写点/ScopeQuery 防线
