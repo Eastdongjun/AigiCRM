@@ -4,8 +4,11 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 
 let unlinked = []
+let switched = []
 global.wx = {
   env: { USER_DATA_PATH: '/tmp/aigicrm-mp-cache-test' },
+  showToast() {},
+  switchTab(opts) { switched.push(opts.url) },
   getFileSystemManager() {
     return {
       readdirSync() { return ['cached.bin', 'index.json'] },
@@ -81,4 +84,14 @@ assert.equal(auth.hasPermission('customer:view'), true, 'admin must bypass permi
 app.globalData.currentUser = { id: 2, username: 'u', roles: ['06'] }
 assert.equal(auth.hasPermission('customer:view'), false, 'non-admin must require code')
 
-console.log('PASS: 权限刷新总线（版本递增/页面通知/文件缓存清理）、admin 兜底与 TabBar 权限门禁')
+// 【P4.3】当前页页面级码被撤 → 立即回首页（表单保存提示由页面自身处理）
+app.globalData.permissions = []
+page.route = 'pages/incentive/home/index'
+pr.markChanged('revoke-current-page')
+assert.equal(switched.pop(), '/pages/home/index', '撤权当前页必须 switchTab 回首页')
+page.route = 'pages/customer/index'
+pr.markChanged('revoke-unmapped-page')
+assert.equal(switched.length, 0, '未登记页面码的页面不误踢')
+page.route = undefined
+
+console.log('PASS: 权限刷新总线（版本递增/页面通知/文件缓存清理/撤权踢回首页）、admin 兜底与 TabBar 权限门禁')

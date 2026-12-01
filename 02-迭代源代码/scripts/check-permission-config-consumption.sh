@@ -51,7 +51,11 @@ fi
 backend_hits() { { grep -rl "'$1'" "$BACKEND_SRC" --include="*.java" 2>/dev/null || true; } | head -1; }
 # pipefail 下空匹配的中段 grep 会杀整条管道——所有中段均置 || true(空集是合法结果)
 fe_only=$({ { grep -A2 "FE_ONLY_CODES = \[" "$GEN_PY" || true; } | { grep -oE '"[a-z][a-z0-9:_-]+"' || true; } | tr -d '"' | tr '\n' ' '; })
-cons_whitelist=$({ { grep -E '^WHITELIST=' "$ROOT/scripts/check-permission-code-consumption.sh" || true; } | { grep -oE '"[a-z][a-z0-9:_-]+:[^"]*"' || true; } | { cut -d: -f1 || true; } | tr -d '"' | tr '\n' ' '; })
+# WHITELIST 的格式是「码:理由」，码本身含冒号——不能用 cut -f1（会把 incentive:rank:export 截成 incentive）。
+cons_whitelist=$( { awk '/^WHITELIST="/{f=1} f{print} f && /"$/{exit}' "$ROOT/scripts/check-permission-code-consumption.sh" \
+  | sed 's/^WHITELIST="//' \
+  | grep -oE '^[a-z][a-z0-9_-]*(:[a-z0-9_-]+)+:' \
+  | sed 's/:$//' | tr '\n' ' '; } || true )
 
 miss=0
 while IFS='|' read -r code backend_note _rest; do

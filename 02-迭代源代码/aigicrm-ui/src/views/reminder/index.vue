@@ -108,6 +108,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getExpiringList, getReminderList, processReminder, ensureExpiring } from '@/api/reminder'
@@ -322,6 +323,8 @@ let resizeObserver = null
 const updateTableHeight = () => {
   if (tableWrapRef.value) tableHeight.value = tableWrapRef.value.clientHeight
 }
+
+usePermissionRefresh(loadData)
 
 onMounted(async () => {
   // 【2026-09-23 缺陷修复】ensure-expiring 后端已收紧为 admin-only(P1-09 批次): 普通用户调用必 403

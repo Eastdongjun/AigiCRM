@@ -59,12 +59,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private AuthOutcome authenticateToken(String token, HttpServletRequest request, HttpServletResponse response)
             throws java.io.IOException {
-        // F2: 下载专用 token(scope=download)仅允许用于下载/导出路径，防泄漏后被当作会话滥用
-        if (isDownloadTokenMisused(token, request)) return AuthOutcome.SKIP;
+        // 【P4.3 2026-11-27】所有短时流转票只允许访问自身场景路径:
+        // download=下载/导出、upload=H5 上传、ws=WebSocket 握手；未知 scope 一律不建会话。
+        if (isScopedTokenMisused(token, request)) return AuthOutcome.SKIP;
         // M2 2026-08-10: 已拉黑(注销/泄露后踢下线)的 token 立即失效, 不建立会话
         if (isBlacklistedToken(token)) return AuthOutcome.SKIP;
-        // 【2026-10-27 深度检查修复】下载 token 随主 token 注销联动撤销
-        if (isRevokedDownloadToken(token)) return AuthOutcome.SKIP;
+        // 【2026-10-27 深度检查修复】流转票随主 token 注销联动撤销
+        if (isRevokedTransferToken(token)) return AuthOutcome.SKIP;
         // 【修复 2026-08-10 P2-13】改密后早于改密时刻签发的旧 token 立即失效(含"记住我"7 天 token)
         if (jwtTokenProvider.isInvalidatedByPasswordChange(token)) return AuthOutcome.SKIP;
 
@@ -87,19 +88,37 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return AuthOutcome.AUTHENTICATED;
     }
 
-    private boolean isDownloadTokenMisused(String token, HttpServletRequest request) {
-        return LIT_DOWNLOAD.equals(jwtTokenProvider.getScopeFromToken(token)) && !isDownloadPath(request);
+    private boolean isScopedTokenMisused(String token, HttpServletRequest request) {
+        String scope = jwtTokenProvider.getScopeFromToken(token);
+        if (scope == null) return false; // 主 JWT
+        return switch (scope) {
+            case LIT_DOWNLOAD -> !isDownloadPath(request);
+            case "upload" -> !isUploadPath(request);
+            case "ws" -> !isWsPath(request);
+            default -> true; // 未知流转票不建立会话(fail-closed)
+        };
     }
 
     private boolean isBlacklistedToken(String token) {
         return jwtTokenProvider.isBlacklisted(jwtTokenProvider.getJtiFromToken(token));
     }
 
-    /** 【2026-10-27】dlToken 带签发时主 token 的 pjti——主 token 被拉黑后其派生下载 token 一并失效。 */
-    private boolean isRevokedDownloadToken(String token) {
-        if (!LIT_DOWNLOAD.equals(jwtTokenProvider.getScopeFromToken(token))) return false;
+    /** 【2026-10-27】流转票带签发时主 token 的 pjti——主 token 被拉黑后派生票一并失效。 */
+    private boolean isRevokedTransferToken(String token) {
+        if (jwtTokenProvider.getScopeFromToken(token) == null) return false;
         String parentJti = jwtTokenProvider.getParentJtiFromToken(token);
         return parentJti != null && jwtTokenProvider.isBlacklisted(parentJti);
+    }
+
+    /** H5 票据上传端点：上传票只能用于这两个 permitAll 端点，不能当会话 Bearer。 */
+    private boolean isUploadPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return "/api/file/upload/h5".equals(uri) || "/api/fabushi/upload/h5".equals(uri);
+    }
+
+    /** WebSocket 握手路径；ticket 由握手拦截器二次校验，过滤器不允许 ws 票访问任何普通 API。 */
+    private boolean isWsPath(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/ws/");
     }
 
     private boolean mustChangePassword(UserDetails userDetails, HttpServletRequest request) {
@@ -144,7 +163,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     /** 【2026-11-05 用户选 C"保持登录"】滑动续期: 剩余寿命<半周期 → X-New-Token 换发(失败不阻断)。 */
     private void renewIfNeeded(String token, HttpServletResponse response) {
         if (SecurityContextHolder.getContext().getAuthentication() == null
-                || LIT_DOWNLOAD.equals(jwtTokenProvider.getScopeFromToken(token))) return;
+                || jwtTokenProvider.getScopeFromToken(token) != null) return;
         try {
             if (jwtTokenProvider.shouldRenew(token)) {
                 String renewed = jwtTokenProvider.renewToken(token);

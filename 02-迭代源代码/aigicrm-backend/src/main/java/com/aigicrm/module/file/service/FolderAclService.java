@@ -40,6 +40,9 @@ public class FolderAclService {
     private final FolderPermissionService permissionService;
     // 【体检P4 2026-11-09】ACL 写口=权限等价写操作, 补操作人审计
     private final com.aigicrm.security.SecurityAuditService securityAudit;
+    /** 【P4.2 2026-11-27】下载开关变更推进权限版本；单测直构时缺省跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.PermEpochService permEpochService;
 
     public List<Map<String, Object>> listAcl(Long folderId) {
         requireEdit(folderId);
@@ -134,6 +137,14 @@ public class FolderAclService {
         // 【体检P4】下载开关留痕(失败不阻断)
         try { securityAudit.permissionChange("folder_download_switch", LIT_FOLDERACL + folderId + " downloadable:" + downloadable); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) folder_download_switch folderId={}", folderId, e); }
+        markPermissionChanged();
+    }
+
+    /** 【P4.2】下载开关变更推进权限版本；无事务时立即执行。 */
+    private void markPermissionChanged() {
+        if (permEpochService != null) {
+            com.aigicrm.common.tx.AfterCommit.run(permEpochService::markChanged);
+        }
     }
 
     /**

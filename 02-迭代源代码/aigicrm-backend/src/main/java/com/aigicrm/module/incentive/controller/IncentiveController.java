@@ -192,8 +192,10 @@ public class IncentiveController {
             @RequestParam(required = false) String keyword,
             // 【性能 2026-10-27】recordId 定位: 小程序拨盘详情页只拉该记录所属客户的一组数据,
             // 替代"全量下载所有客户记录再客户端线性查找"(生产实测全量 544KB/TTFB 0.9s)
-            @RequestParam(required = false) Long recordId) {
-        return Result.ok(incentiveService.getCustomerRecords(new IncentiveCustomerRecordQuery(industry, mainCategoryId, customerName, salesperson, startDate, endDate, period, orgIds, devType, product, keyword, recordId)));
+            @RequestParam(required = false) Long recordId,
+            // 【P4.1 2026-11-27】MP 四项服务页传 true: 记录内附文件行级 uploaderId/perms（与 /file/list 同源）
+            @RequestParam(required = false) Boolean withFilePerms) {
+        return Result.ok(incentiveService.getCustomerRecords(new IncentiveCustomerRecordQuery(industry, mainCategoryId, customerName, salesperson, startDate, endDate, period, orgIds, devType, product, keyword, recordId), Boolean.TRUE.equals(withFilePerms)));
     }
 
     @PreAuthorize("hasAuthority('incentive:view')")

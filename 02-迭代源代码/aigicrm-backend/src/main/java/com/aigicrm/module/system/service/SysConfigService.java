@@ -14,6 +14,10 @@ public class SysConfigService {
 
     private final SysConfigMapper configMapper;
     private final com.aigicrm.module.system.mapper.SysRuleVersionMapper ruleVersionMapper;
+    /** 【P4.2 2026-11-27】perm.read.* 切换即失效读模式缓存（ObjectProvider 防依赖环）。 */
+    private final org.springframework.beans.factory.ObjectProvider<com.aigicrm.common.auth.AuthorizationService> authorizationServiceProvider;
+    /** 【P4.2 2026-11-27】上级/负责人开关变更即失效 30s 开关缓存（ObjectProvider 防依赖环）。 */
+    private final org.springframework.beans.factory.ObjectProvider<com.aigicrm.common.scope.OrgScopeResolver> orgScopeResolverProvider;
 
     public List<SysConfig> list() {
         return configMapper.selectList(new LambdaQueryWrapper<SysConfig>().orderByAsc(SysConfig::getId));
@@ -75,14 +79,27 @@ public class SysConfigService {
         existing.setConfigValue(config.getConfigValue());
         if (config.getDescription() != null) existing.setDescription(config.getDescription());
         configMapper.updateById(existing);
-        if (ADMIN_ONLY_KEYS.contains(config.getConfigKey())
-                && oldVal != null
-                && !oldVal.equals(config.getConfigValue())) {
+        String key = config.getConfigKey();
+        boolean valueChanged = !java.util.Objects.equals(oldVal, config.getConfigValue());
+        boolean switchChanged = ADMIN_ONLY_KEYS.contains(key) && oldVal != null && valueChanged;
+        if (switchChanged) {
             securityAudit.permissionChange("perm_switch_changed",
-                    "key=" + config.getConfigKey()
+                    "key=" + key
                             + " old=" + oldVal
                             + " new=" + config.getConfigValue());
-            // 【WP5】开关变更即时感知: 30s TTL 缓存外, 双端 epoch 比对即刻拉新
+        }
+        // 【P4.2 2026-11-27】权限语义配置变更: 同步清 30s 读模式/开关缓存 + 推进 epoch,
+        // 双端已打开页面下一次比对即感知(不再等缓存 TTL)。
+        boolean readModeChanged = key != null
+                && key.startsWith(com.aigicrm.common.auth.AuthorizationService.READ_SWITCH_PREFIX)
+                && valueChanged;
+        if (switchChanged || readModeChanged) {
+            if (readModeChanged) {
+                com.aigicrm.common.auth.AuthorizationService auth = authorizationServiceProvider.getIfAvailable();
+                if (auth != null) auth.evictReadMode();
+            }
+            com.aigicrm.common.scope.OrgScopeResolver resolver = orgScopeResolverProvider.getIfAvailable();
+            if (resolver != null) resolver.evictSwitchCache();
             com.aigicrm.common.auth.PermEpochService epoch = permEpochServiceProvider.getIfAvailable();
             if (epoch != null) epoch.markChanged();
         }

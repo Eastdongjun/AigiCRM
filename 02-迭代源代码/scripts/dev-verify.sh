@@ -557,6 +557,10 @@ local_contracts() {
   run "$ROOT/scripts/check-scope-axis-contract.sh"
   # 【WP9 2026-11-13】权限内核契约: epoch 消费链/开关只读/双轨守卫/双写四写点/ScopeQuery 防线
   run "$ROOT/scripts/check-perm-kernel-contract.sh"
+  # 【P4.3 2026-11-27】权限实时通道: WS ticket/Redis 扇出/PC+MP 客户端/1s 兜底/nginx+CSP
+  run "$ROOT/scripts/check-perm-realtime-contract.sh"
+  # 【P4.0 2026-11-27】22 个菜单码三态登记: FE_ONLY 进生成物 / RETIRED 零消费+停用 / KEEP 可实现
+  run python3 "$ROOT/scripts/check-menu-code-triage.py"
   run "$ROOT/scripts/check-migration-contract.sh"
   run "$ROOT/scripts/check-migration-chain-contract.sh"
   run "$ROOT/scripts/check-mobile-auth-contract.sh"
@@ -684,6 +688,8 @@ local_contracts() {
   # 【BUG-MP-TABBAR-PERM-RACE-20261127】冷启动权限回填竞态: 未回填时 tabBar 不置灰/页面守卫不踢人,
   #   回填后按真实权限收敛; 另钉 selected 滞留时的路由去重与"无在途时主动补拉"。
   run node "$ROOT/scripts/test-miniprogram-tabbar-perm.js"
+  # 【P4.3 2026-11-27】实时权限通道: 60s ticket 握手、epoch→refresh、重复 epoch 去重、stop 关闭
+  run node "$ROOT/scripts/test-miniprogram-perm-socket.js"
   # 【GL-10 2026-11-24】小程序上传守卫(先红后绿): 源码目录有未提交改动、有本机覆盖档却没声明测试环境、
   #   嵌套仓库、非法目标、非 git 目录 → 拒绝上传。测试在临时 git 仓库里用演练模式运行 upload.mjs, 不联网。
   run node "$ROOT/scripts/test-miniprogram-upload-guard.js"
@@ -741,6 +747,8 @@ local_contracts() {
   # 【治本④ 2026-11-11】文件权限端到端一致性(勾→双端出→操作放行→收回复位, 打测试服):
   #   背景=当日 7 个权限 bug 全是"API 对、最后一公里断"(词表/归组/入口错位), 此钉闭环之。
   run "$ROOT/scripts/check-file-perm-e2e.sh"
+  # 【P4.1 2026-11-27】四项服务文件 delete/rename "配置即生效" E2E（默认 SKIP，需测试环境 + 显式开关）
+  run node "$ROOT/scripts/verify-file-perm-config-e2e.mjs"
   # 【治本③ 2026-11-11】文件动作词表单一源: 后端常量=权威, 前端矩阵/MP 消费必须一致(edit 兼容词须与 rename 并存)
   run "$ROOT/scripts/check-file-action-vocab.sh"
   # 【修复 2026-11-12 根因1/2/5】文件按钮视图词表契约: 后端 perms 输出词(细词) ⊆ 双端消费词

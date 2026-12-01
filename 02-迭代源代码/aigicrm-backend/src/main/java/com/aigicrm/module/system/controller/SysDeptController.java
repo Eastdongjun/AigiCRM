@@ -37,7 +37,9 @@ public class SysDeptController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('system:dept:edit')")
+    // 【P4.0 2026-11-27】新增/删除部门码是独立运行期配置：add-only 角色勾了也应生效；
+    // edit 保留兼容（历史角色只绑了 edit 仍可新增）。
+    @PreAuthorize("hasAnyAuthority('system:dept:edit','system:dept:add')")
     public Result<Void> create(@RequestBody SysDept dept) {
         // 【六层验收 2026-11-08】空body 500 修复：空对象缺名直达 DB NOT NULL 报 500，前置 400
         if (dept == null || dept.getDeptName() == null || dept.getDeptName().isBlank()) {
@@ -60,7 +62,7 @@ public class SysDeptController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('system:dept:edit')")
+    @PreAuthorize("hasAnyAuthority('system:dept:edit','system:dept:delete')")
     public Result<Void> delete(@PathVariable Long id) {
         deptService.delete(id);
         return Result.ok();

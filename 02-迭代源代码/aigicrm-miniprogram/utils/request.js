@@ -179,3 +179,5 @@ function settleUploadResponse(res, fallbackMessage) {
 module.exports = request
 // request 以函数形态导出(既有调用方不变), 附加共享工具供上传类特殊调用方复用
 module.exports.settleUploadResponse = settleUploadResponse
+// 【P4.3】WS/轮询写 epoch 与请求头比对共用同一「用户+环境」键，避免切号串用。
+module.exports.permEpochStorageKey = permEpochStorageKey

@@ -12,6 +12,8 @@ function loadCurrentUser() {
   const before = JSON.stringify({
     permissions: globalData.permissions || [],
     dataScope: (globalData.currentUser || {}).dataScope || '',
+    moduleScopes: (globalData.currentUser || {}).moduleScopes || {},
+    permEpoch: (globalData.currentUser || {}).permEpoch || 0,
     roles: (globalData.currentUser || {}).roles || []
   })
   return request({ url: '/api/auth/info' }).then((user) => {
@@ -25,6 +27,8 @@ function loadCurrentUser() {
     const after = JSON.stringify({
       permissions: globalData.permissions,
       dataScope: (user || {}).dataScope || '',
+      moduleScopes: (user || {}).moduleScopes || {},
+      permEpoch: (user || {}).permEpoch || 0,
       roles: (user || {}).roles || []
     })
     if (before !== after) {

@@ -31,6 +31,8 @@ public class FileShareService {
 
     private static final String LIT_NO_PERMISSION = "没有访问权限，请联系管理员授权";
     private static final String LIT_FILE_NOT_FOUND = "文件不存在";
+    private static final String LIT_PUBLIC = "public";
+    private static final String LIT_INCENTIVE = "incentive";
 
     private final BizFileMapper fileMapper;
     private final BizFileShareMapper fileShareMapper;
@@ -41,12 +43,15 @@ public class FileShareService {
     public void shareFile(Long fileId, List<Long> userIds) {
         Long currentUserId = SecurityUtils.getCurrentUserId();
 
-        // 只有文件上传者或管理员可以分享
+        // 上传者/管理员，或对象授权/组织矩阵放行的分享（private 无夹仍仅上传者）
         BizFile file = fileMapper.selectById(fileId);
         if (file == null) throw new BusinessException(LIT_FILE_NOT_FOUND);
-        // 【文件权限体系】夹内文件按文件夹权限判定分享（管理员/本人/上级链/ACL share）；
-        // 无文件夹文件沿用上传者归属校验
-        if (file.getFolderId() != null) {
+        // 【P4.1 2026-11-27】夹内 + 公共/四项服务无夹文件统一走文件授权链（管理员/本人/上级链/对象授权/矩阵）；
+        // private 无夹仍仅上传者本人。权限中心给任何人配 share 都必须生效。
+        boolean objectScoped = file.getFolderId() != null
+                || LIT_PUBLIC.equals(file.getFileScope())
+                || LIT_INCENTIVE.equals(file.getFileScope());
+        if (objectScoped) {
             if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_SHARE, currentUserId)) {
                 throw new BusinessException(403, LIT_NO_PERMISSION);
             }

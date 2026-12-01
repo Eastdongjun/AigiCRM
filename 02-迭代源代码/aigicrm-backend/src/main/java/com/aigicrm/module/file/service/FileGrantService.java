@@ -95,6 +95,9 @@ public class FileGrantService {
     /** RELATIVE 档位解析（同旧 scopeCovers 口径）；单测可缺省，缺省 fail-closed。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
+    /** 【P4.2 2026-11-27】授权变更推进权限版本，双端已打开页面才能感知；单测可缺省。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.PermEpochService permEpochService;
 
     /** 文件判定。 */
     public Decision decideFile(BizFile file, String action, Long userId) {
@@ -369,6 +372,7 @@ public class FileGrantService {
         applyScopeRules(g);
         persistGrant(g);
         audit("file_grant_save", g);
+        markPermissionChanged();
         return view(g);
     }
 
@@ -531,6 +535,14 @@ public class FileGrantService {
         }
         grantMapper.deleteById(id);
         audit("file_grant_delete", old);
+        markPermissionChanged();
+    }
+
+    /** 【P4.2】授权写点推进 epoch：事务提交后执行，双端下一次比对即感知。 */
+    private void markPermissionChanged() {
+        if (permEpochService != null) {
+            com.aigicrm.common.tx.AfterCommit.run(permEpochService::markChanged);
+        }
     }
 
     /** P0：文件授权管理仅系统管理员；控制器功能码之外再收口。 */

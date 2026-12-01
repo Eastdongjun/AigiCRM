@@ -14,7 +14,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -256,5 +258,23 @@ class JwtAuthFilterTest {
         Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         assertEquals(2L, ((com.aigicrm.security.SecurityUser) principal).getCurrentGroupId(),
                 "合法声明(∈当前归属)必须保留");
+    }
+
+    @Test
+    void transferTickets_onlyAllowedOnOwnPath() {
+        // 【P4.3】ws/upload 票也只能访问自身场景路径，不能当全 API 会话 Bearer。
+        JwtTokenProvider p = provider();
+        JwtAuthFilter f = filterWith(p);
+        String ws = p.generateTransferToken(42L, null, "ws", "perm", 1);
+        String upload = p.generateTransferToken(42L, null, "upload", "files", 5);
+
+        assertFalse((Boolean) ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", ws,
+                new MockHttpServletRequest("GET", "/api/ws/perm")), "ws 票必须允许握手路径");
+        assertTrue((Boolean) ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", ws,
+                new MockHttpServletRequest("GET", "/api/customer/list")), "ws 票不得访问普通 API");
+        assertFalse((Boolean) ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", upload,
+                new MockHttpServletRequest("POST", "/api/file/upload/h5")), "upload 票必须允许 H5 上传端点");
+        assertTrue((Boolean) ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", upload,
+                new MockHttpServletRequest("GET", "/api/auth/info")), "upload 票不得换取会话信息");
     }
 }

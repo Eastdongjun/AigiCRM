@@ -57,11 +57,15 @@ public class FileMutationService {
             if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_DELETE, userId)) {
                 throw new BusinessException(403, LIT_X);
             }
-        } else if (LIT_PUBLIC.equals(scope)) {
-            if (!SecurityUtils.hasAuthority("file:delete")) {
-                throw new BusinessException(403, "删除公共文件需要 file:delete 权限");
+        } else if (LIT_PUBLIC.equals(scope) || LIT_INCENTIVE.equals(scope)) {
+            // 【P4.1 2026-11-27 用户令"配置需要生效"】公共根/激励无夹文件：改走统一判定链
+            // (授权引擎/上传者/上级链/矩阵)，不再只认 file:delete 码(incentive 还只认上传者)。
+            // 控制器仍保留 file:delete 全局码前置（双门）；admin 也需真实持有该码。
+            if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_DELETE, userId)) {
+                throw new BusinessException(403, "无权删除该文件");
             }
-        } else if (LIT_PRIVATE.equals(scope) || LIT_INCENTIVE.equals(scope)) {
+        } else if (LIT_PRIVATE.equals(scope)) {
+            // 【用户裁决 2026-11-27】private=个人空间仅个人，保持上传者本人可删（不走组织矩阵）
             if (!userId.equals(file.getUploaderId())) {
                 throw new BusinessException(403, "无权删除该文件");
             }
@@ -82,11 +86,10 @@ public class FileMutationService {
         Long userId = SecurityUtils.getCurrentUserId();
         String scope = file.getFileScope();
 
-        // 【安全修复 FEAT-20260804-FILE-AUTHZ】此前只对 public/private 两种 scope 做归属校验，
-        // incentive 等其它 scope 完全未校验，导致任何拥有 file:delete 权限的用户都能删除他人的
-        // 激励文件（IDOR）。现在改为白名单放行、默认拒绝，且新增 incentive scope 的归属校验。
-        // 【文件权限体系】夹内文件（folderId 非空）改按文件夹权限判定（管理员/本人/上级链/ACL delete），
-        // 无文件夹文件沿用下方 scope 白名单归属校验。
+        // 【安全修复 FEAT-20260804-FILE-AUTHZ】原对 incentive 等 scope 未校验，任何持 file:delete
+        // 的用户都能删他人激励文件（IDOR）；后改为白名单归属校验。
+        // 【P4.1 2026-11-27】无夹 public/incentive 已接入 FolderPermissionService.checkFile（配置优先），
+        // 夹内文件原有 checkFile 不变；private 仍上传者专属，fabushi/未知 scope 保持原口径。
         assertCanDeleteFile(fileId, file, userId, scope);
 
         // 【BIZ-007 2026-11-13 外部审计修复】删除激励佐证必须联动重算学分:

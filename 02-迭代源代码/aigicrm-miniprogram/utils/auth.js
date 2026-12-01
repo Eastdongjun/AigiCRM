@@ -69,6 +69,8 @@ function logout() {
   // 【2026-10-27 深度检查修复】登出同时清文件预览本地缓存——缓存键虽已带用户/环境维度,
   // 但旧条目仍在盘上, 换号后无权用户不应能离线打开上一账号缓存过的文件(fail-open, 失败不阻断)
   try { require('./file-cache').clear() } catch (e) { /* 清缓存失败不阻断登出 */ }
+  // 【P4.3】登出关闭实时通道（否则旧 token 的 WS 连接会继续占用）
+  try { require('./perm-socket').stopPermSocket() } catch (e) { /* 通道未启动/失败不阻断登出 */ }
   clearToken()
   globalData.currentUser = null
   globalData.permissions = []

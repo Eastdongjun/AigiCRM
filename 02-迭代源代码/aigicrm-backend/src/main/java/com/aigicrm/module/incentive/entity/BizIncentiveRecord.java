@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @TableName("biz_incentive_record")
@@ -61,6 +62,9 @@ public class BizIncentiveRecord {
     private Long overdueDays;
     @TableField(exist = false)
     private Boolean unread;
+    /** 【P4.1 2026-11-27】文件行级访问信息（withFilePerms=true 时回填；key=biz_file.id）。 */
+    @TableField(exist = false)
+    private Map<Long, FileRowAccess> fileAccess;
 
     // ===== JSON 工具方法 =====
 

@@ -60,6 +60,8 @@ const PERMISSION_CODES = Object.freeze({
   STATISTICS_VIEW: 'statistics:view',
   SYSTEM_CONFIG_EDIT: 'system:config:edit',
   SYSTEM_CONFIG_VIEW: 'system:config:view',
+  SYSTEM_DEPT_ADD: 'system:dept:add',
+  SYSTEM_DEPT_DELETE: 'system:dept:delete',
   SYSTEM_DEPT_EDIT: 'system:dept:edit',
   SYSTEM_DEPT_VIEW: 'system:dept:view',
   SYSTEM_GROUP_ADD: 'system:group:add',
@@ -96,5 +98,10 @@ const PERMISSION_CODES = Object.freeze({
   SYSTEM_USER_VIEW: 'system:user:view',
   TASK_MANAGE: 'task:manage',
   TASK_VIEW: 'task:view',
+  // ---- FE_ONLY 前端专属码(后端不校验, 仅前端按钮门控) ----
+  FABUSHI_BOOK_VIEW: 'fabushi:book:view',
+  FABUSHI_CONTENT_VIEW: 'fabushi:content:view',
+  INCENTIVE_PERSON_RANK_EXPORT: 'incentive:person-rank:export',
+  INCENTIVE_RANK_EXPORT: 'incentive:rank:export',
 })
 module.exports = { PERMISSION_CODES }

@@ -1,5 +1,6 @@
 package com.aigicrm.module.sea.service;
 
+import com.aigicrm.common.auth.PermEpochService;
 import com.aigicrm.module.sea.entity.BizSeaConfig;
 import com.aigicrm.module.sea.mapper.BizSeaConfigMapper;
 import com.aigicrm.module.sea.mapper.BizSeaPoolMapper;
@@ -156,5 +157,23 @@ class SeaConfigServicePoolPermTest {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             assertTrue(svc.hasPoolPerm(10L, SeaConfigService.PERM_VIEW, user(7L, 30L, "self")));
         }
+    }
+
+    @Test
+    void configWrites_markPermissionEpoch() {
+        // 【P4.2 2026-11-27】公海池名单=权限等价配置：增/改/删都必须推进 epoch。
+        PermEpochService epoch = mock(PermEpochService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "permEpochService", epoch);
+        when(deptMapper.selectList(org.mockito.ArgumentMatchers.isNull())).thenReturn(List.of());
+        when(configMapper.selectList(any())).thenReturn(List.of());
+        when(seaPoolMapper.selectCount(any())).thenReturn(0L);
+
+        BizSeaConfig create = config(null, null);
+        create.setPoolName("测试池");
+        svc.create(create);
+        svc.update(create);
+        svc.delete(99L);
+
+        org.mockito.Mockito.verify(epoch, org.mockito.Mockito.times(3)).markChanged();
     }
 }

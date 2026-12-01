@@ -5,8 +5,10 @@ import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.file.entity.BizFile;
 import com.aigicrm.module.file.mapper.BizFileMapper;
+import com.aigicrm.module.file.service.FolderPermissionService;
 import com.aigicrm.module.incentive.entity.BizIncentiveCategory;
 import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
+import com.aigicrm.module.incentive.entity.FileRowAccess;
 import com.aigicrm.module.incentive.mapper.BizIncentiveCategoryMapper;
 import com.aigicrm.module.incentive.mapper.BizIncentiveRecordMapper;
 import com.aigicrm.module.system.entity.SysDept;
@@ -61,6 +63,8 @@ public class IncentiveStatsService {
     private final com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
     private final JdbcTemplate jdbc;
     private final IncentiveAccessService incentiveAccessService;
+    /** 【P4.1 2026-11-27】withFilePerms=true 时复用文件域行级 perms（与 /file/list 同源）。 */
+    private final FolderPermissionService folderPermissionService;
 
     /** 单条记录是否计分(任意文件槽位有文件即算; 兼容旧版 fileId) */
     private int scoreOf(BizIncentiveRecord r) {
@@ -359,6 +363,11 @@ public class IncentiveStatsService {
 
     /** 按客户分组查询激励记录 — 多维度筛选（2026-08-01 新增 product/keyword 搜索与四区排序） */
     public List<Map<String, Object>> getCustomerRecords(IncentiveCustomerRecordQuery q) {
+        return getCustomerRecords(q, false);
+    }
+
+    /** 【P4.1 2026-11-27】withFilePerms=true 时给每条记录补 fileAccess（uploaderId+perms），供 MP 四项服务按钮。 */
+    public List<Map<String, Object>> getCustomerRecords(IncentiveCustomerRecordQuery q, boolean withFilePerms) {
         String industry = q.industry();
         Long mainCategoryId = q.mainCategoryId();
         String customerName = q.customerName();
@@ -387,7 +396,7 @@ public class IncentiveStatsService {
         if (!applyDevTypeFilter(wrapper, devType)) return List.of();
         applyDateFilters(wrapper, startDate, endDate);
         wrapper.orderByDesc(BizIncentiveRecord::getCreatedAt);
-        return assembleCustomerRecords(recordMapper.selectList(wrapper));
+        return assembleCustomerRecords(recordMapper.selectList(wrapper), withFilePerms);
     }
 
     /** recordId 定位：先按可见性取种子记录，命中即收窄到该记录所属客户；不可见→false（空结果）。 */
@@ -556,6 +565,10 @@ public class IncentiveStatsService {
     }
 
     private List<Map<String, Object>> assembleCustomerRecords(List<BizIncentiveRecord> records) {
+        return assembleCustomerRecords(records, false);
+    }
+
+    private List<Map<String, Object>> assembleCustomerRecords(List<BizIncentiveRecord> records, boolean withFilePerms) {
         // 批量查客户
         Set<Long> cids = records.stream().map(BizIncentiveRecord::getCustomerId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, BizCustomer> custMap = loadCustomers(cids);
@@ -564,7 +577,8 @@ public class IncentiveStatsService {
         Map<Long, BizIncentiveCategory> catMap2 = loadCategories(catIds);
 
         // 批量查文件 & 填充文件名
-        fillFileNames(records);
+        Map<Long, BizFile> fileMap = fillFileNames(records);
+        if (withFilePerms) applyFileAccess(records, fileMap);
 
         Long currentUserId = SecurityUtils.getCurrentUserId();
         Set<Long> readRecordIds = findReadRecordIds(currentUserId, records.stream()
@@ -881,8 +895,8 @@ public class IncentiveStatsService {
         return new AssociationMaps(catMap, userMap, custMap);
     }
 
-    /** 批量填充记录的文件名（从 JSON 数组解析并批量查询） */
-    void fillFileNames(List<BizIncentiveRecord> records) {
+    /** 批量填充记录的文件名（从 JSON 数组解析并批量查询）；返回 fileId→BizFile 供行级权限复用 */
+    Map<Long, BizFile> fillFileNames(List<BizIncentiveRecord> records) {
         // 收集所有文件 ID
         Set<Long> fids = new LinkedHashSet<>();
         for (BizIncentiveRecord r : records) {
@@ -892,8 +906,8 @@ public class IncentiveStatsService {
             fids.addAll(r.getFilePostIds());
             fids.addAll(r.getFileTrackIds());
         }
-        if (fids.isEmpty()) return;
         Map<Long, BizFile> fileMap = new HashMap<>();
+        if (fids.isEmpty()) return fileMap;
         fileMapper.selectByIds(fids).forEach(f -> fileMap.put(f.getId(), f));
 
         for (BizIncentiveRecord r : records) {
@@ -903,6 +917,41 @@ public class IncentiveStatsService {
             r.setFilePostName(joinFileNames(r.getFilePostIds(), fileMap));
             r.setFileTrackName(joinFileNames(r.getFileTrackIds(), fileMap));
         }
+        return fileMap;
+    }
+
+    /**
+     * 【P4.1 2026-11-27】行级文件权限回填：与 /file/list 共用 permsForFiles，保证 PC/MP 同源。
+     * 仅 admin 或持 file:view 的用户计算；无 file:view 不返回 fileAccess（MP 回退只读）。
+     */
+    void applyFileAccess(List<BizIncentiveRecord> records, Map<Long, BizFile> fileMap) {
+        if (records.isEmpty() || fileMap.isEmpty()) return;
+        Long userId = SecurityUtils.getCurrentUserId();
+        if (userId == null) return;
+        if (!SecurityUtils.isAdmin() && !SecurityUtils.hasAuthority("file:view")) return;
+        Map<Long, List<String>> permsMap = folderPermissionService.permsForFiles(fileMap.values(), userId);
+        for (BizIncentiveRecord r : records) {
+            Map<Long, FileRowAccess> access = new HashMap<>();
+            for (Long fid : collectFileIds(r)) {
+                BizFile f = fileMap.get(fid);
+                if (f == null) continue;
+                FileRowAccess row = new FileRowAccess();
+                row.setUploaderId(f.getUploaderId());
+                row.setPerms(permsMap.getOrDefault(fid, List.of()));
+                access.put(fid, row);
+            }
+            if (!access.isEmpty()) r.setFileAccess(access);
+        }
+    }
+
+    private static List<Long> collectFileIds(BizIncentiveRecord r) {
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        ids.addAll(r.getFileIds());
+        ids.addAll(r.getFilePreIds());
+        ids.addAll(r.getFileMidIds());
+        ids.addAll(r.getFilePostIds());
+        ids.addAll(r.getFileTrackIds());
+        return new ArrayList<>(ids);
     }
 
     private String joinFileNames(List<Long> ids, Map<Long, BizFile> fileMap) {

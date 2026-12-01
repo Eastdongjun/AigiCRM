@@ -51,6 +51,8 @@ App({
 
   onShow() {
     if (this.globalData.demoMode || !getToken()) return
+    // 【P4.3】前台恢复实时权限通道（WS 不可用自动 1s 轮询）
+    require('./utils/perm-socket').startPermSocket()
     if (this.globalData.permissionRefreshPromise) return
     const { refreshPermissions } = require('./api/auth')
     this.globalData.permissionRefreshPromise = refreshPermissions().finally(() => {
@@ -59,5 +61,10 @@ App({
     // 【F4a 法布施提醒·在线自检】到点未读 → 弹窗+红点(storage 日去重, 失败静默)
     const { checkAndRemind } = require('./utils/fabushi-reminder')
     checkAndRemind()
+  },
+
+  onHide() {
+    // 后台不维持长连接；回前台 onShow 重连并从 storage 比对 epoch。
+    require('./utils/perm-socket').stopPermSocket()
   }
 })

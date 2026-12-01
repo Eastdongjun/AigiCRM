@@ -1,12 +1,12 @@
 # AIGICRM 权限码字典(自动生成)
 
-> 生成时间: 2026-11-16 | 来源: 测试 sys_menu + sys_role_menu
+> 生成时间: 2026-11-30 | 来源: 测试 sys_menu + sys_role_menu
 > 本文件由 scripts/gen-permission-dict.sh 自动生成,**禁止手改**;权限变更后重新运行。
 > 格式约定: 权限码 = `模块:动作`(如 customer:view / system:user:add)
 >
 > **状态列口径**: `启用` = sys_menu.status=1，该码会出现在角色管理页的配置树中(SysMenuService.tree() 带 status=1 过滤)，**管理员可勾选授予**; `停用` = status=0，**管理员看不到、也无法授予**（即便数据库里存在绑定）。
 
-## 一、权限码清单(104 条；数据库 98 条 + 兼容/历史 6 条；启用 96 / 停用 2)
+## 一、权限码清单(107 条；数据库 101 条 + 兼容/历史 6 条；启用 99 / 停用 2)
 
 | 权限码 | 菜单名 | 类型 | 路径 | 状态 | 绑定的角色 |
 |---|---|---|---|---|---|
@@ -29,12 +29,13 @@
 | `fabushi:book:manage` | 法布施书目审核 | 3 | `` | 启用 | 系统管理员 |
 | `fabushi:book:view` | 书目管理 | 2 | `/fabushi/book` | 启用 | 系统管理员 |
 | `fabushi:content:manage` | 法布施内容下架 | 3 | `` | 启用 | 系统管理员 |
-| `fabushi:content:view` | 内容治理 | 2 | `/fabushi/content` | 启用 | 系统管理员 |
+| `fabushi:content:view` | 内容管理 | 2 | `/fabushi/content` | 启用 | 系统管理员 |
 | `fabushi:create` | 法布施发布互动 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `fabushi:file:delete` | 法布施文件删除 | 3 | `NULL` | 启用 | 系统管理员 |
 | `fabushi:stats:export` | 法布施统计导出 | 3 | `` | 启用 | 系统管理员 |
 | `fabushi:stats:view` | 统计看板 | 2 | `/fabushi/stats` | 启用 | 系统管理员,销售总监 |
-| `fabushi:view` | 法布施内容浏览 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
-| `file:acl:manage` | 文件ACL管理 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `fabushi:view` | 书目浏览 / 我的觉醒 / 法布施内容浏览 / 认知广场 | 2 / 3 | ` / /fabushi/feed / /fabushi/library / /fabushi/shelf` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `file:acl:manage` | 文件ACL管理 | 3 | `NULL` | 启用 | 系统管理员 |
 | `file:delete` | 文件删除 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `file:download` | 文件下载 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `file:edit` | 文件编辑 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
@@ -47,6 +48,7 @@
 | `file:reconcile` | 文件对账 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `file:share` | 文件分享 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `file:upload` | 文件上传 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `file:version:rollback` | 文件版本回滚 | 3 | `NULL` | 启用 | 系统管理员 |
 | `file:view` | 文件管理 | 2 | `/file` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `finance:manage` | 客户财务管理 | 3 | `NULL` | 启用 | 系统管理员,行政,销售总监 |
 | `finance:view` | 客户财务查看 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
@@ -83,7 +85,7 @@
 | `system:group:add` | 集团新增 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:group:delete` | 删除集团 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:group:edit` | 集团编辑 | 3 | `NULL` | 启用 | 系统管理员 |
-| `system:group:view` | 集团管理 | 2 | `/system/group` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `system:group:view` | 集团管理 | 2 | `/system/group` | 启用 | 系统管理员,行政,销售总监 |
 | `system:log:view` | 日志查看 | 3 | `` | 启用 | 系统管理员,销售总监 |
 | `system:menu:edit` | 历史残留, 不作为运行时授权(菜单由迁移维护) | — | `—` | — | — |
 | `system:menu:view` | 菜单查看 | 3 | `NULL` | 启用 | 系统管理员,销售总监 |
@@ -93,6 +95,7 @@
 | `system:position:edit` | 岗位编辑 | 3 | `NULL` | 启用 | 系统管理员,销售总监 |
 | `system:position:rule:edit` | 岗位规则绑定 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:position:view` | 岗位管理 | 2 | `/system/position` | 启用 | 系统管理员,销售总监 |
+| `system:recycle:export` | 导出回收站 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:recycle:purge` | 清空文件回收站 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:recycle:restore` | 恢复已删除数据 | 3 | `NULL` | 启用 | 系统管理员 |
 | `system:recycle:view` | 回收站 | 2 | `/system/recycle` | 启用 | 系统管理员 |
@@ -113,7 +116,7 @@
 | `system:user:edit` | 用户编辑 | 3 | `` | 启用 | 系统管理员,行政,销售总监 |
 | `system:user:view` | 人员管理 | 2 | `/system/user` | 启用 | 系统管理员,行政,销售总监 |
 | `task:manage` | 任务管理 | 3 | `NULL` | 启用 | 系统管理员,销售员,销售总监 |
-| `task:view` | 任务查看 | 3 | `NULL` | 启用 | 系统管理员,销售员,销售总监 |
+| `task:view` | 我的任务 | 2 | `/task` | 启用 | 系统管理员,销售员,销售总监 |
 
 > ⚠️ 表中「绑定的角色」取自 `sys_role_menu`，**不代表该码当前可授予**：`停用` 的码即使有绑定行，也不会进入任何用户的 permissions[]（`SysMenuMapper.selectPermissionsByUserId` 带 `AND m.status = 1`）。
 
@@ -141,10 +144,11 @@
 | `fabushi:content:manage` | ✅ |   |   |   |
 | `fabushi:content:view` | ✅ |   |   |   |
 | `fabushi:create` | ✅ | ✅ | ✅ | ✅ |
+| `fabushi:file:delete` | ✅ |   |   |   |
 | `fabushi:stats:export` | ✅ |   |   |   |
 | `fabushi:stats:view` | ✅ |   |   | ✅ |
 | `fabushi:view` | ✅ | ✅ | ✅ | ✅ |
-| `file:acl:manage` | ✅ | ✅ | ✅ | ✅ |
+| `file:acl:manage` | ✅ |   |   |   |
 | `file:delete` | ✅ | ✅ | ✅ | ✅ |
 | `file:download` | ✅ | ✅ | ✅ | ✅ |
 | `file:edit` | ✅ | ✅ | ✅ | ✅ |
@@ -157,6 +161,7 @@
 | `file:reconcile` | ✅ | ✅ | ✅ | ✅ |
 | `file:share` | ✅ | ✅ | ✅ | ✅ |
 | `file:upload` | ✅ | ✅ | ✅ | ✅ |
+| `file:version:rollback` | ✅ |   |   |   |
 | `file:view` | ✅ | ✅ | ✅ | ✅ |
 | `finance:manage` | ✅ | ✅ |   | ✅ |
 | `finance:view` | ✅ | ✅ | ✅ | ✅ |
@@ -189,7 +194,7 @@
 | `system:group:add` | ✅ |   |   |   |
 | `system:group:delete` | ✅ |   |   |   |
 | `system:group:edit` | ✅ |   |   |   |
-| `system:group:view` | ✅ | ✅ | ✅ | ✅ |
+| `system:group:view` | ✅ | ✅ |   | ✅ |
 | `system:log:view` | ✅ |   |   | ✅ |
 | `system:menu:view` | ✅ |   |   | ✅ |
 | `system:org:admin` | ✅ |   |   | ✅ |
@@ -198,6 +203,7 @@
 | `system:position:edit` | ✅ |   |   | ✅ |
 | `system:position:rule:edit` | ✅ |   |   |   |
 | `system:position:view` | ✅ |   |   | ✅ |
+| `system:recycle:export` | ✅ |   |   |   |
 | `system:recycle:purge` | ✅ |   |   |   |
 | `system:recycle:restore` | ✅ |   |   |   |
 | `system:recycle:view` | ✅ |   |   |   |

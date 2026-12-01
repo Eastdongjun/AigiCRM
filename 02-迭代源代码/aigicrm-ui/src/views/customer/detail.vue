@@ -175,6 +175,7 @@
 <script setup>
 import { provide, onMounted, watch, computed } from 'vue'
 import { useCustomerDetail, CustomerDetailKey } from '@/composables/useCustomerDetail'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useUserStore } from '@/store/user'
 import InfoTab from './detail/InfoTab.vue'
 import FinanceTab from './detail/FinanceTab.vue'
@@ -227,6 +228,8 @@ const goBack = () => {
   if (route.query.page) query.page = String(route.query.page)
   router.push({ path: '/customer', query })
 }
+
+usePermissionRefresh(loadAll)
 
 onMounted(() => { loadAll(); loadDicts(); loadUsers() })
 watch(customer, (v) => { if (v?.customerName) loadIncentiveRecords() })

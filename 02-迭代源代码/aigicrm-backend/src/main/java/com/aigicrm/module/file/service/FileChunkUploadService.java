@@ -26,7 +26,7 @@ import java.util.UUID;
  * init → 逐片上传（可断点/重复上传同一片）→ complete 合并，复用 FileService.upload 的
  * scope/文件夹权限/配额/审计同源；带 md5 时支持同人同 scope 秒传（返回已存在文件，不重复计配额）。
  */
-// native-sql-audit: 上传会话按 uploader_id 归属校验; 秒传只查当前 uploader 的 biz_file; 单集团部署 tenant_id 恒 1
+// native-sql-audit[7]: 上传会话按 uploader_id 归属校验; 秒传只查当前 uploader 的 biz_file; 单集团部署 tenant_id 恒 1
 @Service
 @RequiredArgsConstructor
 public class FileChunkUploadService {

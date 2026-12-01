@@ -1,6 +1,7 @@
 package com.aigicrm.module.file.service;
 
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.auth.PermEpochService;
 import com.aigicrm.module.file.entity.BizFileFolder;
 import com.aigicrm.module.file.entity.BizFolderAcl;
 import com.aigicrm.module.file.mapper.BizFileFolderMapper;
@@ -317,6 +318,22 @@ class FolderAclServiceTest {
             assertEquals("view,upload", cap.getValue().getPerms());
             assertEquals(USER_ID, cap.getValue().getCreatedBy());
         }
+    }
+
+    @Test
+    void setDownloadable_marksPermissionEpoch() {
+        // 【P4.2 2026-11-27】夹级下载开关是运行期权限配置：改后必须推进 epoch。
+        PermEpochService epoch = mock(PermEpochService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "permEpochService", epoch);
+        when(permissionService.check(FOLDER_ID, FolderPermissionService.P_EDIT, USER_ID)).thenReturn(true);
+        BizFileFolder folder = new BizFileFolder();
+        folder.setId(FOLDER_ID);
+        when(folderMapper.selectById(FOLDER_ID)).thenReturn(folder);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);
+            svc.setDownloadable(FOLDER_ID, 0);
+        }
+        verify(epoch).markChanged();
     }
 
     private BusinessException saveAclRejected(Long folderId, Long roleId, List<String> perms) {

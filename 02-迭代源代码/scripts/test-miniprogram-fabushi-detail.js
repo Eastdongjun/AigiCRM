@@ -18,6 +18,7 @@ const modals = []
 const titles = []        // wx.setNavigationBarTitle 设过的标题
 const pageScrolls = []   // wx.pageScrollTo 被调用的次数(应当一直是 0)
 const previews = []      // wx.previewImage 放大的图片
+let modalConfirm = null  // wx.showModal 的 success 回调(用例里显式确认/取消)
 let commentFeed = []     // 接口返回的评论列表(每个场景自己设)
 let recitationFeed = []  // 接口返回的复诵列表(每个场景自己设)
 let attachments = []     // 详情接口返回的附件(每个场景自己设)
@@ -65,7 +66,7 @@ global.wx = {
   setStorageSync: () => {},
   removeStorageSync: () => {},
   showToast: (opts) => toasts.push(opts && opts.title),
-  showModal: (opts) => modals.push(opts && opts.title),
+  showModal: (opts) => { modals.push(opts && opts.title); modalConfirm = opts && opts.success },
   setNavigationBarTitle: (opts) => titles.push(opts && opts.title),
   nextTick: (fn) => fn(),
   pageScrollTo: () => pageScrolls.push(1),   // 页面脚本不应该调用它(导航契约禁用): 调用了这里会记下来
@@ -163,7 +164,7 @@ async function run() {
   assert.deepStrictEqual({ mode: page.data.reciteMode, flag: page._reciteMode }, { mode: true, flag: true }, '进入复诵模式')
   assert.strictEqual(recorder.calls.start.length, 1, '开始录音')
   assert.strictEqual(recorder.calls.start[0].format, 'mp3', '小程序端录 mp3')
-  assert.strictEqual(recorder.calls.start[0].duration, 60000, '单段上限 60 秒')
+  assert.strictEqual(recorder.calls.start[0].duration, 300000, '单段上限 5 分钟(R1 2026-11-28)')
   recorder.handlers.stop({ tempFilePath: 'wxfile://tmp/recite.mp3', duration: 5200 })
   await drain()
   assert.deepStrictEqual(uploads.map((u) => u.filePath), ['wxfile://tmp/recite.mp3'], '录完即上传')
@@ -258,6 +259,29 @@ async function run() {
   assert.deepStrictEqual(
     { titles, label: page.data.typeLabel, time: page.data.timeText, isNew: page.data.isNew },
     { titles: ['再读作品'], label: '再读一本', time: '2025-01-01', isNew: true }, '再读一本: 标题、类型名、时间、NEW')
+
+  // ---- 13. 【FABUSHI-DELTA-20261128 R5】复诵移除: 自己的行才有入口; 确认后发 DELETE 并刷新 ----
+  page = await openPage([], null, { recitationFeed: [
+    { id: 12, userId: 7, userName: '我', durationSeconds: 30, audioFileId: 77001 },
+    { id: 13, userId: 8, userName: '陈慧', durationSeconds: 42, audioFileId: 77002 },
+  ] })
+  await settle()
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.canRemove), [true, false], '只有自己的复诵行带移除入口')
+  page.onRemoveRecitation({ currentTarget: { dataset: { id: 13 } } })
+  assert.strictEqual(modals.length, 0, '别人的复诵: 不弹确认、不发请求')
+  page.onRemoveRecitation({ currentTarget: { dataset: { id: 12 } } })
+  assert.deepStrictEqual(modals, ['移除复诵'], '自己的复诵: 先弹确认')
+  const deletes = () => requests.filter((r) => r.method === 'DELETE' && /recitations\/12$/.test(r.url))
+  assert.strictEqual(deletes().length, 0, '未确认前不发 DELETE')
+  modalConfirm({ confirm: true })
+  await settle()
+  assert.strictEqual(deletes().length, 1, '确认后 DELETE /recitations/12')
+  assert.ok(toasts.includes('已移除'), '提示成功')
+  const gets = requests.filter((r) => r.method === 'GET' && /\/recitations$/.test(r.url)).length
+  assert.ok(gets >= 2, '删除后重拉复诵列表')
+  modalConfirm({ confirm: false })
+  await drain()
+  assert.strictEqual(deletes().length, 1, '取消: 不发 DELETE')
 }
 
 run().then(() => {

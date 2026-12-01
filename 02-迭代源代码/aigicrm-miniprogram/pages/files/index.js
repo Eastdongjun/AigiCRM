@@ -49,6 +49,9 @@ function buildIncentiveFileRows(groups) {
         const extension = name.includes('.') ? name.split('.').pop().toUpperCase() : 'FILE'
         const uploaderName = record.userName || record.updatedByName || ''
         const recordCategory = record.categoryName || record.category || ''
+        // 【P4.1 2026-11-27】后端 withFilePerms=true 时回填的 fileAccess（key=biz_file.id）：
+        // uploaderId 用真实文件上传人（不是记录归属人），perms 与 PC /file/list 行级同源。
+        const fileAccess = record.fileAccess && record.fileAccess[file.id]
         const row = {
           id: file.id,
           name,
@@ -60,6 +63,9 @@ function buildIncentiveFileRows(groups) {
           folder: customerName,
           customerName,
           uploaderName,
+          // P4.1：行级权限/上传人；旧后端不返回 fileAccess 时保持 undefined，按钮回退只读
+          uploaderId: fileAccess && fileAccess.uploaderId != null ? fileAccess.uploaderId : undefined,
+          perms: fileAccess && Array.isArray(fileAccess.perms) ? fileAccess.perms : undefined,
           updatedAt: recordTime,
           fileScope: 'incentive',
           canDownload: true,
@@ -654,7 +660,9 @@ Page({
     this.setFileData({ loading: true, page: 1, folders: [] })
     // 【列表小图】行缩略 URL 需短时效下载 token(1h, <image> 无法带鉴权头), 与记录拉取并行
     const tokenReady = this.ensureDlToken()
-    return getCustomerRecords({}).then((groups) => {
+    // 【P4.1 2026-11-27】四项服务页也要行级 perms：请后端在每条记录附 fileAccess（uploaderId+perms），
+    // 否则 buildFileRowView 会把本页当只读，配置了改名/删除也不出现按钮。
+    return getCustomerRecords({ withFilePerms: true }).then((groups) => {
       if (requestSeq !== this._incentiveReqSeq) return
       const rows = buildIncentiveFileRows(Array.isArray(groups) ? groups : [])
       this._incentiveFileRows = rows

@@ -16,12 +16,19 @@ export function useLiveRefresh(refreshFn, intervalMs = 30000) {
     if (isVisible()) Promise.resolve(refreshFn()).catch(() => {})
   }
   const onFocus = () => safeRefresh()
+  // 【P4.3 2026-11-27】权限版本变化也走同一条静默重拉链（列表/统计 ≤1s 更新）。
+  const onPermissionChanged = () => {
+    if (typeof window !== 'undefined' && window['__aigicrmFormDirty'] === true) return
+    safeRefresh()
+  }
   onMounted(() => {
     timer = setInterval(safeRefresh, intervalMs)
     window.addEventListener('focus', onFocus)
+    window.addEventListener('aigicrm:permission-changed', onPermissionChanged)
   })
   onUnmounted(() => {
     if (timer) clearInterval(timer)
+    window.removeEventListener('aigicrm:permission-changed', onPermissionChanged)
     window.removeEventListener('focus', onFocus)
   })
 }

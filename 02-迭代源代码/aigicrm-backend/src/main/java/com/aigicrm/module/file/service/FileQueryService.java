@@ -484,8 +484,10 @@ public class FileQueryService {
             canDownload = folderPermissionService.checkFile(file.getId(), FolderPermissionService.P_DOWNLOAD, userId);
         }
         if (!canDownload && LIT_INCENTIVE.equals(file.getFileScope())) {
-            // 【2026-11-01 审计修复】与列表旁路同口径: admin/激励授权 can_view_all 可下载(原仅本人+shared)
-            canDownload = incentiveViewAllGranted() || isIncentiveFileVisible(file.getId(), userId);
+            // 【P4.1 2026-11-27】无夹激励文件先走对象授权/矩阵(P_DOWNLOAD)，再回落激励可见性；
+            // 权限中心给非上传者配 download 必须生效。
+            canDownload = folderPermissionService.checkFile(file.getId(), FolderPermissionService.P_DOWNLOAD, userId)
+                    || incentiveViewAllGranted() || isIncentiveFileVisible(file.getId(), userId);
         }
         if (!canDownload && LIT_FABUSHI.equals(file.getFileScope())) {
             // 【2026-11-17 阶段二】法布施下载与列表同口径：fabushi:view + fabushi|file_view 数据范围。

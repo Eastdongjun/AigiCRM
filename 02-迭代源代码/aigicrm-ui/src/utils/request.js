@@ -59,10 +59,10 @@ function syncPermEpoch(response) {
   if (prev && prev !== String(permEpoch) && !permRefreshing) {
     permRefreshing = true
     import('@/store/user').then(({ useUserStore }) => {
-      return useUserStore().fetchUserInfo(true)
+      // 单飞+单调在 store 内统一处理；失败不推进本地 epoch，下个响应/WS/轮询会重试
+      return useUserStore().refreshForEpoch(Number(permEpoch))
     }).catch(() => {}).finally(() => { permRefreshing = false })
   }
-  localStorage.setItem(KEY, String(permEpoch))
 }
 
 function handleBusinessResponse(response) {

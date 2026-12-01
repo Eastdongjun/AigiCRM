@@ -137,4 +137,17 @@ fi
 # 本人恒管(11-10 上午批保留钉) + PC isOwn
 grep -Fq '上传者本人恒可管理自己上传的文件' "$PERM_SERVICE" || fail 'uploader-self short-circuit must stay'
 grep -Fq 'isOwn(row)' "$ROOT/aigicrm-ui/src/views/file/FileTable.vue" || fail 'PC FileTable isOwn row gate must stay'
+
+# ---- 【P4.1d 2026-11-27】双门提示/一键补全局码: 对象授权保存后必须检查目标角色全局码 ----
+# 用户口径: 文件删除/改名"给任何人配置都要生效"。双门=对象授权 + 全局功能码;
+# 权限中心保存后缺码必须提示并给一键补勾入口(走 PUT /system/roles, 有 role_update 审计),
+# 不做静默自动授权, 避免管理员无意提权。
+FSD="$ROOT/aigicrm-ui/src/views/system/FileSpaceDefaults.vue"
+grep -Fq "getRole, getMenuTree, updateRole" "$FSD" || fail 'FileSpaceDefaults must read role menus and support one-click global-code grant'
+grep -Fq 'const guardGlobalCodes' "$FSD" || fail 'FileSpaceDefaults missing global-code double-gate guard'
+grep -Fq "file:delete" "$FSD" || fail 'FileSpaceDefaults global-code map missing file:delete'
+grep -Fq "file:edit" "$FSD" || fail 'FileSpaceDefaults global-code map missing file:edit (rename)'
+grep -Fq "confirmButtonText: '一键补勾'" "$FSD" || fail 'one-click grant must be behind explicit confirmation (no silent escalation)'
+grep -Fq 'updateRole(role.id, { menuIds:' "$FSD" || fail 'one-click grant must go through PUT /system/roles menuIds contract'
+[ "$(grep -c 'guardGlobalCodes(' "$FSD")" -ge 2 ] || fail 'guardGlobalCodes must be wired into matrix save and wizard save'
 echo 'PASS: file mutation permission contract is aligned.'

@@ -176,5 +176,15 @@ if [ "${AIGI_TSC:-1}" = "1" ]; then
   fi
 fi
 
+# [10] 需求-功能对齐（WARN 默认；ALIGNMENT_BLOCK=1 才阻断）
+#     台账在 Agent 治理工作区 `04-核心资产/alignment/`；检查器在公共技能 `requirements-alignment`。
+#     默认只告警：PARTIAL/STALE/DECISION_PENDING 是合法状态，不阻断交付；裁决清零后再开 BLOCK。
+echo "--- [10] 需求-功能对齐(WARN; ALIGNMENT_BLOCK=1 才阻断) ---"
+if bash "$SCRIPT_DIR/check-alignment.sh"; then
+  echo "⚠️  需求-功能对齐检查完成(WARN; 未阻断)"
+else
+  bad "需求-功能对齐阻断(ALIGNMENT_BLOCK=1)"
+fi
+
 echo "════════ 结果: PASS=$PASS FAIL=$FAIL ════════"
 [ "$FAIL" -eq 0 ] && echo "✅ 门禁通过" || { echo "❌ 门禁未通过——修复后再交付"; exit 1; }

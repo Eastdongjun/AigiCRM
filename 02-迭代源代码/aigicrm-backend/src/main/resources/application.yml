@@ -91,6 +91,10 @@ file:
 aigicrm:
   tenant:
     enable: ${TENANT_ENABLE:false}
+  permission:
+    realtime:
+      # 【P4.3 2026-11-27】权限实时广播开关(回滚用): false → 不注册 /api/ws/perm，双端自动落 1s 轮询
+      enabled: ${PERM_REALTIME_ENABLED:false}
   fabushi:
     h5-upload:
       # 【F3a 2026-11-19】法布施 H5 上传通道总开关(回滚用): false → 发票/消费两端点 404

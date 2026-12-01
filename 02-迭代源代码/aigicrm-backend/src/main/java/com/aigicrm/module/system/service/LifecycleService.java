@@ -29,7 +29,7 @@ import java.util.Map;
  *   <li>继任人数据范围/角色/权限按继任人自身；copyRoles 可选，默认 false，复制时含源全部角色（是否给 admin 由审批人负责）。</li>
  * </ul>
  */
-// native-sql-audit: 交接/组织移动仅 system:user:edit + 配置审批人可调用; 受 sys_user 主键/申请单约束, 单集团 tenant_id 恒 1
+// native-sql-audit[65]: 交接/组织移动仅 system:user:edit + 配置审批人可调用; 受 sys_user 主键/申请单约束, 单集团 tenant_id 恒 1
 @Service
 @RequiredArgsConstructor
 public class LifecycleService {

@@ -90,6 +90,35 @@ grep -q 'new Slot("file", "manage", false, ScopeRequest.AnchorType.ORG)' "$BE/mo
   || fail "⑧ 对账槽缺 ORG 锚行(FILE-13, 否则 0 差异只覆盖 OWNER 通道)"
 pass "⑧ 复检二/三补强(null 锚兜底/生产码用例/matrixDeptSet 生产链钉/对账槽覆盖+ORG 锚行)"
 
+# ---- ⑨ P4.2 写点通知契约(2026-11-27): 运行期权限配置写后必须推进 epoch ----
+# 用户口径: 管理员勾选后对被勾选人 ≤1s 生效(含已打开页面)。服务器鉴权虽实时读表,
+# 但客户端要感知必须 bump epoch; 新增写点漏掉会让页面停留在旧权限。
+check_write_point() {
+  local file="$1" expect="$2" label="$3"
+  [ -f "$file" ] || fail "⑨ 缺文件: $label"
+  grep -q "PermEpochService" "$file" || fail "⑨ $label 未接 PermEpochService"
+  grep -q "markPermissionChanged" "$file" || fail "⑨ $label 缺 markPermissionChanged"
+  grep -q "AfterCommit.run" "$file" || fail "⑨ $label 未在事务提交后推进"
+  local n
+  n=$(grep -c "markPermissionChanged();" "$file")
+  [ "$n" -ge "$expect" ] || fail "⑨ $label 写点只有 $n 处推进(期望 >=$expect)"
+}
+check_write_point "$BE/module/file/service/FileGrantService.java" 2 "文件统一授权 save/delete"
+check_write_point "$BE/module/file/service/FolderTypeDefaultService.java" 3 "文件类型默认授权 save/remove/renew"
+check_write_point "$BE/module/incentive/controller/IncentivePermissionController.java" 2 "激励专项授权 grant/revoke"
+check_write_point "$BE/module/sea/service/SeaConfigService.java" 3 "公海池名单 create/update/delete"
+check_write_point "$BE/module/approval/service/ApprovalConfigService.java" 3 "审批流程 create/update/delete"
+check_write_point "$BE/module/file/service/FolderAclService.java" 1 "夹级下载开关"
+grep -q "READ_SWITCH_PREFIX" "$BE/module/system/service/SysConfigService.java" \
+  || fail "⑨ SysConfigService 未识别 perm.read.* 变更"
+grep -q "evictReadMode()" "$BE/module/system/service/SysConfigService.java" \
+  || fail "⑨ perm.read.* 变更未清读模式缓存"
+grep -q "evictSwitchCache()" "$BE/module/system/service/SysConfigService.java" \
+  || fail "⑨ 范围开关变更未清 30s 开关缓存"
+grep -q "public void evictSwitchCache()" "$BE/common/scope/OrgScopeResolver.java" \
+  || fail "⑨ OrgScopeResolver 缺 evictSwitchCache"
+pass "⑨ P4.2 写点通知(文件/激励/公海/审批/夹开关 + perm.read 缓存失效)"
+
 # ---- 负例自证: 构造违规内容必须被本契约抓出(防扫描器假绿) ----
 if [ "$NEG" = "1" ]; then
   TMP="$(mktemp -d)"

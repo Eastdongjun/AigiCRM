@@ -211,6 +211,32 @@ public class AuthService {
         }
     }
 
+    /**
+     * 【P4.3 2026-11-27】签发 WebSocket 一次性握手票(scope=ws, 60s, 绑定主 token pjti)。
+     * 主 JWT 不进 URL；主 token 注销后 pjti 联检让未过期的票同时失效。
+     * 只接受主 token 换票，不接受 download/upload 等流转票二次换票。
+     */
+    /** 【P4.3】当前权限版本（WS 不可用时的 1s 轮询兜底）。 */
+    public long currentPermEpoch() {
+        return permEpochService.current();
+    }
+
+    public Map<String, Object> issueWsTicket(String token) {
+        if (token == null || token.isBlank() || !jwtTokenProvider.validateToken(token)) {
+            throw new BusinessException(401, "登录已失效，请重新登录");
+        }
+        if (jwtTokenProvider.getScopeFromToken(token) != null) {
+            throw new BusinessException(401, "流转票不能换取实时权限票");
+        }
+        Long userId = jwtTokenProvider.getUserIdFromToken(token);
+        String parentJti = jwtTokenProvider.getJtiFromToken(token);
+        String ticket = jwtTokenProvider.generateTransferToken(userId, parentJti, "ws", "perm", 1);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ticket", ticket);
+        result.put("expiresIn", 60);
+        return result;
+    }
+
     public UserInfoResponse getUserInfo() {
         Long userId = SecurityUtils.getCurrentUserId();
         if (userId == null) {

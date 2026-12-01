@@ -7,7 +7,9 @@ vi.mock('@/api/system', () => ({ getPublicConfig: vi.fn() }))
 
 import { createPinia, setActivePinia } from 'pinia'
 import { useUserStore } from './user'
-import { getUserInfo } from '@/api/auth'
+import { getUserInfo as getUserInfoApi } from '@/api/auth'
+/** @type {import('vitest').Mock} */
+const getUserInfo = /** @type {any} */ (getUserInfoApi)
 
 describe('user store', () => {
   beforeEach(() => {
@@ -49,6 +51,44 @@ describe('user store', () => {
     expect(store.groupIds).toEqual([3, 7])
     expect(store.currentGroupId).toBe(7)
     expect(store.canSwitchGroup).toBe(true)
+  })
+
+  it('fetchUserInfo 记录服务端权限版本并持久化（P4.3）', async () => {
+    getUserInfo.mockResolvedValue({ data: {
+      userId: 1, username: 'admin', roles: ['admin'], permissions: [], menus: [], permEpoch: 12
+    } })
+    const store = useUserStore()
+    await store.fetchUserInfo()
+    expect(store.permEpoch).toBe(12)
+    expect(localStorage.getItem('permEpoch')).toBe('12')
+  })
+
+  it('refreshForEpoch 单调拉新并广播事件，重复/旧版本不重复请求（P4.3）', async () => {
+    getUserInfo.mockResolvedValue({ data: {
+      userId: 1, username: 'u', roles: [], permissions: ['a:view'], menus: [], permEpoch: 12
+    } })
+    const store = useUserStore()
+    const listener = vi.fn()
+    window.addEventListener('aigicrm:permission-changed', listener)
+
+    await store.refreshForEpoch(10)
+    expect(store.permEpoch).toBe(12)
+    expect(store.hasPermission('a:view')).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    getUserInfo.mockClear()
+    expect(await store.refreshForEpoch(11)).toBe(false)
+    expect(getUserInfo).not.toHaveBeenCalled()
+    window.removeEventListener('aigicrm:permission-changed', listener)
+  })
+
+  it('refreshForEpoch 拉新失败不推进版本（P4.3）', async () => {
+    const store = useUserStore()
+    store.permEpoch = 5
+    getUserInfo.mockRejectedValueOnce(new Error('network'))
+    await expect(store.refreshForEpoch(6)).rejects.toThrow('network')
+    expect(store.permEpoch).toBe(5)
+    expect(localStorage.getItem('permEpoch')).toBeNull()
   })
 
   it('logout 重置状态并清除 token', () => {

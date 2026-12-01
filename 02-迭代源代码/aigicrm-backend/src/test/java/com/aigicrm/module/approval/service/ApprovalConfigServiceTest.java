@@ -1,5 +1,6 @@
 package com.aigicrm.module.approval.service;
 
+import com.aigicrm.common.auth.PermEpochService;
 import com.aigicrm.module.approval.entity.BizApprovalConfig;
 import com.aigicrm.module.approval.mapper.BizApprovalConfigMapper;
 import com.aigicrm.module.approval.mapper.BizApprovalNodeMapper;
@@ -170,5 +171,18 @@ class ApprovalConfigServiceTest {
         List<Long> result = ReflectionTestUtils.invokeMethod(svc, "resolveApproverIds", cfg);
 
         assertEquals(List.of(5L), result, "停用/删除用户不得成为审批人");
+    }
+
+    @Test
+    void configWrites_markPermissionEpoch() {
+        // 【P4.2 2026-11-27】审批流程/审批人配置是运行期权限配置：写后必须推进 epoch。
+        PermEpochService epoch = mock(PermEpochService.class);
+        ReflectionTestUtils.setField(svc, "permEpochService", epoch);
+        BizApprovalConfig cfg = new BizApprovalConfig();
+        cfg.setFlowType("claim");
+        svc.create(cfg);
+        svc.update(cfg);
+        svc.delete(1L);
+        verify(epoch, times(3)).markChanged();
     }
 }

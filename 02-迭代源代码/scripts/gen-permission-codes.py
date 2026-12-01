@@ -14,8 +14,15 @@ from pathlib import Path
 # 【T9】前端专属码(后端注解/命令式零消费, 仅前端按钮门控): 常量化依赖此显式白名单, 新增须注明理由。
 # 【T9 翻案记录】incentive:rank:view 曾被误登此处——真相=IncentiveController:159/166 的
 # hasAnyAuthority('incentive:stats:view','incentive:rank:view') 多参形态被旧单码正则漏抓,
-# 生成器修复后它回到后端权威集(71 码), 误判的 MP 回退已同步翻案。当前无真·纯前端码。
-FE_ONLY_CODES = []
+# 生成器修复后它回到后端权威集(71 码), 误判的 MP 回退已同步翻案。
+# 【P4.0 2026-11-27 三态登记】以下 4 码是菜单可配置、但后端零校验的纯前端门控：
+#   fabushi:book:view / fabushi:content:view —— PC 路由 meta.permission（页面级可见性）
+#   incentive:person-rank:export / incentive:rank:export —— PC 导出按钮（CSV 由前端生成）
+# 登记理由见 03-阶段/06-测试/02-证据/PERMISSION-MENU-CODES-TRIAGE-20261127.md；新增必须同表登记。
+FE_ONLY_CODES = [
+    "fabushi:book:view", "fabushi:content:view",
+    "incentive:person-rank:export", "incentive:rank:export",
+]
 
 def main(backend_root: str) -> None:
     src = Path(backend_root)

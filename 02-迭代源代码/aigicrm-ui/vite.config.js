@@ -42,7 +42,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true
+        changeOrigin: true,
+        // 【P4.3】/api/ws/perm 走同一代理，开发环境也要升级 WebSocket
+        ws: true
       }
     }
   }

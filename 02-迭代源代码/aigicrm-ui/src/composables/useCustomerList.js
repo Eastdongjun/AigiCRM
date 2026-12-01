@@ -5,7 +5,7 @@
 // 弹窗内部工作态（导入文件/导入结果等）留在各弹窗组件内，仅注入共享态与刷新回调。
 // 注：本次重构顺带清除历史遗留死代码（三套列设置中的两套、未接线多条件筛选、未接线表格高度机等），
 //     保留的列设置自 UI 整改 2026-10-08 起持久化到 localStorage（刷新不丢）；tab/搜索词/页码同步 route.query。
-import { ref, reactive, computed, inject, watch, nextTick } from 'vue'
+import { ref, reactive, computed, inject, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCustomerList, getCustomerStatistics, releaseCustomer, deleteCustomer, archiveCustomer, restoreCustomer, getSimpleUserList } from '@/api/customer'
@@ -359,6 +359,18 @@ export function useCustomerList() {
 
   // 释放/删除/导入成功后统一刷新
   const refreshAll = () => { loadData(); loadStats(); loadTabCounts() }
+
+  // 【P4.3 2026-11-27】权限版本变化 → 客户列表/统计立即重拉；正在填表则跳过。
+  const onPermissionChanged = () => {
+    if (typeof window !== 'undefined' && window['__aigicrmFormDirty'] === true) return
+    refreshAll()
+  }
+  onMounted(() => {
+    if (typeof window !== 'undefined') window.addEventListener('aigicrm:permission-changed', onPermissionChanged)
+  })
+  onUnmounted(() => {
+    if (typeof window !== 'undefined') window.removeEventListener('aigicrm:permission-changed', onPermissionChanged)
+  })
 
   const loadFilterData = async () => {
     try {

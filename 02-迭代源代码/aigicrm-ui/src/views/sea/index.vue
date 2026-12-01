@@ -140,6 +140,7 @@
 // 【D5 2026-10-04】脚本按全项目常规多行风格展开（此前多语句挤单行、空 catch 无注释），
 // 逻辑与展开前完全一致；空 catch 统一标注「错误已由 request 拦截器提示」（对齐 customer/ImportDialog 风格）
 import { ref, reactive, computed, onMounted } from 'vue'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Upload, Tickets } from '@element-plus/icons-vue'
@@ -319,6 +320,8 @@ const getStatusType = (s) => statusOf(SEA_CLAIM_STATUS, s).type
 
 // 【D6 2026-10-04】表格高度：与 records.vue 共用 useTableHeight（容器实测 + ResizeObserver）
 const { tableWrapRef, tableHeight } = useTableHeight()
+
+usePermissionRefresh(loadData)
 
 onMounted(async () => {
   loadPools()

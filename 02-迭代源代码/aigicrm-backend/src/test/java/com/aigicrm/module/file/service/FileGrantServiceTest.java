@@ -1,6 +1,7 @@
 package com.aigicrm.module.file.service;
 
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.auth.PermEpochService;
 import com.aigicrm.module.file.entity.BizFile;
 import com.aigicrm.module.file.entity.BizFileFolder;
 import com.aigicrm.module.file.entity.BizFileGrant;
@@ -402,6 +403,27 @@ class FileGrantServiceTest {
                             "view", "ALLOW", 1, null, null, null, null));
             assertEquals(400, e.getCode());
             assertTrue(e.getMessage().contains("对象类型"));
+        }
+    }
+
+    @Test
+    void saveAndDelete_markPermissionEpoch() {
+        // 【P4.2 2026-11-27】统一授权写点必须推进权限版本，双端已打开页面才能感知。
+        PermEpochService epoch = mock(PermEpochService.class);
+        setField("permEpochService", epoch);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            svc.save(new FileGrantService.Command(null, "USER", 2L, "SPACE", null, "public",
+                    "view", "ALLOW", 1, null, null, "ANY", null));
+            verify(epoch, times(1)).markChanged();
+
+            BizFileGrant old = grant("SPACE", null, "view", "ALLOW", 1, null, null);
+            old.setId(5L);
+            old.setTenantId(1L);
+            when(mapper.selectById(5L)).thenReturn(old);
+            svc.delete(5L);
+            verify(epoch, times(2)).markChanged();
         }
     }
 

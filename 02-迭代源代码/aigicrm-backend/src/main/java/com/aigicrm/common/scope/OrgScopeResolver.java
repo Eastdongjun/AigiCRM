@@ -86,6 +86,13 @@ public class OrgScopeResolver {
         return readSwitchFlags();
     }
 
+    /** 【P4.2 2026-11-27】配置写点调用：开关改动后下一次解析立刻读库，不吃 30s 旧缓存。 */
+    public void evictSwitchCache() {
+        synchronized (this) {
+            switchCacheExpire = 0L;
+        }
+    }
+
     /** 解析当前用户可见 userIds（恒含本人；all 返回 null） */
     /** @return empty=all（不过滤），of(list)=可见 userIds（list 可为空=无人可见） */
     public Optional<List<Long>> resolve(SecurityUser user) {

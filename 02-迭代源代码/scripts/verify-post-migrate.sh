@@ -51,6 +51,19 @@ done
 case "$SINCE" in
   *[!0-9.]*|'') echo "❌ --since 版本号格式不对: '${SINCE}'(应为点分数字, 如 2026.11.22.1)" >&2; exit 2 ;;
 esac
+# 内容类型重构对账只适用于“本批包含 V2026.11.23.1”的场景。
+# 若迁移前版本已 >= 2026.11.23.1，说明该迁移早已执行，旧列已不存在；
+# 再用旧列快照对账会得到 PRE=0、POST=1 的假红（2026-11-30 测试库实证）。
+version_ge() {
+  python3 - "$1" "$2" <<'PYV'
+import sys
+def parts(v): return tuple(int(x) for x in v.split('.') if x.isdigit())
+sys.exit(0 if parts(sys.argv[1]) >= parts(sys.argv[2]) else 1)
+PYV
+}
+SKIP_SCOPE_RECONCILE=0
+if version_ge "$SINCE" "2026.11.23.1"; then SKIP_SCOPE_RECONCILE=1; fi
+
 PRE_RECI="" PRE_HEART="" PRE_ZNL="" PRE_TOTAL=""
 if [ -n "$PRE" ]; then
   IFS=, read -r PRE_RECI PRE_HEART PRE_ZNL PRE_TOTAL _ <<<"$PRE"
@@ -205,7 +218,9 @@ if query scope_dist "SELECT scope_type, COUNT(*) FROM biz_fabushi_post GROUP BY 
   done <<< "$Q"
   if [ -n "$old_left" ]; then bad "scope_old_values: 仍有旧内容类型残留:${old_left}"
   else ok "scope_old_values: 没有旧内容类型残留"; fi
-  if [ -z "$PRE" ]; then
+  if [ "$SKIP_SCOPE_RECONCILE" = "1" ]; then
+    ok "scope_reconcile: 已应用版本 ${SINCE} >= 2026.11.23.1，本批不含内容类型重构，跳过旧列对账"
+  elif [ -z "$PRE" ]; then
     blocked "scope_reconcile: 未提供迁移前计数, 无法对账(--pre 诵读,心得,正能量,总量)"
   else
     want_suishi=$((PRE_HEART + PRE_ZNL))

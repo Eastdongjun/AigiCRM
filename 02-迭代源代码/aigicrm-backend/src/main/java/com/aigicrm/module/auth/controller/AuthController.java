@@ -67,6 +67,12 @@ public class AuthController {
         return Result.ok(authService.getUserInfo());
     }
 
+    /** 【P4.3 2026-11-27】轻量权限版本轮询：WS 不可用时双端 1s 兜底（不返回权限本体）。 */
+    @GetMapping("/perm-epoch")
+    public Result<Long> permEpoch() {
+        return Result.ok(authService.currentPermEpoch());
+    }
+
     @PostMapping("/logout")
     public Result<Void> logout(HttpServletRequest httpRequest) {
         // 【安全 2026-08-10 M2】拉黑当前 token(按 jti)——注销即失效, 防被盗 token 复用
@@ -75,6 +81,14 @@ public class AuthController {
             authService.logout(auth.substring(7));
         }
         return Result.ok();
+    }
+
+    /** 【P4.3 2026-11-27】实时权限 WebSocket 握手票：主 JWT 换 60s scope=ws 一次性票。 */
+    @GetMapping("/ws-ticket")
+    public Result<java.util.Map<String, Object>> wsTicket(HttpServletRequest httpRequest) {
+        String auth = httpRequest.getHeader("Authorization");
+        String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null;
+        return Result.ok(authService.issueWsTicket(token));
     }
 
     /** 【批④ 2026-08-10 多集团会话】切换当前集团(校验归属 → 重签 JWT) */

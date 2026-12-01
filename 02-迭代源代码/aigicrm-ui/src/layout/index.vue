@@ -233,6 +233,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } 
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElNotification } from 'element-plus'
 import { useUserStore } from '@/store/user'
+import { startPermSocket, stopPermSocket } from '@/utils/perm-socket'
 import { changePassword } from '@/api/system'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 
@@ -384,6 +385,40 @@ const resetInactivityTimer = () => {
   }, INACTIVE_TIMEOUT)
 }
 
+/** 【P4.3】权限版本变化后的当前页处置：撤权且未在编辑 → 立即跳可访问页；
+ *  正在输入（或页面声明 dirty）→ 只提示不跳，避免丢未保存内容。 */
+const handlePermissionChanged = () => {
+  userStore.refreshBadges()
+  const needPerm = route.meta.permission
+  if (!needPerm || userStore.hasPermission(needPerm)) return
+  const el = document.activeElement
+  const editing = window['__aigicrmFormDirty'] === true
+    || (el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+      || (el instanceof HTMLElement && el.isContentEditable)))
+  if (editing) {
+    ElNotification({
+      title: '权限已更新',
+      message: '当前页面权限已变化；请先保存，再刷新页面',
+      type: 'warning',
+      duration: 5000
+    })
+    return
+  }
+  ElMessage.warning('权限已更新，当前页面已不可访问')
+  router.replace(firstAccessiblePath())
+}
+
+// 【P4.3】表单未保存输入保护：只有 form/el-form 内的输入才置 dirty，列表筛选不误伤；
+// 路由切换即清零。页面也可自行置 window['__aigicrmFormDirty'] 覆盖。
+const markPermFormDirty = (event) => {
+  const target = event && event.target
+  if (target && typeof target.closest === 'function' && target.closest('form, .el-form')) {
+    window['__aigicrmFormDirty'] = true
+  }
+}
+const clearPermFormDirty = () => { window['__aigicrmFormDirty'] = false }
+watch(() => route.fullPath, clearPermFormDirty)
+
 onMounted(async () => {
   try {
     await userStore.fetchUserInfo()
@@ -402,6 +437,11 @@ onMounted(async () => {
   } catch (e) {
     router.push('/login')
   }
+  // 【P4.3】订阅权限版本变化 + 启动 WS（失败自动落 1s 轮询）
+  window.addEventListener('aigicrm:permission-changed', handlePermissionChanged)
+  document.addEventListener('input', markPermFormDirty, true)
+  document.addEventListener('change', markPermFormDirty, true)
+  startPermSocket()
   // 启动无操作计时
   const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
   events.forEach(e => window.addEventListener(e, resetInactivityTimer, { passive: true }))
@@ -411,6 +451,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
   events.forEach(e => window.removeEventListener(e, resetInactivityTimer))
+  window.removeEventListener('aigicrm:permission-changed', handlePermissionChanged)
+  document.removeEventListener('input', markPermFormDirty, true)
+  document.removeEventListener('change', markPermFormDirty, true)
+  stopPermSocket()
   clearTimeout(inactivityTimer)
   clearTimeout(warningTimer)
 })

@@ -3,7 +3,6 @@ package com.aigicrm.common.auth;
 import com.aigicrm.security.PermissionCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -29,7 +28,10 @@ public class PermEpochService {
     private final JdbcTemplate jdbc;
     private final GrantReader grantReader;
     private final PermActionRegistry registry;
-    private final RedisTemplate<String, Object> redisTemplate;
+    /** 字符串发布通道：payload 就是纯数字 epoch，订阅端无需反序列化多态 JSON。 */
+    private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+    /** 【P4.3】本机 WS 会话（ObjectProvider 断环：handler 初次连接时也读本服务的 epoch）。 */
+    private final org.springframework.beans.factory.ObjectProvider<PermWebSocketHandler> wsHandlerProvider;
 
     private volatile long cachedAt = 0;
     private volatile long cachedEpoch = 1;
@@ -84,16 +86,43 @@ public class PermEpochService {
         grantReader.evictAll();
         registry.invalidate();
         long epoch = current();
+        // 【P4.3】先通知本机 WS（Redis 故障时本机仍 ≤1s），再扇出到其他实例。
+        broadcastLocal(epoch);
         publish();
         return epoch;
     }
 
-    /** 广播(双端刷新, WP5 消费; 本 WP 先发占位) */
+    /**
+     * 【P4.3】Redis 订阅端：其他实例写权限后，本机推进缓存并广播 WS。
+     * 收到自己发布的版本（epoch <= cachedEpoch）只刷新时间，不重复广播。
+     */
+    public synchronized void acceptBroadcast(long epoch) {
+        if (epoch <= cachedEpoch) {
+            cachedAt = System.currentTimeMillis();
+            return;
+        }
+        cachedEpoch = epoch;
+        cachedAt = System.currentTimeMillis();
+        grantReader.evictAll();
+        registry.invalidate();
+        broadcastLocal(epoch);
+    }
+
+    /** 本机 WS 会话广播；handler 不存在（开关关闭/单测）时静默。 */
+    private void broadcastLocal(long epoch) {
+        try {
+            PermWebSocketHandler handler = wsHandlerProvider.getIfAvailable();
+            if (handler != null) handler.broadcast(epoch);
+        } catch (Exception e) {
+            log.warn("本机 WS 广播失败(不影响 epoch): {}", e.getMessage());
+        }
+    }
+
+    /** 广播(双端刷新；Redis 故障不阻断失效主流程，客户端 1s 轮询兜底) */
     public void publish() {
         try {
             redisTemplate.convertAndSend(CHANNEL_PERM_CHANGED, String.valueOf(current()));
         } catch (Exception e) {
-            // Redis 不可用不阻断失效主流程(evict/perm_version 兜底已在调用方完成)
             log.warn("perm:changed 广播失败(Redis?): {}", e.getMessage());
         }
     }

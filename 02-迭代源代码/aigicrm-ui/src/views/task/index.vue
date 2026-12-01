@@ -113,6 +113,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ElMessage } from 'element-plus'
 import { getTaskList, getTaskStatistics, completeTask, cancelTask } from '@/api/task'
 import { pageSizes } from '@/utils/pagination'
@@ -196,6 +197,8 @@ const confirmCancel = async () => {
     loadData(); loadStats()
   } catch {} finally { actionLoading.value = false }
 }
+
+usePermissionRefresh(() => { loadData(); loadStats() })
 
 onMounted(() => { loadData(); loadStats() })
 </script>

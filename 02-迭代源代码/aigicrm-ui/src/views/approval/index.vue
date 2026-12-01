@@ -287,6 +287,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
@@ -594,6 +595,8 @@ let resizeObserver = null
 const updateTableHeight = () => {
   if (tableWrapRef.value) tableHeight.value = tableWrapRef.value.clientHeight
 }
+
+usePermissionRefresh(() => { loadData(); loadStats() })
 
 onMounted(() => {
   loadData()

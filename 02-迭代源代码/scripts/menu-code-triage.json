@@ -1,0 +1,30 @@
+{
+  "fe_only": [
+    "fabushi:book:view",
+    "fabushi:content:view",
+    "incentive:person-rank:export",
+    "incentive:rank:export"
+  ],
+  "retired": [
+    "contact:manage",
+    "customer:share",
+    "dashboard:view",
+    "file:manage",
+    "folder:create",
+    "folder:delete",
+    "folder:rename",
+    "incentive:delete",
+    "incentive:manage",
+    "incentive:view-all",
+    "incentive:view-shared",
+    "ranking:customer:view",
+    "score:ranking",
+    "sea:pool:delete",
+    "statistics:scoreboard"
+  ],
+  "keep": [
+    { "code": "system:dept:add", "status": "implemented" },
+    { "code": "system:dept:delete", "status": "implemented" },
+    { "code": "system:menu:edit", "status": "reserved" }
+  ]
+}

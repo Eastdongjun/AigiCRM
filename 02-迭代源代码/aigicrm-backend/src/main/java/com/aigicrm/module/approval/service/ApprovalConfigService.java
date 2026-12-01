@@ -25,6 +25,9 @@ public class ApprovalConfigService {
     private final SysRoleMapper roleMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApprovalConfigService.class);
+    /** 【P4.2 2026-11-27】审批流程/审批人变更推进权限版本；单测直构时缺省跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.PermEpochService permEpochService;
 
     public List<BizApprovalConfig> list() {
         return configMapper.selectList(
@@ -48,6 +51,7 @@ public class ApprovalConfigService {
     public BizApprovalConfig create(BizApprovalConfig config) {
         validateFlowType(config.getFlowType());
         configMapper.insert(config);
+        markPermissionChanged();
         return config;
     }
 
@@ -55,6 +59,7 @@ public class ApprovalConfigService {
     public void update(BizApprovalConfig config) {
         validateFlowType(config.getFlowType());
         configMapper.updateById(config);
+        markPermissionChanged();
     }
 
     @Transactional
@@ -63,6 +68,14 @@ public class ApprovalConfigService {
         config.setId(id);
         config.setStatus(0);
         configMapper.updateById(config);
+        markPermissionChanged();
+    }
+
+    /** 【P4.2】审批配置变更推进权限版本；事务提交后执行。 */
+    private void markPermissionChanged() {
+        if (permEpochService != null) {
+            com.aigicrm.common.tx.AfterCommit.run(permEpochService::markChanged);
+        }
     }
 
     /**

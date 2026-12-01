@@ -6,6 +6,9 @@ import { getPublicConfig } from '@/api/system'
 // 【B1 安全修复 2026-10-21】登录页共享的"记住账号/口令"键常量与清理函数
 import { clearRememberedPassword } from '@/views/login/remembered-auth'
 
+/** 【P4.3 2026-11-27】epoch 拉新单飞：WS/轮询/响应头可能同时触发，只允许一个在途。 */
+let permRefreshPromise = null
+
 export const useUserStore = defineStore('user', {
   state: () => ({
     userId: null,
@@ -18,6 +21,8 @@ export const useUserStore = defineStore('user', {
     roleName: '',
     dataScope: 'self',
     permissions: new Set(),
+    /** 【P4.3】最近一次已生效的权限版本；只增不减，防止乱序响应把旧权限盖回来。 */
+    permEpoch: 0,
     orgAdmin: false,
     menus: [],
     managedOrgIds: [],
@@ -61,11 +66,43 @@ export const useUserStore = defineStore('user', {
       this.roleName = data.roleName
       this.dataScope = data.dataScope || 'self'
       this.permissions = new Set(data.permissions)
+      // 【P4.3】以服务端版本号为准，但只前进不后退（并发旧响应不回滚新权限）。
+      const epoch = Number(data.permEpoch || 0)
+      if (epoch > this.permEpoch) {
+        this.permEpoch = epoch
+        try { localStorage.setItem('permEpoch', String(epoch)) } catch (e) { /* 隐私模式 */ }
+      }
       this.orgAdmin = data.orgAdmin === true
       this.menus = data.menus
       this.managedOrgIds = data.managedOrgIds || []
       this.applyGroupInfo(data.groupIds, data.currentGroupId, data.groupNames, data.currentGroupName)
       this._userLoadedAt = now
+    },
+    /**
+     * 【P4.3 2026-11-27】收到新 epoch 后单调拉新用户信息并广播页面刷新事件。
+     * 单飞 + 失败不推进：失败后本地 epoch 保持旧值，WS/轮询下一次还会重试。
+     */
+    async refreshForEpoch(epoch) {
+      const target = Number(epoch) || 0
+      if (!target || target <= this.permEpoch) return false
+      if (permRefreshPromise) {
+        await permRefreshPromise
+        return this.permEpoch >= target ? false : this.refreshForEpoch(target)
+      }
+      permRefreshPromise = (async () => {
+        await this.fetchUserInfo(true)
+        this.permEpoch = Math.max(this.permEpoch, target)
+        try { localStorage.setItem('permEpoch', String(this.permEpoch)) } catch (e) { /* 隐私模式 */ }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('aigicrm:permission-changed', { detail: { epoch: this.permEpoch } }))
+        }
+        return true
+      })()
+      try {
+        return await permRefreshPromise
+      } finally {
+        permRefreshPromise = null
+      }
     },
     async loadSystemConfig(force = false) {
       // 布局级缓存：60s 内重复调用直接复用（登录页/客户列表等共用 configs/public）
@@ -121,6 +158,7 @@ export const useUserStore = defineStore('user', {
       apiLogout().catch(() => {})
       this.$reset()
       localStorage.removeItem('token')
+      localStorage.removeItem('permEpoch')
       // 【B1 安全修复 2026-10-21】退出/普通改密(layout submitPassword → logout)统一清除
       // 旧版本遗留的口令键；"记住账号"键保留(记住账号功能不变)
       clearRememberedPassword()

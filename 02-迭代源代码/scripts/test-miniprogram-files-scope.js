@@ -61,4 +61,29 @@ function createPage() {
   assert.ok(src.includes("data.activeTab === '公共' || data.activeTab === '私人'"), '上传按钮必须限定公共/私人 tab')
 }
 
-console.log('PASS: files scope smoke — 四tab映射/真实模式不做文字二次筛/演示模式保留/上传门控')
+// ④ 【P4.1 2026-11-27】四项服务行级 perms：后端 fileAccess 落到行后，改名/删除按行权限出现；
+//    没有行 perms 时保持只读（不因页级硬编码出现写按钮）。
+{
+  demoMode = false
+  const page = createPage()
+  page.data.activeTab = '四项服务'
+  page.data.canDelete = true
+  page.data.canShare = true
+  page.data.canEditFile = true
+  const row = {
+    id: 1001, name: '证据.jpg', type: 'JPG', customerName: '客户A', updatedAt: '2026-01-01 10:00',
+    uploaderId: 3, perms: ['view', 'rename', 'delete']
+  }
+  page.setFileData({ files: [row], filteredFiles: [row], page: 1, pageSize: 10, total: 1 })
+  const actions = page.data.fileView.files[0].sheetActions.map((item) => item.key)
+  assert.ok(actions.includes('rename'), '有行级 rename 时「⋯」面板应出现重命名')
+  assert.ok(actions.includes('delete'), '有行级 delete 时「⋯」面板应出现删除')
+
+  const noPerms = { ...row, id: 1002, name: '无权限.jpg', perms: undefined, uploaderId: undefined }
+  page.setFileData({ files: [noPerms], filteredFiles: [noPerms], page: 1, pageSize: 10, total: 1 })
+  const actions2 = page.data.fileView.files[0].sheetActions.map((item) => item.key)
+  assert.ok(!actions2.includes('rename'), '无行级 perms 时不得出现重命名')
+  assert.ok(!actions2.includes('delete'), '无行级 perms 时不得出现删除')
+}
+
+console.log('PASS: files scope smoke — 四tab映射/真实模式不做文字二次筛/演示模式保留/上传门控/四项服务行级 perms')

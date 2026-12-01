@@ -2,7 +2,7 @@
   <div class="dept-manage">
     <div class="section-box" style="display:flex;align-items:center;justify-content:space-between;padding:12px 20px">
       <span style="font-size:15px;font-weight:700;color:#1f2329">组织架构</span>
-      <el-button v-if="canEditDept" type="primary" :icon="Plus" @click="openDialog()">新增部门</el-button>
+      <el-button v-if="canAddDept" type="primary" :icon="Plus" @click="openDialog()">新增部门</el-button>
     </div>
 
     <div class="section-box table-box">
@@ -34,8 +34,8 @@
           <template #default="{ row }">
             <el-button v-if="canEditDept" link type="primary" size="small" @click="showAdmins(row)">管理{{ adminCounts[row.id] ? ` (${adminCounts[row.id]})` : '' }}</el-button>
             <el-button v-if="canEditDept" link type="primary" size="small" @click="openDialog(row)">编辑</el-button>
-            <el-button v-if="canEditDept" link type="primary" size="small" @click="openDialog(null, row.id)">添加子部门</el-button>
-            <el-button v-if="canEditDept" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="canAddDept" link type="primary" size="small" @click="openDialog(null, row.id)">添加子部门</el-button>
+            <el-button v-if="canDeleteDept" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -117,7 +117,10 @@ import { getDeptTree, createDept, updateDept, deleteDept, getUserList, getGroupL
 import { useUserStore } from '@/store/user'
 
 const userStore = useUserStore()
+// 【P4.0】新增/删除是独立运行期码；edit 仍兼容（历史角色只绑 edit 时行为不变）
 const canEditDept = computed(() => userStore.hasPermission('system:dept:edit'))
+const canAddDept = computed(() => canEditDept.value || userStore.hasPermission('system:dept:add'))
+const canDeleteDept = computed(() => canEditDept.value || userStore.hasPermission('system:dept:delete'))
 
 const deptTree = ref([])
 const userList = ref([])

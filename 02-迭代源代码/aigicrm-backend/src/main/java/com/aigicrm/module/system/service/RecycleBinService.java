@@ -13,7 +13,7 @@ import java.util.Map;
  * 主表仍保留软删字段（现有回收站页面继续读主表）；本表只存跨模块统一快照与状态，
  * 便于后续按模块导出/清理/审计。写入必须 best-effort，不得让台账失败阻断业务删除。
  */
-// native-sql-audit: 统一回收站台账仅由 admin 回收站端点/删除内核调用; biz_* 行按业务主键定位, 单集团 tenant_id 恒 1
+// native-sql-audit[3]: 统一回收站台账仅由 admin 回收站端点/删除内核调用; biz_* 行按业务主键定位, 单集团 tenant_id 恒 1
 @Service
 @RequiredArgsConstructor
 public class RecycleBinService {

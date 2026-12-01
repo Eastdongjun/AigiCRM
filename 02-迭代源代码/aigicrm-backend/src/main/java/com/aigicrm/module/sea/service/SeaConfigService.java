@@ -40,6 +40,9 @@ public class SeaConfigService {
     private final SysRoleMapper roleMapper;
     // 【体检P4 2026-11-09】池名单=权限等价写操作(view/edit/delete/import/claim), 补操作人审计
     private final com.aigicrm.security.SecurityAuditService securityAudit;
+    /** 【P4.2 2026-11-27】池名单变更推进权限版本；单测直构时缺省跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.PermEpochService permEpochService;
 
     /** 全部公海池(供管理页面,含禁用池——禁用池也需可查看/重新启用) */
     public List<BizSeaConfig> list() {
@@ -84,6 +87,7 @@ public class SeaConfigService {
         // 【体检P4】池名单创建留痕(失败不阻断)
         try { securityAudit.permissionChange("sea_pool_create", LIT_SEAPOOL + config.getPoolName()); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) sea_pool_create pool={}", config.getPoolName(), e); }
+        markPermissionChanged();
     }
 
     public void update(BizSeaConfig config) {
@@ -99,6 +103,14 @@ public class SeaConfigService {
         // 【体检P4】池名单变更留痕(失败不阻断)
         try { securityAudit.permissionChange("sea_pool_update", LIT_SEAPOOL + config.getId()); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) sea_pool_update poolId={}", config.getId(), e); }
+        markPermissionChanged();
+    }
+
+    /** 【P4.2】池名单变更推进权限版本；事务提交后执行。 */
+    private void markPermissionChanged() {
+        if (permEpochService != null) {
+            com.aigicrm.common.tx.AfterCommit.run(permEpochService::markChanged);
+        }
     }
 
     /**
@@ -138,6 +150,7 @@ public class SeaConfigService {
         // 【体检P4】池删除留痕(失败不阻断)
         try { securityAudit.permissionChange("sea_pool_delete", LIT_SEAPOOL + id); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) sea_pool_delete poolId={}", id, e); }
+        markPermissionChanged();
     }
 
     /** 公海池权限类型 */

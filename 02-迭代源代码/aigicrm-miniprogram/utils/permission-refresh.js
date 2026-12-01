@@ -3,6 +3,18 @@
 // 2) 清理文件本地缓存，避免权限收窄/撤销后仍能离线打开已缓存文件；
 // 3) 通知当前页面（实现 onPermissionChanged 的页面）立即刷新。
 const fileCache = require('./file-cache')
+const { hasPermission } = require('./auth')
+
+// 【P4.3】当前页所需页面级码；撤权后立即离开（表单页的保存提示由页面自身 onPermissionChanged 处理）。
+const PAGE_PERMISSION = {
+  'pages/incentive/home/index': 'incentive:view',
+  'pages/fabushi/index': 'fabushi:view',
+  'pages/statistics/index': 'statistics:view',
+  'pages/reminder/index': 'reminder:view',
+  'pages/task/index': 'task:view',
+  'pages/sea/index': 'sea:view',
+  'pages/approval/index': 'approval:view'
+}
 
 let version = 0
 
@@ -27,6 +39,22 @@ function markChanged(reason) {
       } catch (e) { /* 单页刷新失败不影响其他页面 */ }
     }
   })
+  enforceCurrentPage()
+}
+
+/** 【P4.3】当前页页面级码被撤 → 1s 内回首页；未回填/演示模式不判定。 */
+function enforceCurrentPage() {
+  const app = typeof getApp === 'function' ? getApp() : null
+  const globalData = app && app.globalData
+  if (!globalData || globalData.demoMode || !globalData.permissionsLoaded) return
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  const current = pages && pages.length ? pages[pages.length - 1] : null
+  const required = current && PAGE_PERMISSION[current.route]
+  if (!required || hasPermission(required)) return
+  try {
+    wx.showToast({ title: '权限已更新，返回首页', icon: 'none' })
+    wx.switchTab({ url: '/pages/home/index' })
+  } catch (e) { /* 跳转失败不阻断权限刷新 */ }
 }
 
 module.exports = { getVersion, markChanged }

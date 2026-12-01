@@ -772,7 +772,12 @@ public class IncentiveService {
     }
 
     public List<Map<String, Object>> getCustomerRecords(IncentiveCustomerRecordQuery q) {
-        return incentiveStatsService.getCustomerRecords(q);
+        return getCustomerRecords(q, false);
+    }
+
+    /** 【P4.1 2026-11-27】withFilePerms=true 时附带文件行级 uploaderId/perms（MP 四项服务用）。 */
+    public List<Map<String, Object>> getCustomerRecords(IncentiveCustomerRecordQuery q, boolean withFilePerms) {
+        return incentiveStatsService.getCustomerRecords(q, withFilePerms);
     }
 
     @Transactional

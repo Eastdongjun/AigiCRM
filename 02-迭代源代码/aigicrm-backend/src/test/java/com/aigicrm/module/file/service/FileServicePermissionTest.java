@@ -1012,6 +1012,8 @@ class FileServicePermissionTest {
         file.setOssKey("recycle-keep.txt");
         file.setFileName("recycle-keep.txt");
         when(fileMapper.selectById(9L)).thenReturn(file);
+        // 【P4.1 2026-11-27】public 无夹删除已改走 checkFile；本用例 admin 持 file:delete，mock 放行。
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DELETE, 1L)).thenReturn(true);
 
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(true);
@@ -1513,11 +1515,92 @@ class FileServicePermissionTest {
         f.setFileName("证据.jpg");
         when(fileMapper.selectById(77L)).thenReturn(f);
         when(fileMapper.deleteById(77L)).thenReturn(1);
+        when(folderPermissionService.checkFile(77L, FolderPermissionService.P_DELETE, 5L)).thenReturn(true);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(5L);
             m.when(SecurityUtils::getCurrentUsername).thenReturn("t");
             svc.deleteFile(77L);
             verify(userMapper).adjustStorageUsed(5L, -100L);
+        }
+    }
+
+    @Test
+    void deleteFile_incentive_nonUploader_withGrant_succeeds() {
+        // 【P4.1 2026-11-27】激励无夹文件：授权/矩阵命中后，非上传者也可删（配置优先）。
+        BizFile f = new BizFile();
+        f.setId(79L);
+        f.setFileScope("incentive");
+        f.setUploaderId(99L);
+        f.setFileName("他人佐证.jpg");
+        when(fileMapper.selectById(79L)).thenReturn(f);
+        when(fileMapper.deleteById(79L)).thenReturn(1);
+        when(folderPermissionService.checkFile(79L, FolderPermissionService.P_DELETE, 7L)).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUsername).thenReturn("u7");
+            svc.deleteFile(79L);
+            verify(folderPermissionService).checkFile(79L, FolderPermissionService.P_DELETE, 7L);
+            verify(fileMapper).deleteById(79L);
+        }
+    }
+
+    @Test
+    void deleteFile_incentive_nonUploader_withoutGrant_403() {
+        // 【P4.1】激励无夹文件：未配置授权/矩阵不命中 → 403，且不进入删除/联动。
+        BizFile f = new BizFile();
+        f.setId(80L);
+        f.setFileScope("incentive");
+        f.setUploaderId(99L);
+        f.setFileName("他人佐证.jpg");
+        when(fileMapper.selectById(80L)).thenReturn(f);
+        when(folderPermissionService.checkFile(80L, FolderPermissionService.P_DELETE, 7L)).thenReturn(false);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.deleteFile(80L));
+            assertEquals(403, ex.getCode());
+            verify(fileMapper, never()).deleteById(80L);
+        }
+    }
+
+    @Test
+    void deleteFile_public_nonUploader_withGrant_succeeds() {
+        // 【P4.1】公共根无夹文件：配置/矩阵命中后非上传者可删（不再只认 file:delete 码）。
+        BizFile f = new BizFile();
+        f.setId(81L);
+        f.setFileScope("public");
+        f.setUploaderId(99L);
+        f.setFileName("公共资料.pdf");
+        when(fileMapper.selectById(81L)).thenReturn(f);
+        when(fileMapper.deleteById(81L)).thenReturn(1);
+        when(folderPermissionService.checkFile(81L, FolderPermissionService.P_DELETE, 7L)).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUsername).thenReturn("u7");
+            svc.deleteFile(81L);
+            verify(folderPermissionService).checkFile(81L, FolderPermissionService.P_DELETE, 7L);
+            verify(fileMapper).deleteById(81L);
+        }
+    }
+
+    @Test
+    void deleteFile_public_nonUploader_withoutGrant_403() {
+        // 【P4.1】公共根无夹文件：未配置不命中 → 403。
+        BizFile f = new BizFile();
+        f.setId(82L);
+        f.setFileScope("public");
+        f.setUploaderId(99L);
+        f.setFileName("公共资料.pdf");
+        when(fileMapper.selectById(82L)).thenReturn(f);
+        when(folderPermissionService.checkFile(82L, FolderPermissionService.P_DELETE, 7L)).thenReturn(false);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.deleteFile(82L));
+            assertEquals(403, ex.getCode());
+            verify(fileMapper, never()).deleteById(82L);
         }
     }
 

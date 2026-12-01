@@ -180,6 +180,8 @@ Page({
       try { wx.setStorageSync('user_agreement_version', AGREEMENT_VERSION) } catch (e) { /* 存储失败不阻断登录 */ }
       // 【2026-11-06 用户令】登录成功按勾选态持久化记住账号/密码
       this.persistRemembered()
+      // 【P4.3 2026-11-27】登录成功立即开实时权限通道（app.onShow 早于 token，不能只靠它）
+      require('../../utils/perm-socket').startPermSocket()
       wx.switchTab({ url: '/pages/home/index' })
     }).catch((err) => {
       showError(err, '登录失败')

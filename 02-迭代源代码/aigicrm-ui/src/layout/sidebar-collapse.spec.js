@@ -16,6 +16,8 @@ vi.mock('@/api/auth', () => ({
 vi.mock('@/api/reminder', () => ({ getPendingCount: vi.fn() }))
 vi.mock('@/api/approval', () => ({ getApprovalStatistics: vi.fn() }))
 vi.mock('@/api/system', () => ({ getPublicConfig: vi.fn(), changePassword: vi.fn() }))
+// 【P4.3】布局新增 WS 启动；折叠测试不关心实时通道，桩掉避免连带加载 router
+vi.mock('@/utils/perm-socket', () => ({ startPermSocket: vi.fn(), stopPermSocket: vi.fn() }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   ElNotification: vi.fn(),

@@ -53,6 +53,9 @@ public class FolderTypeDefaultService {
     private final com.aigicrm.security.SecurityAuditService securityAudit;
     /** 【A2 §2.5】旧配置入口双写 biz_file_grant（同事务：失败整回滚，不允许旧表成功/新表失败）。 */
     private final LegacyFileGrantSyncService legacySync;
+    /** 【P4.2 2026-11-27】授权写点推进权限版本；单测直构时缺省跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.PermEpochService permEpochService;
 
     /** 授权列表(含主体名/定向夹名/过期状态) */
     public List<Map<String, Object>> listGrants() {
@@ -152,6 +155,14 @@ public class FolderTypeDefaultService {
                         + " subject:" + subjectType + ":" + subjectId + " perms:" + joined
                         + " scope:" + scopeLevel + " expires:" + expiresAt); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) file_grant_save folderType={} subject={}:{}", folderType, subjectType, subjectId, e); }
+        markPermissionChanged();
+    }
+
+    /** 【P4.2】授权写点提交后推进 epoch；双端已打开页面下一次比对即感知。 */
+    private void markPermissionChanged() {
+        if (permEpochService != null) {
+            com.aigicrm.common.tx.AfterCommit.run(permEpochService::markChanged);
+        }
     }
 
     private void validateGrantShape(String folderType, String objectType, Long folderId,
@@ -212,6 +223,7 @@ public class FolderTypeDefaultService {
                 "fileGrant:" + g.getFolderType() + "/" + g.getObjectType() + "#" + id
                         + " subject:" + g.getSubjectType() + ":" + g.getSubjectId()); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) file_grant_remove grantId={}", id, e); }
+        markPermissionChanged();
     }
 
     /** 续期(顺延至指定时刻; 审计留痕)——【A2 §2.5】事务内 upsert 刷新新表 expire_at */
@@ -225,6 +237,7 @@ public class FolderTypeDefaultService {
         legacySync.syncUpsert(g);
         try { securityAudit.permissionChange("file_grant_renew", "fileGrant#" + id + " expires:" + expiresAt); }
         catch (Exception e) { log.warn("权限审计留痕失败(不阻断业务) file_grant_renew grantId={}", id, e); }
+        markPermissionChanged();
     }
 
     private String subjectNameOf(BizFolderTypeDefault g) {

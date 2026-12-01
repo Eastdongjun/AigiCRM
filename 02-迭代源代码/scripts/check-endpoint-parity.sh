@@ -45,6 +45,12 @@ while IFS= read -r f; do
     printf '%s %s\n' "$m" "$norm"
   done < "$TMP/seg.txt" >> "$TMP/backend.txt"
 done < <(find "$BACKEND" -name '*Controller.java' | sort)
+# 【P4.3 2026-11-27】WebSocket 握手不是 @RequestMapping：把 addHandler(…, "/api/ws/xxx")
+# 注册路径按 GET 记入端点清单（客户端 new WebSocket/wx.connectSocket 的首个 HTTP 请求就是它）。
+while IFS= read -r f; do
+  grep -oE 'addHandler\([^,]*,[[:space:]]*"/api/[^"]+"' "$f" 2>/dev/null \
+    | sed -E 's/.*"(\/api\/[^"]+)"/GET \1/' >> "$TMP/backend.txt" || true
+done < <(find "$BACKEND" -name '*.java')
 # 去重(同端点多注解/多行)
 sort -u "$TMP/backend.txt" -o "$TMP/backend.txt" 2>/dev/null || true
 awk 'NF==2' "$TMP/backend.txt" > "$TMP/backend.clean" && mv "$TMP/backend.clean" "$TMP/backend.txt"

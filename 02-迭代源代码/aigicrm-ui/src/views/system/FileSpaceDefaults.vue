@@ -192,7 +192,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFolderTypeDefaults, saveFolderTypeDefault, removeFolderTypeDefault, renewFolderTypeDefault, getAclRoles, getFolderTree } from '@/api/file'
-import { getUserList } from '@/api/system'
+import { getUserList, getRole, getMenuTree, updateRole } from '@/api/system'
 import request from '@/utils/request'
 import FileGrantDialog from './FileGrantDialog.vue'
 
@@ -230,9 +230,31 @@ const presetNameOf = (row) => {
 }
 const scopeLabel = (v) => SCOPE_OPTS.find(o => o.value === (v || 'all'))?.label || '全部'
 
+// 【P4.1d 2026-11-27】对象授权只是双门之一：目标角色还须持全局功能码，否则"勾了却不显示"。
+// 码→菜单行来自 /system/menus/tree（菜单行的 permission 字段）；补勾走 PUT /system/roles
+// （SysRoleService.update 已写 role_update 权限审计），不做静默自动授权。
+const ACTION_GLOBAL_CODES = {
+  file: {
+    view: ['file:view'], upload: ['file:upload'], download: ['file:download'],
+    rename: ['file:edit'], replace: ['file:edit'], share: ['file:share'],
+    delete: ['file:delete', 'fabushi:file:delete']
+  },
+  folder: {
+    create: ['file:folder:create', 'file:folder:manage'],
+    rename: ['file:folder:rename', 'file:folder:manage'],
+    delete: ['file:folder:delete', 'file:folder:manage']
+  }
+}
+const CODE_LABEL = {
+  'file:view': '查看', 'file:upload': '上传', 'file:download': '下载', 'file:edit': '改名/替换',
+  'file:share': '分享', 'file:delete': '删除', 'file:folder:create': '文件夹新建',
+  'file:folder:rename': '文件夹改名', 'file:folder:delete': '文件夹删除', 'file:folder:manage': '文件夹管理'
+}
 const rows = ref([])
 const roleOptions = ref([])
 const folderOptions = ref([])
+const userRoleMap = ref({}) // userId → roleIds（用户列表只带主角色时按主角色兜底）
+const menuCodeIndex = ref(null) // { byCode: Map, byId: Map } 菜单树惰性加载
 const saving = ref(false)
 const addVisible = ref(false)
 const treeRef = ref(null)
@@ -269,6 +291,116 @@ const folderGrants = (type) => {
 const spaceGrants = (type) => rows.value.filter(r =>
   r.folderType === type && r.folderId == null && r.subjectType === 'USER')
 
+// 本次保存涉及的全局功能码要求（同一动作多个满足码时任一即可，补勾优先第一个）
+const requiredCodesFor = (filePerms = [], folderPerms = [], scopeType = 'public') => {
+  const reqs = []
+  const add = (type, action) => {
+    const codes = ACTION_GLOBAL_CODES[type]?.[action]
+    if (!codes?.length || reqs.some(r => r.codes[0] === codes[0])) return
+    reqs.push({ codes, label: CODE_LABEL[codes[0]] || codes[0] })
+  }
+  filePerms.forEach(p => add('file', p))
+  if (scopeType !== 'incentive') folderPerms.forEach(p => add('folder', p))
+  return reqs
+}
+
+const loadMenuCodeIndex = async () => {
+  if (menuCodeIndex.value) return menuCodeIndex.value
+  const res = await getMenuTree()
+  const byCode = new Map()
+  const byId = new Map()
+  const walk = (nodes) => (nodes || []).forEach(n => {
+    if (n?.permission && n.id != null) {
+      if (!byCode.has(n.permission)) byCode.set(n.permission, [])
+      byCode.get(n.permission).push(n.id)
+      byId.set(n.id, n.permission)
+    }
+    walk(n.children)
+  })
+  walk(res.data || [])
+  menuCodeIndex.value = { byCode, byId }
+  return menuCodeIndex.value
+}
+
+const targetRoleIds = (ids) => {
+  const out = new Set()
+  if (form.subjectType === 'ROLE') ids.forEach(id => out.add(Number(id)))
+  else ids.forEach(id => (userRoleMap.value[id] || []).forEach(rid => out.add(Number(rid))))
+  return [...out].filter(Boolean)
+}
+
+// 读目标角色明细（system:role:view）+ 菜单码索引；失败由调用方降级为文字提示
+const inspectRoleCodes = async (roleIds, reqs) => {
+  const { byId } = await loadMenuCodeIndex()
+  const missing = []
+  for (const roleId of roleIds) {
+    const res = await getRole(roleId)
+    const role = res.data
+    if (!role) continue
+    const held = new Set()
+    for (const menuId of role.menuIds || []) {
+      const code = byId.get(menuId)
+      if (code) held.add(code)
+    }
+    const lacking = reqs.filter(r => !r.codes.some(c => held.has(c)))
+    if (lacking.length) missing.push({ id: roleId, name: role.roleName || `角色#${roleId}`, menuIds: role.menuIds || [], lacking })
+  }
+  return missing
+}
+
+const grantMissingCodes = async (missing) => {
+  const { byCode } = menuCodeIndex.value || {}
+  let ok = 0
+  let fail = 0
+  const noMenu = new Set()
+  for (const role of missing) {
+    const menuIds = new Set(role.menuIds)
+    for (const req of role.lacking) {
+      const ids = byCode?.get(req.codes[0]) || []
+      if (!ids.length) { noMenu.add(req.codes[0]); continue }
+      ids.forEach(id => menuIds.add(id))
+    }
+    try {
+      await updateRole(role.id, { menuIds: [...menuIds] })
+      ok++
+    } catch (e) { fail++ }
+  }
+  return { ok, fail, noMenu: [...noMenu] }
+}
+
+// 保存对象授权后的双门自检：缺码时询问并支持一键补勾；取消/无权限只提示，不阻断已保存的授权。
+const guardGlobalCodes = async (roleIds, reqs, savedText) => {
+  if (!reqs.length) { ElMessage.success(savedText); return }
+  if (!roleIds.length) {
+    ElMessage.warning(`${savedText}；无法确定目标人员角色，请确认其角色已具备 ${reqs.map(r => r.codes[0]).join(' / ')}`)
+    return
+  }
+  let missing
+  try {
+    missing = await inspectRoleCodes(roleIds, reqs)
+  } catch (e) {
+    ElMessage.warning(`${savedText}；当前账号无权读取角色菜单明细，请确认目标角色已具备 ${reqs.map(r => r.codes[0]).join(' / ')}`)
+    return
+  }
+  if (!missing.length) { ElMessage.success(`${savedText}；目标角色已具备全局功能码`); return }
+  const roleNames = missing.map(r => r.name).join('、')
+  const lacking = [...new Set(missing.flatMap(r => r.lacking.map(x => `${x.label}(${x.codes[0]})`)))].join('、')
+  try {
+    await ElMessageBox.confirm(
+      `${savedText}。但角色「${roleNames}」缺少全局功能码：${lacking}。不补勾时目标用户看不到对应按钮。是否立即补勾？`,
+      '对象授权已保存，还缺全局功能码',
+      { type: 'warning', confirmButtonText: '一键补勾', cancelButtonText: '稍后手动配置' }
+    )
+  } catch (e) {
+    ElMessage.warning(`${savedText}；未补全局功能码前，目标用户看不到对应按钮`)
+    return
+  }
+  const result = await grantMissingCodes(missing)
+  if (result.fail) ElMessage.warning(`已补勾 ${result.ok} 个角色，${result.fail} 个失败；请到角色管理手动处理`)
+  else if (result.noMenu.length) ElMessage.warning(`已补勾 ${result.ok} 个角色；${result.noMenu.join(' / ')} 在菜单中不存在，无法自动补勾`)
+  else ElMessage.success(`已补勾 ${result.ok} 个角色的全局功能码（已写权限审计），立即生效`)
+}
+
 // 勾选/换范围即存: 合成 FILE+FOLDER 两行(或删除)
 const onDefaultChange = async (type, roleId, patch) => {
   const cur = defaultRows(type).find(r => r.roleId === roleId) || { scopeLevel: null, filePerms: [], folderPerms: [] }
@@ -281,8 +413,10 @@ const onDefaultChange = async (type, roleId, patch) => {
   prevRows.forEach(r => { if (!tasks.length || (r.objectType === 'FILE' && !next.filePerms.length) || (r.objectType === 'FOLDER' && !next.folderPerms.length)) tasks.push(removeFolderTypeDefault(r.id)) })
   try {
     await Promise.all(tasks)
-    // 【修复 2026-11-12 根因3】对象授权是双门之一: 提示补全局码前置条件, 消除"勾了却不显示"认知落差
-    ElMessage.success('对象授权已保存；目标用户还需具备对应的文件全局功能码（如 file:edit / file:delete / file:share）按钮才会出现')
+    // 【P4.1d】对象授权保存后自检全局码；缺码弹确认并支持一键补勾（写 role_update 审计）
+    const granted = next.filePerms.length > 0 || (type !== 'incentive' && next.folderPerms.length > 0)
+    await guardGlobalCodes([roleId], requiredCodesFor(next.filePerms, next.folderPerms, type),
+      granted ? '对象授权已保存，立即生效' : '对象授权已收回，立即生效')
     await load()
   } catch (e) { /* 拦截器已提示 */ }
 }
@@ -348,26 +482,29 @@ const buildPayloads = (ids, folderType, folderId) => {
   return payloads
 }
 
-const notifySaveResult = (ids, payloads, ok) => {
-  if (ok === payloads.length) {
-    ElMessage.success(`已授权 ${ids.length} 个主体，立即生效${form.expiresAt ? '（' + shortDate(form.expiresAt) + ' 到期自动收回）' : '（永久，删除即收回）'}；目标用户还需具备文件全局功能码按钮才会出现`)
-    addVisible.value = false
-  } else {
-    ElMessage.warning(`授权：成功 ${ok} / 失败 ${payloads.length - ok}（请检查后重试）`)
-  }
-}
-
 const save = async () => {
   saving.value = true
-  const ids = form.subjectType === 'USER' ? selectedUserIds() : [...form.subjectIds]
-  const folderType = form.scopeType === 'folder' ? targetFolder.value?.folderType : form.scopeType
-  const folderId = form.scopeType === 'folder' ? form.folderId : undefined
-  const payloads = buildPayloads(ids, folderType, folderId)
-  const results = await Promise.allSettled(payloads.map(p => saveFolderTypeDefault(p)))
-  const ok = results.filter(r => r.status === 'fulfilled').length
-  notifySaveResult(ids, payloads, ok)
-  await load()
-  saving.value = false
+  try {
+    const ids = form.subjectType === 'USER' ? selectedUserIds() : [...form.subjectIds]
+    const folderType = form.scopeType === 'folder' ? targetFolder.value?.folderType : form.scopeType
+    const folderId = form.scopeType === 'folder' ? form.folderId : undefined
+    const payloads = buildPayloads(ids, folderType, folderId)
+    const results = await Promise.allSettled(payloads.map(p => saveFolderTypeDefault(p)))
+    const ok = results.filter(r => r.status === 'fulfilled').length
+    if (ok === payloads.length) {
+      addVisible.value = false
+      await load()
+      // 【P4.1d】双门自检：人员授权按用户角色汇总，角色授权直接检查；缺码可一键补勾
+      const reqs = requiredCodesFor(form.permsFile, form.permsFolder, form.scopeType)
+      const savedText = `已授权 ${ids.length} 个主体，立即生效${form.expiresAt ? '（' + shortDate(form.expiresAt) + ' 到期自动收回）' : '（永久，删除即收回）'}`
+      await guardGlobalCodes(targetRoleIds(ids), reqs, savedText)
+    } else {
+      ElMessage.warning(`授权：成功 ${ok} / 失败 ${payloads.length - ok}（请检查后重试）`)
+      await load()
+    }
+  } finally {
+    saving.value = false
+  }
 }
 
 const removeRow = async (id) => {
@@ -397,6 +534,11 @@ const loadOrgUserTree = async () => {
     const [dRes, uRes] = await Promise.all([request.get('/common/scope/depts'), getUserList({ current: 1, size: 500 })])
     const depts = dRes.data || []
     const users = uRes.data?.records || []
+    // 人员→角色（列表接口只带主角色，多角色以主角色兜底；检查只提示不阻断）
+    for (const u of users) {
+      const roleIds = Array.isArray(u.roleIds) && u.roleIds.length ? u.roleIds : (u.roleId ? [u.roleId] : [])
+      if (roleIds.length) userRoleMap.value[u.id] = roleIds.map(Number)
+    }
     const nodeIds = new Set()
     const collect = (nodes) => { for (const n of nodes) { nodeIds.add(n.id); collect(n.children || []) } }
     collect(depts)

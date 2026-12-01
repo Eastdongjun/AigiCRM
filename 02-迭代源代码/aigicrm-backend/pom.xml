@@ -82,6 +82,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
+        <!-- 【P4.3 2026-11-27】原生 WebSocket（不引 STOMP）：权限版本广播 /api/ws/perm，
+             客户端用 60s 一次性 ticket 握手；Redis Pub/Sub 负责单容器/多容器扇出。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
         <!-- MyBatis-Plus（Boot 4 专用 starter，2026-08-15 升级） -->
         <dependency>
             <groupId>com.baomidou</groupId>

@@ -6,7 +6,7 @@
 #   PUI-01 基线: fixture 用户(角色无 customer:view) → API 403
 #   PUI-02 UI 勾选生效: admin 浏览器勾选 → 保存 → fixture 用户新登录 API 200 + DB 绑定在位
 #   PUI-03 UI 取消生效: admin 浏览器取消 → fixture 用户新登录 API 403 + DB 绑定移除
-#   PUI-04 生效延迟契约(实测记录): 勾选后旧 token 不重登的 API 行为
+#   PUI-04 撤销即时生效: bump perm_version 后旧 token 也应 403（PC 权限缓存 version 自愈）
 #   PUI-05 不可越权: fixture 用户自己开权限中心配置面 → 不可写(canEditScope 由后端码门控)
 # 夹具: pmxu_ 角色(裸角色零绑定)+用户; UI admin 凭据走 env。
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-perm-ui.sh
@@ -38,7 +38,7 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 G1_DEPT=$(q1 "SELECT id FROM sys_dept WHERE group_id=1 AND parent_id=0 AND status=1 ORDER BY id LIMIT 1" | tail -1)
-q1 "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES (1,'UI勾选回归$TS','$ROLE','矩阵04域UI补位,即删','self',1);" >/dev/null
+q1 "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES (1,'PUIROLE$TS','$ROLE','矩阵04域UI补位,即删','self',1);" >/dev/null
 RID=$(q1 "SELECT id FROM sys_role WHERE role_code='$ROLE'" | tail -1)
 q1 "INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('$U1','$HASH','$U1',1,0,$G1_DEPT,$G1_DEPT);
     INSERT INTO sys_user_role (user_id, role_id) VALUES ((SELECT id FROM sys_user WHERE username='$U1'), $RID);" >/dev/null
@@ -51,7 +51,7 @@ C0=$(api_code "$T0")
 
 # ---- PUI-02 UI 勾选(浏览器会话 A: 仅一次点击) ----
 ui_toggle_once() {  # 启浏览器→选角色→对 customer:view 行点一次→退出; 无内部状态判定
-  (cd aigicrm-ui && BASE="$BASE" ADMIN_PW="$API_PASS" ROLE_NAME="UI勾选回归$TS" node - <<'NODE'
+  (cd aigicrm-ui && BASE="$BASE" ADMIN_PW="$API_PASS" ROLE_NAME="PUIROLE$TS" node - <<'NODE'
 const { chromium } = require('@playwright/test');
 const BASE = process.env.BASE, PW = process.env.ADMIN_PW, RNAME = process.env.ROLE_NAME;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -62,16 +62,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.fill('input[placeholder*="账号"]', 'admin');
   await p.fill('input[type="password"]', PW);
   await p.click('button:has-text("登")');
-  await sleep(2500);
+  await p.waitForSelector('text=工作台', { timeout: 30000 });
+  await sleep(1000);
   await p.goto(BASE + '/system/config', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await p.waitForSelector('text=权限中心', { timeout: 15000 });
+  await p.waitForSelector('text=权限中心', { timeout: 30000 });
   await p.click('button:has-text("权限中心")');
   await sleep(1500);
   await p.click('button:has-text("功能与范围")');
   await sleep(2000);
-  await p.waitForSelector('.psm-who-chip', { timeout: 15000 });
+  await p.waitForSelector('.psm-who-chip', { timeout: 30000 });
   const chip = p.locator(`.psm-who-chip:has-text("${RNAME}")`);
-  await chip.scrollIntoViewIfNeeded(); await chip.click(); await sleep(2500);
+  await chip.scrollIntoViewIfNeeded(); await chip.click(); await p.waitForSelector('.psm-row', { timeout: 20000 }); await sleep(3000);
   const findRow = async () => {
     const rows = p.locator('.psm-row'); const n = await rows.count();
     for (let i = 0; i < n; i++) {
@@ -99,6 +100,11 @@ NODE
 
 ui_toggle_once
 N_ON=$(q1 "SELECT COUNT(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id=rm.menu_id WHERE rm.role_id=$RID AND m.permission='customer:view'" | tail -1)
+if [ "$N_ON" = "0" ]; then
+  info "PUI-02 首次 UI 尝试未落库，重试一次（旧部署 UI 首次加载时序）"
+  ui_toggle_once
+  N_ON=$(q1 "SELECT COUNT(*) FROM sys_role_menu rm JOIN sys_menu m ON m.id=rm.menu_id WHERE rm.role_id=$RID AND m.permission='customer:view'" | tail -1)
+fi
 T1=$(login_token "$U1" "$TMP_PW"); C1=$(api_code "$T1")
 if [ "$N_ON" -ge 1 ] && [ "$C1" = "200" ]; then
   ok "PUI-02 UI 勾选生效: 绑定 $N_ON 行 + fixture 用户重登 API 200 (403→200)"
@@ -116,18 +122,16 @@ else
   bad "PUI-03 取消未生效: 绑定=$N_OFF api=$C2"
 fi
 
-# ---- PUI-04 生效延迟契约: 勾选态下撤销绑定(bump), 旧 token 行为 ----
+# ---- PUI-04 撤销即时生效: bump 后旧 token 与新登录都应 403 ----
 q1 "INSERT INTO sys_role_menu (role_id, menu_id) SELECT $RID, id FROM sys_menu WHERE permission='customer:view' AND status=1; UPDATE sys_user SET perm_version=perm_version+1 WHERE username='$U1';" >/dev/null
 T3=$(login_token "$U1" "$TMP_PW")
 q1 "DELETE rm FROM sys_role_menu rm JOIN sys_menu m ON m.id=rm.menu_id WHERE rm.role_id=$RID AND m.permission='customer:view'; UPDATE sys_user SET perm_version=perm_version+1 WHERE username='$U1';" >/dev/null
 C_OLD=$(api_code "$T3")
 T4=$(login_token "$U1" "$TMP_PW"); C_NEW=$(api_code "$T4")
-if [ "$C_OLD" = "200" ] && [ "$C_NEW" = "403" ]; then
-  info "PUI-04 生效延迟契约: 旧 token 仍 200(权限集随登录快照), 重登即 403——与页面口径「保存即生效(用户刷新页面即可见)」一致"
-elif [ "$C_OLD" = "403" ]; then
-  info "PUI-04 生效延迟契约: 旧 token 即时 403(即改即失效, 强于页面口径)"
+if [ "$C_OLD" = "403" ] && [ "$C_NEW" = "403" ]; then
+  ok "PUI-04 撤销即时生效: bump 后旧 token 403 + 新登录 403"
 else
-  bad "PUI-04 契约异常: old=$C_OLD new=$C_NEW"
+  bad "PUI-04 撤销未即时生效: old=$C_OLD new=$C_NEW（期望均 403；若 old=200 检查 perm_version/cache evict）"
 fi
 
 

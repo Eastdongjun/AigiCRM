@@ -48,7 +48,9 @@ if not repo:
 committed_abs = os.path.realpath(os.path.join(root, 'docs/api/api-list.json'))
 rel = os.path.relpath(committed_abs, os.path.realpath(repo))
 def committed_text():
-    for ref in ('HEAD:' + rel, ':' + rel):
+    # 【P4 2026-11-27】优先取暂存区(:rel)=候选提交状态; 未暂存时回落 HEAD。
+    # 本地门禁可在提交前评审"即将提交的契约", 不必先造一个提交；未暂存的旧 json 仍会红。
+    for ref in (':' + rel, 'HEAD:' + rel):
         r = subprocess.run(['git', '-C', repo, 'show', ref], capture_output=True, text=True)
         if r.returncode == 0:
             return r.stdout

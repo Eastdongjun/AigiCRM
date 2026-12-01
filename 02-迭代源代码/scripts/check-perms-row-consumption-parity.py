@@ -36,6 +36,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MP_FILE = ROOT / 'aigicrm-miniprogram' / 'pages' / 'files' / 'index.js'
 PC_FILE = ROOT / 'aigicrm-ui' / 'src' / 'views' / 'file' / 'FileTable.vue'
 BACKEND_FILE = ROOT / 'aigicrm-backend' / 'src' / 'main' / 'java' / 'com' / 'aigicrm' / 'module' / 'file' / 'service' / 'FolderPermissionService.java'
+INCENTIVE_STATS = ROOT / 'aigicrm-backend' / 'src' / 'main' / 'java' / 'com' / 'aigicrm' / 'module' / 'incentive' / 'service' / 'IncentiveStatsService.java'
+INCENTIVE_CONTROLLER = ROOT / 'aigicrm-backend' / 'src' / 'main' / 'java' / 'com' / 'aigicrm' / 'module' / 'incentive' / 'controller' / 'IncentiveController.java'
 
 # 内置豁免: 动作词 → (豁免理由, 来源)。豁免词必须有理由, 防豁免滥用。
 ACTION_EXEMPT = {
@@ -117,10 +119,27 @@ def check(mp_text: str, pc_text: str, backend_actions: set[str], label: str = '�
     return issues
 
 
+def p4_issues(mp_text: str, stats_text: str, controller_text: str) -> list[str]:
+    """【P4.1】四项服务数据源必须带行级 perms/uploaderId；否则 buildFileRowView 永远只读。"""
+    issues: list[str] = []
+    if 'withFilePerms: true' not in mp_text:
+        issues.append('C5 MP loadIncentiveFiles 未请求 withFilePerms=true')
+    if 'record.fileAccess' not in mp_text:
+        issues.append('C5 MP buildIncentiveFileRows 未消费 record.fileAccess')
+    if 'perms: fileAccess' not in mp_text or 'uploaderId: fileAccess' not in mp_text:
+        issues.append('C5 MP 行未从 fileAccess 写 perms/uploaderId')
+    if 'permsForFiles' not in stats_text or 'fileAccess' not in stats_text:
+        issues.append('C5 后端 IncentiveStatsService 未用 permsForFiles 回填 fileAccess')
+    if 'withFilePerms' not in controller_text:
+        issues.append('C5 IncentiveController 缺 withFilePerms 入参')
+    return issues
+
+
 def main() -> int:
     if '--self-test' in sys.argv:
         return self_test()
     issues = check(read(MP_FILE), read(PC_FILE), parse_backend_actions())
+    issues += p4_issues(read(MP_FILE), read(INCENTIVE_STATS), read(INCENTIVE_CONTROLLER))
     if issues:
         print('FAIL: 双端权限消费对齐契约违例:', file=sys.stderr)
         for i in issues:
@@ -128,7 +147,7 @@ def main() -> int:
         print('处置: 行级动作判定必须消费后端 row.perms(permsForFiles 与 checkFile 同源);', file=sys.stderr)
         print('      豁免须在 ACTION_EXEMPT 表附用户令来源; 参见 docs/生产部署规范.md 同类事故记录。', file=sys.stderr)
         return 1
-    print('PASS: 双端权限消费对齐(PC/MP 行级优先 + 词表对齐 + 无页级直判写动作)')
+    print('PASS: 双端权限消费对齐(PC/MP 行级优先 + 词表对齐 + 无页级直判写动作 + 四项服务 fileAccess)')
     return 0
 
 
@@ -169,7 +188,20 @@ def self_test() -> int:
         for i in new_issues:
             print(f'  {i}', file=sys.stderr)
         return 1
-    print('PASS: 负例自证(旧逻辑检出>=3, 新逻辑零误报)')
+    bad_p4 = p4_issues('function buildIncentiveFileRows(){}', 'class X{}', 'class Y{}')
+    if not bad_p4:
+        print('FAIL: 负例自证 C5 未检出无 withFilePerms/fileAccess 的四项服务实现', file=sys.stderr)
+        return 1
+    good_p4 = p4_issues(
+        "withFilePerms: true record.fileAccess perms: fileAccess uploaderId: fileAccess",
+        "permsForFiles fileAccess",
+        "withFilePerms")
+    if good_p4:
+        print('FAIL: 负例自证 C5 对新实现误报:', file=sys.stderr)
+        for i in good_p4:
+            print(f'  {i}', file=sys.stderr)
+        return 1
+    print('PASS: 负例自证(旧逻辑检出>=3, 新逻辑零误报, C5 正负例通过)')
     return 0
 
 

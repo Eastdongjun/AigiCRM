@@ -3,7 +3,7 @@
 // 文件夹面板/文件表格与 5 个弹窗 inject 同一上下文。
 // 共享内容：Tab/选中文件夹/权限态 + 列表与计数数据 + 加载刷新动作 + 弹窗显隐与目标 + 下载工具。
 // 弹窗内部工作态（待上传列表、表单值、ACL 列表等）留在各弹窗组件内，仅注入共享态与刷新回调。
-import { ref, computed, inject } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   getFolderTree, getFileList, deleteFile, deleteFolder,
@@ -238,6 +238,18 @@ export function useFilePage() {
   const refreshAll = async () => {
     await Promise.allSettled([loadFiles(), loadFolders(), loadTabCounts(), loadStorage()])
   }
+
+  // 【P4.3 2026-11-27】权限版本变化 → 已打开的文件列表/按钮态立即重拉；正在填表则跳过。
+  const onPermissionChanged = () => {
+    if (typeof window !== 'undefined' && window['__aigicrmFormDirty'] === true) return
+    refreshAll()
+  }
+  onMounted(() => {
+    if (typeof window !== 'undefined') window.addEventListener('aigicrm:permission-changed', onPermissionChanged)
+  })
+  onUnmounted(() => {
+    if (typeof window !== 'undefined') window.removeEventListener('aigicrm:permission-changed', onPermissionChanged)
+  })
 
   // ---- 导航 ----
   const switchTab = (tab) => {

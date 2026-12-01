@@ -1,6 +1,7 @@
 package com.aigicrm.module.file.service;
 
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.auth.PermEpochService;
 import com.aigicrm.module.file.entity.BizFileFolder;
 import com.aigicrm.module.file.entity.BizFolderTypeDefault;
 import com.aigicrm.module.file.mapper.BizFileFolderMapper;
@@ -37,6 +38,13 @@ class FolderTypeDefaultServiceTest {
             new FolderTypeDefaultService(grantMapper, folderMapper, roleMapper, userMapper,
                     mock(com.aigicrm.security.SecurityAuditService.class), legacySync);
 
+    /** 【P4.2】把 epoch mock 绑到服务私有字段（生产由 Spring 注入）。 */
+    private PermEpochService bindEpoch() {
+        PermEpochService epoch = mock(PermEpochService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "permEpochService", epoch);
+        return epoch;
+    }
+
     private SysRole role(long id, String code, int status) {
         SysRole r = new SysRole(); r.setId(id); r.setRoleCode(code); r.setStatus(status); return r;
     }
@@ -59,6 +67,7 @@ class FolderTypeDefaultServiceTest {
 
     @Test
     void saveGrant_normalizesEditAndPersists() {
+        PermEpochService epoch = bindEpoch();
         when(userMapper.selectById(42L)).thenReturn(new SysUser());
         when(grantMapper.selectOne(any())).thenReturn(null);
         LocalDateTime exp = LocalDateTime.now().plusYears(1);
@@ -73,10 +82,13 @@ class FolderTypeDefaultServiceTest {
         assertEquals(exp, cap.getValue().getExpiresAt());
         // 【A2 §2.5】旧表保存必须双写新表
         verify(legacySync).syncUpsert(any(BizFolderTypeDefault.class));
+        // 【P4.2】授权写点推进权限版本
+        verify(epoch).markChanged();
     }
 
     @Test
     void renewGrant_validatesAndUpdates() {
+        PermEpochService epoch = bindEpoch();
         LocalDateTime past = LocalDateTime.now().minusDays(1);
         assertThrows(BusinessException.class, () -> svc.renewGrant(1L, past));
         assertThrows(BusinessException.class, () -> svc.renewGrant(1L, null));
@@ -89,10 +101,13 @@ class FolderTypeDefaultServiceTest {
         verify(grantMapper).updateById(g);
         // 【A2 §2.5】续期必须刷新新表 expire_at（upsert 同 legacy_ref 行）
         verify(legacySync).syncUpsert(g);
+        // 【P4.2】只有真实续期成功才推进版本（前面的非法入参不推进）
+        verify(epoch).markChanged();
     }
 
     @Test
     void removeGrant_deletesAndKeepsSilentOnMissing() {
+        PermEpochService epoch = bindEpoch();
         svc.removeGrant(999L); // 不存在=幂等静默
         verify(grantMapper, never()).deleteById(any(Long.class));
         verify(legacySync, never()).syncDelete(any());
@@ -102,6 +117,8 @@ class FolderTypeDefaultServiceTest {
         verify(grantMapper).deleteById(5L);
         // 【A2 §2.5】删除必须清空新表 ftd:<id>: 双写行
         verify(legacySync).syncDelete(5L);
+        // 【P4.2】仅真实删除推进一次版本（不存在=幂等不推进）
+        verify(epoch, times(1)).markChanged();
     }
 
     private BusinessException saveGrantRejected(String folderType, String objectType, Long folderId,
