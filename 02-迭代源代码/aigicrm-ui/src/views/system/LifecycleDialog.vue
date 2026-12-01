@@ -91,7 +91,8 @@
               <el-button v-if="row.status === 'pending' && (userStore.hasPermission('approval:view') || userStore.hasPermission('system:user:edit'))" link size="small" type="success" @click="approve(row)">通过</el-button>
               <el-button v-if="row.status === 'pending' && (userStore.hasPermission('approval:view') || userStore.hasPermission('system:user:edit'))" link size="small" type="danger" @click="reject(row)">驳回</el-button>
               <el-button v-if="row.status === 'approved' && userStore.hasPermission('system:user:edit')" link size="small" type="warning" @click="rollback(row)">回滚</el-button>
-              <el-button v-if="row.status === 'pending' && userStore.isAdmin" link size="small" type="primary" @click="openTransfer(row)">转交</el-button>
+              <!-- 转交仅管理员; 门禁收口进 canTransfer()(模板裸写 isAdmin 缺括号曾致恒真, 2026-12-01 修) -->
+              <el-button v-if="canTransfer(row)" link size="small" type="primary" @click="openTransfer(row)">转交</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -147,6 +148,8 @@ const approverSource = (row) => {
   if (!snap || !snap.type) return ''
   return snap.type === 'ROLE' ? `角色#${snap.roleId || ''}${snap.roleCode ? '(' + snap.roleCode + ')' : ''}·首位成员` : (snap.type === 'USER' ? '指定人员' : snap.type)
 }
+/** 转交门禁: 仅 pending 行且当前用户是管理员。收口成函数防止模板里裸写 isAdmin 缺括号恒真 */
+const canTransfer = (row) => row.status === 'pending' && userStore.isAdmin()
 const openTransfer = (row) => {
   transferRow.value = row
   transferForm.newApproverId = null
