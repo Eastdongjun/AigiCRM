@@ -12,6 +12,7 @@ const { hasPermission, requireLogin } = require('../../../utils/auth')
 const { isAuthReady, ensurePermissionsReady } = require('../../../utils/permission-ready')
 const { showError, showErrorWithRetry } = require('../../../utils/feedback')
 const { buildIncentiveFiles, buildIncentiveFileGroups } = require('../../../utils/incentive-files')
+const { isTrialCategory } = require('../../../utils/incentive-constants')
 const { paginate } = require('../../../utils/paging')
 // 【2026-11-02 用户令】组织筛选退役: buildDeptLevelOptions 引用随之移除
 
@@ -392,7 +393,7 @@ Page({
       this._categoryChildrenByMain = childrenByMain
       this.setData({ categoryMains: [CATEGORY_ALL, ...mains] }, () => this.syncCategoryPicker())
       // 【2026-10-29 归树批】产品筛选选项随树"产品试点"分支派生(大类→小类拉平); 无三级结构保持兜底
-      const trial = (nodes || []).find((n) => n && ((n.categoryCode || '') === 'trial' || (n.categoryName || n.name) === '产品试点'))
+      const trial = (nodes || []).find(isTrialCategory)
       const productNames = []
       ;(((trial && trial.children) || [])).forEach((child) => {
         ;((child && child.children) || []).forEach((g) => {

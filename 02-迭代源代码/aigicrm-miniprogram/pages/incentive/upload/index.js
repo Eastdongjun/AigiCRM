@@ -10,6 +10,7 @@ const { requireLogin, hasPermission } = require('../../../utils/auth')
 const { whenPermissionsReady } = require('../../../utils/permission-ready')
 const { fetchRemoteAttachment, saveDownloadedFileToDisk, isTextFileName, openTextView } = require('../../../utils/attachment')
 const { showError, showErrorWithRetry } = require('../../../utils/feedback')
+const { isTrialCategory: isTrialNode } = require('../../../utils/incentive-constants')
 
 function flattenCategories(nodes = [], result = [], depth = 1) {
   nodes.forEach((item) => {
@@ -30,7 +31,7 @@ function flattenCategories(nodes = [], result = [], depth = 1) {
 // 【2026-10-29 归树批】产品目录(大类→小类)从分类树"产品试点"分支派生(系统设置→激励类别管理维护);
 // 树缺行/接口失败时由 data.relatedCatOptions/productCats 的兜底常量接管(fail-open)
 function deriveProductCatalog(nodes = []) {
-  const trial = (nodes || []).find((n) => n && ((n.categoryCode || '') === 'trial' || n.categoryName === '产品试点' || n.name === '产品试点'))
+  const trial = (nodes || []).find(isTrialNode)
   const cats = {}
   const keys = []
   ;(((trial && trial.children) || [])).forEach((child) => {
@@ -561,7 +562,8 @@ Page({
 
   loadIndustries() {
     if (getApp().globalData.demoMode) {
-      this.setData({ industryOptions: ['制造业', '煤矿', '化工', '电力', '其他'] }, () => this.refreshUploadViewState())
+      // 【2026-12-01 B3】演示列表对齐生产字典 10 项实值(旧 5 项含幽灵值「制造业」——生产字典无此值)
+      this.setData({ industryOptions: ['冶金', '煤矿', '化工', '电力', '有色金属', '机械', '工程公司', '维修厂', '其他终端客户', '新行业'] }, () => this.refreshUploadViewState())
       return
     }
     // 【PR-04】真实模式接口失败：报错并置空，不回退硬编码演示行业

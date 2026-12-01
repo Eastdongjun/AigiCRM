@@ -8,6 +8,7 @@ const { whenPermissionsReady } = require('../../utils/permission-ready')
 // 【字面量收敛第一批 2026-11-12】权限码走生成物单源, 禁止手写字面量
 const { PERMISSION_CODES } = require('../../generated/permission-codes')
 const { fetchRemoteAttachment } = require('../../utils/attachment')
+const { isTrialCategory } = require('../../utils/incentive-constants')
 const { showError, showErrorWithRetry } = require('../../utils/feedback')
 const { buildIncentiveFileGroups, buildIncentiveFiles } = require('../../utils/incentive-files')
 const { paginate } = require('../../utils/paging')
@@ -949,7 +950,7 @@ Page({
         .filter((g) => g.children.length > 0 && g.categoryName)
       this.setData({ categoryTree, categoryTreeView: buildCategoryTreeView(categoryTree), rankParents }, () => this.refreshIncentiveView())
       // 【2026-10-29 归树批】产品筛选选项随树"产品试点"分支派生(大类→小类拉平); 无三级结构保持兜底
-      const trial = (rows || []).find((n) => n && ((n.categoryCode || '') === 'trial' || (n.categoryName || n.name) === '产品试点'))
+      const trial = (rows || []).find(isTrialCategory)
       const productNames = []
       ;(((trial && trial.children) || [])).forEach((child) => {
         ;((child && child.children) || []).forEach((g) => {
