@@ -57,10 +57,12 @@ public class CustomerDetailExportService {
     /** 【客户导出中文化 2026-12-01】状态列标签单一源=数据字典(sys_dict, 管理员改完立即生效) */
     private final com.aigicrm.module.system.service.SysDictService dictService;
 
-    /** 字典码: 客户开发状态 / 保护状态 / 台账状态(种子见 sql/migration-sys-dict-status-seed-20261201.sql) */
+    /** 字典码: 客户开发状态 / 保护状态 / 台账状态(种子见 sql/migration-sys-dict-status-seed-20261201.sql);
+     *  台账来源(补种见 sql/migration-sys-dict-status-seed2-20261201.sql) */
     public static final String DICT_CUSTOMER_STATUS = "customer_status";
     public static final String DICT_PROTECTION_STATUS = "protection_status";
     public static final String DICT_FINANCE_STATUS = "finance_status";
+    public static final String DICT_LEDGER_SOURCE = "ledger_source";
 
     /** 装配工作簿 sheet2–5 的明细行。入参=主表导出行（已过数据范围），明细客户集合与之严格一致。 */
     public CustomerExportDetailRows buildRows(List<BizCustomer> customers) {
@@ -162,6 +164,7 @@ public class CustomerDetailExportService {
                                                          Map<String, String> financeLabels) {
         Map<Long, String> names = userRealNames(
                 list.stream().map(BizInvoice::getCreatedBy).collect(Collectors.toList()));
+        Map<String, String> sourceLabels = dictService.labelMapByCode(DICT_LEDGER_SOURCE);
         list.sort(Comparator.comparing(BizInvoice::getCustomerId, Comparator.nullsLast(Long::compareTo))
                 .thenComparing(BizInvoice::getInvoiceDate, Comparator.nullsLast(java.time.LocalDate::compareTo))
                 .thenComparing(BizInvoice::getId, Comparator.nullsLast(Long::compareTo)));
@@ -181,7 +184,8 @@ public class CustomerDetailExportService {
             r.setAmount(e.getAmount());
             // 【客户导出中文化 2026-12-01】台账状态出中文(标签来自数据字典, 缺码/null 原样透出)
             r.setStatus(labelOf(financeLabels, e.getStatus()));
-            r.setSource(e.getSource());
+            // 【客户导出中文化 2026-12-01 补种】来源列出中文(ledger_source 字典, 缺码/null 原样透出)
+            r.setSource(labelOf(sourceLabels, e.getSource()));
             r.setCreatedByName(names.getOrDefault(e.getCreatedBy(), ""));
             r.setConfirmedAt(e.getConfirmedAt());
             r.setVoidedReason(e.getVoidedReason());
@@ -194,6 +198,7 @@ public class CustomerDetailExportService {
                                                          Map<String, String> financeLabels) {
         Map<Long, String> names = userRealNames(
                 list.stream().map(BizPayment::getCreatedBy).collect(Collectors.toList()));
+        Map<String, String> sourceLabels = dictService.labelMapByCode(DICT_LEDGER_SOURCE);
         list.sort(Comparator.comparing(BizPayment::getCustomerId, Comparator.nullsLast(Long::compareTo))
                 .thenComparing(BizPayment::getPaymentDate, Comparator.nullsLast(java.time.LocalDate::compareTo))
                 .thenComparing(BizPayment::getId, Comparator.nullsLast(Long::compareTo)));
@@ -211,7 +216,8 @@ public class CustomerDetailExportService {
             r.setPaymentMethod(e.getPaymentMethod());
             // 【客户导出中文化 2026-12-01】台账状态出中文(标签来自数据字典, 缺码/null 原样透出)
             r.setStatus(labelOf(financeLabels, e.getStatus()));
-            r.setSource(e.getSource());
+            // 【客户导出中文化 2026-12-01 补种】来源列出中文(ledger_source 字典, 缺码/null 原样透出)
+            r.setSource(labelOf(sourceLabels, e.getSource()));
             r.setCreatedByName(names.getOrDefault(e.getCreatedBy(), ""));
             r.setConfirmedAt(e.getConfirmedAt());
             r.setVoidedReason(e.getVoidedReason());

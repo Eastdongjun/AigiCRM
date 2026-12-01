@@ -242,6 +242,43 @@ class CustomerExportMultiSheetTest {
     }
 
     @Test
+    void buildRows_sourceTranslatedViaLedgerSourceDict() {
+        // 【客户导出中文化 2026-12-01 补种】来源列走 ledger_source 字典; 字典缺码原样透出
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        BizInvoice inv = new BizInvoice();
+        inv.setCustomerId(1L);
+        inv.setId(1L);
+        inv.setStatus("confirmed");
+        inv.setSource("manual");
+        inv.setCreatedBy(9L);
+        inv.setInvoiceDate(LocalDate.of(2026, 6, 1));
+        BizPayment pay = new BizPayment();
+        pay.setCustomerId(1L);
+        pay.setId(2L);
+        pay.setStatus("confirmed");
+        pay.setSource("weird_channel");
+        pay.setCreatedBy(9L);
+        pay.setPaymentDate(LocalDate.of(2026, 6, 2));
+        pay.setPaymentAmount(new BigDecimal("1.00"));
+        when(invoiceMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(inv)));
+        when(paymentMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(pay)));
+        when(stageAmountMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_LEDGER_SOURCE))
+                .thenReturn(java.util.Map.of("manual", "手工录入"));
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_FINANCE_STATUS))
+                .thenReturn(java.util.Map.of("confirmed", "已确认"));
+        when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of());
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+
+        assertEquals("手工录入", rows.getInvoices().get(0).getSource(), "来源列经 ledger_source 字典出中文");
+        assertEquals("已确认", rows.getInvoices().get(0).getStatus());
+        assertEquals("weird_channel", rows.getPayments().get(0).getSource(), "字典缺码原样透出");
+    }
+
+    @Test
     void buildRows_dropsDetailsForCustomersMissingFromMainTable() {
         BizCustomer c1 = customer(1L, "KH001", "甲公司");
         BizContact orphan = new BizContact();
