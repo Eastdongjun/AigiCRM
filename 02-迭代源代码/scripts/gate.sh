@@ -131,7 +131,7 @@ fi
 DIRTY=$(cd "$REPO" 2>/dev/null && git status --porcelain | wc -l | tr -d ' ')
 [ "${DIRTY:-0}" -eq 0 ] && ok "工作区干净" || echo "⚠️  工作区有 ${DIRTY} 项未提交(交付前必须收口)"
 
-# [7] 可选: 权限矩阵回归(显式开启才跑, 需测试环境)
+# [7] 可选: 权限矩阵回归 + 数据范围收口回归(显式开启才跑, 需测试环境)
 if [ "${AIGI_MATRIX:-0}" = "1" ]; then
   echo "--- [7] 权限矩阵回归 ---"
   if AIGI_TEST_USER=admin AIGI_TEST_PASS="${AIGI_TEST_PASS:?开启矩阵需提供 AIGI_TEST_PASS}" \
@@ -139,6 +139,13 @@ if [ "${AIGI_MATRIX:-0}" = "1" ]; then
     ok "权限矩阵回归"
   else
     bad "权限矩阵回归失败:"; grep "FAIL" /tmp/gate-matrix.log | head -5
+  fi
+  # 【PERM-SCOPE-DELTA-20261202】数据范围收口回归: 仅本人严格/开关下线/按码优先/元数据下发/写入面(挂在矩阵之后, 同凭据)
+  if AIGI_TEST_USER=admin AIGI_TEST_PASS="$AIGI_TEST_PASS" \
+     bash "$SCRIPT_DIR/verify-perm-scope-delta.sh" > /tmp/gate-scope-delta.log 2>&1; then
+    ok "数据范围收口回归"
+  else
+    bad "数据范围收口回归失败:"; grep "FAIL" /tmp/gate-scope-delta.log | head -8
   fi
 fi
 

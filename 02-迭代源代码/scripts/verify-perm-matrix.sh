@@ -43,6 +43,7 @@ cleanup() {
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username='$TMP_USER');
       DELETE FROM sys_user WHERE username='$TMP_USER';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='perm_matrix_tmp');
+      DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';
       DELETE FROM sys_role WHERE role_code='perm_matrix_tmp';" >/dev/null
   # 【七档矩阵 2026-11-22】pmx7 夹具回收(幂等; 顺序: 授权→数据→人→角色→组织树)
   db "DELETE FROM sys_role_org WHERE role_id IN (SELECT id FROM sys_role WHERE role_code IN ('perm_matrix_tmp','pmx7_stack'));
@@ -254,10 +255,10 @@ fi
 rm -f /tmp/pm-admin.xlsx /tmp/pm-bot.xlsx
 fi  # end admin 凭据守卫(5/6/7)
 
-# ---- 8) 【2026-11-22 全系统测试矩阵】七档数据范围 ID 集合 diff(手工表管抽查,本节管全量) ----
+# ---- 8) 【2026-11-22 全系统测试矩阵 → PERM-SCOPE-DELTA-20261202 十一档】数据范围 ID 集合 diff(手工表管抽查,本节管全量) ----
 # 夹具: pmx7_ 前缀组织树(大区rgn→办事处off→部门d2→子部门d21; 隔壁办事处off2→部门d3) + 每人一条 pmx7-c-* 客户
 # + 5 层 manager 链(t2..t6, 第6层 t6 必须不可见)。断言: 各档位下 keyword=pmx7-c- 拉回的客户名集合
-# == 按档位语义推导的期望集合(精确 diff, 非条数比对)。口径源: OrgScopeResolver + DataScopeType(七档)。
+# == 按档位语义推导的期望集合(精确 diff, 非条数比对)。口径源: OrgScopeResolver + DataScopeType(十一档)。
 PFX="pmx7-c-"
 TG=$(db "SELECT id FROM sys_group WHERE id=1 AND status=1" | tail -1)
 [ -n "$TG" ] || TG=1
@@ -278,10 +279,11 @@ db "INSERT INTO sys_dept (group_id, parent_id, dept_name, dept_type, status) VAL
 D_D21=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_d21'" | tail -1)
 D_D3=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_d3'" | tail -1)
 [ -n "$D_RGN" ] && [ -n "$D_OFF" ] && [ -n "$D_D2" ] && [ -n "$D_D21" ] && [ -n "$D_D3" ] || { bad "pmx7 组织树创建失败"; echo "==> 权限矩阵回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
-# 数据 owner。★开关隔离设计: bot 平时不挂任何下级(KEY_SUPERIOR_SEE_SUBORDINATE 默认开,
-# view 类按 manager 链并集追加——bot 有下级会污染全部 org 档期望集); team 档单独临时挂链。
+# 数据 owner。开关(perm.superior.see.subordinate / perm.org.leader.see.org)已于 PERM-SCOPE-DELTA-20261202 下线,
+# 可见范围只来自显式档位——下方"有下属时 self 仍只看自己"一例就是钉这一点。
 # b 链(b2→b3→…→b7)放在独立大区 pmx7_rgn2 下的 pmx7_db, 不进 rgn 子树 → org 档不被 b 客户污染;
-# team 档时 b2 挂到 bot: b2..b6 为 bot 的 1..5 层下级(≤5层递归可见), b7 为第 6 层不可见探针。
+# team 档时 b2 挂到 bot: b2..b6 为 bot 的 1..5 层下级(≤5层递归可见), b7 为第 6 层不可见探针;
+# direct 档时同样挂 b2: 只有 b2(1 层)可见, b3(第 2 层)不可见。
 db "INSERT INTO sys_dept (group_id, parent_id, dept_name, dept_type, status) VALUES ($TG,$G1_DEPT,'pmx7_rgn2',2,1);" >/dev/null
 D_RGN2=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_rgn2'" | tail -1)
 db "INSERT INTO sys_dept (group_id, parent_id, dept_name, dept_type, status) VALUES ($TG,$D_RGN2,'pmx7_db',4,1);" >/dev/null
@@ -302,6 +304,11 @@ mkcust bot  "$BOT_UID"
 mkcust d2   "$(uidof pmx7_u_d2)"
 mkcust d21  "$(uidof pmx7_u_d21)"
 mkcust d3   "$(uidof pmx7_u_d3)"
+# 【PERM-SCOPE-DELTA-20261202】"本级"档探针: 直接挂在办事处/大区部门上的人各一个
+mkuser pmx7_u_off "$D_OFF"
+mkuser pmx7_u_rgn "$D_RGN"
+mkcust off "$(uidof pmx7_u_off)"
+mkcust rgn "$(uidof pmx7_u_rgn)"
 mkcust b2 "$(uidof pmx7_b2)"; mkcust b3 "$(uidof pmx7_b3)"; mkcust b4 "$(uidof pmx7_b4)"
 mkcust b5 "$(uidof pmx7_b5)"; mkcust b6 "$(uidof pmx7_b6)"; mkcust b7 "$(uidof pmx7_b7)"
 
@@ -335,6 +342,10 @@ tier_check "self 档(仅本人)"        self   "$D_D21" "bot"
 tier_check "dept 档(本部门及以下)"  dept   "$D_D21" "bot,d21"
 tier_check "office 档(本办事处及以下)" office "$D_D21" "bot,d2,d21"
 tier_check "region 档(本大区及以下)" region "$D_D21" "bot,d2,d21,d3"
+# 【PERM-SCOPE-DELTA-20261202】"本级"三档: 只看直接挂在该层级部门上的人(不含其下属办事处/部门)
+tier_check "org 档(本部门·不含下级 d21)" org "$D_D2" "bot,d2"
+tier_check "office_only 档(本办事处·本级,不含部门里的人)" office_only "$D_D21" "bot,off"
+tier_check "region_only 档(本大区·本级,不含办事处/部门里的人)" region_only "$D_D21" "bot,rgn"
 tier_check "custom 档(off子树+d3不含子)" custom "$D_D21" "bot,d2,d21,d3" \
   "INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES ($BOT_RID,$D_OFF,1),($BOT_RID,$D_D3,0);"
 # 多角色叠加: self(角色1) + dept(角色2) → 取最宽 dept(bot@d2: {d2,d21}∪本人)
@@ -347,6 +358,10 @@ db "DELETE FROM sys_user_role WHERE user_id=$BOT_UID AND role_id=$R2;" >/dev/nul
 # team 档: 临时把 b2 挂到 bot(其余链不变) → bot 下级=b2..b6(1..5层, ≤5层递归可见), b7=第6层不可见
 db "UPDATE sys_user SET manager_id=$BOT_UID WHERE username='pmx7_b2';" >/dev/null
 tier_check "team 档(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6"
+# 【PERM-SCOPE-DELTA-20261202】direct 档: 只 1 层(b2), 第 2 层 b3 不可见
+tier_check "direct 档(本人及直接下级·第2层b3不可见)" direct "$D_D21" "bot,b2"
+# 【PERM-SCOPE-DELTA-20261202 Q1/Q2】有下属时"仅本人"仍只看自己: 两个系统开关已下线, 不再把下属链并进来
+tier_check "有下属时 self 档仍只看自己" self "$D_D21" "bot"
 # 【BUG-20261122-001 回归】用户级通配 team（R2-FABUSHI-SCOPE-001 同型配置）：
 # 角色 data_scope=self + USER */*=team，用户级覆盖路径仍须 5 层截断（b7 第6层不可见）。
 db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,action,scope_level,anchor)
@@ -354,7 +369,19 @@ db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,act
 tier_check "USER 通配 team(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6" "" self
 db "DELETE FROM role_perm_scope WHERE assignee_type='USER' AND assignee_key='$BOT_UID' AND module='*' AND action='*';" >/dev/null
 db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
-tier_check "all 档(全量fixture可见)" all "$D_D21" "bot,d2,d21,d3,b2,b3,b4,b5,b6,b7"
+# 【PERM-SCOPE-DELTA-20261202 Q2】按码行的"仅本人 + 按组织锚"(存量脏锚点, E2-S3): 角色级兜底是 region,
+# 按码行必须赢且必须按负责人解析——同部门的 d2 不可见
+db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
+    VALUES ('perm_matrix_tmp','ROLE','perm_matrix_tmp','customer','view','self','ORG');" >/dev/null
+tier_check "按码行 self/ORG(存量脏锚点)→按码赢且只看自己(同部门 d2 不可见)" self "$D_D2" "bot" "" region
+# 【PERM-SCOPE-DELTA-20261202 Q1】按码行"本部门·本级 + ORG": 不并入组织负责人托管组织/上级链
+db "UPDATE sys_user SET manager_id=$BOT_UID WHERE username='pmx7_b2';" >/dev/null
+# ORG 锚按客户"归属组织"(dept_id)过滤: 先把夹具客户的归属部门同步成负责人当前所在部门(按码 self/ORG 一例不受影响——它被强制按负责人)
+db "UPDATE biz_customer c JOIN sys_user u ON u.id=c.owner_id SET c.dept_id=u.dept_id WHERE c.customer_name LIKE 'pmx7-c-%';" >/dev/null
+tier_check "按码行 org/ORG 有下属→本部门·不含下级(客户归属部门=本人部门), 不并入下属链" org "$D_D2" "bot,d2" "" region
+db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
+db "DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';" >/dev/null
+tier_check "all 档(全量fixture可见)" all "$D_D21" "bot,d2,d21,d3,off,rgn,b2,b3,b4,b5,b6,b7"
 
 echo "==> 权限矩阵回归: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" = "0" ]
