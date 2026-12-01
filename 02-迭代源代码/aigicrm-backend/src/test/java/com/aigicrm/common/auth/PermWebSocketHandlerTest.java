@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,7 +83,7 @@ class PermWebSocketHandlerTest {
         PermWebSocketHandler handler = newHandler(epoch);
         WebSocketSession session = session();
         doAnswer(inv -> {
-            Thread.sleep(20);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
             return null;
         }).when(session).sendMessage(any());
         handler.afterConnectionEstablished(session);
@@ -121,7 +122,8 @@ class PermWebSocketHandlerTest {
         Thread first = new Thread(() -> handler.afterConnectionEstablished(session));
         first.start();
         assertTrue(sending.await(5, TimeUnit.SECONDS), "首条消息应已进入底层发送");
-        Thread.sleep(5);
+        // 限额为 0ms：只要"发送已开始"过去 ≥1ms（时钟毫秒粒度），下一次发送尝试就会触发关闭
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
 
         handler.broadcast(2L);
 
