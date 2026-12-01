@@ -552,6 +552,15 @@ public class CustomerController {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment;filename=" +
                 URLEncoder.encode("客户导入模板.xlsx", StandardCharsets.UTF_8));
+        writeTemplateWorkbook(response.getOutputStream());
+    }
+
+    /** 【导入模板=导出五页签一致 2026-12-01 用户拍板】镜像导出工作簿结构：
+     *  0=客户列表(=导入主表, 28 列=CustomerImportDTO, 含示例行)；
+     *  1-4=联系人/开票记录/回款记录/阶段金额明细页签(列头=导出同一 Row 模型, 空表——
+     *  导入解析只读第 0 页签(CustomerWriteService 按 index), 明细批量导入为独立需求未立项)；
+     *  5=填写说明。 */
+    void writeTemplateWorkbook(java.io.OutputStream out) {
 
         // 示意数据行（【客户导入对齐 2026-12-01】模板=导出主表 28 列字面一致(Q1=C):
         // 系统列留空不示例; 负责人示例按姓名指定(Q2=B)）
@@ -611,14 +620,19 @@ public class CustomerController {
         refHeaders.add(List.of("类型"));
         refHeaders.add(List.of("填写说明"));
 
-        // 用 DTO 模型写模板 sheet
-        com.alibaba.excel.ExcelWriter writer = EasyExcelFactory.write(response.getOutputStream(), CustomerImportDTO.class).build();
-        com.alibaba.excel.write.metadata.WriteSheet sheet1 = EasyExcelFactory.writerSheet(0, "客户导入模板").build();
-        writer.write(List.of(sample), sheet1);
-
-        // 填写说明 sheet（无模型，手动头）
-        com.alibaba.excel.write.metadata.WriteSheet sheet2 = EasyExcelFactory.writerSheet(1, "填写说明").head(refHeaders).build();
-        writer.write(refData, sheet2);
+        // 【五页签一致】无模型 writer + 每页签 head 类(与 CustomerExportWorkbook 同款写法):
+        // 0=客户列表(导入主表) 1-4=明细空表(列头=导出同一 Row 模型) 5=填写说明
+        com.alibaba.excel.ExcelWriter writer = EasyExcelFactory.write(out).build();
+        writer.write(List.of(sample), EasyExcelFactory.writerSheet(0, "客户列表").head(CustomerImportDTO.class).build());
+        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(1, "联系人")
+                .head(com.aigicrm.module.customer.dto.CustomerContactExportRow.class).build());
+        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(2, "开票记录")
+                .head(com.aigicrm.module.customer.dto.CustomerInvoiceExportRow.class).build());
+        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(3, "回款记录")
+                .head(com.aigicrm.module.customer.dto.CustomerPaymentExportRow.class).build());
+        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(4, "阶段金额")
+                .head(com.aigicrm.module.customer.dto.CustomerStageAmountExportRow.class).build());
+        writer.write(refData, EasyExcelFactory.writerSheet(5, "填写说明").head(refHeaders).build());
         writer.finish();
     }
 

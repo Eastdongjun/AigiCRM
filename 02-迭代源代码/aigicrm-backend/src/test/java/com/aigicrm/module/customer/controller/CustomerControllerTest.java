@@ -201,4 +201,53 @@ class CustomerControllerTest {
                                                    com.aigicrm.module.customer.dto.StageAmountRequest req) {
         return assertThrows(BusinessException.class, () -> controller.saveStageAmount(11L, req));
     }
+
+    @Test
+    void importTemplate_mirrorsExportWorkbookSheets() throws Exception {
+        // 【导入模板=导出五页签一致 2026-12-01 用户拍板】模板镜像导出工作簿:
+        // 客户列表(28 列=导入主表)+四明细空表(列头=导出同一 Row 模型)+填写说明; 导入解析只读 index 0。
+        CustomerController controller = new CustomerController(
+                mock(CustomerService.class), mock(SeaService.class),
+                mock(com.aigicrm.common.idempotency.IdempotencyService.class),
+                mock(com.aigicrm.common.engine.CustomerAccessService.class),
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class),
+                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        controller.writeTemplateWorkbook(out);
+
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            assertEquals(6, wb.getNumberOfSheets(), "模板应镜像导出的 5 页签+填写说明");
+            assertEquals("客户列表", wb.getSheetName(0));
+            assertEquals("联系人", wb.getSheetName(1));
+            assertEquals("开票记录", wb.getSheetName(2));
+            assertEquals("回款记录", wb.getSheetName(3));
+            assertEquals("阶段金额", wb.getSheetName(4));
+            assertEquals("填写说明", wb.getSheetName(5));
+            // 主表表头 28 列, 与导出主表(BizCustomer @ExcelProperty)字面一致
+            org.apache.poi.ss.usermodel.Row head = wb.getSheetAt(0).getRow(0);
+            assertEquals(28, head.getLastCellNum(), "主表 28 列=导出主表字面一致(Q1=C)");
+            assertEquals("编号", head.getCell(0).getStringCellValue());
+            assertEquals("大区", head.getCell(27).getStringCellValue());
+            // 示例行在数据行(列2=客户名称)
+            assertEquals("示例：山西XX钢铁有限公司", wb.getSheetAt(0).getRow(1).getCell(1).getStringCellValue());
+            // 明细页签列头数=导出同一 Row 模型的 @ExcelProperty 数
+            assertEquals(countExcelProps(com.aigicrm.module.customer.dto.CustomerContactExportRow.class),
+                    wb.getSheetAt(1).getRow(0).getLastCellNum(), "联系人列头=导出同一模型");
+            assertEquals(countExcelProps(com.aigicrm.module.customer.dto.CustomerStageAmountExportRow.class),
+                    wb.getSheetAt(4).getRow(0).getLastCellNum(), "阶段金额列头=导出同一模型");
+            // 填写说明=表头+28 字段行
+            assertEquals(29, wb.getSheetAt(5).getLastRowNum() + 1, "填写说明 28 字段逐行对应模板列序");
+        }
+    }
+
+    private static int countExcelProps(Class<?> clazz) {
+        int n = 0;
+        for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
+            if (f.isAnnotationPresent(com.alibaba.excel.annotation.ExcelProperty.class)) {
+                n++;
+            }
+        }
+        return n;
+    }
 }
