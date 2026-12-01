@@ -1,0 +1,264 @@
+package com.aigicrm.module.customer.service;
+
+import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
+import com.aigicrm.module.customer.entity.BizContact;
+import com.aigicrm.module.customer.entity.BizCustomer;
+import com.aigicrm.module.customer.entity.BizCustomerStageAmount;
+import com.aigicrm.module.customer.entity.BizInvoice;
+import com.aigicrm.module.customer.entity.BizPayment;
+import com.aigicrm.module.customer.mapper.BizContactMapper;
+import com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper;
+import com.aigicrm.module.customer.mapper.BizInvoiceMapper;
+import com.aigicrm.module.customer.mapper.BizPaymentMapper;
+import com.aigicrm.module.system.entity.SysUser;
+import com.aigicrm.module.system.mapper.SysUserMapper;
+import com.alibaba.excel.EasyExcelFactory;
+import com.alibaba.excel.ExcelReader;
+import com.alibaba.excel.annotation.ExcelProperty;
+import com.alibaba.excel.read.metadata.ReadSheet;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * 【客户导出变更单 2026-12-01】多 sheet 打包(Q1)+列名统一(R2)的装配与写出自证：
+ * 五 sheet 结构、明细客户集合严格子集、分批 IN、10 万行熔断(Q4)、录入人回填、期间标签。
+ */
+class CustomerExportMultiSheetTest {
+
+    private final BizContactMapper contactMapper = mock(BizContactMapper.class);
+    private final BizInvoiceMapper invoiceMapper = mock(BizInvoiceMapper.class);
+    private final BizPaymentMapper paymentMapper = mock(BizPaymentMapper.class);
+    private final BizCustomerStageAmountMapper stageAmountMapper = mock(BizCustomerStageAmountMapper.class);
+    private final SysUserMapper userMapper = mock(SysUserMapper.class);
+
+    private CustomerDetailExportService newService() {
+        return new CustomerDetailExportService(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper, userMapper);
+    }
+
+    @BeforeAll
+    static void initTableInfo() {
+        // LambdaQueryWrapper 依赖实体列缓存(单跑必挂的老坑, 自足 init)
+        for (Class<?> t : List.of(BizCustomer.class, BizContact.class, BizInvoice.class,
+                BizPayment.class, BizCustomerStageAmount.class)) {
+            if (TableInfoHelper.getTableInfo(t) == null) {
+                TableInfoHelper.initTableInfo(
+                        new com.baomidou.mybatisplus.core.MybatisMapperBuilderAssistant(new MybatisConfiguration(), ""), t);
+            }
+        }
+    }
+
+    private BizCustomer customer(Long id, String code, String name) {
+        BizCustomer c = new BizCustomer();
+        c.setId(id);
+        c.setCustomerCode(code);
+        c.setCustomerName(name);
+        return c;
+    }
+
+    // ===== R2: 列名统一 =====
+
+    @Test
+    void sheet1Header_renamesLastInvoiceColumn() throws Exception {
+        Field f = BizCustomer.class.getDeclaredField("lastInvoiceDate");
+        ExcelProperty anno = f.getAnnotation(ExcelProperty.class);
+        // @ExcelProperty.value() 是 String[](多级表头), 单级取 [0]
+        assertEquals("最近开票日期", anno.value()[0], "R2: 主表导出列名须与导入模板一致(最近开票日期)");
+    }
+
+    // ===== Q1: 五 sheet 结构与行内容 =====
+
+    @Test
+    void workbook_writesFiveSheetsInDeclaredOrder() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        BizCustomer c = customer(1L, "KH001", "甲公司");
+        CustomerExportDetailRows detail = new CustomerExportDetailRows();
+        CustomerExportWorkbook.write(out, List.of(c), detail);
+
+        try (ExcelReader reader = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray())).build()) {
+            List<ReadSheet> sheets = reader.excelExecutor().sheetList();
+            assertEquals(5, sheets.size(), "工作簿应为 5 个 sheet");
+            assertEquals("客户列表", sheets.get(0).getSheetName());
+            assertEquals("联系人", sheets.get(1).getSheetName());
+            assertEquals("开票记录", sheets.get(2).getSheetName());
+            assertEquals("回款记录", sheets.get(3).getSheetName());
+            assertEquals("阶段金额", sheets.get(4).getSheetName());
+        }
+    }
+
+    @Test
+    void workbook_emptyDetailSheetsStillHaveHeaders() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        CustomerExportWorkbook.write(out, new ArrayList<>(), new CustomerExportDetailRows());
+        for (int i = 0; i < 5; i++) {
+            List<?> rows = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray()))
+                    .sheet(i).doReadSync();
+            assertEquals(0, rows.size(), "无数据时 sheet" + i + " 只应有表头无数据行");
+        }
+    }
+
+    // ===== 明细装配: 联入客户编号/名称、排序、录入人回填、期间标签 =====
+
+    @Test
+    void buildRows_joinsCustomerCodeNameAndSortsDeterministically() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        BizCustomer c2 = customer(2L, "KH002", "乙公司");
+        BizContact contactOf2 = new BizContact();
+        contactOf2.setCustomerId(2L);
+        contactOf2.setId(21L);
+        contactOf2.setName("李四");
+        BizContact contactOf1 = new BizContact();
+        contactOf1.setCustomerId(1L);
+        contactOf1.setId(11L);
+        contactOf1.setName("张三");
+
+        BizInvoice invoiceVoided = new BizInvoice();
+        invoiceVoided.setCustomerId(1L);
+        invoiceVoided.setId(31L);
+        invoiceVoided.setInvoiceDate(LocalDate.of(2026, 5, 1));
+        invoiceVoided.setAmount(new BigDecimal("100.50"));
+        invoiceVoided.setStatus("voided");
+        invoiceVoided.setVoidedReason("发票抬头开错");
+        invoiceVoided.setCreatedBy(9L);
+
+        BizPayment payment = new BizPayment();
+        payment.setCustomerId(1L);
+        payment.setId(41L);
+        payment.setPaymentDate(LocalDate.of(2026, 6, 1));
+        payment.setPaymentAmount(new BigDecimal("80.00"));
+        payment.setCreatedBy(9L);
+
+        BizCustomerStageAmount stage = new BizCustomerStageAmount();
+        stage.setCustomerId(2L);
+        stage.setId(51L);
+        stage.setPeriodYear(2026);
+        stage.setPeriodType("H1");
+        stage.setInvoiceAmount(new BigDecimal("300"));
+
+        when(contactMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(contactOf2, contactOf1)));
+        when(invoiceMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(invoiceVoided)));
+        when(paymentMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(payment)));
+        when(stageAmountMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(new ArrayList<>(List.of(stage)));
+        SysUser u = new SysUser();
+        u.setId(9L);
+        u.setRealName("王录入");
+        when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of(u));
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1, c2)));
+
+        // 联系人按 customerId 升序(入参乱序), 编号/名称联自主表
+        assertEquals(2, rows.getContacts().size());
+        assertEquals("KH001", rows.getContacts().get(0).getCustomerCode());
+        assertEquals("张三", rows.getContacts().get(0).getName());
+        assertEquals("乙公司", rows.getContacts().get(1).getCustomerName());
+        // 作废开票一并导出(Q3), 带作废原因与录入人姓名
+        assertEquals(1, rows.getInvoices().size());
+        assertEquals("voided", rows.getInvoices().get(0).getStatus());
+        assertEquals("发票抬头开错", rows.getInvoices().get(0).getVoidedReason());
+        assertEquals("王录入", rows.getInvoices().get(0).getCreatedByName());
+        assertEquals(1, rows.getPayments().size());
+        assertEquals("王录入", rows.getPayments().get(0).getCreatedByName());
+        // 期间标签(H1=上半年)
+        assertEquals(1, rows.getStageAmounts().size());
+        assertEquals("2026年上半年", rows.getStageAmounts().get(0).getPeriodLabel());
+    }
+
+    @Test
+    void buildRows_dropsDetailsForCustomersMissingFromMainTable() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        BizContact orphan = new BizContact();
+        orphan.setCustomerId(999L); // 不在主表行内(模拟并发可见性变更)
+        orphan.setId(1L);
+        when(contactMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>(List.of(orphan)));
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+        assertTrue(rows.getContacts().isEmpty(), "明细客户集合须为主表集合的严格子集");
+    }
+
+    // ===== 分批 IN 与熔断(Q4) =====
+
+    @Test
+    void buildRows_batchesCustomerIdsEvery500() {
+        List<BizCustomer> customers = new ArrayList<>();
+        for (long i = 1; i <= 1200; i++) {
+            customers.add(customer(i, "KH" + i, "公司" + i));
+        }
+        when(contactMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+        when(invoiceMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+        when(paymentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+        when(stageAmountMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+
+        newService().buildRows(customers);
+
+        // 1200 客户 → 每表 500/500/200 三批
+        verify(contactMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
+        verify(invoiceMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
+        verify(paymentMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
+        verify(stageAmountMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    @Test
+    void buildRows_capsSheetAt100kAndWarns() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        List<BizInvoice> tooMany = new ArrayList<>();
+        for (long i = 1; i <= CustomerDetailExportService.SHEET_ROW_CAP + 1; i++) {
+            BizInvoice inv = new BizInvoice();
+            inv.setCustomerId(1L);
+            inv.setId(i);
+            tooMany.add(inv);
+        }
+        when(invoiceMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(tooMany);
+
+        Logger svcLogger = (Logger) LoggerFactory.getLogger(CustomerDetailExportService.class);
+        ListAppender<ILoggingEvent> events = new ListAppender<>();
+        events.start();
+        svcLogger.addAppender(events);
+        try {
+            CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+            assertEquals(CustomerDetailExportService.SHEET_ROW_CAP, rows.getInvoices().size(),
+                    "开票明细须在 10 万行熔断截断(Q4)");
+            assertTrue(events.list.stream().anyMatch(e -> e.getLevel() == Level.WARN
+                    && e.getFormattedMessage().contains("开票记录")), "熔断须落 WARN 日志");
+        } finally {
+            svcLogger.detachAppender(events);
+        }
+    }
+
+    @Test
+    void buildRows_noCustomers_skipsAllDetailQueries() {
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>());
+        assertEquals(0, rows.getContacts().size());
+        verifyNoInteractions(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper, userMapper);
+        verify(contactMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    }
+}

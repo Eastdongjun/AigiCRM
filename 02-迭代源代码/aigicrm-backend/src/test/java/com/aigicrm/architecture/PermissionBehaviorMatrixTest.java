@@ -92,6 +92,8 @@ class PermissionBehaviorMatrixTest {
     @MockitoBean IdempotencyService idempotencyService;
     @MockitoBean CustomerAccessService accessService;
     @MockitoBean CustomerEventService customerEventService;
+    // 【客户导出变更单 2026-12-01】/export 多 sheet 打包后 CustomerController 构造注入新增参数(瘦上下文 Mock 供给)
+    @MockitoBean com.aigicrm.module.customer.service.CustomerDetailExportService customerDetailExportService;
     @MockitoBean com.aigicrm.security.PermissionHintService permissionHintService;
     // File 组
     @MockitoBean com.aigicrm.module.file.service.FileService fileService;

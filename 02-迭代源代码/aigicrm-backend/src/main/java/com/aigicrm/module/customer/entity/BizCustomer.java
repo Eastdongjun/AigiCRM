@@ -73,7 +73,7 @@ public class BizCustomer {
     private Integer hasTerminal;
     @ExcelProperty("注册日")
     private LocalDate registerDate;
-    @ExcelProperty("最近开票")
+    @ExcelProperty("最近开票日期")
     private LocalDate lastInvoiceDate;
     @ExcelProperty("到期日")
     private LocalDate expireDate;

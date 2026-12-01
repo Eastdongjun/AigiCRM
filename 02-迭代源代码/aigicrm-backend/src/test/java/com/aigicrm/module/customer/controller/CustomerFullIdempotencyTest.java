@@ -37,7 +37,8 @@ class CustomerFullIdempotencyTest {
         CustomerController controller = new CustomerController(
                 customerService, mock(SeaService.class), idempotency,
                 mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class),
+                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
         return new Svc(controller, customerService, idempotency);
     }
 

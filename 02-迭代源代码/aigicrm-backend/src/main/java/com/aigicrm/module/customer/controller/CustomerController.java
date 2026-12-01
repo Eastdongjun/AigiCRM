@@ -6,7 +6,10 @@ import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
+import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
 import com.aigicrm.module.customer.entity.*;
+import com.aigicrm.module.customer.service.CustomerDetailExportService;
+import com.aigicrm.module.customer.service.CustomerExportWorkbook;
 import com.aigicrm.module.customer.service.CustomerListFilter;
 import com.aigicrm.module.customer.service.CustomerService;
 import com.aigicrm.module.sea.service.SeaService;
@@ -38,6 +41,7 @@ public class CustomerController {
     private final com.aigicrm.common.idempotency.IdempotencyService idempotencyService;
     private final CustomerAccessService accessService;
     private final com.aigicrm.module.customer.service.CustomerEventService customerEventService;
+    private final CustomerDetailExportService customerDetailExportService;
 
     // 【2026-09-13 移除「客户文件」功能】原 GET/POST/DELETE /{id}/files 三个端点及其
     // CustomerFileRelationService 依赖已整体删除（用户确认：小程序内部使用，该需求作废）。
@@ -584,7 +588,7 @@ public class CustomerController {
         refData.add(List.of("厂址", "选填", "详细地址"));
         refData.add(List.of("终端", "选填", "1=是 0=否"));
         refData.add(List.of("注册日", "选填", "日期格式: 2026-01-15；未填按导入当天兜底计算保护期，导入结果会提示"));
-        refData.add(List.of("最近开票日", "选填", "日期格式: 2026-06-20"));
+        refData.add(List.of("最近开票日期", "选填", "日期格式: 2026-06-20"));
         refData.add(List.of("备注", "选填", "任何补充信息，导入时删除示例行"));
 
         // 填写说明表头
@@ -635,10 +639,10 @@ public class CustomerController {
         java.util.List<BizCustomer> rows = customerService.exportList(buildListFilter(new CustomerListQuery(keyword, industry, officeId,
                 regionId, status, null, scope, devType, null, deptId, protectionStatus, province, city,
                 regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)));
-        EasyExcelFactory.write(response.getOutputStream(), BizCustomer.class)
-                .excludeColumnFieldNames(List.of("deleted", LIT_CREATEDAT, "updatedAt", "id"))
-                .sheet("客户列表")
-                .doWrite(rows);
+        // 【客户导出变更单 2026-12-01】多 sheet 打包(Q1): 主表 + 联系人/开票/回款/阶段金额, 按客户编号关联;
+        // 权限(customer:export)与数据范围口径不变(Q2), 明细客户集合与主表严格一致; 文件名不变。
+        CustomerExportDetailRows detail = customerDetailExportService.buildRows(rows);
+        CustomerExportWorkbook.write(response.getOutputStream(), rows, detail);
     }
 
     @PreAuthorize("hasAuthority('customer:view')")
