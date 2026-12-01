@@ -15,7 +15,9 @@ import com.aigicrm.module.customer.mapper.BizPaymentMapper;
 import com.aigicrm.module.sea.entity.BizSeaPool;
 import com.aigicrm.module.sea.mapper.BizSeaPoolMapper;
 import com.aigicrm.module.system.entity.SysDept;
+import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
+import com.aigicrm.module.system.mapper.SysMenuMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.module.system.service.RecycleBinService;
 import com.aigicrm.module.system.service.SysConfigService;
@@ -66,9 +68,19 @@ public class CustomerWriteService {
     private final CustomerScopeService customerScopeService;
     private final CustomerEventService customerEventService;
     private final ObjectProvider<RecycleBinService> recycleBinServiceProvider;
+    /** 【客户导入对齐 2026-12-01 Q2=B】负责人按姓名解析时查目标用户权限码集(customer:view) */
+    private final SysMenuMapper menuMapper;
 
     @Transactional
     public void create(BizCustomer customer) {
+        create(customer, false);
+    }
+
+    /** 【客户导入对齐 2026-12-01 Q2=B】导入路径专用重载: 监听器已按姓名解析并校验负责人,
+     *  ownerAssignAllowed=true 放行非 admin 的指定——M1(2026-08-10, 仅 admin 可指定负责人)
+     *  对 PC 表单/公海导入等既有路径不变(单参 create=false)。 */
+    @Transactional
+    public void create(BizCustomer customer, boolean ownerAssignAllowed) {
         // 【2026-11-17 客户名称全集团唯一】归一化后查重（含历史豁免行，防“新客绕过旧同名”），
         // 写入 name_norm；dup_exempt=0。展示名只 trim，不改变用户输入形态。
         // 兼容服务层单测/历史内部调用：name 为 null 时交由调用方/DB 约束处理（Controller/导入已前置校验）。
@@ -102,9 +114,8 @@ public class CustomerWriteService {
         customer.setProtectionStatus(LIT_ACTIVE);
         // 【M1 2026-08-10】代建规则: 仅 admin 可指定负责人(代建/挂单); 其他用户 ownerId 强制=当前用户——
         // 原代码非空即采用请求体 ownerId, 任何持 customer:add 者都可把客户挂到任意销售/办事处名下
-        if (customer.getOwnerId() == null || !SecurityUtils.isAdmin()) {
-            customer.setOwnerId(SecurityUtils.getCurrentUserId());
-        }
+        // 【客户导入对齐 2026-12-01 Q2=B】导入路径 ownerAssignAllowed=true 例外(负责人已按姓名校验)
+        applyOwnerPolicy(customer, ownerAssignAllowed);
         if (customer.getOfficeId() == null) {
             customer.setOfficeId(SecurityUtils.getCurrentOfficeId());
         }
@@ -121,6 +132,45 @@ public class CustomerWriteService {
         customerEventService.record(customer.getId(), CustomerEventService.TYPE_CREATED,
                 customer.getRegisterDate() != null ? customer.getRegisterDate() : LocalDate.now(),
                 "客户建档", null, customer.getCustomerCode(), SecurityUtils.getCurrentUserId());
+    }
+
+    /** M1(2026-08-10) 负责人归属策略: ownerId 缺省或调用方无指定资格时强制=当前用户。
+     *  ownerAssignAllowed 仅导入路径为 true(负责人已经 {@link #resolveOwnerByName} 按姓名校验),
+     *  admin 保持短路放行(代建/挂单)。抽出为包内可见以便单测钉双路径行为。 */
+    void applyOwnerPolicy(BizCustomer customer, boolean ownerAssignAllowed) {
+        if (customer.getOwnerId() == null || (!SecurityUtils.isAdmin() && !ownerAssignAllowed)) {
+            customer.setOwnerId(SecurityUtils.getCurrentUserId());
+        }
+    }
+
+    /** 【客户导入对齐 2026-12-01 Q2=B】按姓名解析导入负责人。
+     *  空白→null(由 {@link #applyOwnerPolicy} 回落导入操作人); 查无/停用(status=0,
+     *  对齐 UserDetailsServiceImpl 登录语义)/无客户查看权限(customer:view)/姓名不唯一 →
+     *  BusinessException, 由导入监听器转为该行失败并提示。 */
+    public Long resolveOwnerByName(String ownerName) {
+        if (ownerName == null || ownerName.isBlank()) {
+            return null;
+        }
+        String name = ownerName.trim();
+        List<SysUser> matches = userMapper.selectList(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getRealName, name));
+        if (matches.isEmpty()) {
+            throw new BusinessException("负责人不存在或已停用: " + name);
+        }
+        if (matches.size() > 1) {
+            throw new BusinessException("负责人姓名不唯一(共 " + matches.size() + " 人): " + name + "，请在系统内改名后重试");
+        }
+        SysUser owner = matches.get(0);
+        if (owner.getStatus() != null && owner.getStatus() == 0) {
+            throw new BusinessException("负责人已停用: " + name);
+        }
+        java.util.Set<String> perms = menuMapper == null
+                ? java.util.Set.of()
+                : menuMapper.selectPermissionsByUserId(owner.getId());
+        if (perms == null || !perms.contains("customer:view")) {
+            throw new BusinessException("负责人无客户查看权限: " + name);
+        }
+        return owner.getId();
     }
 
     /** 【A3 2026-10-20】取号重试上限: 首次 + 2 次退让(并发建客常见为 2~3 方同抢一号) */

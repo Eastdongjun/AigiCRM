@@ -54,6 +54,13 @@ public class CustomerDetailExportService {
     private final BizPaymentMapper paymentMapper;
     private final BizCustomerStageAmountMapper stageAmountMapper;
     private final SysUserMapper userMapper;
+    /** 【客户导出中文化 2026-12-01】状态列标签单一源=数据字典(sys_dict, 管理员改完立即生效) */
+    private final com.aigicrm.module.system.service.SysDictService dictService;
+
+    /** 字典码: 客户开发状态 / 保护状态 / 台账状态(种子见 sql/migration-sys-dict-status-seed-20261201.sql) */
+    public static final String DICT_CUSTOMER_STATUS = "customer_status";
+    public static final String DICT_PROTECTION_STATUS = "protection_status";
+    public static final String DICT_FINANCE_STATUS = "finance_status";
 
     /** 装配工作簿 sheet2–5 的明细行。入参=主表导出行（已过数据范围），明细客户集合与之严格一致。 */
     public CustomerExportDetailRows buildRows(List<BizCustomer> customers) {
@@ -86,11 +93,34 @@ public class CustomerDetailExportService {
                 chunk -> stageAmountMapper.selectList(new LambdaQueryWrapper<BizCustomerStageAmount>()
                         .in(BizCustomerStageAmount::getCustomerId, chunk)));
 
+        Map<String, String> financeLabels = dictService.labelMapByCode(DICT_FINANCE_STATUS);
         out.getContacts().addAll(toContactRows(contacts, byId));
-        out.getInvoices().addAll(toInvoiceRows(invoices, byId));
-        out.getPayments().addAll(toPaymentRows(payments, byId));
+        out.getInvoices().addAll(toInvoiceRows(invoices, byId, financeLabels));
+        out.getPayments().addAll(toPaymentRows(payments, byId, financeLabels));
         out.getStageAmounts().addAll(toStageRows(stageAmounts, byId));
         return out;
+    }
+
+    /** 【客户导出中文化 2026-12-01】主表状态列经数据字典转中文(原对象就地改写, 行为导出前一步)。
+     *  字典缺该码 → 原值透出; 管理员在数据字典页改标签立即生效。 */
+    public void translateCustomers(List<BizCustomer> customers) {
+        if (customers == null || customers.isEmpty()) {
+            return;
+        }
+        Map<String, String> statusLabels = dictService.labelMapByCode(DICT_CUSTOMER_STATUS);
+        Map<String, String> protectLabels = dictService.labelMapByCode(DICT_PROTECTION_STATUS);
+        for (BizCustomer c : customers) {
+            c.setStatus(labelOf(statusLabels, c.getStatus()));
+            c.setProtectionStatus(labelOf(protectLabels, c.getProtectionStatus()));
+        }
+    }
+
+    /** null 码保持 null; 字典缺码原样透出(不可用 Map.of 直接 getOrDefault——其拒 null 键) */
+    private static String labelOf(Map<String, String> labels, String code) {
+        if (code == null) {
+            return null;
+        }
+        return labels.getOrDefault(code, code);
     }
 
     /** 分批 IN 查询 + 单表熔断。行数超 {@link #SHEET_ROW_CAP} 截断并 WARN（导出不抛错，保住主表可用性）。 */
@@ -128,7 +158,8 @@ public class CustomerDetailExportService {
         return rows;
     }
 
-    private List<CustomerInvoiceExportRow> toInvoiceRows(List<BizInvoice> list, Map<Long, BizCustomer> byId) {
+    private List<CustomerInvoiceExportRow> toInvoiceRows(List<BizInvoice> list, Map<Long, BizCustomer> byId,
+                                                         Map<String, String> financeLabels) {
         Map<Long, String> names = userRealNames(
                 list.stream().map(BizInvoice::getCreatedBy).collect(Collectors.toList()));
         list.sort(Comparator.comparing(BizInvoice::getCustomerId, Comparator.nullsLast(Long::compareTo))
@@ -148,7 +179,8 @@ public class CustomerDetailExportService {
             r.setInvoiceType(e.getInvoiceType());
             r.setInvoiceCompany(e.getInvoiceCompany());
             r.setAmount(e.getAmount());
-            r.setStatus(e.getStatus());
+            // 【客户导出中文化 2026-12-01】台账状态出中文(标签来自数据字典, 缺码/null 原样透出)
+            r.setStatus(labelOf(financeLabels, e.getStatus()));
             r.setSource(e.getSource());
             r.setCreatedByName(names.getOrDefault(e.getCreatedBy(), ""));
             r.setConfirmedAt(e.getConfirmedAt());
@@ -158,7 +190,8 @@ public class CustomerDetailExportService {
         return rows;
     }
 
-    private List<CustomerPaymentExportRow> toPaymentRows(List<BizPayment> list, Map<Long, BizCustomer> byId) {
+    private List<CustomerPaymentExportRow> toPaymentRows(List<BizPayment> list, Map<Long, BizCustomer> byId,
+                                                         Map<String, String> financeLabels) {
         Map<Long, String> names = userRealNames(
                 list.stream().map(BizPayment::getCreatedBy).collect(Collectors.toList()));
         list.sort(Comparator.comparing(BizPayment::getCustomerId, Comparator.nullsLast(Long::compareTo))
@@ -176,7 +209,8 @@ public class CustomerDetailExportService {
             r.setPaymentDate(e.getPaymentDate());
             r.setPaymentAmount(e.getPaymentAmount());
             r.setPaymentMethod(e.getPaymentMethod());
-            r.setStatus(e.getStatus());
+            // 【客户导出中文化 2026-12-01】台账状态出中文(标签来自数据字典, 缺码/null 原样透出)
+            r.setStatus(labelOf(financeLabels, e.getStatus()));
             r.setSource(e.getSource());
             r.setCreatedByName(names.getOrDefault(e.getCreatedBy(), ""));
             r.setConfirmedAt(e.getConfirmedAt());

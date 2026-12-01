@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -57,9 +58,12 @@ class CustomerExportMultiSheetTest {
     private final BizPaymentMapper paymentMapper = mock(BizPaymentMapper.class);
     private final BizCustomerStageAmountMapper stageAmountMapper = mock(BizCustomerStageAmountMapper.class);
     private final SysUserMapper userMapper = mock(SysUserMapper.class);
+    private final com.aigicrm.module.system.service.SysDictService dictService =
+            mock(com.aigicrm.module.system.service.SysDictService.class);
 
     private CustomerDetailExportService newService() {
-        return new CustomerDetailExportService(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper, userMapper);
+        return new CustomerDetailExportService(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper,
+                userMapper, dictService);
     }
 
     @BeforeAll
@@ -123,6 +127,47 @@ class CustomerExportMultiSheetTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void workbook_customerStatusCells_translatedToChinese() {
+        // 中文化走数据字典: translateCustomers 就地转换后由 workbook 纯写出(2026-12-01 裁决)
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_CUSTOMER_STATUS))
+                .thenReturn(java.util.Map.of("normal", "正常", "warning", "预警", "expired", "已超期", "archived", "已归档"));
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_PROTECTION_STATUS))
+                .thenReturn(java.util.Map.of("active", "保护期内"));
+
+        BizCustomer c = customer(1L, "KH001", "甲公司");
+        c.setStatus("normal");
+        c.setProtectionStatus("active");
+        newService().translateCustomers(List.of(c));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        CustomerExportWorkbook.write(out, List.of(c), new CustomerExportDetailRows());
+
+        // 主表列序: …备注(21), 状态(22), 保护状态(23), 负责人(24)…(与 BizCustomer @ExcelProperty 声明序一致)
+        List<?> rows = EasyExcelFactory
+                .read(new ByteArrayInputStream(out.toByteArray())).sheet(0).doReadSync();
+        assertEquals(1, rows.size());
+        java.util.Map<?, ?> row = (java.util.Map<?, ?>) rows.get(0);
+        assertEquals("正常", row.get(22), "状态列须出字典中文标签(2026-12-01 中文化裁决)");
+        assertEquals("保护期内", row.get(23), "保护状态列须出字典中文标签");
+    }
+
+    @Test
+    void translateCustomers_missingDictEntries_passthroughRawCodes() {
+        // 字典缺码/空字典 → 原样透出(新状态码上线不至于导出丢值); null 保持 null
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_CUSTOMER_STATUS))
+                .thenReturn(java.util.Map.of());
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_PROTECTION_STATUS))
+                .thenReturn(java.util.Map.of());
+        BizCustomer c = customer(1L, "KH001", "甲公司");
+        c.setStatus("weird_new_code");
+        c.setProtectionStatus(null);
+        newService().translateCustomers(List.of(c));
+        assertEquals("weird_new_code", c.getStatus(), "字典缺码原样透出");
+        assertNull(c.getProtectionStatus(), "空值保持空, 不产生字符串 'null'");
+    }
+
     // ===== 明细装配: 联入客户编号/名称、排序、录入人回填、期间标签 =====
 
     @Test
@@ -169,6 +214,9 @@ class CustomerExportMultiSheetTest {
                 .thenReturn(new ArrayList<>(List.of(payment)));
         when(stageAmountMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(new ArrayList<>(List.of(stage)));
+        // 台账状态标签来自数据字典(2026-12-01 中文化), mock 三码映射
+        when(dictService.labelMapByCode(CustomerDetailExportService.DICT_FINANCE_STATUS))
+                .thenReturn(java.util.Map.of("pending", "待确认", "confirmed", "已确认", "voided", "已作废"));
         SysUser u = new SysUser();
         u.setId(9L);
         u.setRealName("王录入");
@@ -181,9 +229,9 @@ class CustomerExportMultiSheetTest {
         assertEquals("KH001", rows.getContacts().get(0).getCustomerCode());
         assertEquals("张三", rows.getContacts().get(0).getName());
         assertEquals("乙公司", rows.getContacts().get(1).getCustomerName());
-        // 作废开票一并导出(Q3), 带作废原因与录入人姓名
+        // 作废开票一并导出(Q3), 状态出中文(2026-12-01 中文化裁决), 带作废原因与录入人姓名
         assertEquals(1, rows.getInvoices().size());
-        assertEquals("voided", rows.getInvoices().get(0).getStatus());
+        assertEquals("已作废", rows.getInvoices().get(0).getStatus());
         assertEquals("发票抬头开错", rows.getInvoices().get(0).getVoidedReason());
         assertEquals("王录入", rows.getInvoices().get(0).getCreatedByName());
         assertEquals(1, rows.getPayments().size());

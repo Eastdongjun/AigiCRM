@@ -83,7 +83,7 @@ public final class CustomerServiceFixture {
         CustomerWriteService writeService = new CustomerWriteService(customerMapper, userMapper, deptMapper,
                 seaPoolMapper, approvalMapper, stageAmountMapper, invoiceMapper, paymentMapper, jdbc, configService,
                 customerAccessService, lifecycleService, auditService, contactShareService, scopeService,
-                customerEventService, null);
+                customerEventService, null, null);
         return new CustomerService(customerMapper, customerLogMapper, stageAmountMapper, userMapper,
                 deptMapper, jdbc, contactShareService, scopeService, queryService, indicatorService,
                 lifecycleService, financeService, auditService, writeService);

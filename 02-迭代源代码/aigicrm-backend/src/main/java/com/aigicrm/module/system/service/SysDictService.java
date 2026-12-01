@@ -139,6 +139,19 @@ public class SysDictService {
                         .orderByAsc(SysDictData::getSortOrder));
     }
 
+    /** 【客户导出中文化 2026-12-01】按字典码取「数据值→显示标签」映射(仅启用项, 保持 sort 序)。
+     *  作为导出标签的单一源: 每次查库不加缓存, 管理员在数据字典页改标签导出立即生效
+     *  (与「配置即生效」顶层口径一致); 字典缺该码/项时调用方回退原值。 */
+    public Map<String, String> labelMapByCode(String dictCode) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (SysDictData d : listDataByCode(dictCode)) {
+            if (d.getDictValue() != null && d.getDictLabel() != null) {
+                out.put(d.getDictValue(), d.getDictLabel());
+            }
+        }
+        return out;
+    }
+
     public List<SysDictData> listDataByTypeId(Long typeId) {
         return dictDataMapper.selectList(
                 new LambdaQueryWrapper<SysDictData>()

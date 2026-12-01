@@ -45,14 +45,20 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
                 return;
             }
 
-            // 3. 转换为实体
+            // 3. 转换为实体（系统列——编号/最近开票日期/到期日/捞取相关/状态/保护状态/管理上级/办事处/大区——
+            //    按【客户导入对齐 2026-12-01 Q1=C】模板占位但不消费；别名自本单起可导入）
             BizCustomer customer = toEntity(dto);
-            customer.setOwnerId(currentUserId);
             customer.setOfficeId(currentOfficeId);
 
-            // 4. 复用现有创建逻辑（create 内对缺失注册日做当天兜底）
+            // 3.1 负责人按姓名指定（【客户导入对齐 2026-12-01 Q2=B】）: 空白=导入操作人本人;
+            // 查无/停用/重名/无客户查看权限 → 该行失败(异常落入下方 catch 转行级失败)
+            Long ownerId = customerService.resolveOwnerByName(dto.getOwnerName());
+            customer.setOwnerId(ownerId != null ? ownerId : currentUserId);
+
+            // 4. 复用现有创建逻辑（create 内对缺失注册日做当天兜底; ownerAssignAllowed=true
+            //    放行按姓名指定的负责人, M1 的 admin-only 限 PC 表单路径不变）
             boolean registerDateMissing = dto.getRegisterDate() == null;
-            customerService.create(customer);
+            customerService.create(customer, true);
             result.setSuccessCount(result.getSuccessCount() + 1);
             if (registerDateMissing) {
                 addWarning(rowNum, name, "未填写注册日期，已按导入日期 " + LocalDate.now() + " 兜底计算保护期");
@@ -81,6 +87,9 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
     private BizCustomer toEntity(CustomerImportDTO dto) {
         BizCustomer c = new BizCustomer();
         c.setCustomerName(dto.getCustomerName().trim());
+        // 【客户导入对齐 2026-12-01】别名可导入(Q1=C 新开放); 最近开票日期不再落值——
+        // create 按 2026-09-24 裁决对创建一律清空(纯推导字段), 模板已改标「系统自动请留空」
+        c.setAlias(dto.getAlias());
         c.setInvoiceName(dto.getInvoiceName());
         c.setIndustry(dto.getIndustry());
         c.setDevType(dto.getDevType());
@@ -94,7 +103,6 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
         c.setAddress(dto.getAddress());
         c.setHasTerminal(dto.getHasTerminal() != null ? dto.getHasTerminal() : 0);
         c.setRegisterDate(dto.getRegisterDate());
-        c.setLastInvoiceDate(dto.getLastInvoiceDate());
         c.setRemark(dto.getRemark());
         return c;
     }

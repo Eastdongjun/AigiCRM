@@ -553,9 +553,11 @@ public class CustomerController {
         response.setHeader("Content-Disposition", "attachment;filename=" +
                 URLEncoder.encode("客户导入模板.xlsx", StandardCharsets.UTF_8));
 
-        // 示意数据行
+        // 示意数据行（【客户导入对齐 2026-12-01】模板=导出主表 28 列字面一致(Q1=C):
+        // 系统列留空不示例; 负责人示例按姓名指定(Q2=B)）
         CustomerImportDTO sample = new CustomerImportDTO();
         sample.setCustomerName("示例：山西XX钢铁有限公司");
+        sample.setAlias("示例别名：晋钢");
         sample.setInvoiceName("山西XX钢铁有限公司");
         sample.setIndustry("冶金");
         sample.setDevType("突破开拓");
@@ -569,12 +571,14 @@ public class CustomerController {
         sample.setAddress("XX工业园区XX路XX号");
         sample.setHasTerminal(1);
         sample.setRegisterDate(java.time.LocalDate.of(2026, 1, 15));
-        sample.setLastInvoiceDate(java.time.LocalDate.of(2026, 6, 20));
+        sample.setOwnerName("张三");
         sample.setRemark("此为示意数据，导入时请删除此行");
 
-        // 填写说明数据（3列：字段/类型/填写说明）
+        // 填写说明数据（3列：字段/类型/填写说明；行序=模板列序=导出主表列序）
         List<List<String>> refData = new java.util.ArrayList<>();
+        refData.add(List.of("编号", "系统自动", "客户编号由系统自动生成，请留空勿填"));
         refData.add(List.of("客户名称", "必填", "订货客户的全称，如'山西XX钢铁有限公司'"));
+        refData.add(List.of("别名", "选填", "客户简称/别名，可留空"));
         refData.add(List.of("开票名称", "选填", "发票抬头，与客户名称相同可留空"));
         refData.add(List.of("行业", "必填", "可选: 冶金/煤矿/化工/电力/有色金属/机械/工程公司/维修厂/其他终端客户"));
         refData.add(List.of("开发类型", "必填", "可选: 成熟创新/突破开拓/铺垫宣传"));
@@ -588,8 +592,18 @@ public class CustomerController {
         refData.add(List.of("厂址", "选填", "详细地址"));
         refData.add(List.of("终端", "选填", "1=是 0=否"));
         refData.add(List.of("注册日", "选填", "日期格式: 2026-01-15；未填按导入当天兜底计算保护期，导入结果会提示"));
-        refData.add(List.of("最近开票日期", "选填", "日期格式: 2026-06-20"));
+        refData.add(List.of("最近开票日期", "系统自动", "由发票记录自动推导，请留空勿填（填写也会被系统清空）"));
+        refData.add(List.of("到期日", "系统自动", "按保护期规则自动计算，请留空勿填"));
+        refData.add(List.of("捞取到期日", "系统自动", "由公海捞取自动计算，请留空勿填"));
+        refData.add(List.of("转移日", "系统自动", "由转移事件自动记录，请留空勿填"));
+        refData.add(List.of("捞取日期", "系统自动", "由公海捞取自动记录，请留空勿填"));
         refData.add(List.of("备注", "选填", "任何补充信息，导入时删除示例行"));
+        refData.add(List.of("状态", "系统自动", "新建客户自动为正常状态，请留空勿填"));
+        refData.add(List.of("保护状态", "系统自动", "按保护期规则自动计算，请留空勿填"));
+        refData.add(List.of("负责人", "选填", "按姓名指定负责人：须为在职且唯一、有客户查看权限的姓名；留空=导入人本人；查无/重名/无权限 → 该行失败并提示"));
+        refData.add(List.of("管理上级", "系统自动", "由人员组织关系决定，请留空勿填"));
+        refData.add(List.of("办事处", "系统自动", "默认=导入人所在办事处，请留空勿填"));
+        refData.add(List.of("大区", "系统自动", "由办事处归属自动决定，请留空勿填"));
 
         // 填写说明表头
         List<List<String>> refHeaders = new java.util.ArrayList<>();
@@ -642,6 +656,8 @@ public class CustomerController {
         // 【客户导出变更单 2026-12-01】多 sheet 打包(Q1): 主表 + 联系人/开票/回款/阶段金额, 按客户编号关联;
         // 权限(customer:export)与数据范围口径不变(Q2), 明细客户集合与主表严格一致; 文件名不变。
         CustomerExportDetailRows detail = customerDetailExportService.buildRows(rows);
+        // 【客户导出中文化 2026-12-01】主表状态/保护状态列经数据字典转中文(改字典立即生效)
+        customerDetailExportService.translateCustomers(rows);
         CustomerExportWorkbook.write(response.getOutputStream(), rows, detail);
     }
 

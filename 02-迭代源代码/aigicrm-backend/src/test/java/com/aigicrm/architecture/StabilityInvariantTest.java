@@ -150,7 +150,9 @@ class StabilityInvariantTest {
      * (开票额>0 时以阶段末日期前移刷新, 只前进不后退, 不晚于今天)——保护期由阶段录入接力。
      * 【2026-11-02 裁决B 演进】新增第 5 写点: applyClaimReset 捞取重置显式置空
      * (捞取=新周期重新起算, 老票基准不延续; 由 SeaService.completeClaim 唯一调用)。
-     * Controller 中的唯一出现必须是导入模板样例行(sample),不得出现在任何真实客户写路径。
+     * 【客户导入对齐 2026-12-01 Q1=C 演进】导入模板改为字面一致(28 列), 最近开票日期列为
+     * 「系统自动请留空」占位——Controller 任何位置(含模板样例行)都不得出现 setLastInvoiceDate,
+     * 导入监听器也不落值(create 创建时一律清空)。
      */
     @Test
     void lastInvoiceDate_singleWriterInService() {
@@ -167,9 +169,9 @@ class StabilityInvariantTest {
         assertEquals(5, writes,
                 "INV-FINANCE-001: Write/Finance/Lifecycle 内最近开票日实际写点应恰为 5"
                         + "(create 清空/protect 回填/refresh 推导/阶段总额接力/捞取重置置空),多了=出现绕过推导的写入");
-        assertEquals(1, countOccurrences(controller, "setLastInvoiceDate"));
-        assertEquals(1, countOccurrences(controller, "sample.setLastInvoiceDate"),
-                "Controller 唯一出现必须是导入模板样例行");
+        assertEquals(0, countOccurrences(controller, "setLastInvoiceDate"),
+                "INV-FINANCE-001(客户导入对齐 2026-12-01 Q1=C): 最近开票日期为系统列, "
+                        + "Controller 任何位置(含导入模板样例行)不得出现 setLastInvoiceDate");
     }
 
     /**

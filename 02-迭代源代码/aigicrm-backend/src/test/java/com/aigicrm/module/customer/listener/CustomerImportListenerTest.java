@@ -24,7 +24,7 @@ class CustomerImportListenerTest {
     void missingRegisterDate_importSucceedsWithWarning() {
         CustomerWriteService service = mock(CustomerWriteService.class);
         when(service.existsByNameGlobal("无日期客户", null)).thenReturn(false);
-        doNothing().when(service).create(any(BizCustomer.class));
+        doNothing().when(service).create(any(BizCustomer.class), org.mockito.ArgumentMatchers.anyBoolean());
 
         CustomerImportDTO dto = new CustomerImportDTO();
         dto.setCustomerName("无日期客户");
@@ -35,7 +35,7 @@ class CustomerImportListenerTest {
         listener.invoke(dto, null);
 
         ArgumentCaptor<BizCustomer> captor = ArgumentCaptor.forClass(BizCustomer.class);
-        verify(service).create(captor.capture());
+        verify(service).create(captor.capture(), org.mockito.ArgumentMatchers.eq(true));
         assertEquals(null, captor.getValue().getRegisterDate(), "监听器不自行改日期，由 create 统一兜底");
         assertEquals(1, result.getSuccessCount());
         assertEquals(1, result.getWarnings().size());
@@ -47,7 +47,7 @@ class CustomerImportListenerTest {
     void providedRegisterDate_hasNoWarning() {
         CustomerWriteService service = mock(CustomerWriteService.class);
         when(service.existsByNameGlobal("有日期客户", null)).thenReturn(false);
-        doNothing().when(service).create(any(BizCustomer.class));
+        doNothing().when(service).create(any(BizCustomer.class), org.mockito.ArgumentMatchers.anyBoolean());
 
         CustomerImportDTO dto = new CustomerImportDTO();
         dto.setCustomerName("有日期客户");

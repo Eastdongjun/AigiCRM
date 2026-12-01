@@ -26,6 +26,8 @@ public final class CustomerExportWorkbook {
     }
 
     public static void write(OutputStream out, List<BizCustomer> customers, CustomerExportDetailRows detail) {
+        // 状态列中文化由上游 CustomerDetailExportService.translateCustomers 经数据字典完成(2026-12-01),
+        // 本类保持纯写出, 不做任何值转换。
         ExcelWriter writer = EasyExcelFactory.write(out).build();
         try {
             WriteSheet customersSheet = EasyExcelFactory.writerSheet(0, "客户列表")

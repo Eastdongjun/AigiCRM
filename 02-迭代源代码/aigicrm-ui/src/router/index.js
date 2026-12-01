@@ -363,6 +363,15 @@ const routes = [
         component: () => import('@/views/system/recycle.vue'),
         meta: { title: '回收站', icon: 'Delete', permission: 'system:recycle:view' }
       },
+      // 【数据字典 2026-12-01】DictManager 页接入路由(此前为孤儿页面未挂载)；菜单种子
+      // sql/migration-sys-dict-status-seed-20261201.sql，权限沿用系统配置查看码，
+      // 编辑/删除按钮页内再按 system:config:edit 收敛
+      {
+        path: 'system/dict',
+        name: 'SystemDict',
+        component: () => import('@/views/system/DictManager.vue'),
+        meta: { title: '数据字典', icon: 'Collection', permission: 'system:config:view' }
+      },
       {
         path: 'system/rule',
         name: 'PermissionRule',
