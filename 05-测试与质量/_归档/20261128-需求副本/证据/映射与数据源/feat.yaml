@@ -1,0 +1,2425 @@
+version: 3
+features:
+- key: auth.login
+  module: 认证
+  pc: '`/login`'
+  mp: '`pages/login/index`'
+  permission: 公开
+  scope: 当前账号
+  operation: 登录
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/controller/AuthController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/service/AuthService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/util/ClientIpUtils.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/security/JwtAuthFilter.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /login
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/login/index.js
+    resolved: true
+  status: active
+- key: auth.passwordRecovery
+  module: 认证
+  pc: PC 登录找回/人工支持流程
+  mp: '`pages/login/forgot/index`'
+  permission: 公开
+  scope: 账号身份核验
+  operation: 重置本人密码
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/controller/AuthController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/service/AuthService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/security/PasswordPolicy.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/dto/ForgotPasswordResetRequest.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/login/forgot/index.js
+    resolved: true
+  status: active
+- key: auth.currentUser
+  module: 认证
+  pc: 布局/全局 store
+  mp: 所有页面
+  permission: 登录即可
+  scope: 当前账号/集团
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/controller/AuthController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/service/AuthService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/security/JwtAuthFilter.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/store/user.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/permission-refresh.js
+    resolved: true
+  status: active
+- key: auth.profile
+  module: 认证/个人中心
+  pc: PC 用户菜单/个人页
+  mp: '`pages/profile/index`、`pages/profile/password/index`、`pages/profile/scope/index`'
+  permission: 登录即可
+  scope: 当前账号/集团
+  operation: 读取/改本人密码/查看范围
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/controller/AuthController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/auth/service/AuthService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/security/JwtAuthFilter.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/store/user.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/permission-refresh.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/password/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/scope/index.js
+    resolved: true
+  status: active
+- key: auth.feedback
+  module: 认证/个人中心
+  pc: PC 支持/联系兜底入口
+  mp: '`pages/profile/index` 与 `pages/profile/feedback/index`'
+  permission: 登录即可
+  scope: 当前账号本地草稿
+  operation: 本地反馈草稿
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/profile/feedback/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/feedback-draft.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/feedback/index.js
+    resolved: true
+  status: active
+  feature_type: shell
+- key: auth.wechatBinding
+  module: 认证/个人中心
+  pc: 预留微信账号绑定
+  mp: '`pages/profile/index` 与 `pages/profile/wechat/index`'
+  permission: 登录即可
+  scope: 当前账号
+  operation: 仅绑定状态说明;OAuth/openid 绑定未接
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/profile/wechat/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/wechat/index.js
+    resolved: true
+  status: active
+  feature_type: shell
+- key: auth.legalDocs
+  module: 认证/个人中心
+  pc: 公开/法务文档
+  mp: '`pages/profile/about/index`、`pages/profile/agreement/index`、`pages/profile/privacy/index`'
+  permission: 公开/登录
+  scope: 静态产品文档
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/about/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/agreement/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/privacy/index.js
+    resolved: true
+  status: active
+  feature_type: shell
+- key: dashboard.view
+  module: 工作台
+  pc: '`/`'
+  mp: '`pages/home/index`'
+  permission: '`statistics:view`'
+  scope: 当前用户范围
+  operation: 读取/统计
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-ui/src/views/dashboard/index.vue
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/statistics/controller/StatisticsController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/statistics/service/StatisticsQueryService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/home/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/controller/ReminderController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/task/controller/TaskController.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/home/index.js
+    resolved: true
+  status: active
+- key: app.launcher
+  module: 小程序外壳
+  pc: PC 左侧菜单/应用导航
+  mp: '`pages/app/index`'
+  permission: 登录即可
+  scope: 当前账号权限
+  operation: 导航至已授权模块
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/app/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/permission-ready.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/api/auth.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/app/index.js
+    resolved: true
+  status: active
+  feature_type: shell
+- key: customer.list
+  module: 客户
+  pc: '`/customer`'
+  mp: '`pages/customer/index`'
+  permission: '`customer:view`'
+  scope: 统一客户数据范围
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/AdvFilterDialog.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/composables/useCustomerList.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /customer
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/index.js
+    resolved: true
+  status: active
+- key: customer.detail
+  module: 客户
+  pc: '`/customer/detail/:id`'
+  mp: '`pages/customer/detail/index`'
+  permission: '`customer:view`'
+  scope: 负责人/分享/组织范围
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/engine/CustomerAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/detail.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /customer/detail/:id
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: customer.add
+  module: 客户
+  pc: '`/customer/add`'
+  mp: '`pages/customer/form/index`'
+  permission: '`customer:add`'
+  scope: 当前用户/集团
+  operation: 创建
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-ui/src/views/customer/add.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/BasicSection.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/BizSection.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/OrgSection.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/AddressSection.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/ContactsSection.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/composables/useCustomerForm.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /customer/add
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/form/index.js
+    resolved: true
+  status: active
+- key: customer.edit
+  module: 客户
+  pc: '`/customer/edit/:id`、详情编辑'
+  mp: '`pages/customer/form/index?id=:id`'
+  permission: '`customer:edit`;叠加码:注册日 `customer:date:edit`(总监0/行政05/admin)、**最近开票日 `customer:invoice-date:edit`(2026-11-02 翻案纯推导裁决:人工设定=新基准清延期重算,后台角色管理勾选,目标=行政/销售总监/系统管理员)**'
+  scope: 可编辑客户范围
+  operation: 更新
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/entity/BizCustomer.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/add.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/OrgSection.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /customer/edit/:id
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/form/index.js
+    resolved: true
+  status: active
+- key: customer.delete
+  module: 客户
+  pc: 客户表格/详情删除
+  mp: '`pages/customer/detail/index` 危险区删除'
+  permission: '`customer:delete`'
+  scope: 可编辑客户范围
+  operation: 删除
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/RecycleBinService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: customer.release
+  module: 客户/公海
+  pc: 客户表格/详情释放
+  mp: '`pages/customer/detail/index`'
+  permission: '`customer:edit`'
+  scope: 可编辑客户范围
+  operation: 工作流/更新
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: customer.transfer
+  module: 客户
+  pc: 客户详情「转移客户」按钮,提交 transfer 审批
+  mp: 审批列表/详情可展示转移类单据;发起入口仅在 PC
+  permission: 入口 `customer:edit` + 提交端 `approval:view`;执行侧校验接收人在册启用+同集团(admin 可跨集团)
+  scope: 可编辑客户范围+同集团接收人
+  operation: 工作流/创建
+  source_status: 发起 `PC-only`(审批展示已实现) ⟦补录 09-24⟧
+  anchors:
+  - type: controller
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    symbol: PostMapping("/submit")
+    resolved: true
+  - type: service
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    symbol: validateTransferSubmit
+    resolved: true
+  - type: service
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    symbol: applyTransferChange
+    resolved: true
+  - type: page
+    path: aigicrm-ui/src/views/customer/detail/InfoTab.vue
+    symbol: confirmTransfer
+    resolved: true
+  status: active
+- key: customer.share
+  module: 客户
+  pc: 客户详情分享
+  mp: '`pages/customer/share/index`'
+  permission: 读 `customer:view`;新增/撤销 `customer:edit`(遗留码 `customer:share` 不作运行时门禁)
+  scope: 负责人/可编辑范围
+  operation: 授予/读取分享
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/share/index.js
+    resolved: true
+  status: active
+- key: customer.finance
+  module: 客户
+  pc: 客户详情财务页签
+  mp: '`pages/customer/detail/index`、`pages/customer/finance/index`、`pages/customer/finance/form/index`'
+  permission: 读 `customer:view`+`finance:view`;增删 `finance:manage` 或(`customer:edit`+`finance:view`) ⟦修正 09-24:原文为"增删仅 customer:edit",V2026.09.23.4 起 finance:manage 为专职授权码⟧
+  scope: 同客户可见/可编辑范围
+  operation: 财务记录读取/创建/删除
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/entity/BizCustomerStageAmount.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerFinanceService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/detail/FinanceTab.vue
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/finance/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/finance/form/index.js
+    resolved: true
+  status: active
+- key: customer.contact
+  module: 客户
+  pc: 客户详情联系人页签
+  mp: '`pages/customer/detail/index`、`pages/customer/contact/index`、`pages/customer/contact/form/index`、`pages/customer/contact/detail/index`'
+  permission: 读 `customer:view`+`contact:view`;增改删 `customer:edit` ⟦修正 2026-11-11:contact:manage 为零消费死码, 已由 V2026.11.08.1 删除(端点守卫本就是 customer:edit), 09-24"专职授权码"口径作废⟧
+  scope: 同客户可见/可编辑范围
+  operation: 联系人读取/创建/更新/删除
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/contact/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/contact/form/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/contact/detail/index.js
+    resolved: true
+  status: active
+- key: customer.log
+  module: 客户
+  pc: 客户详情跟进记录页签
+  mp: '`pages/customer/detail/index` 与 `pages/customer/log/index`'
+  permission: 读 `customer:view`;创建 `customer:edit`
+  scope: 同客户可见/可编辑范围
+  operation: 跟进记录读取/创建
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/engine/CustomerAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/entity/BizCustomerLog.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/log/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/log/index.js
+    resolved: true
+  status: active
+- key: customer.timeline
+  module: 客户
+  pc: 客户详情跟进日志区块
+  mp: '`pages/customer/detail/index`'
+  permission: '`customer:view`'
+  scope: 同客户可见范围
+  operation: 跟进日志读取(⟦2026-10-26 用户令移除独立时间线页 `pages/customer/timeline/index`,详情页「跟进」入口与四项服务记录时间线随页退役⟧)
+  source_status: 已实现(降级)
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/engine/CustomerAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerEventService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/entity/BizCustomerEvent.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: customer.indicator
+  module: 客户
+  pc: 客户详情核心指标页签
+  mp: '`pages/customer/detail/index` 与 `pages/customer/indicator/index`'
+  permission: 读 `customer:view`;保存 `customer:edit`
+  scope: 同客户可见/可编辑范围
+  operation: 六项指标读取/更新
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/indicator/index.js
+    resolved: true
+  status: active
+- key: customer.relationship
+  module: 客户
+  pc: 客户详情客情评分
+  mp: '`pages/customer/detail/index`'
+  permission: '`customer:edit`'
+  scope: 同客户可编辑范围
+  operation: 更新客情评分
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/engine/CustomerAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerIndicatorService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: customer.filter
+  module: 客户
+  pc: 客户表格高级筛选
+  mp: '`pages/customer/filter/index`'
+  permission: '`customer:view`'
+  scope: 统一客户数据范围
+  operation: 筛选/搜索
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/filter/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/customer/shared.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/AdvFilterDialog.vue
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/filter/index.js
+    resolved: true
+  status: active
+- key: customer.import
+  module: 客户
+  pc: 客户工具栏导入
+  mp: 默认 `PC-only`
+  permission: '`customer:import`'
+  scope: 当前集团/导入范围
+  operation: 导入
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/util/ImportGuard.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/listener/CustomerImportListener.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/dto/CustomerImportDTO.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/ImportDialog.vue
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  status: active
+- key: customer.export
+  module: 客户
+  pc: 客户工具栏导出
+  mp: 默认 `PC-only`
+  permission: '`customer:export`'
+  scope: 当前查询数据范围
+  operation: 导出
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerQueryService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/TopBar.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/composables/useCustomerList.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/api/customer.js
+    resolved: true
+  status: active
+- key: task.view
+  module: 待办任务
+  pc: '`/task` 任务页;工作台任务统计角标'
+  mp: '`pages/home/index` 工作台任务区;`pages/task/index` 我的任务页(`/api/task/list`、`/api/task/statistics`)'
+  permission: '`task:view`'
+  scope: 本人任务(管理范围见 task.manage)
+  operation: 读取/统计
+  source_status: 已实现 ⟦补录 09-24:英文版整模块缺失,模块 09-19 上线且为 V2026.09.23.1 权限事故主角;2026-11-16 MP 补任务页⟧
+  anchors:
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /task
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/home/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/task/index.js
+    resolved: true
+  status: active
+- key: task.manage
+  module: 待办任务
+  pc: 任务页创建/完成/取消/转交
+  mp: '`pages/task/index` 完成/取消/转交'
+  permission: '`task:manage`'
+  scope: 任务指派/管理范围
+  operation: 创建/完成/取消/编辑转交
+  source_status: 已实现 ⟦2026-11-16 MP 补完成/取消/转交⟧
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/task/index.js
+    resolved: true
+  status: active
+- key: file.list
+  module: 文件
+  pc: '`/file`'
+  mp: '`pages/files/index` ⟦更正 10-07:旧 file 页及重定向壳随 1b3c865b 死页面清理删除,无存量导航可达⟧'
+  permission: '`file:view`'
+  scope: 文件夹 ACL+负责人/分享
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /file
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  status: active
+- key: file.download
+  module: 文件
+  pc: 文件列表/操作
+  mp: '`pages/files/index`(2026-11-02 重锚: 一步打开预览+下载缓存, 原 detail 死页已删)'
+  permission: '`file:view`+文件夹下载权'
+  scope: 文件夹 ACL
+  operation: 下载
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  status: active
+- key: file.textView
+  module: 文件
+  pc: 文本类文件在线查看(txt/csv/md/log/json, utf-8+GBK 回退, 2MB 读取/500KB 渲染护栏)
+  mp: '`pages/files/textview/index`(2026-10-17 MP 在线查看补全新增, 文件页/详情页/激励附件/上传页四入口跳入)'
+  permission: '`file:view`+文件夹下载权(与 file.download 同口径, 先落盘再读)'
+  scope: 文件夹 ACL
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/files/textview/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/controller/FileController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/service/FileQueryService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/files/textview/index.js
+    resolved: true
+  status: active
+- key: file.upload
+  module: 文件
+  pc: 文件工具栏/弹窗
+  mp: '`pages/files/index`(2026-11-02 三入口 actionSheet: 手机文件/从相册 chooseMedia/从聊天 chooseMessageFile)+`pages/files/picker/index`(web-view H5 `/mp-file-picker`, 微信无手机文件系统 API 经 H5 `<input type=file>` 调起手机文件选择器直传)'
+  permission: '`file:upload`+文件夹 ACL'
+  scope: 文件夹 ACL
+  operation: 上传
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/files/picker/index.js
+    resolved: true
+  status: active
+- key: file.share
+  module: 文件
+  pc: 文件行/弹窗分享
+  mp: '`pages/files/index` 分享操作'
+  permission: '`file:share`+文件夹 ACL'
+  scope: 文件夹 ACL
+  operation: 授予/分享
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  status: active
+- key: file.replace
+  module: 文件
+  pc: 文件行替换
+  mp: 'PC `pages/files/index` FileTable 行内替换入口(2026-11-05 曾令全链删除, **同日用户翻案恢复**——端点/服务/双端入口/权限码全部还原, MP 通道仍无 UI 为有意现状); ⟦2026-11-06 用户令增补: 同码(`file:edit`)新增**文件重命名** `PUT /api/file/{id}/rename`(只改展示名, ossKey/类型/版本不动, 夹 P_EDIT 与 replace 同门)——MP「⋯」面板「重命名」弹层 + 后端端点; PC 端复用同接口可接⟧'
+  permission: '`file:edit`+文件夹 ACL'
+  scope: 文件夹 ACL
+  operation: 更新
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  status: active
+- key: file.delete
+  module: 文件
+  pc: 文件行删除
+  mp: '`pages/files/index` 删除操作'
+  permission: '`file:delete`+类型默认授权(row.perms)'
+  scope: 类型默认授权+行级判定
+  operation: 删除
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  status: active
+- key: file.folderManage
+  module: 文件
+  pc: 文件夹面板管理
+  mp: '`pages/files/index` 与 `pages/files/folder-form/index`'
+  permission: '`file:folder:manage`+folderActions'
+  scope: 类型默认授权(FOLDER 行)
+  operation: 创建/更新/删除
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/controller/FileController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/service/FileFolderService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/service/FolderPermissionService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/file/RenameFolderDialog.vue
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/files/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/files/folder-form/index.js
+    resolved: true
+  status: active
+- key: file.permConfig
+  module: 文件
+  pc: '⟦2026-11-12 J9 裁决A: 原"文件夹 ACL 弹窗"已退役(824bad90), 由"文件空间默认授权"(类型×角色×动作矩阵+整空间特批+夹级例外)取代; PC 权限中心→文件权限页签⟧'
+  mp: PC 权限中心→文件权限(FileSpaceDefaults)
+  permission: '`file:acl:manage`'
+  scope: 类型默认授权(biz_folder_type_default)
+  operation: 授予/撤销/过期管理
+  source_status: PC-only
+  anchors:
+  - type: controller
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/controller/FileGrantController.java
+    symbol: RequestMapping("/api/file/grants")
+    resolved: true
+  - type: controller
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/controller/FolderAclController.java
+    symbol: RequestMapping
+    resolved: true
+  - type: service
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/service/FileGrantService.java
+    symbol: decideFile
+    resolved: true
+  - type: page
+    path: aigicrm-ui/src/views/file/FolderPanel.vue
+    symbol: file:acl:manage
+    resolved: true
+  status: active
+- key: incentive.index
+  module: 激励(四项激励)
+  pc: '`/incentive`(2026-10-23 拆分: 完整工作台不再是 tabBar 页,由应用中心「四项激励」组进入; 2026-11-05 用户令组名四项服务应用→四项激励)'
+  mp: '`pages/incentive/index`、`pages/incentive/detail/index`、`pages/incentive/upload/index`'
+  permission: 读 `incentive:view`;上传 `incentive:add`
+  scope: 激励分类/用户授权范围
+  operation: 读取/创建
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/index.vue
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /incentive
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/upload/index.js
+    resolved: true
+  status: active
+  feature_type: shell
+- key: incentive.home
+  module: 激励(四项服务)
+  pc: 'tabBar 轻量客户记录(2026-10-23 用户令拆分: 只显示客户与记录,无分类树/统计/排行/阅读;2026-10-26 用户令改拨盘展示: 点客户直达既有 detail 年/月/日转盘页,一次上传=一条记录,不进一客一册档案;records 平铺清单页退役)'
+  mp: '`pages/incentive/home/index`(点客户跳既有 `pages/incentive/detail/index`)'
+  permission: 读 `incentive:view`;上传 `incentive:add`
+  scope: 激励分享制(本人全部+他人已分享)
+  operation: 读取/跳转
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/home/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/detail/index.js
+    resolved: true
+  status: active
+- key: incentive.customerDetail
+  module: 激励
+  pc: 客户激励档案页 ⟦2026-11-09 用户令移除⟧(2026-10-23 已令轻量页不得进档案界面;记录级操作/已读在拨盘详情页保留)
+  mp: —
+  permission: —
+  scope: —
+  operation: —
+  source_status: 已移除
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  status: retired
+- key: incentive.legacyCasesAlias
+  module: 激励
+  pc: 旧激励链接
+  mp: '`pages/incentive/index` ⟦更正 10-07:cases 重定向壳随 1b3c865b 删除,兼容由历史路由表外无引用保证⟧'
+  permission: '`incentive:view`'
+  scope: 激励分类/用户授权范围
+  operation: 兼容导航
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  status: retired
+- key: incentive.search
+  module: 激励
+  pc: '`/incentive/search`'
+  mp: '`pages/incentive/index`'
+  permission: '`incentive:view`'
+  scope: 激励分享制(本人全部+他人已分享)
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /incentive/search
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  status: active
+- key: incentive.markRead
+  module: 激励
+  pc: 查询详情/已读
+  mp: '`pages/incentive/index`'
+  permission: '`incentive:view`'
+  scope: 可见激励记录
+  operation: 更新已读状态
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  status: active
+- key: incentive.readStats
+  module: 激励
+  pc: 查询页已读统计面板
+  mp: '`pages/incentive/index`'
+  permission: '`incentive:read-stats`'
+  scope: 当前集团/月份
+  operation: 统计
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  status: active
+- key: incentive.readRanking
+  module: 激励
+  pc: 系统设置→本月激励查询阅读排行榜页
+  mp: '`pages/incentive/index` 阅读排行区块'
+  permission: '`incentive:read-ranking:view`(默认仅 admin,其他角色由管理员勾选)'
+  scope: 当前集团/月份
+  operation: 统计
+  source_status: 已实现(权限内可见) ⟦补录 09-24:09-13 上线,英文版缺失⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  status: active
+- key: incentive.upload
+  module: 激励
+  pc: '`/incentive` 上传弹窗'
+  mp: '`pages/incentive/upload/index` 佐证上传'
+  permission: '`incentive:add`'
+  scope: 当前用户/客户范围
+  operation: 创建/上传
+  source_status: 已实现
+  anchors:
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /incentive
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/upload/index.js
+    resolved: true
+  status: active
+- key: incentive.recordEdit
+  module: 激励
+  pc: 记录表格追加编辑
+  mp: '`pages/incentive/detail/index`(含编辑/追加文件入口;customer-detail 载体 2026-11-09 退役)'
+  permission: 本人或授权 `canEdit`
+  scope: 激励授权范围
+  operation: 更新
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/detail/index.js
+    resolved: true
+  status: active
+- key: incentive.recordDelete
+  module: 激励
+  pc: 记录表格删除
+  mp: '`pages/incentive/index` 最新记录操作与 `pages/incentive/detail/index` 删除(customer-detail 载体 2026-11-09 退役)'
+  permission: 本人或授权 `canDelete`
+  scope: 激励授权范围
+  operation: 删除
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/incentive/detail/index.js
+    resolved: true
+  status: active
+- key: incentive.stats
+  module: 激励
+  pc: '`/incentive/stats`(激励统计表/客户排行 Tab)'
+  mp: '`pages/statistics/index` 与 `pages/ranking/index`'
+  permission: '`incentive:view`'
+  scope: 激励授权/数据范围
+  operation: 统计
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /incentive/stats
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/statistics/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/ranking/index.js
+    resolved: true
+  status: active
+- key: incentive.personRank
+  module: 激励
+  pc: '`/incentive/stats` 个人排行 Tab;导出按钮'
+  mp: '`pages/ranking/index` 排行中心·激励个人排行区块'
+  permission: 数据 `incentive:view`(公司级聚合,含未分享);导出 `incentive:person-rank:export`(默认仅 admin,可勾选)
+  scope: 公司级(按人聚合总积分降序)
+  operation: 统计/导出
+  source_status: 已实现 ⟦补录 09-24:09-23 上线,英文版缺失⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/controller/IncentiveController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/incentive/service/IncentiveAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/incentive/PersonRankTableView.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /incentive/stats
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/ranking/index.js
+    resolved: true
+  status: active
+- key: reminder.list
+  module: 提醒
+  pc: '`/reminder`'
+  mp: '`pages/reminder/index`'
+  permission: '`reminder:view`'
+  scope: 当前用户提醒
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/controller/ReminderController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/service/ReminderService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /reminder
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/reminder/index.js
+    resolved: true
+  status: active
+- key: reminder.notification
+  module: 提醒/通知
+  pc: 提醒通知中心/详情
+  mp: '`pages/reminder/index` ⟦更正 10-07:notification 两页随 1b3c865b 死页面清理删除,提醒由 reminder 模块+tabBar 角标承载⟧'
+  permission: '`reminder:view`'
+  scope: 当前用户提醒/客户可见范围
+  operation: 读取/处理通知
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/controller/ReminderController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/service/ReminderService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/reminder/index.js
+    resolved: true
+  status: active
+- key: reminder.expiring
+  module: 提醒
+  pc: '`/reminder` 到期客户'
+  mp: '`pages/reminder/index` 到期客户'
+  permission: '`reminder:view`'
+  scope: 统一客户范围
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/controller/ReminderController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/reminder/service/ReminderService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /reminder
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/reminder/index.js
+    resolved: true
+  status: active
+- key: reminder.process
+  module: 提醒
+  pc: 提醒行处理
+  mp: '`pages/reminder/index`'
+  permission: '`reminder:view`'
+  scope: 当前用户提醒
+  operation: 更新
+  source_status: 已实现
+  anchors:
+  - type: page
+    path: aigicrm-miniprogram/pages/reminder/index.js
+    resolved: true
+  status: active
+- key: approval.list
+  module: 审批
+  pc: '`/approval`'
+  mp: '`pages/approval/index`'
+  permission: '`approval:view`'
+  scope: 申请人/审批人/组织范围
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /approval
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/index.js
+    resolved: true
+  status: active
+- key: approval.detail
+  module: 审批
+  pc: 审批行详情
+  mp: '`pages/approval/index` 与 `pages/approval/detail/index`'
+  permission: '`approval:view`'
+  scope: 申请人/审批人/组织范围
+  operation: 读取/时间线
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/detail/index.js
+    resolved: true
+  status: active
+- key: approval.approve
+  module: 审批
+  pc: 审批行/工作台批准
+  mp: '`pages/approval/index` 与 `pages/approval/detail/index`'
+  permission: '`approval:approve`'
+  scope: 当前审批节点
+  operation: 工作流/更新
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApproval.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApprovalNode.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/detail/index.js
+    resolved: true
+  status: active
+- key: approval.reject
+  module: 审批
+  pc: 审批行/工作台驳回
+  mp: '`pages/approval/index` 与 `pages/approval/detail/index`'
+  permission: '`approval:reject`'
+  scope: 当前审批节点
+  operation: 工作流/更新
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApproval.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApprovalNode.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/approval/detail/index.js
+    resolved: true
+  status: active
+- key: approval.submit
+  module: 审批
+  pc: 客户/公海/提醒等流程,`/api/approval/submit`
+  mp: '`pages/customer/detail/index` 与 `pages/sea/index`'
+  permission: 提交端 `approval:view`+来源操作权限
+  scope: 来源业务范围
+  operation: 工作流/创建
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApproval.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/entity/BizApprovalNode.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/approval/index.vue
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  status: active
+- key: sea.list
+  module: 公海
+  pc: '`/sea`'
+  mp: '`pages/sea/index`'
+  permission: '`sea:view`'
+  scope: 可见池/数据范围
+  operation: 读取
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaConfigService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/entity/BizSeaPool.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /sea
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  status: active
+- key: sea.claim
+  module: 公海
+  pc: 公海行捞取
+  mp: '`pages/sea/index` 与 `pages/sea/claim-detail/index`'
+  permission: '`sea:claim`+行 `canClaim`'
+  scope: 池/组织/用户规则
+  operation: 工作流/创建
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/controller/ApprovalController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaConfigService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerLifecycleService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/claim-detail/index.js
+    resolved: true
+  status: active
+- key: sea.edit
+  module: 公海
+  pc: 公海行编辑/客户表单
+  mp: '`pages/sea/index` 至 `pages/customer/form/index?id=:id&from=sea`'
+  permission: '`customer:edit`+行 `canEdit`'
+  scope: 池/客户编辑范围
+  operation: 更新
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-ui/src/views/sea/index.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/customer/add.vue
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/engine/CustomerAccessService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/form/index.js
+    resolved: true
+  status: active
+- key: sea.import
+  module: 公海
+  pc: 公海导入弹窗
+  mp: 默认 `PC-only`
+  permission: '`sea:import`'
+  scope: 池导入范围
+  operation: 导入
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/util/ImportGuard.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/listener/SeaImportListener.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/sea/index.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/api/sea.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/dto/CustomerImportDTO.java
+    resolved: true
+  status: active
+- key: sea.delete
+  module: 公海
+  pc: 公海行删除,`/api/sea/pool/{id}`
+  mp: '`pages/sea/index` 行删除'
+  permission: '`sea:pool:delete`+行 `canDelete` 且 `available` 状态'
+  scope: 池删除范围
+  operation: 删除
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaConfigService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/sea/index.js
+    resolved: true
+  status: active
+- key: sea.config
+  module: 公海
+  pc: 系统配置/公海池管理
+  mp: 默认 `PC-only`
+  permission: '`sea:config:view/edit`'
+  scope: 配置范围
+  operation: 配置增删改查
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaConfigService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/sea/entity/BizSeaConfig.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/SeaConfigManager.vue
+    resolved: true
+  status: active
+- key: statistics.dashboard
+  module: 统计
+  pc: '`/statistics`、`/indicator`'
+  mp: PC 仪表盘;`pages/home/index`、`pages/statistics/index`、`pages/statistics/detail/index`、`pages/indicator/index`
+  permission: '`statistics:view` 或适用的 `dashboard:view`'
+  scope: 统一客户数据范围
+  operation: 统计
+  source_status: 已实现
+  anchors:
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /statistics
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /indicator
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/home/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/statistics/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/statistics/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/indicator/index.js
+    resolved: true
+  status: active
+- key: statistics.customerRankings
+  module: 统计
+  pc: '`/ranking/customer`(考核与分析→客户排行:四项服务/客情/六项指标三类排行)'
+  mp: '`pages/ranking/index` 排行中心'
+  permission: '`statistics:view`'
+  scope: 四项服务聚合=激励分享制;指标/客情=客户可见范围(口径差异系 G2 安全设计,待产品裁决是否统一)
+  operation: 统计
+  source_status: 已实现 ⟦补录 09-24:英文版未单列;口径注释反映 09-24 修复⟧
+  anchors:
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /ranking/customer
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/ranking/index.js
+    resolved: true
+  status: active
+- key: score.entry
+  module: 积分
+  pc: '`/score/entry`'
+  mp: 默认 `PC-only`
+  permission: 页面 `score:entry`,**批量录入 `/score/entries/batch` 也是 `score:entry`**(积分项 CRUD 才是 `score:manage`) ⟦修正 09-24:原文"写 score:manage"为英文原文笔误,与代码不符;GPT 二轮审查 P1-013 抓出⟧
+  scope: 集团内积分可见集合
+  operation: 批量录入/创建更新
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/score/controller/ScoreController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/score/service/ScoreService.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /score/entry
+    resolved: true
+  status: active
+- key: score.ranking
+  module: 积分
+  pc: '`/score/ranking`'
+  mp: '`pages/ranking/index`、`pages/ranking/detail/index`、`pages/customer/detail/index` 客户下钻'
+  permission: '`score:view`'
+  scope: 可见用户
+  operation: 读取/统计
+  source_status: 已实现
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/score/controller/ScoreController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/score/service/ScoreService.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /score/ranking
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/ranking/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/ranking/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/customer/detail/index.js
+    resolved: true
+  status: active
+- key: system.user
+  module: 系统
+  pc: '`/system/user`'
+  mp: '`PC-only`'
+  permission: '`system:user:*`'
+  scope: 组织管理员/用户管理范围
+  operation: 账号增删改查
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysUserService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/OrgAdminService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/mapper/SysUserMapper.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/user
+    resolved: true
+  status: active
+- key: system.role
+  module: 系统
+  pc: '`/system/role`'
+  mp: '`PC-only`'
+  permission: '`system:role:*`'
+  scope: 当前集团/全局配置
+  operation: 角色增删改查/授权
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysRoleController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysRoleService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/role.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/role
+    resolved: true
+  status: active
+- key: system.position
+  module: 系统
+  pc: '`/system/position`'
+  mp: '`PC-only`'
+  permission: '`system:position:*`'
+  scope: 当前集团/组织配置
+  operation: 岗位增删改查/规则绑定
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysPositionController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysPositionService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/GroupScopeUtil.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/position.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/position
+    resolved: true
+  status: active
+- key: system.dept
+  module: 系统
+  pc: '`/system/org`'
+  mp: '`PC-only`'
+  permission: '`system:dept:view/edit`'
+  scope: 当前集团/组织树
+  operation: 组织增删改查/管理员绑定
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysDeptController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysDeptService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/GroupScopeUtil.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/security/PermissionCacheService.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/org
+    resolved: true
+  status: active
+- key: system.config
+  module: 系统
+  pc: '`/system/config`'
+  mp: '`PC-only`'
+  permission: '`system:config:view/edit`'
+  scope: 当前集团/系统配置
+  operation: 配置增删改查
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysConfigController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysConfigService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/config.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/config
+    resolved: true
+  status: active
+- key: system.log
+  module: 系统
+  pc: '`/system/log`'
+  mp: '`PC-only`'
+  permission: '`system:log:view`'
+  scope: 当前管理范围
+  operation: 审计读取
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysLogController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysLogService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/OrgScopeResolver.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/log.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/log
+    resolved: true
+  status: active
+- key: system.recycle
+  module: 系统
+  pc: '`/system/recycle` 回收站(已删除客户/已删除人员/已删除文件,搜索+分页+详情抽屉)'
+  mp: '`PC-only`'
+  permission: '`system:recycle:view`(页面/列表/详情)+`system:recycle:restore`(恢复)+`system:recycle:purge`(彻底删除/清空文件回收站),默认仅系统管理员,其他角色由管理员在角色管理勾选'
+  scope: 当前集团(客户/文件);人员为全局
+  operation: 读取已删除数据/详情/恢复/彻底删除(客户校验同名活跃卡/原负责人在册/公海无残留,彻底删除前校验发票回款激励指标日志阶段金额审批无关联;人员校验账号未占用/业务关联为零;文件删除先进回收站,保留期由 `file.recycle.retention.days` 控制(默认30天,0=不自动清理),恢复校验原文件夹/上传人/私有配额,彻底删除校验未被激励记录引用)
+  source_status: '`PC-only` ⟦补录 10-18⟧'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/RecycleController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/RecycleService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/RecycleBinService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/file/controller/FileRecycleController.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/recycle.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/recycle
+    resolved: true
+  status: active
+- key: system.group
+  module: 系统
+  pc: '`/system/group` 集团管理'
+  mp: '`PC-only`'
+  permission: 读 `system:group:view`(迁移默认授予所有角色,只读);写 `system:group:add/edit/delete`(仅平台管理员,非 admin 持码也 403 ADMIN_ONLY)
+  scope: 当前集团(单集团部署)
+  operation: 集团只读查看/管理员编辑;仅系统无集团时管理员可创建(已有→400 SINGLE_GROUP_ONLY);编码不可改;唯一活跃集团不可禁用/删除
+  source_status: '`PC-only` ⟦补录 11-15⟧'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysGroupController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysGroupService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/common/scope/GroupScopeUtil.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/group
+    resolved: true
+  status: active
+- key: system.permissionMeta
+  module: 系统
+  pc: '`/system/config` 权限中心'
+  mp: '`PC-only`'
+  permission: '`system:menu:view`/`system:role:view`/`system:scope:grant`'
+  scope: 当前集团
+  operation: 权限点元数据(类型/父码/范围轴/scopeMode/adminOnly/requiresOrgAdmin/废弃/依赖),驱动矩阵标签、置灰与范围控件
+  source_status: '`PC-only` ⟦补录 11-15⟧'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/PermCenterController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/PermCenter.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/system/PermScopeManager.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/config
+    resolved: true
+  status: active
+- key: customer.fieldPermission
+  module: 客户
+  pc: 客户编辑表单(注册日/最近开票日)
+  mp: '`PC-only`'
+  permission: 功能码 `customer:edit` + 字段码 `customer:date:edit`/`customer:invoice-date:edit`(从属码,必须同授;继承客户编辑范围)
+  scope: 继承 `customer:edit` 数据范围
+  operation: 字段级编辑;缺字段码 → 400 FIELD_PERM_REQUIRED
+  source_status: 已实现 ⟦补录 11-15⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerWriteService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java
+    resolved: true
+  status: active
+- key: system.rule
+  module: 系统
+  pc: '`/system/rule`'
+  mp: '`PC-only`'
+  permission: '`system:rule:*`'
+  scope: 当前集团/系统配置
+  operation: 规则增删改查
+  source_status: '`PC-only`'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysPermissionRuleController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysPermissionRuleService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/security/PermissionCacheService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysPositionService.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /system/rule
+    resolved: true
+  status: active
+- key: fabushi.browse
+  module: 法布施
+  pc: '`/fabushi/book`(书目管理页, fabushi:book:view 门)'
+  mp: '`pages/fabushi/index`、`pages/fabushi/book/index`'
+  permission: '`fabushi:view`(+`fabushi:book:view` PC 页面码)'
+  scope: 社区全员可见(无行级范围档; 团队统计走 `fabushi:stats:view`)
+  operation: 读取
+  source_status: 已实现 ⟦一期 2026-11-15⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiBookController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiBookService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/fabushi/book.vue
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/book/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/book
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/book/index.js
+    resolved: true
+  status: active
+- key: fabushi.community
+  module: 法布施
+  pc: '`/fabushi/feed`、`/fabushi/library`、`/fabushi/detail/:id`、`/fabushi/read/:bookId`、`/fabushi/shelf`'
+  mp: '`pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/book/index`、`pages/fabushi/index`'
+  permission: '`fabushi:view`/`fabushi:create`'
+  scope: 社区全员可见
+  operation: PC 认知广场/详情/评论/木鱼/复诵/已读/发布/书目浏览/PDF 在线阅读(员工端)；我的觉醒与书架并入 shelf 页；管理页另按 book/content/stats 码
+  source_status: 已实现 ⟦2026-11-16 PC 社区页补齐; D4/D5/D7 命名与觉醒 2026-11-23 切片6⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiPostService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiRecitationService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/feed/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/feed
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/library
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/detail/:id
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/read/:bookId
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/shelf
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/feed/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/book/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/index.js
+    resolved: true
+  status: active
+- key: fabushi.attachment
+  module: 法布施
+  pc: '`/fabushi/feed` 发布/`/fabushi/detail/:id`'
+  mp: '`pages/fabushi/upload/index`、`pages/fabushi/image-editor/index`、`pages/fabushi/detail/index`、`pages/fabushi/uploader/index`'
+  permission: '`fabushi:create`'
+  scope: 本人内容
+  operation: 图片/音频/视频附件上传/展示; 手机本地文件经 H5 票据通道(`/mp-fabushi-uploader`, 短时票 scope=upload∧scene=fabushi, 主 JWT 不进 URL); 小程序选图后可放大查看、裁剪、标注(划线/方框/圈, 可选颜色与粗细, 可撤销、清空; 标注随裁剪区域一起导出, 落在区域外的不导出; 导出长边不超过 1600, 可用原图)
+  source_status: 已实现 ⟦2026-11-16; F3a H5 手机文件通道+三入口 2026-11-19; GL-12 小程序图片编辑(放大查看+裁剪) 2026-11-24; GL-12 标注 2026-11-25⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiPostService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiH5UploadService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/image-editor/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/feed
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/detail/:id
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/upload/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/image-editor/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/uploader/index.js
+    resolved: true
+  status: active
+- key: fabushi.section
+  module: 法布施
+  pc: '`/fabushi/book`(章节弹窗)'
+  mp: '`pages/fabushi/book/index`'
+  permission: 读 `fabushi:view`;写 `fabushi:book:manage`
+  scope: 社区可见
+  operation: 章节树浏览/维护
+  source_status: 已实现 ⟦2026-11-16⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiSectionService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/fabushi/book.vue
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/book
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/book/index.js
+    resolved: true
+  status: active
+- key: fabushi.reading
+  module: 法布施
+  pc: '`/fabushi/shelf`(我的觉醒/书架/记录/提醒)、`/fabushi/read/:bookId`'
+  mp: '`pages/fabushi/index`(觉醒/书架页签)、`pages/fabushi/reader/index`、`pages/fabushi/settings/index`、`pages/fabushi/records/index`(阅读记录/打卡日历)'
+  permission: '`fabushi:view`'
+  scope: 本人
+  operation: 我的觉醒三板块聚合/书架管理(想读·在读·已读完/置顶/分组/批量)/PDF 页码级进度/阅读记录/提醒设置/页码书签/阅读器版式(背景·缩放·对比度·裁边·单连续页·百分比)
+  source_status: 已实现 ⟦二期阅读链 2026-11-16; MP/PC H5 PDF.js 页码级 2026-11-16 P2/P3; D7/D20/D23 觉醒与书架 2026-11-23 切片6; D19/D24 批1 版式+书签 2026-11-23 切片7（重排/书内搜索留批2）; 2026-11-25 小程序按原型 v7 重做外观, 新增阅读记录页⟧
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/bybook/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/permission-refresh.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/shelf
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/read/:bookId
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/reader/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/settings/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/records/index.js
+    resolved: true
+  status: active
+- key: fabushi.create
+  module: 法布施
+  pc: PC `/fabushi/feed` 发布弹窗（`?scope=` 直达三通道）+ 书目管理页提交弹窗
+  mp: '`pages/fabushi/upload/index`（`?scope=`）'
+  permission: '`fabushi:create`'
+  scope: 本人发布
+  operation: 三类上传：每日诵读（直接传/选书章节）、每日随施（免标题免书目）、再读一本（三级选书+章节自录）；评论/木鱼/复诵/提交书目
+  source_status: 已实现 ⟦一期 2026-11-15; 附件图/音/视 2026-11-16; D1/D8/D9/D10 三通道 2026-11-23 切片1-4⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/FabushiScopeType.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiPostService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/upload/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/feed
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/upload/index.js
+    resolved: true
+  status: active
+- key: fabushi.bookManage
+  module: 法布施
+  pc: '`/fabushi/book`(审核/驳回/停用/挂PDF/删除)'
+  mp: '`PC-only`'
+  permission: '`fabushi:book:manage`'
+  scope: —
+  operation: 书目审核/治理/软删(关联心得书架进度保留)
+  source_status: '`PC-only` ⟦一期 2026-11-15; 删除(软删+审计留痕) 2026-11-16⟧'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiBookController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiBookService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/fabushi/content.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/book
+    resolved: true
+  status: active
+- key: fabushi.contentManage
+  module: 法布施
+  pc: '`/fabushi/content`(下架/恢复留痕)'
+  mp: '`PC-only`'
+  permission: '`fabushi:content:manage`'
+  scope: —
+  operation: 内容下架/恢复/治理
+  source_status: '`PC-only` ⟦一期 2026-11-15; 恢复 2026-11-16⟧'
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiPostService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/fabushi/content.vue
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/content
+    resolved: true
+  status: active
+- key: fabushi.stats
+  module: 法布施
+  pc: '`/fabushi/stats`(渐变 hero+图标 KPI+成员榜奖牌+部门进度+月度报告+类别热度+趋势)'
+  mp: '`pages/fabushi/index`(工作台统计页签: 个人/团队/部门进度/月度简报)'
+  permission: '`fabushi:stats:view`(独立数据范围档 fabushi/stats_view, 照激励拍板B模式; 月度导出 `fabushi:stats:export`)'
+  scope: 团队统计可见集(独立档)
+  operation: 读取/统计
+  source_status: 已实现 ⟦一期 2026-11-15; 看板聚合+CSV 导出 2026-11-16; 部门进度+月度报告 2026-11-16 P3; D28 视觉升级 2026-11-23 切片7（口径与接口零改动）⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiStatsService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiDashboardService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/views/fabushi/stats.vue
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/stats
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/index.js
+    resolved: true
+  status: active
+- key: fabushi.activity
+  module: 法布施
+  pc: ~~`/fabushi/shelf`(共读活动页签)~~
+  mp: —
+  permission: '`fabushi:view`(+`fabushi:activity:manage` 发起/结束)'
+  scope: 社区全员可见
+  operation: '**已下线（2026-11-22 裁决 D22）**：双端入口隐藏；接口冻结保留（`FabushiActivityController` 标注 `@Deprecated`），存量活动数据可查；权限码 `fabushi:activity:manage` 保留不回收'
+  source_status: 已移除 ⟦2026-11-22 D22⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiActivityController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiActivityService.java
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/app.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/shelf
+    resolved: true
+  status: retired
+- key: fabushi.feed
+  module: 法布施
+  pc: '`/fabushi/feed`(认知广场)'
+  mp: '`pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index`'
+  permission: '`fabushi:view`/`fabushi:create`'
+  scope: 社区全员可见
+  operation: 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create
+  source_status: 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5⟧
+  anchors:
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiPostService.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java
+    resolved: true
+  - type: code
+    path: aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/service/FabushiRecitationService.java
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/pages/fabushi/feed/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/router/index.js
+    resolved: true
+  - type: route
+    path: aigicrm-ui/src/router/index.js
+    symbol: /fabushi/feed
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/feed/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/detail/index.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/fabushi/bybook/index.js
+    resolved: true
+  status: active
+- key: profile.diagnostic
+  module: 我的
+  pc: —
+  mp: '`pages/profile/diagnostic/index`'
+  permission: '`authenticated`'
+  scope: 仅本人
+  operation: 权限诊断(用户/范围/epoch/权限码只读展示)
+  source_status: 已实现 ⟦2026-11-15⟧
+  anchors:
+  - type: code
+    path: aigicrm-miniprogram/pages/profile/diagnostic/index.js
+    resolved: true
+  - type: code
+    path: aigicrm-ui/src/api/auth.js
+    resolved: true
+  - type: code
+    path: aigicrm-miniprogram/utils/permission-refresh.js
+    resolved: true
+  - type: page
+    path: aigicrm-miniprogram/pages/profile/diagnostic/index.js
+    resolved: true
+  status: active
+  feature_type: shell

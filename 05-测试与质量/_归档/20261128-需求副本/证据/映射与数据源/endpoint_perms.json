@@ -1,0 +1,1766 @@
+{
+ "version": 1,
+ "date": "2026-11-28",
+ "endpoints": [
+  {
+   "http": "POST",
+   "path": "/api/system/task/check-expire",
+   "perm": "system:task:run"
+  },
+  {
+   "http": "GET",
+   "path": "/api/approval/list",
+   "perm": "approval:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/approval/{id}",
+   "perm": "approval:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/approval/submit",
+   "perm": "approval:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/approval/{id}/nodes/{nodeId}/transfer",
+   "perm": "approval:transfer"
+  },
+  {
+   "http": "POST",
+   "path": "/api/approval/{id}/approve",
+   "perm": "approval:approve"
+  },
+  {
+   "http": "POST",
+   "path": "/api/approval/{id}/reject",
+   "perm": "approval:reject"
+  },
+  {
+   "http": "GET",
+   "path": "/api/approval/statistics",
+   "perm": "approval:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/approval/config/list",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/approval/config",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/approval/config/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/approval/config/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/list",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/list/counts-by-filter",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/list/counts",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/group-names",
+   "perm": "customer:add|customer:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/add",
+   "perm": "customer:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/customer/{id}",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/full",
+   "perm": "customer:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/customer/{id}/full",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/archive",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/restore",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/customer/{id}",
+   "perm": "customer:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/logs",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/events",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/logs",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/statistics",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/invoices",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/invoices/summary",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/stage-amounts",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/stage-amounts",
+   "perm": "finance:manage|customer:finance:edit|customer:edit|finance:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/indicator",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/indicator",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/customer/{id}/relationship",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/shares",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/shares",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/customer/{id}/shares/{userId}",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/release",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/users/simple",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/contacts",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/{id}/contacts",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/customer/{id}/contacts/{contactId}",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/customer/{id}/contacts/{contactId}",
+   "perm": "customer:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/payments",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/{id}/payments/summary",
+   "perm": "customer:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/customer/import",
+   "perm": "customer:import"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/import/template",
+   "perm": "customer:import"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/export",
+   "perm": "customer:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/customer/check-name",
+   "perm": "customer:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/list",
+   "perm": "sea:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/statistics",
+   "perm": "sea:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/sea/pool/{id}",
+   "perm": "sea:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/sea/import",
+   "perm": "sea:import"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/configs",
+   "perm": "sea:config:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/configs/visible",
+   "perm": "sea:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/org-tree",
+   "perm": "sea:config:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/sea/configs",
+   "perm": "sea:config:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/sea/configs/{id}",
+   "perm": "sea:config:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/sea/configs/{id}",
+   "perm": "sea:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/sea/claim-records",
+   "perm": "sea:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/task/list",
+   "perm": "task:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/task/statistics",
+   "perm": "task:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/task",
+   "perm": "task:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/task/{id}",
+   "perm": "task:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/task/{id}/complete",
+   "perm": "task:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/task/{id}/cancel",
+   "perm": "task:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/task/{id}/transfer",
+   "perm": "task:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/task/{id}",
+   "perm": "task:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/categories",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/incentive/categories",
+   "perm": "incentive:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/incentive/categories/{id}",
+   "perm": "incentive:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/incentive/categories/{id}",
+   "perm": "incentive:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/records",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/incentive/records",
+   "perm": "incentive:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/incentive/records/{id}",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/incentive/records/{id}/remove-file",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/incentive/records/{id}",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/score/customer/{customerId}",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/scoreboard",
+   "perm": "incentive:stats:view|incentive:rank:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/ranking",
+   "perm": "incentive:stats:view|incentive:rank:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/customer-records",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/incentive/records/{id}/read",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/read-stats",
+   "perm": "incentive:read-stats"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/read-ranking",
+   "perm": "incentive:read-ranking:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/category-stats",
+   "perm": "incentive:stats:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/users",
+   "perm": "incentive:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/permission/list",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/incentive/permission/grant",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/incentive/permission/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/incentive/permission/check",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/team",
+   "perm": "fabushi:stats:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/dashboard",
+   "perm": "fabushi:stats:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/export",
+   "perm": "fabushi:stats:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/monthly",
+   "perm": "fabushi:stats:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/monthly/export",
+   "perm": "fabushi:stats:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/stats/personal",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/bookmarks",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/bookmarks/mine",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/bookmarks",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/bookmarks/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/upload-ticket",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/reader-ticket",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/upload/h5",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/books",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/books/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/books/pending",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/books",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/books/{id}/approve",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/books/{id}/reject",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/books/{id}/disable",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/books/{id}/pdf",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/books/{id}/layout",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/books/{id}",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/posts",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/posts/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/posts",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/posts/{id}",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/posts/{id}",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/posts/deleted",
+   "perm": "fabushi:content:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/posts/{id}/restore-deleted",
+   "perm": "fabushi:content:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/posts/{id}/attachments",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/posts/{postId}/attachments/{attachmentId}",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/posts/{id}/offline",
+   "perm": "fabushi:content:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/posts/{id}/restore",
+   "perm": "fabushi:content:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/posts/{id}/comments",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/posts/{id}/comments",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/posts/{id}/like",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/posts/{id}/recitations",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/posts/{id}/recitations",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/activities",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/activities/{id}/join",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/activities",
+   "perm": "fabushi:activity:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/activities/{id}/end",
+   "perm": "fabushi:activity:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/awaken/status",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/shelf",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/shelf",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/shelf/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/shelf/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/shelf/batch",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/shelf/groups",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/shelf/groups",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/shelf/groups/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/shelf/groups/{id}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/progress/{bookId}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/progress/{bookId}",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/records",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/settings",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/settings",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/books/{bookId}/sections",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/books/{bookId}/sections",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/books/{bookId}/sections/self",
+   "perm": "fabushi:create"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/fabushi/books/{bookId}/sections/{id}",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/fabushi/books/{bookId}/sections/{id}",
+   "perm": "fabushi:book:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/fabushi/reads/mark",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/fabushi/reads/today",
+   "perm": "fabushi:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/score/items",
+   "perm": "score:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/score/items/{id}",
+   "perm": "score:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/score/items/{id}",
+   "perm": "score:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/score/grid",
+   "perm": "score:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/score/entries/batch",
+   "perm": "score:entry"
+  },
+  {
+   "http": "GET",
+   "path": "/api/score/ranking",
+   "perm": "score:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/score/ranking/stats",
+   "perm": "score:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/score/ranking/dept-members",
+   "perm": "score:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/score/export/grid",
+   "perm": "score:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/common/scope/users",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/common/scope/depts",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/draft/{draftType}",
+   "perm": ""
+  },
+  {
+   "http": "PUT",
+   "path": "/api/draft/{draftType}",
+   "perm": ""
+  },
+  {
+   "http": "PUT",
+   "path": "/api/draft/{draftType}/force",
+   "perm": ""
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/draft/{draftType}",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/onboarding/seed-demo",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/dict/types",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/dict/modules",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/dict/types",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/dict/types/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/dict/types/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/dict/data/{dictCode}",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/dict/data/type/{typeId}",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/dict/data",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/dict/data/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/dict/data/{id}",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/handover",
+   "perm": "system:user:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/org-move",
+   "perm": "system:user:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/lifecycle/requests",
+   "perm": "system:user:edit|approval:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/lifecycle/requests/{id}",
+   "perm": "system:user:edit|approval:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/requests/{id}/transfer-approver",
+   "perm": "system:user:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/requests/{id}/approve",
+   "perm": "system:user:edit|approval:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/requests/{id}/reject",
+   "perm": "system:user:edit|approval:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/lifecycle/requests/{id}/rollback",
+   "perm": "system:user:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/customers",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/customers/{id}",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/customers/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/customers/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/users",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/users/{id}",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/users/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/users/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/tasks",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/tasks/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/tasks/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/reminders",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/reminders/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/reminders/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/incentives",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/incentives/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/incentives/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/files",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/files/{id}",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/files/{id}/content",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/files/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/files/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/folders",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/folders/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/folders/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/files/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/books",
+   "perm": "system:recycle:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/books/{id}/restore",
+   "perm": "system:recycle:restore"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/books/{id}/purge",
+   "perm": "system:recycle:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/audit-logs",
+   "perm": "system:log:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/positions",
+   "perm": "system:position:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/positions",
+   "perm": "system:position:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/positions/{id}",
+   "perm": "system:position:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/positions/{id}",
+   "perm": "system:position:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/positions/{positionId}/rules",
+   "perm": "system:position:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/positions/{positionId}/rules",
+   "perm": "system:position:rule:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/positions/users/{userId}",
+   "perm": "system:position:view|system:user:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/positions/users/{userId}",
+   "perm": "system:user:edit|system:user:assign"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/rule-versions",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/groups",
+   "perm": "system:group:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/groups",
+   "perm": "system:group:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/groups/{id}",
+   "perm": "system:group:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/groups/{id}",
+   "perm": "system:group:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/users",
+   "perm": "system:user:view|system:org:admin"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/users/{id}",
+   "perm": "system:user:view|system:org:admin"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/users",
+   "perm": "system:user:add|system:org:admin"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/users/{id}",
+   "perm": "system:user:edit|system:org:admin"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/users/{id}/reset-password",
+   "perm": "system:user:edit|system:org:admin"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/users/change-password",
+   "perm": ""
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/users/{id}",
+   "perm": "system:user:delete|system:org:admin"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-scopes/{roleCode}",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/perm-scopes/{roleCode}",
+   "perm": "system:scope:grant"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-scopes/assignee/{type}/{key}",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/perm-scopes/assignee/{type}/{key}",
+   "perm": "system:scope:grant"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-scopes/impact/{type}/{key}",
+   "perm": "system:scope:grant"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-scopes/reconcile",
+   "perm": "system:scope:grant"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/depts/tree",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/depts",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/depts",
+   "perm": "system:dept:edit|system:dept:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/depts/{id}",
+   "perm": "system:dept:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/depts/{id}",
+   "perm": "system:dept:edit|system:dept:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/depts/{deptId}/admins",
+   "perm": "system:dept:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/depts/{deptId}/admins",
+   "perm": "system:dept:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/depts/{deptId}/admins/{id}",
+   "perm": "system:dept:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-center/meta",
+   "perm": "system:menu:view|system:role:view|system:scope:grant"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/perm-center/preview",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/rules",
+   "perm": "system:rule:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/rules",
+   "perm": "system:rule:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/rules/{id}",
+   "perm": "system:rule:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/rules/{id}",
+   "perm": "system:rule:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/logs",
+   "perm": "system:log:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/logs/counts",
+   "perm": "system:log:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/menus/tree",
+   "perm": "system:menu:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/recycle/exports",
+   "perm": "system:recycle:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/exports",
+   "perm": "system:recycle:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/recycle/exports/{id}/download",
+   "perm": "system:recycle:export"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/recycle/exports/{id}",
+   "perm": "system:recycle:export"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/configs",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/configs",
+   "perm": "system:config:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/configs/public",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/configs/logo",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/roles",
+   "perm": "system:role:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/roles/{id}",
+   "perm": "system:role:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/system/roles/{id}/orgs",
+   "perm": "system:role:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/roles/{id}/orgs",
+   "perm": "system:role:edit"
+  },
+  {
+   "http": "POST",
+   "path": "/api/system/roles",
+   "perm": "system:role:add"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/system/roles/{id}",
+   "perm": "system:role:edit"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/system/roles/{id}",
+   "perm": "system:role:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/reminder/expiring-list",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/reminder/list",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/reminder/{id}",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/reminder/pending-count",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/reminder/ensure-expiring",
+   "perm": "reminder:ensure"
+  },
+  {
+   "http": "POST",
+   "path": "/api/reminder/{id}/process",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/reminder/{id}",
+   "perm": "reminder:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/login",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/auth/info",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/auth/perm-epoch",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/logout",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/auth/ws-ticket",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/switch-group",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/forgot-password/lookup",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/forgot-password/send-code",
+   "perm": ""
+  },
+  {
+   "http": "POST",
+   "path": "/api/auth/forgot-password/reset",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/auth/permission-explain",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/auth/permission-explain/preview/{userId}",
+   "perm": "system:config:view"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/file/folders/{id}/downloadable",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/folders/{id}/permissions",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/folders/acl-roles",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/folders/type-defaults",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/folders/type-defaults",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/file/folders/type-defaults/{id}/renew",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/file/folders/type-defaults/{id}",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/upload-ticket",
+   "perm": "file:upload"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/upload/h5",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/recycle/files",
+   "perm": "file:delete"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/recycle/folders",
+   "perm": "file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/files/{id}/restore",
+   "perm": "file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/files/{id}/purge",
+   "perm": "file:purge"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/folders/{id}/restore",
+   "perm": "file:folder:restore|file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/folders/{id}/purge",
+   "perm": "file:purge"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/batch-restore",
+   "perm": "file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/recycle/batch-purge",
+   "perm": "file:purge"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/download-token",
+   "perm": "file:download"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/folders",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/list",
+   "perm": "file:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/upload",
+   "perm": "file:upload"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/folders",
+   "perm": "file:folder:create|file:folder:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/file/folders/{id}",
+   "perm": "file:folder:rename|file:folder:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/file/folders/{id}",
+   "perm": "file:folder:delete|file:folder:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/file/{id}",
+   "perm": "file:delete|fabushi:file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/{id}/replace",
+   "perm": "file:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/{id}/versions",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/{id}/versions/{versionNo}/download",
+   "perm": "file:download"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/{id}/versions/{versionNo}/rollback",
+   "perm": "file:edit|file:version:rollback"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/batch-delete",
+   "perm": "file:delete|fabushi:file:delete"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/batch-download",
+   "perm": "file:download"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/file/{id}/rename",
+   "perm": "file:edit"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/storage",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/storage/apply-info",
+   "perm": "file:view"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/chunk/init",
+   "perm": "file:upload"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/chunk/{uploadId}",
+   "perm": "file:upload"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/chunk/{uploadId}/complete",
+   "perm": "file:upload"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/{id}/preview",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/download/{id}",
+   "perm": "file:download"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/download/public/**",
+   "perm": ""
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/download/**",
+   "perm": "file:download"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/{id}/share",
+   "perm": "file:share"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/shared-to-me",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/shared-to-me/count",
+   "perm": "file:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/reconciliation",
+   "perm": "file:reconcile|file:folder:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/file/grants",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "POST",
+   "path": "/api/file/grants",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "PUT",
+   "path": "/api/file/grants/{id}",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "DELETE",
+   "path": "/api/file/grants/{id}",
+   "perm": "file:acl:manage"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/dashboard",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/daily-stats",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/weekly-stats",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/indicator-stats",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/customer-rankings",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/analysis",
+   "perm": "statistics:view"
+  },
+  {
+   "http": "GET",
+   "path": "/api/statistics/team-activities",
+   "perm": "statistics:view"
+  }
+ ]
+}

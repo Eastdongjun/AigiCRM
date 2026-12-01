@@ -1,0 +1,464 @@
+version: 3
+decisions:
+- id: DEC-AIGICRM-001
+  topic: 法布施章节树未复用书目状态门
+  authority: FabushiBookService.java:detailData/page；FabushiSectionController.java:GET /books/{bookId}/sections；FabushiSectionService.java:tree
+  source: FabushiBookService.java:detailData/page；FabushiSectionController.java:GET /books/{bookId}/sections；FabushiSectionService.java:tree
+  conclusion: '静态可达的对象授权不一致；尚未运行验证ID可探测性/数据内容敏感度 建议: 章节树复用书目详情的状态门；或明确章节元数据可公开并让书目详情规则一致。以未授权pending/disabled书目ID做接口负例验证。'
+  affected:
+  - fabushi.section
+  - fabushi.browse
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-002
+  topic: 法布施书目审核状态迁移未定义/未限制
+  authority: FabushiBookController.java:/approve,/reject,/disable；FabushiBookService.java:approve/reject/disable；FabushiBook entity status
+  source: FabushiBookController.java:/approve,/reject,/disable；FabushiBookService.java:approve/reject/disable；FabushiBook entity status
+  conclusion: '静态行为确认；是否缺陷依赖未写明的状态机规则 建议: 在需求中明确pending→approved/rejected、approved↔disabled等状态迁移；按裁决加入状态前置条件、并发条件更新和审计预期。'
+  affected:
+  - fabushi.bookManage
+  - fabushi.browse
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-003
+  topic: 激励阅读统计的成员上限
+  authority: IncentiveController.java:/read-stats,/read-ranking；IncentiveStatsService.java:monthlyReadAggregate；docs/unified-feature-manifest.md:incentive.readStats/readRanking
+  source: IncentiveController.java:/read-stats,/read-ranking；IncentiveStatsService.java:monthlyReadAggregate；docs/unified-feature-manifest.md:incentive.readStats/readRanking
+  conclusion: '静态容量边界；当前未以生产数据验证是否触发 建议: 明确统计仅展示前100成员，或改为不丢成员的分页/聚合方案；补充超限提示和总数。'
+  affected:
+  - incentive.readStats
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-004
+  topic: 个人排行规格与当前范围过滤实现不一致
+  authority: REQUIREMENTS.md §30；docs/business/incentive.md §3-4；unified-feature-manifest.md:incentive.personRank；IncentiveStatsService.java:computeScoreboard/statsVisibleUserIds
+  source: REQUIREMENTS.md §30；docs/business/incentive.md §3-4；unified-feature-manifest.md:incentive.personRank；IncentiveStatsService.java:computeScoreboard/statsVisibleUserIds
+  conclusion: '已证实的规格/实现差异；最终业务目标需依据用户令/裁决记录确认 建议: 检索并引用2026-11-04后是否有更新的用户裁决；有则同步REQUIREMENTS/business/manifest，否则恢复公司级聚合。保留导出权限独立门，并确认排行数据范围和租户边界。'
+  affected:
+  - incentive.personRank
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-005
+  topic: 激励查询分享制与组织范围查询实现冲突
+  authority: docs/business/incentive.md §3；unified-feature-manifest.md:incentive.search；IncentiveStatsService.java:getCustomerRecords；IncentiveAccessService.java:applyOrgQueryVisibility
+  source: docs/business/incentive.md §3；unified-feature-manifest.md:incentive.search；IncentiveStatsService.java:getCustomerRecords；IncentiveAccessService.java:applyOrgQueryVisibility
+  conclusion: '已证实的文档/实现差异；可能是后续用户令更新目标 建议: 修订分享制规则/manifest以反映组织范围+本人例外，或按后续有效裁决恢复分享制过滤；同时复核客户排行、阅读标记入口与已读统计采用的口径。'
+  affected:
+  - incentive.search
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-006
+  topic: 公海编辑与客户编辑权限双门
+  authority: unified-feature-manifest.md:sea.edit；SeaService.java:canEdit；MP/PC海列表；customer form；CustomerAccessService.java:canEdit
+  source: unified-feature-manifest.md:sea.edit；SeaService.java:canEdit；MP/PC海列表；customer form；CustomerAccessService.java:canEdit
+  conclusion: '对象授权与功能码分层正确；前端入口提示可能不一致 建议: 产品/权限配置需确认池编辑权限是否默认应伴随customer:edit；若维持双门，行操作按钮也组合检查功能码并明确无权原因。'
+  affected:
+  - sea.edit
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-007
+  topic: 公海池配置API校验弱于管理界面
+  authority: SeaController.java:/configs；SeaConfigService.java:create/update；SeaConfigManager.vue；V1__baseline.sql:biz_sea_config.pool_name
+  source: SeaController.java:/configs；SeaConfigService.java:create/update；SeaConfigManager.vue；V1__baseline.sql:biz_sea_config.pool_name
+  conclusion: '静态代码差异；未运行接口验证 建议: 把名称、可见主体、主体ID/层级和长度约束收敛到服务端，明确是否允许仅按人员可见；添加服务层约束以覆盖非UI调用。'
+  affected:
+  - sea.config
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-008
+  topic: 公海管理员隐式权限注释与执行不一致
+  authority: SeaConfigService.java:hasPoolPerm/isInScope；SeaService.java:deletePool；SeaConfigServicePoolPermTest.java
+  source: SeaConfigService.java:hasPoolPerm/isInScope；SeaService.java:deletePool；SeaConfigServicePoolPermTest.java
+  conclusion: '源码注释过期/相互矛盾，可能误导授权配置与审计 建议: 修正文档和注释，明确admin的池级操作策略；若刻意禁止隐式放行，保持实现与测试并同步需求文档。'
+  affected:
+  - sea.config
+  - sea.delete
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-009
+  topic: 公海删除文档权限码过期
+  authority: docs/business/customer-lifecycle.md §6；SeaController.java:DELETE /pool/{id}；SeaService.java:deletePool；SeaConfigService.java:PERM_DELETE
+  source: docs/business/customer-lifecycle.md §6；SeaController.java:DELETE /pool/{id}；SeaService.java:deletePool；SeaConfigService.java:PERM_DELETE
+  conclusion: '业务规格陈旧，实际授权口径可从服务静态确认 建议: 更新业务流程文档，描述入口功能码与池级删除授权双层机制，并说明仅available池记录可删除及客户/池行一致性约束。'
+  affected:
+  - sea.delete
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-010
+  topic: 全系统源基线
+  authority: docs/REQUIREMENTS.md；docs/unified-feature-manifest.md；docs/business/*.md
+  source: docs/REQUIREMENTS.md；docs/unified-feature-manifest.md；docs/business/*.md
+  conclusion: '已确认 建议: 不是独立Word/PDF源规格；在仓库文件树中未发现全项目专用规格书。'
+  affected: []
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-011
+  topic: 客户新增表单
+  authority: 当前PC Vue与CustomerController/CustomerWriteService
+  source: 当前PC Vue与CustomerController/CustomerWriteService
+  conclusion: '代码路径已核 建议: 必填为客户全称、开发类型、行业、第一负责人；代码验证到UI规则与创建服务。'
+  affected:
+  - customer.add
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-012
+  topic: 客户别名/集团名语义
+  authority: BizCustomer与BasicSection.vue
+  source: BizCustomer与BasicSection.vue
+  conclusion: '一致 建议: 需求表述须区分“客户所属集团名称”和“系统租户集团”。'
+  affected:
+  - customer.add
+  - customer.edit
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-013
+  topic: 客户保护期规则
+  authority: REQUIREMENTS.md §5；customer-lifecycle.md；AddressSection.vue
+  source: REQUIREMENTS.md §5；customer-lifecycle.md；AddressSection.vue
+  conclusion: '文档有历史矛盾 建议: 旧章节出现360天描述，需求基线应清理旧文本；当前代码执行值需进一步逐分支验算。'
+  affected:
+  - customer.detail
+  - customer.edit
+  - customer.finance
+  - reminder.expiring
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-014
+  topic: 客户状态建模
+  authority: BizCustomer.status/protectionStatus + BizSeaPool.status
+  source: BizCustomer.status/protectionStatus + BizSeaPool.status
+  conclusion: '需术语统一 建议: 规格书不能用单个“状态”覆盖 normal/warning/expired/archived/sea 与 active/expiring/expired、available/pending/claimed。'
+  affected:
+  - customer.list
+  - customer.detail
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-015
+  topic: 七档业务范围与代码映射
+  authority: 用户业务口径；docs/business/visibility.md；OrgScopeResolver.java:518-547,578-609；SysUserService.java:43-49；PermScopeManager.vue:139-147；role.vue:55-67
+  source: 用户业务口径；docs/business/visibility.md；OrgScopeResolver.java:518-547,578-609；SysUserService.java:43-49；PermScopeManager.vue:139-147；role.vue:55-67
+  conclusion: '有明确口径差异，需产品裁决映射 建议: 必须明确总部是否等于本集团all；部门精确档应恢复为可配置一等档或正式映射；“直接下级”是否接受递归5层；custom是否允许暴露给普通管理员。权限范围的其余12技术档按用户要求不暴露。'
+  affected:
+  - system.role
+  - system.permissionMeta
+  - system.user
+  - customer.list
+  - file.list
+  - reminder.list
+  - approval.list
+  - statistics.dashboard
+  status: open
+  decided_at: ''
+  options:
+  - 'A: 七档直接映射到现有 all/region/office/dept/team/self/custom，部门精确档用 dept 子树语义，custom 不暴露普通管理员'
+  - 'B: 恢复“部门精确档”为一等选项，并新增“本部门及以下”独立档'
+  - 'C: 维持现状，仅修文档不修代码'
+  recommendation: 建议 A，并明确：总部=本集团 all；部门=dept 子树；本部门及以下=dept 子树（与部门同义时合并）；直接下级=team 递归 5 层；custom 仅平台/组织管理员可见。
+  decision_needed_from: 产品/用户
+  compliance: partial
+- id: DEC-AIGICRM-016
+  topic: 权限变化时限
+  authority: 用户口径 + 20261127-p4-perm-config/report.md
+  source: 用户口径 + 20261127-p4-perm-config/report.md
+  conclusion: '局部证据 建议: 不能据服务端事件PASS推导PC/MP端到端目标PASS。'
+  affected:
+  - auth.currentUser
+  - system.role
+  - system.permissionMeta
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-017
+  topic: 小程序已打开页面权限撤销响应
+  authority: 用户口径第2/9/10条；utils/permission-refresh.js:9-54；pages/customer/form/index.js:147-159；customer/contact/form/index.js:41-50；Fabushi bybook/settings/records；files/textview/index.js
+  source: 用户口径第2/9/10条；utils/permission-refresh.js:9-54；pages/customer/form/index.js:147-159；customer/contact/form/index.js:41-50；Fabushi bybook/settings/records；files/textview/index.js
+  conclusion: '明确静态代码差异，运行态未测 建议: 为每个页面明确页面访问码与动作码撤销响应；表单草稿保留并提示保存后刷新，撤销动作码应禁用受限操作，敏感只读页面清空或退出。'
+  affected:
+  - app.launcher
+  - customer.edit
+  - customer.log
+  - file.textView
+  - fabushi.reading
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-018
+  topic: 文件中心H5上传票的权限撤销时效
+  authority: 用户原需求第2/10条（权限≤1秒含已打开页面/动作）；FileH5UploadController.java:32-54；FabushiH5UploadService.java:80-89,125-150,169-195
+  source: 用户原需求第2/10条（权限≤1秒含已打开页面/动作）；FileH5UploadController.java:32-54；FabushiH5UploadService.java:80-89,125-150,169-195
+  conclusion: '代码路径差异，须运行/接口用例确认黑名单与权限变更交互；需求明示目标不超过1秒 建议: 需把上传票与权限epoch/权限变更撤销机制关联，或消费时重新验证当前权限；再验证上传过程中撤权的边界。'
+  affected:
+  - file.upload
+  - fabushi.attachment
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-019
+  topic: 文件授权与private
+  authority: 用户口径；FileGrantController.java；FolderPermissionService.java:147,185-200,215-226,264-280；FileQueryService.java:250-310,479-500；FolderPrivateScopeTest.java:93-195
+  source: 用户口径；FileGrantController.java；FolderPermissionService.java:147,185-200,215-226,264-280；FileQueryService.java:250-310,479-500；FolderPrivateScopeTest.java:93-195
+  conclusion: '明确静态需求差异；下载具体控制器+服务调用需进一步核实，但私有夹checkFile的admin早退已存在 建议: 用户要求private仅上传者本人且admin不得看他人private。需收紧私有列表、目录、预览/下载、授权管理等所有通路；验证不会被上级链、全空间授权或admin动作码覆盖。'
+  affected:
+  - file.list
+  - file.download
+  - file.delete
+  - file.share
+  - file.permConfig
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-020
+  topic: private空间读取隔离
+  authority: user-decision
+  source: 用户原需求第5条；FileQueryService.java:250-310,444-465,479-500；FolderPermissionService.java:185-200,215-226；FileController.java:260-272；FileService.java:391-405；FolderPrivateScopeTest.java:93-195
+  conclusion: 'P1级静态需求冲突，源码链可达；未运行端到端用例 建议: 需以用户最终裁决收紧 private 的目录/列表/文本/视频预览/版本/下载/分享/对象授权通道；admin必须先拒绝非本人private，再做动作码检查。'
+  affected:
+  - file.list
+  - file.download
+  - file.delete
+  - file.share
+  - file.textView
+  - file.permConfig
+  status: decided
+  decided_at: '2026-11-27'
+  decision: private 仅上传者本人；admin 不看他人 private；上级链/普通同事均不得读。
+  options:
+  - 'A: 按 2026-11-27 用户口径收紧代码'
+  - 'B: 维持现状并修改需求'
+  recommendation: 执行 A：列表/预览/下载/删除/分享/ACL 全部先判“是否上传者本人”，再做管理员/上级链分支；补 private 读写矩阵回归。
+  decision_needed_from: 已完成（用户 2026-11-27）
+  compliance: code-noncompliant
+- id: DEC-AIGICRM-021
+  topic: 客户财务阶段录入与历史台账
+  authority: unified-feature-manifest.md customer.finance；CustomerController.java:333-378,515-533；CustomerService.java:552-670；FinanceTab.vue；MP finance/index.js
+  source: unified-feature-manifest.md customer.finance；CustomerController.java:333-378,515-533；CustomerService.java:552-670；FinanceTab.vue；MP finance/index.js
+  conclusion: '与现行阶段总额规格一致；历史台账写服务残留为架构清理观察项，未证实外部可达 建议: 后续应审明细对跨年度重叠阶段的校验与并发写入、保存后保护期/提醒一致性；未执行接口行为测试。'
+  affected:
+  - customer.finance
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-022
+  topic: 任务管理端权限与文档版本
+  authority: docs/business/task.md §1；unified-feature-manifest.md task.manage；TaskController.java:47-84；小程序pages/task/index.js
+  source: docs/business/task.md §1；unified-feature-manifest.md task.manage；TaskController.java:47-84；小程序pages/task/index.js
+  conclusion: '源文档内部冲突；当前清单/代码提供MP能力 建议: 将task.md更新到最新裁决，说明PC/MP差异、何种任务可转交、移动端操作边界；核对剩余更新/删除能力是否应暴露MP。'
+  affected:
+  - task.manage
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-023
+  topic: 任务列表admin默认范围与规格不一致
+  authority: docs/business/task.md §2；TaskService.java:225-244,257-278；TaskController.java:28-45
+  source: docs/business/task.md §2；TaskService.java:225-244,257-278；TaskController.java:28-45
+  conclusion: '明确文档/代码行为差异；是否属缺陷需按产品目标裁决 建议: 确认admin默认页是否应全量；若应全量，代码需要明确admin分支并限制统计/分页一致；若默认我的任务是新裁决，同步修改task.md，避免以角色名推断范围。'
+  affected:
+  - task.view
+  - task.manage
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-024
+  topic: 审批空范围下列表/统计可能失去过滤
+  authority: ApprovalService.java:95-123,896-914,916-940；OrgScopeResolver.java:135-164；AuthorizationService.java:223-278；ApprovalController.java:/list,/statistics
+  source: ApprovalService.java:95-123,896-914,916-940；OrgScopeResolver.java:135-164；AuthorizationService.java:223-278；ApprovalController.java:/list,/statistics
+  conclusion: '条件性静态 fail-open 风险，运行配置/接口未验证 建议: 补回归场景：perm.read.approval=new、approval:view入口授权存在但范围grant为空、用户无参与单；列表/统计必须仅本人或返回空，不得全量。并核旧轨及全空范围语义。'
+  affected:
+  - approval.list
+  - approval.detail
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-025
+  topic: 积分排行数据范围三份规格口径不一致
+  authority: docs/REQUIREMENTS.md:35,50；docs/business/score.md §3；docs/unified-feature-manifest.md score.ranking；ScoreController.java:/ranking,/dept-members,/stats；ScoreService.java:337-500
+  source: docs/REQUIREMENTS.md:35,50；docs/business/score.md §3；docs/unified-feature-manifest.md score.ranking；ScoreController.java:/ranking,/dept-members,/stats；ScoreService.java:337-500
+  conclusion: '实现与主规格/业务规则一致；统一清单单行冲突 建议: 将manifest score.ranking的数据范围改为“公司级全员可见”；与积分录入候选/导出可见范围分开描述，避免以后按该行误改排行过滤。'
+  affected:
+  - score.ranking
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-026
+  topic: 财务数据录入载体
+  authority: docs/business/finance.md + BizCustomerStageAmount + FinanceTab.vue
+  source: docs/business/finance.md + BizCustomerStageAmount + FinanceTab.vue
+  conclusion: '基本一致 建议: CustomerFinanceService仍有逐笔处理代码，需继续检查是否有API/客户端可达写入口。'
+  affected:
+  - customer.finance
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-027
+  topic: 激励分类与客户开发类型
+  authority: docs/business/incentive.md + BizIncentiveRecord
+  source: docs/business/incentive.md + BizIncentiveRecord
+  conclusion: '需避免歧义 建议: 旧需求总册“四项服务”是业务概念，不等于激励记录四大父分类。'
+  affected:
+  - incentive.search
+  - incentive.upload
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-028
+  topic: 法布施专项规格裁决与实现
+  authority: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md §〇/§七；FABUSHI-PAGE-FUNCTIONS-20261122.md；docs/fabushi-business-completeness-20261117.md；FabushiScopeType.java；FabushiPostService.java；FabushiSectionController.java；FabushiRecitationController.java
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md §〇/§七；FABUSHI-PAGE-FUNCTIONS-20261122.md；docs/fabushi-business-completeness-20261117.md；FabushiScopeType.java；FabushiPostService.java；FabushiSectionController.java；FabushiRecitationController.java
+  conclusion: '关键裁决项代码路径已对上；部分实现缺口/运行验收仍开放 建议: 需求文档内部陈旧：delta §七仍标题“待确认问题”且末尾仍要求逐条回复；页面清单仍有❓标记，和头部裁决冲突。修正文档状态；剩余差异按批准决策验收。旧2026-10-12原始说明仅在归档副本，作为历史来源。'
+  affected:
+  - fabushi.browse
+  - fabushi.feed
+  - fabushi.reading
+  - fabushi.create
+  - fabushi.attachment
+  - fabushi.section
+  - fabushi.bookManage
+  - fabushi.contentManage
+  - fabushi.stats
+  - fabushi.activity
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-029
+  topic: 法布施未完成/未实测项
+  authority: docs/fabushi-business-completeness-20261117.md §六；同上源规格与代码
+  source: docs/fabushi-business-completeness-20261117.md §六；同上源规格与代码
+  conclusion: '明确部分未实现/运行验证未完成 建议: 规格书逐项标为平台受限/未实现/未验证；结合最新Q裁决更新页面清单旧标记，保存专项手工验收范围。'
+  affected:
+  - fabushi.reading
+  - fabushi.attachment
+  - fabushi.stats
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-030
+  topic: 归档客户手动释放入公海
+  authority: CustomerController.java:439-462；SeaService.java:182-222；docs/business/V2-status-unification-design.md §4.2 D8
+  source: CustomerController.java:439-462；SeaService.java:182-222；docs/business/V2-status-unification-design.md §4.2 D8
+  conclusion: '代码路径可达；产品语义待裁决 建议: 在规格书补一条裁决：归档客户是否允许释放/离职交接入池；裁决前不可把D8倾向当验收要求。'
+  affected:
+  - customer.release
+  - sea.list
+  - sea.claim
+  - customer.edit
+  status: open
+  decided_at: ''
+  options:
+  - 'A: 归档客户禁止释放入公海'
+  - 'B: 允许释放（离职交接场景）'
+  - 'C: 仅管理员允许并留审计'
+  recommendation: 建议 A：归档是终态，入池会重新进入分配链；如确有离职交接，走“恢复→转移”而非直接释放。
+  decision_needed_from: 产品/用户
+  compliance: unknown
+- id: DEC-AIGICRM-031
+  topic: 规格版本/更新时间
+  authority: docs/REQUIREMENTS.md:43, §5/§6；docs/business/customer-lifecycle.md:39-44,86；docs/business/invariants.md:13
+  source: docs/REQUIREMENTS.md:43, §5/§6；docs/business/customer-lifecycle.md:39-44,86；docs/business/invariants.md:13
+  conclusion: '源规格内部冲突 建议: 将REQUIREMENTS.md §3 与 invariants.md INV-01改成当前365/180唯一公式，并在文档地图声明裁决优先级；本审计只登记，不修改文档。'
+  affected: []
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-032
+  topic: 导入模板与客户主档规则不一致
+  authority: CustomerController.java:/import/template；CustomerImportDTO.java；CustomerImportListener.java:toEntity；CustomerWriteService.java:create:95；docs/business/customer-lifecycle.md:27；docs/系统操作说明.md:开发类型表
+  source: CustomerController.java:/import/template；CustomerImportDTO.java；CustomerImportListener.java:toEntity；CustomerWriteService.java:create:95；docs/business/customer-lifecycle.md:27；docs/系统操作说明.md:开发类型表
+  conclusion: '模板与现行字典/派生字段业务规则冲突 建议: 同步模板与四类开发类型；移除导入模板中不可生效的最近开票日列，或为导入定义并审计一条明确的最近开票日维护路径；明确模板数据范围及字段支持清单。'
+  affected:
+  - customer.import
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-033
+  topic: 客户/公海导入超限后的部分提交
+  authority: ImportGuard.java:MAX_IMPORT_ROWS/checkRow；CustomerWriteService.java:importCustomers；CustomerImportListener.java:invoke；SeaService.java:importToSea；SeaImportListener.java:invoke；CustomerService.create；SeaService.addToSea
+  source: ImportGuard.java:MAX_IMPORT_ROWS/checkRow；CustomerWriteService.java:importCustomers；CustomerImportListener.java:invoke；SeaService.java:importToSea；SeaImportListener.java:invoke；CustomerService.create；SeaService.addToSea
+  conclusion: '静态可达的批量一致性差异；未运行接口验证 建议: 在需求中定义导入原子性/部分成功契约；采用全文件事务回滚、批次可恢复/明确成功计数，或行级事务保证客户与入池同事务；超行数先在解析前拒绝并返回可见提示，避免错误响应隐藏已提交数据。'
+  affected:
+  - customer.import
+  - sea.import
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-034
+  topic: 公海导入缺少注册日兜底告警
+  authority: SeaImportListener.java:invoke/toEntity；CustomerImportListener.java:invoke；CustomerWriteService.java:create；ImportDialog.vue；sea/index.vue
+  source: SeaImportListener.java:invoke/toEntity；CustomerImportListener.java:invoke；CustomerWriteService.java:create；ImportDialog.vue；sea/index.vue
+  conclusion: '同一导入模板/字段规则跨入口提示不一致 建议: 公海导入同样返回缺失注册日warning，或在共享模板/页面明确告知默认日期，避免用户不知道保护期基准已自动设置。'
+  affected:
+  - sea.import
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-035
+  topic: 客户导出结果上限
+  authority: CustomerQueryService.java:EXPORT_MAX_ROWS=50000/exportList；CustomerController.java:/export；docs/系统操作说明.md §客户导出
+  source: CustomerQueryService.java:EXPORT_MAX_ROWS=50000/exportList；CustomerController.java:/export；docs/系统操作说明.md §客户导出
+  conclusion: '受控容量保护，但截断对调用方不可见；规格未声明限制 建议: 明确50,000行上限和截断提示；或者改流式导出/异步分片，并在文件元数据中报告实际/截断行数。'
+  affected:
+  - customer.export
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-036
+  topic: 客户跟进日志关联待办跨端差异
+  authority: aigicrm-ui/src/views/customer/detail/LogsTab.vue；useCustomerDetail.js；api/task.js；aigicrm-miniprogram/pages/customer/log/index.js；docs/系统操作说明.md §跟进日志
+  source: aigicrm-ui/src/views/customer/detail/LogsTab.vue；useCustomerDetail.js；api/task.js；aigicrm-miniprogram/pages/customer/log/index.js；docs/系统操作说明.md §跟进日志
+  conclusion: '实现存在权限条件与非原子副作用；需求未明确跨端应一致，待产品裁决 建议: 规格明确PC与MP是否都要支持从跟进创建任务；如业务要求单一业务链，考虑服务端事务/补偿或将“日志保存成功但任务失败”做明确恢复提示。'
+  affected:
+  - customer.log
+  - task.view
+  - task.manage
+  status: open
+  decided_at: ''
+  options:
+  - 'A: PC-only，MP 不提供“日志→任务”'
+  - 'B: 双端都提供，服务端事务/补偿'
+  - 'C: 去掉该入口'
+  recommendation: 建议 A：先明确 PC-only；若保留，日志保存与任务创建需同一事务或明确失败补偿。
+  decision_needed_from: 产品/用户
+  compliance: partial
+- id: DEC-AIGICRM-037
+  topic: 客户跟进记录长度校验
+  authority: pages/customer/log/index.js MAX_CONTENT_LENGTH=1000；CustomerController.java:/logs；CustomerService.java:addLog；BizCustomerLog.java；V1__baseline.sql:biz_customer_log.content
+  source: pages/customer/log/index.js MAX_CONTENT_LENGTH=1000；CustomerController.java:/logs；CustomerService.java:addLog；BizCustomerLog.java；V1__baseline.sql:biz_customer_log.content
+  conclusion: '静态前后端验证规则不一致；数据库TEXT列降低立即失败可能，但未见明确业务上限契约 建议: 确认1000字是否为业务上限；若是应后端同值校验并补错误提示，若仅移动端体验限制则在规格中写明PC/API策略。'
+  affected:
+  - customer.log
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-038
+  topic: 工作台跨端范围与权限诊断覆盖
+  authority: docs/系统操作说明.md §3；docs/unified-feature-manifest.md dashboard.view/app.launcher/profile.diagnostic；aigicrm-ui/src/views/dashboard/index.vue；aigicrm-miniprogram/pages/home/index.js；pages/profile/diagnostic/index.js
+  source: docs/系统操作说明.md §3；docs/unified-feature-manifest.md dashboard.view/app.launcher/profile.diagnostic；aigicrm-ui/src/views/dashboard/index.vue；aigicrm-miniprogram/pages/home/index.js；pages/profile/diagnostic/index.js
+  conclusion: '静态行为差异/诊断覆盖不完整；没有足够规格证据判定MP缺面板为缺陷 建议: 在功能规格标明PC与MP各自首页卡片/面板集合；权限诊断补全所有已配置moduleScopes或注明只读展示白名单。核对MP不展示团队/审批是否产品预期。'
+  affected:
+  - dashboard.view
+  - app.launcher
+  - profile.diagnostic
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-039
+  topic: 找回密码账号枚举口径
+  authority: docs/business/security-auth.md §3；docs/系统操作说明.md §1.2；AuthService.java:351-368；ForgotPasswordLookupResponse.java
+  source: docs/business/security-auth.md §3；docs/系统操作说明.md §1.2；AuthService.java:351-368；ForgotPasswordLookupResponse.java
+  conclusion: '产品操作手册与代码一致；安全设计文档表述冲突，存在可枚举的元数据差异 建议: 确认lookup是否应统一返回中性响应；若保留掩码展示，修订安全文档，明确匿名接口披露账号有效性及联系方式绑定状态，并核对前端是否需要分步展示。'
+  affected:
+  - auth.passwordRecovery
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-040
+  topic: 找回密码密码规则手册过期
+  authority: docs/系统操作说明.md:56；PasswordPolicy.java；ForgotPasswordResetRequest.java；PC ForgotPasswordDialog.vue；MP forgot/index.js
+  source: docs/系统操作说明.md:56；PasswordPolicy.java；ForgotPasswordResetRequest.java；PC ForgotPasswordDialog.vue；MP forgot/index.js
+  conclusion: '规格/用户手册过期；后端为实际强制规则 建议: 将手册更正为8-30位并包含字母和数字；补充说明PC/MP最终均由服务器统一校验，避免小程序端仅长度提示造成体验差异。'
+  affected:
+  - auth.passwordRecovery
+  - auth.profile
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-041
+  topic: 已知不纳入范围
+  authority: docs/REQUIREMENTS.md §6；法布施需求变更单
+  source: docs/REQUIREMENTS.md §6；法布施需求变更单
+  conclusion: '明确排除 建议: 不应从旧材料或遗留接口重新推导为新功能需求。'
+  affected: []
+  status: decided
+  decided_at: ''
+- id: DEC-AIGICRM-042
+  topic: 生产与发布约束
+  authority: 用户提供当前业务口径；项目AGENTS.md；中央P4执行报告
+  source: 用户提供当前业务口径；项目AGENTS.md；中央P4执行报告
+  conclusion: 'BLOCKED 建议: 本核对不执行部署或环境写操作。'
+  affected: []
+  status: blocked
+  decided_at: ''
+  options:
+  - 'A: 等生产窗口 + 发布授权'
+  - 'B: 只做只读核验，不发布'
+  recommendation: 保持 BLOCKED；生产操作需单独授权，不在对齐台账内解决。
+  decision_needed_from: 发布 owner
+  compliance: blocked

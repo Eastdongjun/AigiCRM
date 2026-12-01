@@ -1,0 +1,786 @@
+version: 1
+scenes:
+  AUTH-01:
+    features:
+    - auth.login
+    - auth.currentUser
+    api:
+    - /api/auth/login
+    - /api/auth/info
+    - /api/auth/perm-epoch
+    - /api/auth/ws-ticket
+    tables:
+    - sys_user
+    - sys_role
+    - sys_perm_grant
+    - sys_perm_epoch
+  AUTH-02:
+    features:
+    - auth.passwordRecovery
+    api:
+    - /api/auth/forgot-password/lookup
+    - /api/auth/forgot-password/send-code
+    - /api/auth/forgot-password/reset
+    tables:
+    - sys_user
+    - sys_token_blacklist
+  AUTH-03:
+    features:
+    - auth.profile
+    - auth.currentUser
+    api:
+    - /api/auth/info
+    - /api/auth/logout
+    - /api/system/users/change-password
+    tables:
+    - sys_user
+    - sys_perm_grant
+    - sys_user_role
+    - sys_token_blacklist
+  DASH-01:
+    features:
+    - dashboard.view
+    api:
+    - /api/statistics/dashboard
+    - /api/task/statistics
+    - /api/approval/statistics
+    - /api/reminder/pending-count
+    - /api/customer/statistics
+    tables:
+    - biz_customer
+    - biz_task
+    - biz_approval
+    - biz_reminder
+  CUST-01:
+    features:
+    - customer.list
+    - customer.filter
+    - customer.export
+    api:
+    - /api/customer/list
+    - /api/customer/list/counts
+    - /api/customer/list/counts-by-filter
+    - /api/customer/export
+    - /api/customer/check-name
+    tables:
+    - biz_customer
+    - biz_customer_share
+  CUST-02:
+    features:
+    - customer.add
+    - customer.contact
+    - customer.fieldPermission
+    api:
+    - /api/customer/add
+    - /api/customer/full
+    - /api/customer/check-name
+    tables:
+    - biz_customer
+    - biz_customer_event
+    - biz_contact
+  CUST-03:
+    features:
+    - customer.detail
+    - customer.contact
+    - customer.timeline
+    - customer.indicator
+    - customer.finance
+    - customer.relationship
+    api:
+    - /api/customer/{id}
+    - /api/customer/{id}/contacts
+    - /api/customer/{id}/logs
+    - /api/customer/{id}/events
+    - /api/customer/{id}/invoices
+    - /api/customer/{id}/payments
+    - /api/customer/{id}/stage-amounts
+    - /api/customer/{id}/indicator
+    - /api/customer/{id}/relationship
+    - /api/customer/{id}/shares
+    tables:
+    - biz_customer
+    - biz_contact
+    - biz_customer_log
+    - biz_customer_event
+    - biz_customer_indicator
+    - biz_customer_stage_amount
+    - biz_customer_share
+    - biz_invoice
+    - biz_payment
+  CUST-04:
+    features:
+    - customer.finance
+    - customer.indicator
+    - customer.relationship
+    api:
+    - /api/customer/{id}/stage-amounts
+    - /api/customer/{id}/indicator
+    - /api/customer/{id}/relationship
+    - /api/customer/{id}/invoices
+    - /api/customer/{id}/payments
+    tables:
+    - biz_customer_stage_amount
+    - biz_customer_indicator
+    - biz_invoice
+    - biz_payment
+    - biz_customer
+  CUST-05:
+    features:
+    - customer.edit
+    - customer.fieldPermission
+    api:
+    - /api/customer/{id}
+    - /api/customer/{id}/full
+    - /api/customer/{id}/archive
+    - /api/customer/{id}/restore
+    tables:
+    - biz_customer
+    - biz_customer_event
+  CUST-06:
+    features:
+    - customer.transfer
+    - approval.submit
+    - approval.list
+    api:
+    - /api/approval/submit
+    - /api/approval/list
+    - /api/approval/{id}
+    tables:
+    - biz_customer
+    - biz_customer_transfer
+    - biz_approval
+    - biz_approval_node
+  CUST-07:
+    features:
+    - customer.share
+    - customer.detail
+    api:
+    - /api/customer/{id}/shares
+    - /api/customer/{id}/shares/{userId}
+    tables:
+    - biz_customer_share
+  CUST-08:
+    features:
+    - customer.release
+    - sea.list
+    api:
+    - /api/customer/{id}/release
+    - /api/sea/list
+    tables:
+    - biz_customer
+    - biz_customer_event
+    - biz_sea_pool
+  CUST-09:
+    features:
+    - customer.import
+    - customer.export
+    - customer.list
+    api:
+    - /api/customer/import
+    - /api/customer/import/template
+    - /api/customer/export
+    tables:
+    - biz_customer
+    - biz_customer_event
+    - biz_contact
+  TASK-01:
+    features:
+    - task.view
+    - task.manage
+    api:
+    - /api/task/list
+    - /api/task/
+    - /api/task/{id}
+    tables:
+    - biz_task
+  TASK-02:
+    features:
+    - task.manage
+    - task.view
+    api:
+    - /api/task/{id}
+    - /api/task/{id}/complete
+    - /api/task/{id}/cancel
+    - /api/task/{id}/transfer
+    tables:
+    - biz_task
+  FILE-01:
+    features:
+    - file.upload
+    - file.folderManage
+    api:
+    - /api/file/upload
+    - /api/file/upload-ticket
+    - /api/file/upload/h5
+    - /api/file/chunk/init
+    - /api/file/chunk/{uploadId}
+    - /api/file/chunk/{uploadId}/complete
+    tables:
+    - biz_file
+    - biz_file_folder
+    - biz_upload_session
+  FILE-02:
+    features:
+    - file.list
+    - file.download
+    - file.textView
+    api:
+    - /api/file/list
+    - /api/file/shared-to-me
+    - /api/file/{id}/preview
+    - /api/file/download/{id}
+    - /api/file/download-token
+    - /api/file/download/**
+    - /api/file/download/public/**
+    - /api/file/batch-download
+    tables:
+    - biz_file
+    - biz_file_folder
+    - biz_file_grant
+    - biz_file_share
+  FILE-03:
+    features:
+    - file.share
+    - file.replace
+    - file.delete
+    - system.recycle
+    api:
+    - /api/file/{id}/share
+    - /api/file/{id}/replace
+    - /api/file/{id}
+    - /api/file/batch-delete
+    - /api/file/recycle/files
+    - /api/file/recycle/files/{id}/restore
+    - /api/file/recycle/files/{id}/purge
+    - /api/file/recycle/folders
+    - /api/file/recycle/folders/{id}/restore
+    - /api/file/recycle/folders/{id}/purge
+    - /api/file/{id}/versions
+    - /api/file/{id}/versions/{versionNo}/rollback
+    tables:
+    - biz_file
+    - biz_file_version
+    - biz_file_share
+    - biz_recycle_bin
+  FILE-04:
+    features:
+    - file.folderManage
+    - file.permConfig
+    - file.upload
+    api:
+    - /api/file/folders
+    - /api/file/folders/acl-roles
+    - /api/file/folders/type-defaults
+    - /api/file/folders/type-defaults/{id}
+    - /api/file/folders/type-defaults/{id}/renew
+    - /api/file/folders/{id}/downloadable
+    - /api/file/folders/{id}/permissions
+    - /api/file/grants/
+    - /api/file/grants/{id}
+    - /api/file/storage
+    - /api/file/storage/apply-info
+    tables:
+    - biz_file_folder
+    - biz_folder_acl
+    - biz_folder_type_default
+    - biz_file_grant
+    - biz_file_permission
+  INC-01:
+    features:
+    - incentive.upload
+    - incentive.index
+    api:
+    - /api/incentive/records
+    - /api/incentive/categories
+    - /api/incentive/users
+    - /api/incentive/customer-records
+    tables:
+    - biz_incentive_record
+    - biz_incentive_category
+    - biz_file
+  INC-02:
+    features:
+    - incentive.search
+    - incentive.markRead
+    - incentive.customerDetail
+    api:
+    - /api/incentive/records
+    - /api/incentive/customer-records
+    - /api/incentive/records/{id}
+    - /api/incentive/records/{id}/read
+    - /api/incentive/categories
+    tables:
+    - biz_incentive_record
+    - biz_incentive_read
+    - biz_incentive_permission
+    - biz_incentive_grant
+  INC-03:
+    features:
+    - incentive.stats
+    - incentive.readStats
+    - incentive.readRanking
+    - incentive.personRank
+    api:
+    - /api/incentive/category-stats
+    - /api/incentive/ranking
+    - /api/incentive/read-ranking
+    - /api/incentive/read-stats
+    - /api/incentive/scoreboard
+    - /api/incentive/score/customer/{customerId}
+    tables:
+    - biz_incentive_record
+    - biz_incentive_read
+    - biz_incentive_category
+  INC-04:
+    features:
+    - incentive.recordEdit
+    - incentive.recordDelete
+    api:
+    - /api/incentive/records/{id}
+    - /api/incentive/records/{id}/remove-file
+    tables:
+    - biz_incentive_record
+    - biz_incentive_read
+    - biz_file
+  REM-01:
+    features:
+    - reminder.list
+    - reminder.notification
+    api:
+    - /api/reminder/list
+    - /api/reminder/pending-count
+    - /api/reminder/expiring-list
+    tables:
+    - biz_reminder
+  REM-02:
+    features:
+    - reminder.process
+    api:
+    - /api/reminder/{id}
+    - /api/reminder/{id}/process
+    tables:
+    - biz_reminder
+  REM-03:
+    features:
+    - reminder.expiring
+    - reminder.notification
+    api:
+    - /api/reminder/ensure-expiring
+    - /api/reminder/expiring-list
+    - /api/system/task/check-expire
+    tables:
+    - biz_reminder
+    - biz_customer
+  APR-01:
+    features:
+    - approval.submit
+    api:
+    - /api/approval/submit
+    tables:
+    - biz_approval
+    - biz_approval_node
+    - biz_approval_flow
+    - biz_approval_config
+  APR-02:
+    features:
+    - approval.list
+    - approval.detail
+    api:
+    - /api/approval/list
+    - /api/approval/{id}
+    - /api/approval/statistics
+    tables:
+    - biz_approval
+    - biz_approval_node
+  APR-03:
+    features:
+    - approval.approve
+    api:
+    - /api/approval/{id}/approve
+    tables:
+    - biz_approval
+    - biz_approval_node
+  APR-04:
+    features:
+    - approval.reject
+    - approval.approve
+    api:
+    - /api/approval/{id}/reject
+    - /api/approval/{id}/nodes/{nodeId}/transfer
+    - /api/system/task/check-expire
+    tables:
+    - biz_approval
+    - biz_approval_node
+  APR-05:
+    features:
+    - approval.list
+    - approval.detail
+    api:
+    - /api/approval/list
+    - /api/approval/statistics
+    - /api/reminder/pending-count
+    tables:
+    - biz_approval
+    - biz_approval_node
+  SEA-01:
+    features:
+    - sea.list
+    - sea.claim
+    api:
+    - /api/sea/list
+    - /api/sea/claim-records
+    - /api/approval/submit
+    tables:
+    - biz_sea_pool
+    - biz_sea_config
+  SEA-02:
+    features:
+    - customer.release
+    - sea.list
+    api:
+    - /api/customer/{id}/release
+    - /api/sea/list
+    tables:
+    - biz_customer
+    - biz_customer_event
+    - biz_sea_pool
+  SEA-03:
+    features:
+    - sea.config
+    - sea.edit
+    - sea.import
+    - sea.delete
+    api:
+    - /api/sea/configs
+    - /api/sea/configs/visible
+    - /api/sea/configs/{id}
+    - /api/sea/org-tree
+    - /api/sea/import
+    - /api/sea/pool/{id}
+    tables:
+    - biz_sea_config
+    - biz_sea_config_region
+    - biz_sea_config_scope
+    - biz_sea_pool
+  STAT-01:
+    features:
+    - statistics.dashboard
+    api:
+    - /api/statistics/dashboard
+    - /api/statistics/analysis
+    - /api/statistics/daily-stats
+    - /api/statistics/weekly-stats
+    - /api/statistics/team-activities
+    tables:
+    - biz_customer
+    - biz_customer_stage_amount
+    - biz_invoice
+    - biz_reminder
+  STAT-02:
+    features:
+    - statistics.customerRankings
+    api:
+    - /api/statistics/customer-rankings
+    tables:
+    - biz_customer
+    - biz_incentive_record
+    - biz_customer_indicator
+  STAT-03:
+    features:
+    - customer.indicator
+    - statistics.customerRankings
+    api:
+    - /api/statistics/indicator-stats
+    - /api/statistics/customer-rankings
+    tables:
+    - biz_customer_indicator
+    - biz_customer
+    - biz_customer_stage_amount
+  SCORE-01:
+    features:
+    - score.entry
+    api:
+    - /api/score/entries/batch
+    - /api/score/grid
+    - /api/score/items
+    - /api/score/items/{id}
+    tables:
+    - biz_score_entry
+    - biz_score_item
+    - biz_score_participant
+  SCORE-02:
+    features:
+    - score.ranking
+    api:
+    - /api/score/ranking
+    - /api/score/ranking/dept-members
+    - /api/score/ranking/stats
+    - /api/score/export/grid
+    tables:
+    - biz_score_entry
+    - biz_score_item
+  SYS-01:
+    features:
+    - system.user
+    api:
+    - /api/system/users/
+    - /api/system/users/{id}
+    - /api/system/users/change-password
+    - /api/system/users/{id}/reset-password
+    tables:
+    - sys_user
+    - sys_user_role
+    - sys_user_org
+    - sys_user_position
+    - sys_role
+    - sys_dept
+  SYS-02:
+    features:
+    - system.role
+    - system.permissionMeta
+    api:
+    - /api/system/roles/
+    - /api/system/roles/{id}
+    - /api/system/roles/{id}/orgs
+    - /api/system/perm-center/meta
+    - /api/system/perm-center/preview
+    - /api/system/perm-scopes/{roleCode}
+    tables:
+    - sys_role
+    - sys_role_menu
+    - sys_role_org
+    - sys_role_rule
+    - sys_perm_grant
+    - sys_permission_meta
+  SYS-03:
+    features:
+    - system.dept
+    - system.group
+    api:
+    - /api/system/depts/
+    - /api/system/depts/tree
+    - /api/system/depts/{id}
+    - /api/system/depts/{deptId}/admins
+    - /api/system/groups/
+    - /api/system/groups/{id}
+    tables:
+    - sys_dept
+    - sys_org_closure
+    - sys_org_admin
+    - sys_group
+    - sys_legal_entity
+  SYS-04:
+    features:
+    - system.position
+    - system.rule
+    api:
+    - /api/system/positions/
+    - /api/system/positions/{id}
+    - /api/system/positions/{positionId}/rules
+    - /api/system/rules/
+    - /api/system/rules/{id}
+    - /api/system/rule-versions/
+    tables:
+    - sys_position
+    - sys_position_role
+    - sys_position_rule
+    - sys_permission_rule
+    - sys_rule_version
+  SYS-05:
+    features:
+    - system.config
+    - system.log
+    api:
+    - /api/system/configs/
+    - /api/system/logs/
+    - /api/system/logs/counts
+    - /api/system/audit-logs/
+    tables:
+    - sys_config
+    - sys_log
+    - sys_audit_log
+  SYS-06:
+    features:
+    - system.recycle
+    api:
+    - /api/system/recycle/customers
+    - /api/system/recycle/users
+    - /api/system/recycle/files
+    - /api/system/recycle/folders
+    - /api/system/recycle/incentives
+    - /api/system/recycle/reminders
+    - /api/system/recycle/tasks
+    - /api/system/recycle/books
+    tables:
+    - biz_recycle_bin
+    - biz_recycle_export
+  FAB-01:
+    features:
+    - fabushi.browse
+    - fabushi.section
+    api:
+    - /api/fabushi/books/
+    - /api/fabushi/books/{id}
+    - /api/fabushi/books/{bookId}/sections/
+    - /api/fabushi/books/{bookId}/sections/self
+    tables:
+    - biz_fabushi_book
+    - biz_fabushi_section
+  FAB-02:
+    features:
+    - fabushi.reading
+    api:
+    - /api/fabushi/shelf
+    - /api/fabushi/shelf/batch
+    - /api/fabushi/shelf/groups
+    - /api/fabushi/progress/{bookId}
+    - /api/fabushi/reads/mark
+    - /api/fabushi/reads/today
+    - /api/fabushi/bookmarks/
+    - /api/fabushi/records
+    - /api/fabushi/settings
+    - /api/fabushi/reader-ticket
+    tables:
+    - biz_fabushi_shelf
+    - biz_fabushi_shelf_group
+    - biz_fabushi_reading_progress
+    - biz_fabushi_bookmark
+    - biz_fabushi_read_status
+    - biz_fabushi_user_setting
+  FAB-03:
+    features:
+    - fabushi.create
+    - fabushi.attachment
+    api:
+    - /api/fabushi/posts/
+    - /api/fabushi/posts/{id}/attachments
+    - /api/fabushi/upload-ticket
+    - /api/fabushi/upload/h5
+    tables:
+    - biz_fabushi_post
+    - biz_fabushi_post_attachment
+    - biz_file
+  FAB-04:
+    features:
+    - fabushi.feed
+    - fabushi.community
+    api:
+    - /api/fabushi/posts/
+    - /api/fabushi/posts/{id}
+    - /api/fabushi/posts/{id}/comments
+    - /api/fabushi/posts/{id}/like
+    - /api/fabushi/posts/{id}/recitations/
+    - /api/fabushi/reads/mark
+    tables:
+    - biz_fabushi_post
+    - biz_fabushi_comment
+    - biz_fabushi_like
+    - biz_fabushi_recitation
+    - biz_fabushi_read_status
+  FAB-05:
+    features:
+    - fabushi.bookManage
+    - fabushi.contentManage
+    api:
+    - /api/fabushi/books/pending
+    - /api/fabushi/books/{id}/approve
+    - /api/fabushi/books/{id}/reject
+    - /api/fabushi/books/{id}/disable
+    - /api/fabushi/posts/{id}/offline
+    - /api/fabushi/posts/{id}/restore
+    - /api/fabushi/posts/{id}/restore-deleted
+    tables:
+    - biz_fabushi_book
+    - biz_fabushi_post
+    - biz_fabushi_section
+  FAB-06:
+    features:
+    - fabushi.stats
+    - fabushi.reading
+    api:
+    - /api/fabushi/stats/dashboard
+    - /api/fabushi/stats/personal
+    - /api/fabushi/stats/team
+    - /api/fabushi/stats/monthly
+    - /api/fabushi/stats/export
+    - /api/fabushi/stats/monthly/export
+    - /api/fabushi/awaken/status
+    tables:
+    - biz_fabushi_read_status
+    - biz_fabushi_reading_progress
+    - biz_fabushi_post
+    - biz_fabushi_shelf
+  PROF-01:
+    features:
+    - app.launcher
+    api:
+    - /api/auth/info
+    tables:
+    - sys_menu
+    - sys_resource
+  PROF-02:
+    features:
+    - auth.profile
+    - auth.feedback
+    - auth.wechatBinding
+    - auth.legalDocs
+    api:
+    - /api/auth/info
+    - /api/system/users/change-password
+    - /api/auth/logout
+    tables:
+    - sys_user
+    - sys_token_blacklist
+  PROF-03:
+    features:
+    - profile.diagnostic
+    - auth.currentUser
+    api:
+    - /api/auth/info
+    - /api/auth/permission-explain
+    - /api/auth/perm-epoch
+    tables:
+    - sys_user
+    - sys_perm_grant
+    - sys_perm_epoch
+  PERM-01:
+    features:
+    - system.role
+    - system.user
+    - system.permissionMeta
+    - auth.currentUser
+    api:
+    - /api/system/roles/
+    - /api/system/users/
+    - /api/system/perm-center/meta
+    - /api/system/perm-center/preview
+    - /api/system/perm-scopes/{roleCode}
+    - /api/auth/info
+    - /api/auth/perm-epoch
+    - /api/auth/ws-ticket
+    tables:
+    - sys_role
+    - sys_perm_grant
+    - sys_perm_epoch
+    - sys_user_role
+    - sys_role_org
+    - sys_scope_type
+    - perm_scope_org
+    - perm_scope_field
+    - role_perm_scope
+  PERM-02:
+    features:
+    - customer.list
+    - approval.list
+    - statistics.dashboard
+    api:
+    - /api/customer/list
+    - /api/approval/list
+    - /api/statistics/dashboard
+    - /api/file/list
+    - /api/reminder/list
+    tables:
+    - role_perm_scope
+    - perm_scope_org
+    - perm_scope_field
+    - sys_perm_grant

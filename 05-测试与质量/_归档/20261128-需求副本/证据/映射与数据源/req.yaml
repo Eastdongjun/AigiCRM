@@ -1,0 +1,2573 @@
+version: 3
+requirements:
+- id: REQ-AIGICRM-requirements-S01
+  title: 1. 业务背景
+  heading: 1. 业务背景
+  source: docs/REQUIREMENTS.md#1. 业务背景
+  text: '艾志(南京)环保管接技术股份有限公司销售体系(山西/河北/内蒙古三办事处)的客户资源与激励管理。核心诉求:
+
+    - 客户资源公司化:负责人制+保护期+公海回收,防客户随人走;
+
+    - 四项服务的佐证化管理:成熟创新/突破开拓/铺垫宣传/新建改建扩建大修,记录带安装前/中/后文件佐证,分享制传阅;
+
+    - 三端一致:PC(Web)与微信小程序共用后端/账号/权限/数据,仅界面形态不同;
+
+    - 集团多租户隔离(fail-closed:无归属=不可见)。**【部署形态裁决 2026-10-04:单集团——当前及可预见期仅一个集团(主体:艾志南京),org 默认落主集团组织 1 是正确行为;跨集团相关能力(转移跨集团拦截/集团切换/第二集团引入时的 org 兜底重评)为架构预留,非本期需求】**'
+  text_hash: sha256:05f083c8bc172da0c0e06414f842ea83e75719d1f759a6189f39964b00359c07
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-requirements-S02
+  title: 2. 角色与授权体系
+  heading: 2. 角色与授权体系
+  source: docs/REQUIREMENTS.md#2. 角色与授权体系
+  text: '| 角色 | 语义 | 数据范围默认 |
+
+    | --- | --- | --- |
+
+    | admin(系统管理员) | 平台超管,豁免租户/集团边界 | all |
+
+    | 0 销售总监 | 业务管理 | custom(自定义组织集) |
+
+    | 05 行政 | 行政管理(持系统用户管理等敏感码) | office |
+
+    | 06 销售员 | 一线 | team |
+
+    叠加三条独立授权轴:①用户级数据范围 override;②组织管理员 orgAdmin(按组织管人,**不可操作 admin 账号**);③激励授权面板(按人四开关:查看分享/查看全部/编辑/删除他人记录)。新角色可经角色管理自建。'
+  text_hash: sha256:a34a1c2b2e9cb26a7f619ae69af075cf56686c889b8841397e49d193175c38b4
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-requirements-S03
+  title: 3. 功能全景(按模块,详见 manifest 逐条)
+  heading: 3. 功能全景(按模块,详见 manifest 逐条)
+  source: docs/REQUIREMENTS.md#3. 功能全景(按模块,详见 manifest 逐条)
+  text: '- **客户**:增删改查/高级筛选/导入导出;详情含联系人/财务/跟进/时间线/六项指标/客情评分;转移(审批制)/分享(即时)/释放入海。
+
+    - **待办任务**:本人任务列表/统计,管理方创建/完成/取消;工作台角标联动。
+
+    - **文件中心**:文件夹树+ACL;上传/替换/删除/分享;按人 10GB 配额;匿名公开下载通道(仅静态资源)。
+
+    - **激励(四项服务)**:分类树浏览/上传佐证/查询(分享制)/已读跟踪/统计三视图(统计表/客户排行/个人排行)/阅读统计与排行榜;记录编辑/删除按授权面板。
+
+    - **提醒**:六类(到期/开票超期/从未开票/三类分享);到期提醒每日物化跟进。
+
+    - **审批**:捞取/延期/转移/配额四类动作;配置流(串行阶段/或签会签)优先,兜底角色+直属领导。
+
+    - **公海**:按办事处配置池;释放/捞取(审批+原子锁)/池删除/池配置(PC)。
+
+    - **统计**:工作台仪表盘/统计页/积分排行页(客户排行三类口径)/指标页。
+
+    - **积分**:积分项定义/批量录入(Excel)/网格/公司级排行(**与激励分是两套体系**)。
+
+    - **法布施**:我的觉醒三板块(每日诵读/每日随施/再读一本)+认知广场三分区与按书下钻+朋友圈式发布(三类通道)+书架管理(想读/在读/已读完/置顶/分组)+PDF 阅读器(逐页进度/版式/书签)+复诵+统计看板;共读活动已下线(2026-11-22 裁决);详见 [manifest](unified-feature-manifest.md) 与 [业务完整性清单](fabushi-business-completeness-20261117.md)。
+
+    - **系统管理**:用户/角色/岗位/组织/配置/字典/日志(均 PC)。'
+  text_hash: sha256:087092ae4ab9dfd105ff417068f62dc5e47b3ae8f1705504067e981c1ba51c5a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-requirements-S04
+  title: 4. 业务流程索引(business/ 逐篇)
+  heading: 4. 业务流程索引(business/ 逐篇)
+  source: docs/REQUIREMENTS.md#4. 业务流程索引(business/ 逐篇)
+  text: '| 领域 | 一句话流程 | 文档 |
+
+    | --- | --- | --- |
+
+    | 客户生命周期 | 创建→保护期(360天,开票滚动)→临期(30天)→到期→公海→捞取/转移/归档 | [customer-lifecycle.md](business/customer-lifecycle.md) |
+
+    | 审批 | 提交(取号/定节点)→串行阶段或签会签→通过执行四类动作 | [approval.md](business/approval.md) |
+
+    | 激励与分享 | 上传带佐证→分享制传阅→已读跟踪→三视图排行 | [incentive.md](business/incentive.md) |
+
+    | 提醒 | 凌晨物化+admin 手动补→pending 跟进→processed→次日循环 | [reminder.md](business/reminder.md) |
+
+    | 数据范围 | 五档范围×集团推导×模块细化;三类下拉分工 | [visibility.md](business/visibility.md) |
+
+    | 认证会话 | 限流登录→JWT(jti 拉黑)→集团切换重签→找回密码三步 | [security-auth.md](business/security-auth.md) |
+
+    | 文件中心 | ACL 授权→上传(配额差额计扣)→分享/下载 | [file-center.md](business/file-center.md) |
+
+    | 积分 | 定义积分项→按期批量录入→公司级排行 | [score.md](business/score.md) |
+
+    | 任务 | 创建/指派→pending→完成/取消;超期筛选 | [task.md](business/task.md) |
+
+    | 财务 | 开票/回款记录→最近开票日驱动保护期→开票类提醒 | [finance.md](business/finance.md) |
+
+    | 系统管理 | admin/orgAdmin 双轨管人;角色勾选即时生效 | [system-admin.md](business/system-admin.md) |'
+  text_hash: sha256:9fb78cc7d1600aa392a0884360a1add6215fab630461ed96aa310c017e6e2275
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-requirements-S05
+  title: 5. 关键规则数值(生产现值,2026-11-02 口径批更新)
+  heading: 5. 关键规则数值(生产现值,2026-11-02 口径批更新)
+  source: docs/REQUIREMENTS.md#5. 关键规则数值(生产现值,2026-11-02 口径批更新)
+  text: 保护期 365 天(一年) / **捞取后短保护 180 天** / 临期窗口 30 天 / 延期一次 +365 天 / 开票超期 365 天 / 从未开票宽限 365 天(基准=注册日) / 登录限流 5 次(用户名)·20 次(IP)·锁 15 分钟 / 文件配额 10GB 每人 / 审批直属领导向上最多 5 层 / team 范围深度 ≤5。到期公式=三线取最晚(建档+365/开票+365/捞取+180)+累计延期,详见 [business/customer-lifecycle.md](business/customer-lifecycle.md) §3。完整表见 [business/README.md](business/README.md)。
+  text_hash: sha256:9c7f092529c925f634091122bd76932b2b40475d89bdeb8a3e608f17a2d0d178
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-requirements-S06
+  title: 6. 未决事项(截至 2026-09-24 晚)
+  heading: 6. 未决事项(截至 2026-09-24 晚)
+  source: docs/REQUIREMENTS.md#6. 未决事项(截至 2026-09-24 晚)
+  text: '> GPT 二轮整改清单(50 项)已并入台账:[REMEDIATION-20260924.md](REMEDIATION-20260924.md)——已上线 5 项/已裁决关闭 2 项/已验证无需改 2 项(P0-009 公开下载三重防线+匿名探针、P1-022 停用会话每请求校验+行为实证)/已修正 1 项(score 权限文档)。
+
+    | 事项 | 状态 |
+
+    | --- | --- |
+
+    | 菜单-权限码 1:1 治理(2026-11-12 T5 台账) | **契约已上(check-menu-code-uniqueness)**;存量多页面行白名单=有意多路由(statistics/score/customer/incentive/sea/file:view/fabushi:view)+隐藏字典行(system:user/dept:view)+时序重登记(system:log:view);**待产品裁决: system:config:view 3 页面行(配置组/字典/系统设置)是否合并**——功能歧义型真违例;2/3 混合(customer:add/incentive:stats:view/fabushi:view)历史形态保留; fabushi:view 为 2026-11-16 PC 社区页(内容流/书目浏览)+既有按钮行同码多路由 |
+
+    | 工作台菜单行 permission 恢复(任务卡T5.1默认恢复码) | **不采纳,已有用户裁决(2026-11-12 裁决A)**: dashboard:view 退役、菜单行 permission=NULL=菜单可见性与发码解耦, 路由守卫单键 statistics:view, 行政补绑已落地(design.md 已知问题#1) |
+
+    | 系统设置入口码 vs 页内接口码(2026-11-12 T6 台账) | **pane 级已门控**(PermCenter: 功能与范围=system:menu:view/公海池=sea:config:view/文件权限=file:acl:manage, 无码藏入口+默认域回退预览; 403 文案=PermissionHintService 自动按注解码);**待产品裁决: 入口路由码 system:config:view 是否并集放行(勾了 sea:config:view 但无入口码仍进不了系统设置页)**与日志页签拆出独立入口——涉及菜单语义不擅动 |
+
+    | T10 底座收敛台账(2026-11-12) | ①dataScopeOverride **非死路不删**(SysUserService:393/453 活调用——用户表单→validate→落库链路完整, D9"疑似死路"判断不成立) ②码↔范围键映射已双源契约锁(check-perm-scope-targets-parity, 12 对一致), **生成化(scope-targets.json)挂账待后续** ③退役码(dashboard:view/ranking:customer:view)字典重生成=**BLOCKED**(本机禁连库, 待生产部署后跑 gen-permission-dict.sh) ④新角色 file 默认档=self/OWNER 保守档已实现(T10.4), 若产品要"本部门"口径另令调整 |
+
+    | Go-Live 验收台账(2026-11-12 凌晨, 承接交付方方案) | 逐项核查后处置: B1 工作区冻结✅(0 项, HEAD 可冻结); B2 CI 接线已修(upload-artifact+四路径前缀+osv 假绿, **推送后首跑 CI 见真章**); B3 勾选不生效✅(T0-T10 全链, 28 用例行为矩阵); B5 性能基线已落盘(check-prod-perf rc=0 首页 117ms+安全头全过; k6 全量压测**待环境**, 引用 11-11 性能体检结论=系统无真实性能问题); B6 空库重放 artifact 已落(runs/golive-20261112/evidence/, rc=0); B7 MP 缺页(任务/学分/激励统计族)**待产品裁决: 补齐或登记 PC-only**; B4 Sonar 待 SONAR_TOKEN(用户动作)+覆盖率 57.4% 与 auth/score 补测计划待排; B8 矩阵 28 用例九模块✅+Playwright 5 主链 E2E 待排。**有条件放行项清单**: 覆盖率 57%/a11y 缺口/大服务类(CustomerService 2476 行)/死配置 19 组(A 步待令)/system:config:view 3 行(待裁决)/统计客户双 key(业务分层有意)——各需书面豁免+修复计划 |
+
+    | Go-Live 二轮复核处置(2026-11-12) | **P0 已修**: ①CI 三处(boot-smoke 补 setup-java@4 temurin21/empty-db-replay 断言码路径补前缀/新增 contracts job 把 168+ 契约纳入 quality-gate 汇总) ②**四契约负例自证补真**(check-file-perms-view=沙箱回退单词门控/check-menu-code-uniqueness=递归实例内存摘白名单 system:user:view/check-perm-scope-targets-parity=沙箱删 sea:view 映射/check-permission-config-consumption=变异改"全锚剥离"修 2→2 失效)——四者正例 rc=0/负例 rc=1, 证据=runs/golive-20261112/evidence/contract-negative-proof.log ③覆盖率固定产出=scripts/gen-coverage.sh(56.9%/分支 36.4%, 证据 coverage-report.log)。**交付物边界声明**: 仓库根 32 项未提交(00-项目管理原型/out/.workbuddy-ai)非交付代码, 交付物=02-迭代源代码/+.github/; 证据包根=~/东来/Agent/00-管理/项目执行/802fad80-*/runs/golive-20261112/evidence/(空库重放/性能基线/负例自证/覆盖率四件)。**仍待**: push 后 CI 首跑日志/UAT/备份恢复演练/可观测端点裁决/Sonar token/MP 缺页 |
+
+    | 外部审计 P0 处置(2026-11-12 SJ-AUDIT-01) | **P0-1 CRITICAL 已修**: assertDeletable 补 biz_customer_stage_amount 现行载体(legacy invoice/payment 对新建客户恒空致"有票款拒删"失效; 与 RecycleService 两口一致)+负例 delete_withStageAmountsOnly_rejected。**P0-2 HIGH 已修**: 休眠端点 GET /api/customer/rankings 整体退役(controller 端点+customerRankings 三段 SQL+groupCondition 死代码+PR-22 用例, 双端零引用; 现行入口=statistics/customer-rankings applyDataScope 收口)。**P0-3 已修**: Boot 4.1.0→4.1.2(Tomcat 11.0.27/Spring 7.0.10/netty 4.2.19)+jackson2-bom 2.21.7+jackson3 3.1.7+**传递依赖四覆盖(okhttp 4.12.0/okio 3.6.0/commons-compress 1.26.0/commons-io 2.14.0, mvn 992/992)**。**P0-4 裁决**: follow-redirects 3 High=axios Node 传输层依赖, 浏览器 bundle 不含(vite 打包纯 SPA); axios 升 1.21.1 被 npm 10.9.8 arborist bug(edgesOut null)阻断——**ACCEPTED+台账跟踪**, npm 修复后升级; @vue/server-renderer(无 SSR 暴露)/source-map-js(仅构建链)同类; CI npm audit 改带理由 allowlist 判级(未裁决项仍红); **osv 五跑实测两项 fixed=--(上游无修复版)**: bcprov-jdk15on 1.70(GHSA-wjxj 5.5)/ini4j 0.5.4(GHSA-jr6h 7.5)——ACCEPTED+跟踪上游。**P0-5 Sonar 待用户 token;
+    P0-6 三修复已落库** |
+
+    | 行政(05)是否放开 statistics:view / task:view | **部分销账(2026-11-12 裁决A"给全")**: 行政已补绑 statistics 三菜单; task:view 仍待裁决(现况未绑) |
+
+    | 统计页客情/指标排行是否与激励同口径(公司级) | 待裁决;现况=G2 客户可见范围,矩阵回归钉住 |
+
+    | 提醒管理页取数并发化(6 请求 4 段串行+N+1) | **主体已实施(a4077ef1,2026-10-05)**:后端 N+1 批量化+串行段并发化、前端段内并发;残留=前端段间串行与 6 请求数,当前数据量无感知,聚合端点留作 V2(2026-10-08 更新) |
+
+    | 小程序 1.0.2 上传 | 已过时销账:当前 1.0.33(2026-11-02),上传通道正常,版本演进见 mp 后台 |
+
+    | 小程序正式发布最后一公里 | 用户在 mp 后台设体验版/提审;提审前确认合法域名含 https://www.aigicrm.com + **web-view 业务域名已配 www.aigicrm.com(2026-11-02 手机文件上传依赖)** |
+
+    | customer.adjust.days(180)确切用途 | **已核实销账(2026-11-02 用户裁决B)**:捞取后短保护期天数(捞取线=捞取日+180);原"调整日"展示字段同步改造为"捞取到期日" |
+
+    | org=1 静默兜底 | **已裁决(2026-10-04):单集团部署,维持现状**——默认落主集团即正确行为,不改 |
+
+    | 佐证文件槽去留(无书面需求出处,绑定计分公式) | 待裁;建议补记为正式需求 |
+
+    | 回填票路线维持 or 切"独立基准字段"(GPT 建议) | 建议维持(切换成本>收益) |
+
+    | **合同/合约模块** | **已裁决(2026-10-08 用户):不需要,不做**——系统无合同实体/接口/页面,E2E 业务链=客户→跟进→开票→回款→激励→提醒,以此为准;需求侧如出现"合同"字样均不构成待建项 |
+
+    | 两份英文 todolist 合并勾销 / PR24 csv 归档 / manifest 纳入新鲜度门禁 | 已提出方案,待令 |'
+  text_hash: sha256:3ea77e586fc60501a7bcf54bc0a9c1b115f586867dff3e380026af8c6f786c6f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 6
+  kind: non-functional
+- id: REQ-AIGICRM-requirements-S07
+  title: 7. 文档地图与维护规则
+  heading: 7. 文档地图与维护规则
+  source: docs/REQUIREMENTS.md#7. 文档地图与维护规则
+  text: '```
+
+    本册 REQUIREMENTS.md          需求收拢入口(背景/角色/全景/索引/未决)
+
+    ├─ unified-feature-manifest.md 功能+权限清单层(唯一真源,中文)
+
+    ├─ business/README.md          流程层索引+数值速查
+
+    │   └─ 11 篇领域文档            每篇含代码来源锚点
+
+    ├─ function-permission-matrix.md 权限矩阵专题(英文,09-15)
+
+    ├─ api/ database/ permission/   脚本自动生成(勿手改,重跑生成)
+
+    └─ system-functional-blueprint.md 历史英文总册(留档)
+
+    ```
+
+    **维护规则**:功能交付若涉及数据/接口/权限/业务规则,必须同步更新 manifest 对应行与 business/ 对应篇(交付门禁);自动生成类重跑脚本;新增需求先在本册登记 feature key 与流程归属,再动代码。'
+  text_hash: sha256:2f8354c3a0902f1671e78a02b3bfb4775a86db691015379f71b3c1090a412b9f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/REQUIREMENTS.md
+  hints: []
+  section_no: 7
+  kind: non-functional
+- id: REQ-AIGICRM-approval-S01
+  title: 1. 单据模型
+  heading: 1. 单据模型
+  source: docs/business/approval.md#1. 单据模型
+  text: '- 单号 `P{年份}-NNN`(按租户分组取号,如 P2026-079)。
+
+    - 状态机:`reviewing(审批中) → approved / rejected`;节点实例状态 `pending / waiting / ...`。
+
+    - 单据携带:`applicant_id`、`customer_id`、`action_after_approve`(通过后动作)、`extra_data`(动作参数 JSON)。
+
+    - **类型白名单(D1=A 2026-10-18)**:`claim / transfer / extend / storage`,提交入口未知类型一律 400,不落无法执行的脏单。'
+  text_hash: sha256:2997a0047406de915d10b40b819697a41ae3494e4eea9e06fb38effd3fe08b4a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: &id001
+  - 审批
+  - 客户
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-approval-S02
+  title: 2. 审批流解析(提交时定节点)
+  heading: 2. 审批流解析(提交时定节点)
+  source: docs/business/approval.md#2. 审批流解析(提交时定节点)
+  text: '1. **优先走配置流** `biz_approval_config`(flow_type 匹配、status=1):多行=**串行阶段**,首阶段节点 pending、后续 waiting;阶段内支持**或签/会签**(signMode 落节点)。
+
+    2. 无配置时走**兜底流** `biz_approval_flow`:按角色+**直属领导**(沿部门树向上找 leader,最多 5 层防循环)。
+
+    3. **配置了流程但解析不出任何有效审批人 → 拒绝提交并回滚**(PR-03:不产生无人可办的"审批中"假成功单据)。'
+  text_hash: sha256:aae00365cb59a3ade5639e5ba5111dd150f733d0bcc34467af5029153b3e6a39
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-approval-S03
+  title: 3. 审批人操作
+  heading: 3. 审批人操作
+  source: docs/business/approval.md#3. 审批人操作
+  text: '- 批准 `approval:approve` / 驳回 `approval:reject`:仅当前节点审批人可操作。
+
+    - 节点转交 `transferNode`:**仅 admin**;终态单据不可转交。'
+  text_hash: sha256:d5b55026ab3eb741545d17f985b29088aa612f4e5701720b4c9402f63cca2985
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-approval-S04
+  title: 4. 审批通过后的执行动作(applyApprovalAction)
+  heading: 4. 审批通过后的执行动作(applyApprovalAction)
+  source: docs/business/approval.md#4. 审批通过后的执行动作(applyApprovalAction)
+  text: '| 类型 | 动作 | 关键规则 |
+
+    | --- | --- | --- |
+
+    | `claim` 公海捞取 | `completeClaim` 按 customerId 定位池内行 | 提交时已原子锁池行;执行时客户已删会产生悬挂回写保护 |
+
+    | `extend` 保护期延期 | 累加 `customer.extend.days` 并按唯一公式重算到期日 | 见 [customer-lifecycle.md](customer-lifecycle.md) §4 |
+
+    | `transfer` 客户转移 | owner/部门/转移日落库 | 双重校验(提交时+执行时):接收人在册/启用/未删+同集团,admin 豁免;解析失败显式报错随事务回滚,不静默成功 |
+
+    | `storage` 存储配额 | `SysUserService.applyStorageQuota` 调整申请人配额 | 锁申请人行重读当前配额,只升不降+上限复核;extraData=`{quota:new, oldQuota:old, reason}`;并发导致 new<=current 时明确拒绝并回滚 |'
+  text_hash: sha256:7fe28634c7993894176c4c7882429b74254b28f1eeea6cfa661f527519240bc9
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-approval-S05
+  title: 4.1 storage 存储空间申请(D1=A 2026-10-18)
+  heading: 4.1 storage 存储空间申请(D1=A 2026-10-18)
+  source: docs/business/approval.md#4.1 storage 存储空间申请(D1=A 2026-10-18)
+  text: '- 申请资格:系统管理员(role_code=`admin`)始终可申请;非管理员须系统设置 `file.storage.apply.enabled=true` 且 userId 在 `file.storage.apply.users` JSON 数组中。详见 [file-center.md](file-center.md) §3。
+
+    - 提交 body:`{"type":"storage","extraData":"{\"quota\":<新总配额bytes>,\"reason\":\"...\"}"}`;不关联客户(storage 单忽略 customerId)。
+
+    - 提交侧:校验账户在册/启用、申请资格、quota 为正整数 bytes、**必须大于当前配额**、不超过 `file.storage.max.quota` 生效上限(默认 100GB,钳制 [1GB,1TB]);理由 trim 后 1-200 字;同一申请人仅允许一张 reviewing/pending 单。
+
+    - 落单前**忽略客户端 oldQuota**,从库重读当前配额,把 extraData 规范化为 `{"quota":new,"oldQuota":old,"reason":"..."}`。
+
+    - 审批流:`biz_approval_config` 预置 `flow_type=''storage''`、审批人=admin 角色、ANY 或签;管理员可调整。旧 `biz_approval_flow` 行保留但新 config 优先。
+
+    - 执行侧:锁申请人行(`SELECT ... FOR UPDATE`)重读当前配额,复核只升不降与上限后更新;并写 `STORAGE_QUOTA_CHANGED` 审计(申请人/操作人/old/new/approvalId),审计失败不阻断业务。
+
+    - 首版**只允许调高**,`allowDecrease=false`;降配不在本版本开放。'
+  text_hash: sha256:d1152fefba0f14db2ec039a5c44fe943890f7b4f59f0aebb91e56c9a3ceab369
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-approval-S06
+  title: 5. 提交侧校验(以 claim 为例)
+  heading: 5. 提交侧校验(以 claim 为例)
+  source: docs/business/approval.md#5. 提交侧校验(以 claim 为例)
+  text: '- 客户必须在公海(available/pending_approval)且本人有池级捞取权限;非 all 范围用户必须**可见**该池(防绕过前端捞不可见池客户)。
+
+    - pending_approval 状态=他人已在申请中,拒绝。
+
+    - 审批中的转移单,接收人失效会在**审批人端**报错回滚(提交侧已前置拦截,执行侧为最终防线)。'
+  text_hash: sha256:c90ee8b569ebf0774a622d1205b2327951bfb403a5dcb96d6c1c0406528c6426
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-approval-S07
+  title: 6. 数据范围
+  heading: 6. 数据范围
+  source: docs/business/approval.md#6. 数据范围
+  text: '- 审批列表按 申请人/审批人/组织 范围可见;statistics 接口按范围聚合。'
+  text_hash: sha256:eb45aa4044cf113082606b7b40cc762664e00dff7ac382bbc8ff666af4322cad
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/approval.md
+  hints: *id001
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S01
+  title: 0. 三态不变量(裁决 2026-09-24)
+  heading: 0. 三态不变量(裁决 2026-09-24)
+  source: docs/business/customer-lifecycle.md#0. 三态不变量(裁决 2026-09-24)
+  text: '**任何客户必须处于且仅处于三种归属之一:在销售名下 / 在公海 / 已删除。**不存在无主又不在池的悬空态(生产已验证 0 违规)。删除是终态,必须留痕:完整快照(客户名/编码/负责人/状态)落系统日志、数据行逻辑删保留,**管理员经 系统管理→系统日志 可查**;且有业务保护——有效开票/回款/在途审批任一存在即拒删(B4)。'
+  text_hash: sha256:278361244139b24882a0fced758589e95e698694927ae8ae301c6432a69987c0
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: &id002
+  - 客户
+  - 公海
+  - 审批
+  - 提醒
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S02
+  title: 1. 状态机
+  heading: 1. 状态机
+  source: docs/business/customer-lifecycle.md#1. 状态机
+  text: '```
+
+    normal(正常) → warning(临期,≤30天) → expired(到期) → sea(公海池内)
+
+    ↑ 延期审批通过可回到 active/normal                    ↓ 捞取审批通过 → normal(新负责人)
+
+    archived(归档,不参与统计/提醒/到期检查)
+
+    deleted=1(软删)
+
+    ```
+
+    - 归档与公海客户**不参与**统计、提醒、到期检查(2026-09-22 B5 统一口径)。
+
+    - 软删不物理删除,列表按 deleted=0 过滤。
+
+    - **客户列表默认页签=「成熟创新」**(裁决 2026-10-09:首屏聚焦在跟客户,与统计卡口径一致;`useCustomerList.js` sanitizeTab 兜底维持 innovate)。
+
+    - **「已超期」指标口径=expire_date<今日 且排除公海/归档**,工作台/统计页/列表钻取三处同判据(裁决 2026-10-09,详见 [metrics-definition.md](../metrics-definition.md) §5)。'
+  text_hash: sha256:060ec82fea004caada67025d408b49976b9bc7b3964bbad0563a51b0a64755b9
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S03
+  title: 2. 创建与归属
+  heading: 2. 创建与归属
+  source: docs/business/customer-lifecycle.md#2. 创建与归属
+  text: '- 创建时客户归属部门自动=负责人部门(`syncCustomerDeptId`);负责人无部门时显式清空,不残留旧部门。
+
+    - 集团归属由租户拦截器按 tenant_id 管理,实体无此字段。
+
+    - 客户编码自动生成;行业/开发类型走字典(`成熟创新`/`突破开拓`/`铺垫宣传`/`新建改建扩建大修`,最后一项是一个完整分类词,**不可拆分**)。'
+  text_hash: sha256:a0edf74bbae892c6c6a831aecc8150a397ef7f8d293a20dabc307ad55ea7241e
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S04
+  title: 3. 保护期与到期日(唯一公式)
+  heading: 3. 保护期与到期日(唯一公式)
+  source: docs/business/customer-lifecycle.md#3. 保护期与到期日(唯一公式)
+  text: '```
+
+    到期日 expire_date = MAX(建档线, 开票线, 捞取线) + approved_extend_days(累计已批延期)
+
+    建档线 = 注册日 + customer.protection.days(365)   —— 有捞取线时不参与(见下)
+
+    开票线 = 最近开票日 + customer.protection.days(365)
+
+    捞取线 = 捞取日 + customer.adjust.days(180)       —— 仅捞取客户存在此线
+
+    三线全空(极端 legacy 行) → 延期时以当天起算
+
+    ```
+
+    > **【口径批 2026-11-02 用户裁决 A/B】一年=365 天(原全链路 360,sys_config 与代码默认值同步);
+
+    > 捞取后短保护=捞取日+180 天(捞取线)。有捞取线时建档线不参与**:存量捞取户的注册日曾被旧捞取
+
+    > 逻辑覆写为捞取日(不可信);新流程下捞取线数学上恒压建档线(捞取必然发生在建档 365 天保护期
+
+    > 耗尽之后),忽略无损。捞取日期为独立字段 `claim_date`(仅捞取审批写入,多次捞取取最近,从未
+
+    > 捞取为 NULL);`adjust_date` 语义同批改造:原"调整日"(基准+180 纯展示)→**捞取到期日**
+
+    > (捞取日+180,仅捞取客户有值,前端列头同步改名)。捞取后维护提醒=复用现有 expiring 30 天
+
+    > 每日循环(到期日=捞取日+180 天然联动,零新提醒类型)。
+
+    > **【生命线 2026-11-02 裁决D】** 关键日期事件全程留痕:`biz_customer_event` 只增不改,
+
+    > 七类事件(建档 created/开票推进 invoice_adv/人工维护开票日 invoice_manual/延期 extend/
+
+    > 释放 released/捞取 claimed/转移 transferred),PC 客户详情「生命线」页签倒序展示
+
+    > (GET /api/customer/{id}/events,可见性与详情同口径)。
+
+    - **【生效 2026-10-18·审计 biz-0】开票增删的边界收敛**:新增开票/阶段开票额且**最近开票日前移**
+
+    (新值晚于旧值)时,到期日按新基准重算一次并**清零 `approved_extend_days`**——新保护期已覆盖旧延期,
+
+    不得双重叠加;**补录早于当前最近开票日的旧票不清零、不回退基准、不重算**。逐笔 `addInvoice` 与
+
+    阶段总额 `saveStageAmount` 共用同一私有方法(`advanceLastInvoiceDate`),不再各写一套。
+
+    - **作废/删除开票只回算开票推导部分,不收回已批延期**(累计延期独立叠加;2026-09-19 议题一裁决维持)。
+
+    - **【裁决 2026-09-24 → 2026-11-02 翻案】最近开票日=纯推导字段**;**人工维护通道 2026-11-02 开放**:持
+
+    `customer:invoice-date:edit`(按钮级权限码,后台角色管理勾选,目标=行政/销售总监/系统管理员三角色,admin 免勾)
+
+    可直改——人工设定=新基准语义(清零已批延期+按三线公式重算),与自动推导"只前进"共存;纠错另一路径仍为
+
+    财务页发票补录/作废。**注册日**录入后仅 customer:date:edit 持有者(总监 0/行政 05/admin 绑定)可改。
+
+    - **【D3 2026-10-18 用户裁决】新建/导入客户未填注册日时,服务端按当天兜底后计算保护期,不硬拒绝;导入结果按行提示兜底日期。** 存量无日期客户按 D2 裁决维持现状,不回填。
+
+    - **【公式修正 2026-10-09 公海死循环复盘】基准日=MAX(最近开票日, 注册日)**——2026-10-08 曾收口为 COALESCE(开票日优先), 开票日早于注册日的 legacy 老票(生产实证 2015/2024 年)把基准拖回过去, 延期审批一通过到期日即变过去日期, 凌晨任务踢回公海(302/303"捞取→掉海→再捞"死循环)。代码两路径(CustomerService.calculateExpireDates 与 ApprovalService 延期执行)均为 MAX, 与 INV-01⭐、finance.md 同口径;本节公式为全系统唯一口径。'
+  text_hash: sha256:41e8ea76b7f00ca7ff8873959222484c34915c25b9323c6756d57235e950ff77
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S05
+  title: 4. 延期流程
+  heading: 4. 延期流程
+  source: docs/business/customer-lifecycle.md#4. 延期流程
+  text: '提交 extend 审批 → 审批通过 → `approved_extend_days += extend天数`(默认 customer.extend.days=365,2026-11-02 口径A 与主保护期统一;审批单 extraData.extendDays 可调)→ 按唯一公式重算到期日(累加+公式统一走 CustomerService.applyExtendApproval 单源)→ 状态回到 active/normal。见 [approval.md](approval.md)。
+
+    > **【生效 2026-10-18】延期的生命周期边界**:已批延期只在三种情况下变化——(a) 审批通过累加;
+
+    > (b) 新开票/阶段总额使最近开票日**真正前移**时清零(新基准保护期已覆盖旧延期);
+
+    > (c) 捞取重置时清零(公海 §6)。补录旧票、作废/删除发票均**不收回**已批延期。'
+  text_hash: sha256:349bd17096b7c1d131bef04e34878cdcb8bb9c93309ed67d7553a025d9b57b70
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S06
+  title: 5. 每日凌晨检查(2:00,CustomerExpireTask)
+  heading: 5. 每日凌晨检查(2:00,CustomerExpireTask)
+  source: docs/business/customer-lifecycle.md#5. 每日凌晨检查(2:00,CustomerExpireTask)
+  text: '逐客户隔离(单条脏数据/唯一键冲突不中断整批,失败记 error 作告警钩子):
+
+    | 情形 | 动作 |
+
+    | --- | --- |
+
+    | 已到期(≤今天) | protection_status=expired、status=expired;**若办事处配置了公海池则入池**(无池配置保持 expired——防 pool_id=NULL 孤儿行,普通用户不可见也捞不了) |
+
+    | 30 天内到期(含第 30 天) | protection_status=expiring、status=warning;物化一条 expiring 待办提醒(去重规则见 [reminder.md](reminder.md))。【修复 2026-10-08】任务侧原 `isBefore` 漏掉剩余恰好 30 天的客户(页面/角标/补生成为含边界口径),已对齐为同一窗口 |'
+  text_hash: sha256:c1f0b32ed407ff0c447f44a8756257f97c54bf5b5ed73c355b8eeda95df2ce5d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S07
+  title: 6. 公海池
+  heading: 6. 公海池
+  source: docs/business/customer-lifecycle.md#6. 公海池
+  text: '- 池按**办事处**配置(matchSeaConfig);同一办事处无配置则不自动入池,手动释放同理。
+
+    - **释放**:负责人手动,客户进入所在办事处公海池(可见性按池级权限)。
+
+    - **捞取(claim)**:池内 available 状态可申请 → 提交审批 → **原子锁**(条件更新 status available→pending_approval,并发双捞只有一方成功)→ 审批通过 owner 变更为申请人、移出池。
+
+    - **【修复 2026-10-08 需求对齐 P1 → 口径批 2026-11-02 裁决B 重写】捞取=新周期重新起算,短保护 180 天**:
+
+    到期日=**捞取日+180**(`customer.adjust.days`,捞取线——原实现误用 protection.days 给 360);
+
+    写捞取日期 `claim_date`(独立字段,多次捞取取最近,从未捞取为 NULL,客户详情可见);
+
+    **注册日不再被捞取覆写**(保留真实建档日语义——旧实现覆写曾致原建档日丢失);
+
+    **清零 `approved_extend_days`**(延期是原负责人任内的审批,残留会在下次开票重算时叠加进新保护期,公海回收被架空);
+
+    显式置空最近开票日(老票基准不延续新周期;`advanceLastInvoiceDate` 捞取守卫=早于捞取日的老票
+
+    经删票/作废回算不得回填,防老票复活拉长保护期)。历史发票行不受影响。
+
+    日期重置统一走 `CustomerService.applyClaimReset` 单一来源(SeaService 不再自带公式)。
+
+    捞取后 180 天内维护提醒=现有 expiring 30 天每日循环自动覆盖(到期日=捞取日+180 天然联动)。
+
+    - **捞取锁超时释放(裁决 2026-09-24)**:审批锁时长=系统设置 `sea.claim.lock.days`(默认 3 天,0=不启用,管理员可在系统配置页手改);超时由凌晨任务自动释放池行回 available,并同步把对应 claim 审批连同 pending 节点置为 rejected(防释放后补批造成错误过户)。**【体检 H5 修复 2026-10-12】锁定时同步写 `claim_date`(超时判据=lt(claim_date,截止)), 驳回释放同步清空**——此前锁定不写时间戳, NULL 在 SQL 比较中永不命中, 超时释放零触发, 无人审批的锁永久锁死池行。
+
+    - **删除**:仅 available 状态且持 `sea:pool:delete`;池编辑(`sea.edit`)不改属主/状态,防池编辑者自领绕过捞取审批。
+
+    - **【生效 2026-10-18·审计 data-2】客户列表删除不得留下公海池行**:客户存在 `available` 或
+
+    `pending_approval` 的公海池行时,`CustomerService.delete` 直接拒绝并提示"请先在公海管理删除"。
+
+    公海池行只能由公海管理按池级 `sea:pool:delete` 权限成对删除(客户逻辑删 + 池行物理删),
+
+    不在客户删除路径静默清池行——否则会绕过池级权限,并让审批中的捞取单指向已删客户。'
+  text_hash: sha256:c695ec24f302b742d7dc58c22feb61d5d39e34af1d6a9d40aa568966a6b9ac6d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S08
+  title: 7. 转移(2026-09-19 PR-09 上线,09-24 补 fail-fast)
+  heading: 7. 转移(2026-09-19 PR-09 上线,09-24 补 fail-fast)
+  source: docs/business/customer-lifecycle.md#7. 转移(2026-09-19 PR-09 上线,09-24 补 fail-fast)
+  text: '```
+
+    PC 客户详情「转移客户」→ 选接收人(候选=当前集团成员,排除现任负责人)
+
+    → 提交 transfer 审批【提交即校验:接收人在册/启用/未删 + 同集团(admin 豁免跨集团)——
+
+    不满足当场报错,不留"已提交却永远无法生效"的单据】
+
+    → 审批人批准 → owner=接收人、客户部门同步=接收人部门、transfer_date=当天
+
+    ```
+
+    - 接收人校验在**提交时与审批执行时双重把关**,口径逐字一致。
+
+    - **部门同步含显式清空(【修复 2026-10-08】)**:接收人无部门时客户 dept_id 置空(与创建/编辑 2026-08-12 A3 同口径)——updateById 的 NOT_NULL 策略不写 null,必须显式 set,否则残留旧负责人部门致 ORG 锚点错误关联。
+
+    - 小程序端可查看/审批转移类单据,**发起入口仅 PC**。'
+  text_hash: sha256:af709ef55eebc86ba99a2a101692730c5f2062075a5b68deb38e2df176a28d3e
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 8
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S09
+  title: 8. 分享
+  heading: 8. 分享
+  source: docs/business/customer-lifecycle.md#8. 分享
+  text: '- 即时生效,无需审批;一个客户可分享多人;接收人获得该客户可见性(读)。
+
+    - 分享/转移**接收人下拉=当前集团成员**(与数据范围无关,2026-09-23 修正:原按数据范围过滤致跨团队合法转移选不到人)。'
+  text_hash: sha256:570095f3de21968fe40db3bcc2f07fbb0233eb27cd934241ebbf3e027047cc0b
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 9
+  kind: functional
+- id: REQ-AIGICRM-customer-lifecycle-S10
+  title: 9. 编辑边界
+  heading: 9. 编辑边界
+  source: docs/business/customer-lifecycle.md#9. 编辑边界
+  text: '- 公海池内客户禁止经编辑接口改属主/状态(只能走捞取/释放流程)。
+
+    - 非池客户的负责人变更:非 admin 只能走转移审批,直接编辑被拒。'
+  text_hash: sha256:cc840287ce57a09ba877425cf52fe55a7557b869aea007bb223e0cec9d3ec7f8
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/customer-lifecycle.md
+  hints: *id002
+  section_no: 10
+  kind: functional
+- id: REQ-AIGICRM-file-center-S01
+  title: 1. 权限码与操作面
+  heading: 1. 权限码与操作面
+  source: docs/business/file-center.md#1. 权限码与操作面
+  text: '| 操作 | 权限码 |
+
+    | --- | --- |
+
+    | 浏览文件夹/列表/下载/存储查询 | `file:view` |
+
+    | 上传 | `file:upload`(叠加文件夹 ACL) |
+
+    | 替换 | `file:edit` |
+
+    | 删除 | `file:delete` |
+
+    | 分享 | `file:share` |
+
+    | 文件夹增删改 | `file:folder:manage` |
+
+    | 文件夹 ACL 授予/撤销 | `file:acl:manage`(授权操作仅 PC;小程序只读查看) |'
+  text_hash: sha256:faf86faaa266e13bdb34e54c24f34075521d244eb19f914f28f22cdcdab70b9d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: &id003
+  - 文件
+  - 激励
+  - 法布施
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-file-center-S02
+  title: 2. 文件夹 ACL 模型(【更正 2026-10-08 需求对齐】按实际实现记录)
+  heading: 2. 文件夹 ACL 模型(【更正 2026-10-08 需求对齐】按实际实现记录)
+  source: docs/business/file-center.md#2. 文件夹 ACL 模型(【更正 2026-10-08 需求对齐】按实际实现记录)
+  text: '- ACL 按**角色**授予而非按用户:`biz_folder_acl(folder_id, role_id, perms)`,同一文件夹可挂多角色多行(唯一键 uk_folder_role);判定经 `userHasRole(userId, acl.roleId)` 桥接。未授权文件夹不可见其内容。
+
+    - 文件夹树面板管理(增删改),ACL 弹窗单独授权;**查看与修改 ACL 都要求 `file:acl:manage`**(后端 GET/PUT 与小程序一致,与 function-permission-matrix.md 同口径——原文档"file:view 只读查看"系独错)。'
+  text_hash: sha256:261a097635c455a28899bb9d60d560f1c74a937890546cb896c55964f858c278
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-file-center-S04
+  title: 3.1 配额与计费
+  heading: 3.1 配额与计费
+  source: docs/business/file-center.md#3.1 配额与计费
+  text: '- 每人默认 **10 GB**(新用户取系统设置 `user.default.storage`,写入 `sys_user.storage_quota`);`GET /file/storage` 查询已用/配额。
+
+    - **私人文件按差额计扣**:替换文件时 storageUsed = 原已用 − 旧 size + 新 size(最小 0),不重复计费。
+
+    - 配额调整只走 storage 类审批,不提供后台直接改配额入口。'
+  text_hash: sha256:20252539fef1724a4b445122dd2f942b9a216b275d5fcf1f04ecb2ddd98e4ea7
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-file-center-S05
+  title: 3.2 申请资格(不新增权限码)
+  heading: 3.2 申请资格(不新增权限码)
+  source: docs/business/file-center.md#3.2 申请资格(不新增权限码)
+  text: '`GET /api/file/storage/apply-info`(`file:view`)返回申请面板数据:
+
+    | 字段 | 类型 | 含义 |
+
+    | --- | --- | --- |
+
+    | `used` | Long | 当前已用 bytes |
+
+    | `quota` | Long | 当前总配额 bytes |
+
+    | `maxQuota` | Long | 生效的单用户上限 bytes |
+
+    | `canApply` | boolean | 当前用户是否可发起申请 |
+
+    | `reason` | String/null | 不可申请原因(可申请时为 null) |
+
+    | `enabled` | boolean | 非管理员申请开关原值(管理端展示) |
+
+    | `allowDecrease` | boolean | 首版恒 false(只升不降) |
+
+    | `pending` | boolean | 当前申请人是否已有 reviewing/pending 的 storage 单;为 true 时 `canApply=false` |
+
+    - **系统管理员(role_code=`admin`)始终可申请**,不受开关/名单限制。
+
+    - **非管理员**须同时满足:系统设置 `file.storage.apply.enabled=true`,且本人 userId 出现在 `file.storage.apply.users`(JSON 数组,元素 userId)中。名单由管理员在「系统设置」多选人员维护。
+
+    - 非管理员不满足任一条件时 `canApply=false` 并返回 `reason`;提交接口同样二次校验(403),不能靠前端绕过。
+
+    - 配置键(迁移 V2026.10.18.5 预置,均可在系统设置修改):
+
+    | 配置键 | 默认值 | 说明 |
+
+    | --- | --- | --- |
+
+    | `file.storage.apply.enabled` | `true` | 非管理员申请开关(管理员不受限) |
+
+    | `file.storage.apply.users` | `[]` | 非管理员授权申请人 userId JSON 数组 |
+
+    | `file.storage.max.quota` | `107374182400`(100GB) | 单用户配额上限 bytes;非法值回退 100GB,并限制在 [1GB,1TB] |'
+  text_hash: sha256:96714b2385fb2fe3532966afb8f0a5009a4c28292e0c752fcce5347cd329f3b5
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-file-center-S06
+  title: 3.3 申请与审批
+  heading: 3.3 申请与审批
+  source: docs/business/file-center.md#3.3 申请与审批
+  text: '- 提交复用 `POST /api/approval/submit`,body `{"type":"storage","extraData":"{\"quota\":<新总配额bytes>,\"reason\":\"...\"}"}`。
+
+    - 后端**忽略客户端 oldQuota**,提交时从库读取当前配额并校验:新配额必须是整数 bytes、**必须大于当前配额**、不得超过 `maxQuota`;理由 trim 后 1-200 字。
+
+    - 落单 `extraData` 规范化为 `{"quota":new,"oldQuota":old,"reason":"..."}`,审批详情/执行侧按此解析,`customerId` 对 storage 单无意义(客户端传值被忽略)。
+
+    - **同一申请人同时只能有一张在途(reviewing/pending)storage 单**;提交时先锁申请人用户行再数在途单,双击/并发返回明确拒绝。
+
+    - 审批流沿用 `biz_approval_config` 配置;迁移预置 `flow_type=''storage''`、`flow_name=''存储空间申请''`、审批人=`admin` 角色、`sign_mode=ANY`、`sort_order=1`。管理员可在审批流配置页调整审批人/阶段。旧 `biz_approval_flow` 的 storage 行保留,但提交侧优先读新 config。**管理员本人申请时,默认 admin 角色节点解析出的审批人若只有本人会被自审自批闸门拒绝;需先在「审批流程配置」增加其他审批人。**
+
+    - 审批通过执行 `SysUserService.applyStorageQuota`:在事务内对申请人行 `SELECT ... FOR UPDATE`,锁内重读当前配额并复核"只升不降 + 上限";若并发调整导致 `new<=current`,抛明确业务异常,审批事务整体回滚(该单保持未决,需驳回后重新申请)。
+
+    - 审计:执行成功写 `STORAGE_QUOTA_CHANGED` 结构化事件与 append-only 审计行,含 `userId`(申请人)、`operator`(审批操作人)、`oldQuota`、`newQuota`、`approvalId`;审计失败不阻断配额变更业务。
+
+    - 审批通过后前端可通过 `storage/apply-info` 重新读取新配额。'
+  text_hash: sha256:b40c025e34f63a3aaf7cd057dd254ff1987a55ff84cb78f204308eec7b817826
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-file-center-S07
+  title: 4. 分享与下载
+  heading: 4. 分享与下载
+  source: docs/business/file-center.md#4. 分享与下载
+  text: '- 文件分享(`biz_file_share`):分享给我的(`/file/shared-to-me`)与客户分享提醒(share_to)联动。
+
+    - 下载三通道:登录下载 `/download/{id}`、download-token 机制、**匿名公开下载 `/download/public/**`**(系统 logo 等静态资源,SecurityConfig 显式放行——新增公开资源须谨慎,该通道无鉴权)。'
+  text_hash: sha256:8adc60dc323c4258a7dab160b8414152f4bcf38879b9417ad2520f6bd5f744a3
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-file-center-S08
+  title: 5. 文件与客户关联(ADR-20260909)
+  heading: 5. 文件与客户关联(ADR-20260909)
+  source: docs/business/file-center.md#5. 文件与客户关联(ADR-20260909)
+  text: '- 文件可关联客户;激励记录的佐证文件槽(安装前/中/后)引用文件中心实体,跨模块引用经归属校验(防"填他人文件 ID 保分",激励 update 只校验本次新引入引用)。'
+  text_hash: sha256:beef7427c2dd2f34c9c382c5343ba26bbe1d1f00b171d0d00f2b875de0c0d098
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/file-center.md
+  hints: *id003
+  section_no: 8
+  kind: functional
+- id: REQ-AIGICRM-finance-S01
+  title: 1. 数据模型
+  heading: 1. 数据模型
+  source: docs/business/finance.md#1. 数据模型
+  text: '> **【裁决 2026-10-10】开票回款改阶段总额制(现行主口径)**:录入载体为阶段行
+
+    > `biz_customer_stage_amount`(唯一键 customer_id+period_year+period_type,半年/全年一行两金额——
+
+    > 开票额+回款额,万元,FOR UPDATE 行锁 upsert);存量逐笔票/款按年聚合回填 FY 行(V2026.10.10.1)。
+
+    > **逐笔发票/回款录入入口已下线改只读历史**(FinanceTab 历史明细只读折叠区),逐笔写端点
+
+    > (add/void/confirm/delete)保留但无 UI 消费——confirm 对留作批量导入预留(裁决 2026-10-09),
+
+    > add/void/delete 为悬空能力,纠错一律走阶段行编辑覆盖。**核心客户三态判定的金额源=阶段总额
+
+    > 年度口径**(纯金额门槛,五项评分不再参与,见 StatisticsQueryService 注释)。
+
+    > 阶段总额表已入租户白名单(体检 H4 2026-10-12: insert 自动补租户/查询自动隔离)。
+
+    | 实体 | 关键字段 | 说明 |
+
+    | --- | --- | --- |
+
+    | 阶段总额 `biz_customer_stage_amount`(现行录入) | period_year/period_type(H1/H2/FY)/invoice_amount/payment_amount | 半年/全年一行两金额,upsert 覆盖式录入 |
+
+    | 开票 `biz_invoice`(历史只读) | invoice_date/invoice_number/invoice_type/invoice_company/amount/created_by | 一客户多票;存量+导入承接,录入入口已下线 |
+
+    | 回款 `biz_payment`(历史只读) | (同构:日期/金额/经手) | 与开票分列;存量+导入承接,录入入口已下线 |
+
+    财务记录挂在客户详情财务页签,PC 与小程序同源(小程序阶段数据为只读历史口径)。'
+  text_hash: sha256:21f4e26d1caaaacb3506da0b5157816b0f2a3a6cc9981c2f78ec6c69975cbeb7
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/finance.md
+  hints: &id004
+  - 客户
+  - 统计
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-finance-S02
+  title: 2. 权限
+  heading: 2. 权限
+  source: docs/business/finance.md#2. 权限
+  text: '- 读:`customer:view` + `finance:view`(无 finance:view 时页签返回空,不报错)。
+
+    - 增删:`finance:manage` **或**(`customer:edit` + `finance:view`)——V2026.09.23.4 起 finance:manage 为可勾选专职授权码,两类持有者都可操作。
+
+    > ✅【E1 闭环 2026-10-21】阶段数据保存端点(POST stage-amounts)已由 assertCanEdit 改为与发票/回款端点
+
+    > 同口径的 assertCanManageFinance:仅持 finance:manage 的专职授权码用户可保存(不再要求 customer:edit),
+
+    > 上方"两类持有者都可操作"的承诺对全部财务写端点一致成立。2026-10-12 登记的已知缺口就此关闭。'
+  text_hash: sha256:ab23413ba6b5c5f9ea07bd0fc2ba3bd3478723cfe31bafcac4b0e9050f25a44a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/finance.md
+  hints: *id004
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-finance-S03
+  title: 3. 与保护期的联动(核心业务规则)
+  heading: 3. 与保护期的联动(核心业务规则)
+  source: docs/business/finance.md#3. 与保护期的联动(核心业务规则)
+  text: '```
+
+    最近开票日(last_invoice_date)= MAX(该客户全部非作废开票的 invoice_date)
+
+    到期日 = MAX(最近开票日, 注册日) + 360 + 累计已批延期
+
+    ```
+
+    > **【公式演进 2026-10-09 MAX 基准 → 2026-11-02 三线口径】到期日=MAX(建档+365, 开票+365, 捞取+180)+累计延期**
+
+    > (口径批 2026-11-02 裁决A/B:一年=365 天、捞取后短保护 180 天,详见 [customer-lifecycle.md](customer-lifecycle.md) §3)。
+
+    > 2026-10-09 的 MAX(开票日,注册日) 单基准为三线口径的前身——其防回归语义(老票/补录旧票不得把
+
+    > 基准拉回过去,legacy 2015/2024 年老票不再触发"捞取→掉海→再捞"死循环)由三线 MAX 完整继承:
+
+    > 老票的开票线永远早于捞取线/建档线,不会拖垮保护期;捞取的保护期起点承诺由捞取线稳定保持。
+
+    > **【裁决 2026-09-24 → 2026-11-02 翻案】最近开票日=推导字段+人工维护通道**:以最后一次开发票的
+
+    > 日期为准,自动推导"只前进";**持 `customer:invoice-date:edit` 权限码者(后台角色管理勾选,目标=
+
+    > 行政/销售总监/系统管理员,admin 免勾)可人工直改**——人工设定=新基准语义(清零已批延期+按三线公式
+
+    > 重算),与"只前进"共存,不再存在被开票重算静默覆盖的问题(旧裁决砍人工通道的根因)。客户创建时
+
+    > 仍不接受表单直带;纠错另一路径=财务页发票补录/作废,全程留痕。
+
+    > **发票/回款可删但必留痕(裁决当日二次更新)**:任何状态均可删除,**必填删除原因**;删除时写 sys_log
+
+    > 审计快照(票号/日期/金额/状态/原因/操作人),数据行 @TableLogic 逻辑删保留可回查;保护期自动回算。
+
+    > 更正常规口径仍推荐"作废"(voided 不进统计与保护期)。V2026.09.24.1 已为 258 个 legacy 客户回填
+
+    > "历史导入"票承接旧手工日期,切换零行为变化。
+
+    >
+
+    > **【裁决 2026-10-09】台账状态机=录入直落 confirmed**:手动录入开票/回款不传 status,落库取列默认
+
+    > ''confirmed''(V2026.09.19.7 建列时给存量的默认)——录入即生效,信任录入人;**pending(待核对)分支
+
+    > 全代码链无产生路径**(查证:生产 282 票+5 款全部 confirmed 零 pending),「确认」按钮与
+
+    > confirmInvoice/confirmPayment 接口为不可达死分支,**留作未来批量导入场景预留,不删不改**;
+
+    > 三态(confirmed/voided + 预留 pending)语义维持。
+
+    > **【延期规则收敛 2026-10-18·审计 biz-0,生效 2026-10-18】** 新开票/阶段总额只在**把最近开票日
+
+    > 向前推进(新值晚于旧值)**时清零 `approved_extend_days`,并重算到期日一次:新基准上的 360 天
+
+    > 保护期已覆盖旧基准批出的延期,继续叠加会双重延长。**补录早于(或等于)当前最近开票日的旧票
+
+    > 不清零、不回退基准、不重算**——旧实现 `addInvoice` 无条件清零,补录历史票会误伤已批延期。
+
+    > 逐笔 `addInvoice` 与阶段总额 `saveStageAmount` 共用 `CustomerService.advanceLastInvoiceDate` 单一逻辑。
+
+    > 删票/作废仍走回算(最近开票日可能变早),**不收回**已批延期(2026-09-19 议题一裁决维持)。
+
+    - **新增开票/阶段开票额 → 最近开票日前移 → 到期日顺延**(保护期随最新开票滚动);
+
+    若前移,同一次落库内清零已批延期(见上条 2026-10-18 规则);
+
+    - **补录旧票(日期早于当前最近开票日)→ 基准与延期均不动**(仅入台账,不驱动保护期);
+
+    - **作废/删除开票 → 回算**最近开票日(可能变早),到期日随之下调;已批延期不收回。
+
+    - 开票日因此成为保护期的核心输入——纯推导模型下无需"注册日/开票日录入权限",注册日仍为受控字段(customer:date:edit:总监 0/行政 05/admin)。'
+  text_hash: sha256:29348b789452bbb773a37e9e3ce5fb200a5051ccdeacc142b790793f0b34f48a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/finance.md
+  hints: *id004
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-finance-S04
+  title: 4. 与提醒的联动
+  heading: 4. 与提醒的联动
+  source: docs/business/finance.md#4. 与提醒的联动
+  text: '- 从未开票 → `invoice_never` 提醒(**建客超过宽限期才触发**:系统设置 `invoice.never.grace.days` 默认 30 天,0=无宽限;裁决 2026-09-24 P1-018,补记于 2026-10-08);最近开票距今 >365 天 → `invoice_overdue` 提醒(见 [reminder.md](reminder.md) §1)。'
+  text_hash: sha256:df5b6a4c60ac07f8ff92904da776217fbd8d61c121f1da17ad2b827f2f77fe6c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/finance.md
+  hints: *id004
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-finance-S05
+  title: 5. 已核实(原"待核实"段, 2026-10-12 收口)
+  heading: 5. 已核实(原"待核实"段, 2026-10-12 收口)
+  source: docs/business/finance.md#5. 已核实(原"待核实"段, 2026-10-12 收口)
+  text: '- 回款(payment):无独立提醒;统计口径与开票合并进阶段行两金额。
+
+    - 开票金额参与核心客户判定:**【裁决 2026-10-10 已定案】判定金额源=阶段总额年度口径**
+
+    (纯金额三态:真核心/争核心按年度门槛,五项评分不再参与),联动实现见 StatisticsQueryService
+
+    与 CustomerService.computeCoreType;判定详情见 [customer-lifecycle.md](customer-lifecycle.md)。'
+  text_hash: sha256:f78f31cdb1abb4c23678b28c1f5563da0e414e11c806e9e4a334e635970960ec
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/finance.md
+  hints: *id004
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-incentive-S01
+  title: 1. 分类体系
+  heading: 1. 分类体系
+  source: docs/business/incentive.md#1. 分类体系
+  text: '- **激励记录四大父类(自建表 `biz_incentive_category`,parent_id=0 四大类):试点(trial) / 两谈两做(plan) / 交流拜访(exchange) / 外出参观(visit)**——排序权重即此顺序(IncentiveService 四区权重 0→3)。【更正 2026-10-08 需求对齐】原文误把客户开发类型(dev_type)字典终态记为激励分类父类;`成熟创新/突破开拓/铺垫宣传/新建改建扩建大修`(V2026.09.23.6,最后一项为完整词不可拆)是**客户开发类型字典**,仅作为激励查询的一个筛选维度,不是激励分类。
+
+    - 记录周期 period 现值口径 `2026全年`;空周期不放行等值过滤(空串≠匹配)。'
+  text_hash: sha256:c2e08fca4e53ac1e29099480430c9b21babf56e69aecc6859d51df06fc283c19
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: &id005
+  - 激励
+  - 客户
+  - 文件
+  - 统计
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-incentive-S02
+  title: 2. 分值与佐证
+  heading: 2. 分值与佐证
+  source: docs/business/incentive.md#2. 分值与佐证
+  text: '- 每条记录:分类、分值 score、三阶段佐证文件槽(安装前 file_pre_id / 安装中 file_mid_id / 安署后 file_post_id)。
+
+    - **无佐证文件不计分**(fileCountOf=0 → 该条 0 分入榜)。
+
+    - 编辑他人记录的资格=授权面板 `can_edit`;本人记录编辑另有归属校验放行;update 只校验**本次新引入**的文件引用归属(防止"填他人文件 ID 保分",同时不误伤存量文件属原作者的编辑)。'
+  text_hash: sha256:17f1e6c843158b6e7098e48b7c1bb4fbe334a5a8ce36e93bc70e962bdb48d40c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-incentive-S03
+  title: 2.1 佐证槽位体系(2026-10-18 决策5 补记转正)
+  heading: 2.1 佐证槽位体系(2026-10-18 决策5 补记转正)
+  source: docs/business/incentive.md#2.1 佐证槽位体系(2026-10-18 决策5 补记转正)
+  text: '> 溯源:三槽自 2026-06 原型期即以"三阶段安装佐证"形态实现(原型仅有通用上传,三槽为迁移先行),
+
+    > 计分规则(2026-08-01/08-10)建立其上。2026-10-18 用户裁决**转正**为正式需求口径,并锁定佐证文件。
+
+    - **计分槽(三槽)**:安装前 / 安装中 / 安装后。计分判定按分类:
+
+    - 两谈两做方案(plan)、外出参观(visit)、交流拜访(exchange):**任一槽有文件** → +子类分值;
+
+    - 其他类(含产品试点 trial):**三槽齐全** → +子类分值;否则 0 分。
+
+    - **辅助槽(不计分)**:跟踪记录(file_track_id,回访/复盘/持续跟踪资料,双端可见可传,生产在用);
+
+    旧单槽(file_id,"主要佐证",仅兼容存量,MP 已隐藏不展示)。
+
+    - **佐证文件锁定(2026-10-18)**:凡被任一激励记录槽位引用的文件**禁用"替换"**(同 ID 换内容会无声
+
+    替换计分证据);需更新佐证走激励模块"删除后重传",删除即触发重算,分数随新证据重出。
+
+    (守卫:FileService.assertNotIncentiveEvidence)'
+  text_hash: sha256:360da0c678b584868d37d8c7f8871940966c2c147b2c7139cf6f54f773178664
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-incentive-S04
+  title: 3. 分享制可见性(激励模块独立于数据范围体系)
+  heading: 3. 分享制可见性(激励模块独立于数据范围体系)
+  source: docs/business/incentive.md#3. 分享制可见性(激励模块独立于数据范围体系)
+  text: '```
+
+    可见记录 = 本人全部记录 ∪ (他人 shared=1 且本人持"查看已分享"资格)
+
+    查看某人 = canSeeAll ∨ 是本人 ∨ (持查看分享资格 ∧ 该人存在任一 shared=1 记录)
+
+    ```
+
+    - 授权面板(`biz_incentive_grant`,仅 admin 可改):`can_view_shared`(默认 **1**,全员开)/ `can_view_all` / `can_edit` / `can_delete`。
+
+    - admin 恒见全部;can_view_all/can_edit/can_delete 任一为 1 也视作全量可见(canSeeAllIncentive)。
+
+    - **人员筛选下拉口径(09-24 修正)= 上述查看语义**:本人+有 shared 记录的作者;canSeeAll → 全量。不再按数据范围过滤(原口径跨团队同事"看得到记录却选不到人")。'
+  text_hash: sha256:96a189ba69b24b8c3aea8cbf7799c6055ab758d0c83eb3fada215a2f3aa999de
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-incentive-S05
+  title: 4. 排行口径(三处,注意差异)
+  heading: 4. 排行口径(三处,注意差异)
+  source: docs/business/incentive.md#4. 排行口径(三处,注意差异)
+  text: '| 排行 | 数据源 | 口径 |
+
+    | --- | --- | --- |
+
+    | 个人排行(`/incentive/stats` Tab、小程序排行中心) | `/incentive/scoreboard` | **公司级全量**(含未分享聚合分)——**裁决 2026-09-24:允许暴露**聚合分(明细仍走分享制);导出按钮 `incentive:person-rank:export` 默认仅 admin 可勾选 |
+
+    | 客户排行(激励统计页 Tab) | `/incentive/customer-records` | **分享制**(本人+他人 shared);客户名对分享记录引用的客户可见 |
+
+    | 客户排行(独立客户排行页 `/ranking/customer`、小程序排行中心) | `/statistics/customer-rankings` | 四项服务聚合=**分享制**(09-24 对齐);同页客情/六项指标排行=客户可见范围(G2 安全设计,与激励口径**有意不同**,待产品裁决是否统一) |'
+  text_hash: sha256:9727e09be5866910adc191de7ef299a50f1eeaac53afebc1ce1151f7b6444890
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-incentive-S06
+  title: 5. 阅读跟踪
+  heading: 5. 阅读跟踪
+  source: docs/business/incentive.md#5. 阅读跟踪
+  text: '- 每条记录对每个查看人独立已读态(`markRead`);未读驱动角标。
+
+    - 已读统计 `incentive:read-stats`(按集团/月);**本月激励查询阅读排行榜** `incentive:read-ranking:view`(默认仅 admin,其他角色由管理员在角色管理勾选)。'
+  text_hash: sha256:8310f229a3e0776da4487be62d13a6842920f711364a95aa44acbb30d4ea6ff0
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-incentive-S07
+  title: 6. 上传
+  heading: 6. 上传
+  source: docs/business/incentive.md#6. 上传
+  text: '- 上传入口 `incentive:add`;佐证文件挂文件中心;客户/分类为必填。
+
+    - 小程序支持编辑/追加文件(死入口已于 09-24 激活:详情页记录卡→上传页编辑态)。'
+  text_hash: sha256:ba36f276c08331ace80bc5899d08bab48acbc30065c404e9af8a5c76e507fd2f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/incentive.md
+  hints: *id005
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-invariants-S02
+  title: INV-01 保护期承诺不可被缩短 ⭐
+  heading: INV-01 保护期承诺不可被缩短 ⭐
+  source: docs/business/invariants.md#INV-01 保护期承诺不可被缩短 ⭐
+  text: '**表述**: 到期日基准日 = **MAX(最近开票日, 注册日)** + 保护天数 + 累计已批延期。捞取/延期给出的保护期承诺(捞取日+360)**不可被任何后续重算**(延期审批/开票增删改)缩短到过去;新开票晚于注册日照常刷新保护期,老票/补录旧票永远不得把基准拉到建客/最近捞取日之前。
+
+    **来源**: 2026-10-09 公海死循环(生产 302/303,legacy 老票把基准拖回 2015/2024,三轮"捞取→延期→凌晨任务踢海")。
+
+    **验证**: `CustomerServiceTest.recalc_legacyInvoiceBeforeRegister_keepsExpireAnchoredToRegister` + `ApprovalServiceTest.approve_extend_legacyInvoiceKeepsExpireAnchoredToRegister`(COALESCE 写法即刻红);文档锚点 finance.md §3。'
+  text_hash: sha256:a95bef61bbaf2c9ae3f1cd9ed4daed11ad86d2b04ebfee3217409f5df7a14400
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: &id006 []
+  section_no: 2
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S03
+  title: INV-02 客户三态与终态保护
+  heading: INV-02 客户三态与终态保护
+  source: docs/business/invariants.md#INV-02 客户三态与终态保护
+  text: '**表述**: 客户名下(normal/sea)/公海/已删除三态;删除是**终态必须可追溯**(快照留痕)。有业务痕迹(开票/回款/在途审批,**含已作废**)一律拒删,停止跟进走归档。
+
+    **来源**: 议题五.3 裁决(2026-09-19)+PR-18。
+
+    **验证**: `delete_withInvoices_rejected`(含归档指引断言)/`delete_rejectsWhenActiveApprovalsExist`。'
+  text_hash: sha256:573e7e37b364b4c00bd0fa2d0775062b57cb1b0500a7f90d89433f1094f871db
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 3
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S04
+  title: INV-03 开票日纯推导
+  heading: INV-03 开票日纯推导
+  source: docs/business/invariants.md#INV-03 开票日纯推导
+  text: '**表述**: `last_invoice_date = MAX(全部非作废开票的 invoice_date)`,任何角色(含 admin)不得经客户编辑直改;纠错一律走补录/作废,全程留痕。
+
+    **来源**: 2026-09-24 裁决(替换"总监/行政可改"双轨)。
+
+    **验证**: `update_rejectsManualLastInvoiceDateChange_evenForAdmin`/作废回算测试。'
+  text_hash: sha256:fd45a98abb5af9c4902f8fac6fb22029c1adc372b55f1a79e1417fa882f7e020
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 4
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S05
+  title: INV-04 作废不产生效力但留痕
+  heading: INV-04 作废不产生效力但留痕
+  source: docs/business/invariants.md#INV-04 作废不产生效力但留痕
+  text: '**表述**: voided 记录不计入统计/保护期/排行/累计金额,但行与原因保留可查,不物理抹除。
+
+    **来源**: PR-18 口径。
+
+    **验证**: 台账状态机测试群(FinanceTab.spec + 后端 void 系列)。'
+  text_hash: sha256:190d251e658008ac77975ec5eb478a6317976ed64dd87ab08df572185473f309
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 5
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S06
+  title: INV-05 死提醒零容忍
+  heading: INV-05 死提醒零容忍
+  source: docs/business/invariants.md#INV-05 死提醒零容忍
+  text: '**表述**: 客户进入终态或转移(删除/入海/捞取/归档/分享撤销)时,其关联 **pending** 提醒必须同批清理——悬挂提醒=列表整列「—」的死数据。processed 历史留痕不动。
+
+    **来源**: V2026.09.23.8(expiring 类)+2026-10-09 扩展(分享类)+2026-10-12 全量口径(四路径清全部类型,体检 P1)。
+
+    **验证**: `CustomerServiceTest` 死提醒清理钉(delete 双清理/归档全类型/单移除/入海口)+`CustomerStageAmountTest` 治愈回收钉+V2026.10.12.1 存量清偿。'
+  text_hash: sha256:4af9170083d513776c483b39aa82ee18dcdb60042b33bd7e62932254f40808e9
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 6
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S07
+  title: INV-06 租户 fail-closed
+  heading: INV-06 租户 fail-closed
+  source: docs/business/invariants.md#INV-06 租户 fail-closed
+  text: '**表述**: 非 admin 用户无集团归属时全部租户表查询**恒空集**(tenant_id=NULL 恒假),不得静默放行或回退默认集团。
+
+    **来源**: 租户体系根修(fca0cf78)。
+
+    **验证**: 租户矩阵/架构钉。'
+  text_hash: sha256:e30da6c96abefca2f796280d27c537f6d46e9bed6c3ef58a05020d2b3c51436b
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 7
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S08
+  title: INV-07 迁移禁硬编码 id
+  heading: INV-07 迁移禁硬编码 id
+  source: docs/business/invariants.md#INV-07 迁移禁硬编码 id
+  text: '**表述**: 迁移 SQL 按码/条件定位,零硬编码 id;幂等可重放。
+
+    **来源**: 2026-09-23 迁移错删事故(V2026.09.23.1 根修)。
+
+    **验证**: 迁移契约脚本群 + MIG 检查。'
+  text_hash: sha256:db5b07f4459732a0f56b28e7ff4add205c5fb39427d93a33572db645d67edd99
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 8
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S10
+  title: INV-10 指引可达性 ⭐
+  heading: INV-10 指引可达性 ⭐
+  source: docs/business/invariants.md#INV-10 指引可达性 ⭐
+  text: '**表述**: 拒绝性提示(报错/拦截)里指引用户去用的功能,**必须真实存在且在该端可达**;跨端指引(小程序说"请在电脑端X")须验证 PC 端确有该入口。
+
+    **来源**: 2026-10-09"停用"断头路(文案指向不存在的功能)+MP 无归档入口双断头。
+
+    **验证**: `scripts/check-invariants-contract.sh`(自动扫描后端指引文案与跨端指引,随门禁跑)。'
+  text_hash: sha256:86679d55be5457d6658ddd0886857093e6dc1c5e4b94eba6a58ba1bc7bb2b5bc
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 10
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S11
+  title: INV-11 术语单一出处
+  heading: INV-11 术语单一出处
+  source: docs/business/invariants.md#INV-11 术语单一出处
+  text: '**表述**: 同一功能全系统一个名字(归档≠停用之训)。改功能名必须全链检索旧词:代码+文档+契约脚本+报错文案,一处不净即漂移。
+
+    **来源**: 2026-09-19/20 两次裁决用词漂移 + 2026-10-09 契约"财务摘要→开票回款"重钉。
+
+    **验证**: 契约脚本群(改名批必须同步重钉,git 归因后改)。'
+  text_hash: sha256:05f183a663bb08ca846fe4fa7049eb21a93c0b0ab2db7046e14bb44c7dc15ddb
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 11
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S12
+  title: INV-12 指标口径三处一致
+  heading: INV-12 指标口径三处一致
+  source: docs/business/invariants.md#INV-12 指标口径三处一致
+  text: '**表述**: 同一指标(如「已超期」)在工作台/统计页/列表钻取与统计卡**同判据同数字**;两页数字不一致=缺陷。
+
+    **来源**: 2026-10-09 用户裁决(统一不含公海,实测 0=0=0)。
+
+    **验证**: `countExpiredByScope_dateCriteria_excludesSeaArchived` + `page_statusExpired_translatesToDateCriteria`。'
+  text_hash: sha256:647ad47de7d0d790dc328c8a4db169b34d163032360736b2160a024a62182cd3
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 12
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S14
+  title: INV-20 批量替换审例外
+  heading: INV-20 批量替换审例外
+  source: docs/business/invariants.md#INV-20 批量替换审例外
+  text: '**表述**: 机械批量改动(口径统一/重命名/依赖升级/正则替换)**必须逐处 diff 审语义例外**——"统一"恰恰最容易杀死刻意的特例(B5 批 31 处误伤 include_archived 之训)。
+
+    **验证**: 人工——批量 PR 必须附逐处清单;评审对照。'
+  text_hash: sha256:c69603030a90f3840d32b01edd4bbca5670815f51c5fd8c56309773e2b818eeb
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 14
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S15
+  title: INV-21 边界数据双向验证
+  heading: INV-21 边界数据双向验证
+  source: docs/business/invariants.md#INV-21 边界数据双向验证
+  text: '**表述**: 公式/口径变更必须用**边界数据正反验证**(最老开票日 × 最新捞取日;空值;0),只验中位数据=没验。
+
+    **来源**: 10-08 对齐批只验"两路径同值"未验"老票受害者"。
+
+    **验证**: 人工——公式类提交必含边界用例钉。'
+  text_hash: sha256:7673771fdbb513884a61ddfb2947e889e7286d0b496acf44d02f9084726d7742
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 15
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S16
+  title: INV-22 语义级断言
+  heading: INV-22 语义级断言
+  source: docs/business/invariants.md#INV-22 语义级断言
+  text: '**表述**: 测试钉"语义正确"而非"规则发生"——断言必须**能区分实现写法**(ne vs notIn/参数含 X 不等于不排除 X);改默认值/公式/口径类提交必含契约钉,防止假绿灯。
+
+    **来源**: 三案假绿灯共性(断言过弱,回归后照样绿)。
+
+    **验证**: 人工——评审时问"这个断言换个错误写法还会红吗"。'
+  text_hash: sha256:40ae6b484a9eabbfbfc6ef15d5436e2a2665b5e67b568a2ae8d3e8bbe0a48c53
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 16
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S17
+  title: INV-23 干净态出包
+  heading: INV-23 干净态出包
+  source: docs/business/invariants.md#INV-23 干净态出包
+  text: '**表述**: 体验版上传/生产部署**必须从干净提交态**进行(或与部署物 md5 对账);工作区中途态禁止出包。
+
+    **来源**: 2026-10-09 MP 骨架卡死(上传带了冲刺中途态)+2026-10-06 生产陈旧 jar 事故。
+
+    **验证**: 部署脚本 md5 门禁(已有)+人工上传纪律。
+
+    ---'
+  text_hash: sha256:0ef03bd4d3899281e6dea984a7eaf6d83f21ac5ed434f739a19340ef79df9bf8
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 17
+  kind: non-functional
+- id: REQ-AIGICRM-invariants-S18
+  title: '附: 验证方式汇总'
+  heading: '附: 验证方式汇总'
+  source: 'docs/business/invariants.md#附: 验证方式汇总'
+  text: '| 类型 | 载体 | 触发 |
+
+    |---|---|---|
+
+    | 自动钉 | 后端/前端测试类 | gate.sh [1][2] |
+
+    | 契约脚本 | scripts/check-invariants-contract.sh 等 | gate.sh [5] |
+
+    | 人工清单 | INV-20/21/22/23 | 评审 checklist(本文件 C 组) |'
+  text_hash: sha256:fcc65e8b2b15d9b1a60894ab4129281ed69a9e191cc86f6730a3c0c360cc5821
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/invariants.md
+  hints: *id006
+  section_no: 18
+  kind: non-functional
+- id: REQ-AIGICRM-reminder-S01
+  title: 1. 提醒类型(六种)
+  heading: 1. 提醒类型(六种)
+  source: docs/business/reminder.md#1. 提醒类型(六种)
+  text: '| 类型 | 触发条件 | 生成方 |
+
+    | --- | --- | --- |
+
+    | `expiring` 到期提醒 | 客户 expire_date 进入 30 天窗口(未到期,**含第 30 天**;【修复 2026-10-08】凌晨任务与页面/角标/补生成已对齐同一含边界口径) | 凌晨任务 + admin 手动补生成 |
+
+    | `invoice_overdue` 开票超期 | 已开票但最近开票日距今 > 365 天 | 凌晨任务 |
+
+    | `invoice_never` 从未开票 | 从未有过开票记录,**且建客超过宽限期**(系统设置 `invoice.never.grace.days`);【修复 2026-11-02】宽限基准=**register_date(业务注册日,原为 created_at 入库时间)**,NULL 回退 created_at;默认宽限=**365 天**(原 30,对齐"新客户按注册日有一年保护期,保护期内不催首次开票";2026-11-02 口径A 一年=365);0=无宽限 | 凌晨任务 |
+
+    | `share_to` 客户已分享给你 | 分享发生时 | 业务动作 |
+
+    | `share_by` 你分享了客户 | 分享发生时 | 业务动作 |
+
+    | `share_owner` 你的客户被分享 | 分享发生时 | 业务动作 |'
+  text_hash: sha256:ea4c09aa8141c0b43b9628e9e3b3d9b3b9ce3d13e36ecc87eb3beb31a7b3c9f3
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: &id007
+  - 提醒
+  - 客户
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-reminder-S02
+  title: 2. 物化与去重(09-24 统一判据)
+  heading: 2. 物化与去重(09-24 统一判据)
+  source: docs/business/reminder.md#2. 物化与去重(09-24 统一判据)
+  text: '**统一判据:该客户存在 status=pending 的 expiring 提醒,或今日已有 processedAt 落在今天的记录 → 不新建。**
+
+    - 修复前双口径打架:凌晨任务"无 pending 才建" vs 页面补生成"今日没建过就建"→ 页面每触发一次多造一条,旧 pending 永不清,生产积压 401 条。
+
+    - 两个写入方(凌晨 `CustomerExpireTask` 与 admin 手动 `POST /reminder/ensure-expiring`)现在同一判据;`ensure-expiring` 为 **admin-only**(P1-09 收紧,PC/小程序前端均已对齐:非 admin 不触发)。
+
+    - 补生成仅对 admin 有意义,普通用户的数据新鲜度由凌晨任务兜底,不依赖任何人在页面上点。'
+  text_hash: sha256:bc3b1bd6871aa5ca45e6319b149fd5156f49e3b49f98eb87d1b24bf67cfbef14
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-reminder-S03
+  title: 3. 跟进语义
+  heading: 3. 跟进语义
+  source: docs/business/reminder.md#3. 跟进语义
+  text: '- `process(id)`:置 processed + processedAt=now;仅本人范围内提醒可处理(越权报"无权处理")。
+
+    - 到期列表行的 `reminderId` 指向该客户**当前 pending 的那条**(无则指向今日已处理那条);`todayFollowedUp` = 今日处理过(processedAt 口径)。
+
+    - 处理完当天不再重复物化;**次日**由凌晨任务或 admin 补生成再造一条新 pending,形成每日跟进循环,直到客户移出窗口或入海。
+
+    - **裁决 2026-09-24:维持每日轻量循环**(每天一条待办、处理即毕),不加重跟进表单;「跟进结果/下一步」类增强留作 V2。'
+  text_hash: sha256:250d47650f2a6d1c6b0e9b15cd7316f7456a0ce4d4456be2d8bd8b04d90d682d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-reminder-S04
+  title: 4. 角标
+  heading: 4. 角标
+  source: docs/business/reminder.md#4. 角标
+  text: '`pendingCount` = 数据范围内未跟进的 expiring 客户数 + 分享类待处理提醒数,驱动侧边栏角标。'
+  text_hash: sha256:235035d4e01c29a599817a12db2f085fcf0752d763832007b4ba4f209bdb860a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-reminder-S05
+  title: 5. 可见性
+  heading: 5. 可见性
+  source: docs/business/reminder.md#5. 可见性
+  text: 按 `reminder` 模块数据范围(resolveModuleUsers);非 all 范围用户只见范围内负责人的提醒;详情页按 ID 猜读有越权防护。
+  text_hash: sha256:d5eb5639bfdc7e8e425d94742cb6c1466d772e10700fc5b7d3ad15647ed6f7b5
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-reminder-S06
+  title: 6. 死 pending 清理(常驻钩子 + 历史清偿)
+  heading: 6. 死 pending 清理(常驻钩子 + 历史清偿)
+  source: docs/business/reminder.md#6. 死 pending 清理(常驻钩子 + 历史清偿)
+  text: '- **悬挂 expiring 回收【修复 2026-11-02】**:每晚任务 `recycleStaleExpiringReminders` 回收
+
+    到期日已被推远(延期批准/重新开票刷新保护期)后仍在窗口外的 pending expiring 提醒
+
+    (processed 留痕不物理删,与"发票可删留痕"同一审计口径)——修复前 expiring 只有生成没有
+
+    回收,到期日推远后旧临期提醒永久 pending 挂在工作台(生产实证:张家峁 expire 已推至
+
+    2027-11,10-23 生成的临期提醒仍挂)。
+
+    - **常驻清理【体检 P1 2026-10-12,INV-05 全量口径】**:客户删除/归档/入海/捞取四个生命周期钩子
+
+    同批清理该客户**全部类型**的 pending 提醒(CustomerService.cleanPendingReminders);分享撤销仍按
+
+    被移除者清 share_to。此前仅分享类有钩子,expiring/invoice_* 类死行靠一次性迁移清过两轮后重新积压
+
+    (2026-10-12 生产摸底 59 条,V2026.10.12.1 再清偿)。
+
+    - **治愈回收**:客户重新开票(阶段录入开票额>0 前移最近开票日)时,pending 的 invoice_never/
+
+    invoice_overdue 即清,由凌晨任务按新事实重建(防「待首次开票/已超期N天(N 冻结)」旧文案误导)。
+
+    - 历史清偿:V2026.09.23.8(expiring 去重+死行,生产 401→32)/V2026.10.09.1(分享类)/V2026.10.12.1(全类型)。
+
+    - 已知语义缺口(待裁决):分享类提醒建行不带 office_id,部门筛选(IN 子树)下不可见——分享提醒
+
+    按人锚定、办事处归属语义未定义,选"全部部门"即恢复可见。'
+  text_hash: sha256:41cd16bd6be9b5aff4514d3a1e45f63971bcc498d673e911be7131fd649bbd4b
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-reminder-S07
+  title: 7. 提醒管理页取数结构(2026-10-08 更新:主体优化已实施)
+  heading: 7. 提醒管理页取数结构(2026-10-08 更新:主体优化已实施)
+  source: docs/business/reminder.md#7. 提醒管理页取数结构(2026-10-08 更新:主体优化已实施)
+  text: 页面加载 = 6 个 GET(1 到期列表 + 3 分享 + 2 开票)。**原 N+1 逐行点查与后端 4 段串行瀑布已由 a4077ef1(2026-10-05)实施修复**:后端列表接口批量回填+串行段并发化(单页 47-62 条 SQL 降为个位数),前端分享 3 路/开票 2 段内已 Promise.all 并发。**残留**:前端段间仍顺序 await(到期→分享→开票),整链仍 6 个请求——当前数据量(全表 560 行、窗口内客户个位数)下无感知,进一步合并(如聚合成单端点)留作 V2。
+  text_hash: sha256:2952bcca27f024f28dd82b50e706ee53e2272215f19effa126e88649ca5dd66f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/reminder.md
+  hints: *id007
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-score-S01
+  title: 1. 三层模型
+  heading: 1. 三层模型
+  source: docs/business/score.md#1. 三层模型
+  text: '| 层 | 实体 | 说明 |
+
+    | --- | --- | --- |
+
+    | 积分项 | `biz_score_item` | 管理方定义的可打分项(名称/分值),`score:manage` 维护 |
+
+    | 录入 | `biz_score_entry` | 按人按期(score:entry 批量录入)的实际得分 |
+
+    | 参与者 | `biz_score_participant` | 参与积分活动的人员集合 |'
+  text_hash: sha256:26a0fb3cb45085c5ce4d63d05b4915134f76c0ad5556c45040efea4fefa16ad4
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/score.md
+  hints: &id008
+  - 积分
+  - 统计
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-score-S02
+  title: 2. 权限与操作面
+  heading: 2. 权限与操作面
+  source: docs/business/score.md#2. 权限与操作面
+  text: '| 操作 | 权限码 |
+
+    | --- | --- |
+
+    | 积分项增删改 | `score:manage` |
+
+    | 批量录入(`/score/entries/batch`) | `score:entry`(录入页) |
+
+    | 积分导出(`/score/export/grid`,文件名 `{period}积分录入.xlsx`) | `score:manage`【修复 2026-10-08:原挂 `score:view` 使只读查看者可直连 API 导出全量积分;现与前端导出按钮(仅管理员可见)同门】 |
+
+    | 网格/排行/统计查看 | `score:view` |
+
+    > **Excel 只有导出没有导入**(2026-10-08 核对:全控制器与前端均无导入入口),如需批量导入走客户导入或另行立项。'
+  text_hash: sha256:e3756b6117372dc15d2efb0ff2b73efc7810e607f82e82bb6ce1fc2d116e1707
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/score.md
+  hints: *id008
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-score-S03
+  title: 3. 可见性口径
+  heading: 3. 可见性口径
+  source: docs/business/score.md#3. 可见性口径
+  text: '- 录入候选人员=**集团内**积分可见集合(resolveModuleUsersWithinGroup(score),矩阵显式配置优先,未配置回退角色数据范围)。
+
+    - **积分排行为公司级全员可见**(2026-08-08 设计规则:查全部条目,不做数据范围过滤)——与激励个人排行同口径,与统计-客情排行(客户可见范围)不同。'
+  text_hash: sha256:63645acfadbecf79f3dcd7b567d9910833d95e8c4a4af78b4f70a48d6266c78d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/score.md
+  hints: *id008
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-score-S04
+  title: 4. 页面入口
+  heading: 4. 页面入口
+  source: docs/business/score.md#4. 页面入口
+  text: '- PC `/score/entry` 录入页(PC-only)、`/score/ranking` 排行;小程序排行中心积分排行区块+客户下钻。'
+  text_hash: sha256:3d1d26feaa50a3281dbffc53a7ded7935a893a089bd41361df2c1fc8c40bf786
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/score.md
+  hints: *id008
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-security-auth-S01
+  title: 1. 登录与限流
+  heading: 1. 登录与限流
+  source: docs/business/security-auth.md#1. 登录与限流
+  text: '- 登录失败限流两级:**同一 IP+用户名 5 次**、**同一 IP(跨用户名)20 次**,锁 **15 分钟**(Redis 计数,TTL 过期自动解锁)。
+
+    - 错误提示统一"账号或密码错误"(不区分账号不存在/密码错误);账号存在性与停用状态只进安全审计日志。
+
+    - 成功登录只清**当前用户名**维度失败计数;IP 维度计数不被成功登录清零(防穿插正确登录洗掉爆破计数),靠 TTL 自然过期。
+
+    - 失败达阈值触发一次告警事件(loginFailBurst/loginFailIpBurst);所有登录成败均留结构化审计(SECURITY_AUDIT)。'
+  text_hash: sha256:8217c5bfd4c9b8bc59af9a37fb83471d15d5a3dfe2dadc7b04b69f54bcc03b4b
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/security-auth.md
+  hints: &id009
+  - 认证
+  - 系统
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-security-auth-S02
+  title: 2. JWT 与会话
+  heading: 2. JWT 与会话
+  source: docs/business/security-auth.md#2. JWT 与会话
+  text: '- 无状态 JWT,携带 jti;**注销即拉黑当前 jti**(被盗 token 复用防护)。
+
+    - **多集团会话**:登录时推导集团集合(推导链见 [visibility.md](visibility.md) §2),默认当前集团=最小 id;`switch-group` 校验归属后**重签 token**。
+
+    - 权限缓存带 perm_version,角色勾选变更后即时生效(版本号+1 自愈)。'
+  text_hash: sha256:16c94834d58d47ebfc56a7a4d4e870177f497e262a378710ab77c1b1ab0596c4
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/security-auth.md
+  hints: *id009
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-security-auth-S03
+  title: 3. 密码策略
+  heading: 3. 密码策略
+  source: docs/business/security-auth.md#3. 密码策略
+  text: '- admin 初口令首登**强制改密**(pwd_reset_required),改后旧口令立即失效——冒烟工具里的旧口令会 401,属预期。
+
+    - 忘记密码三步:lookup(查账号)→ send-code(短信验证码)→ reset。限流口径(【更正 2026-10-08 需求对齐】原记"均按 IP 60s"与实现不符):**lookup=同一 IP 60s 一次**;**发码=同一用户名 60s 一次 + 同一 IP 10 次/小时**(窗口滑动,每次请求都计数,封死换用户名枚举/短信轰炸);匿名链路探测留痕+阈值告警(账号枚举唯一可见痕迹)。'
+  text_hash: sha256:77d0e16bf243bb1027e7ed23eff2a841bc1b295d42ef7b4bcbab97be68ee369f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/security-auth.md
+  hints: *id009
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-security-auth-S04
+  title: 4. 端点暴露面(与探活)
+  heading: 4. 端点暴露面(与探活)
+  source: docs/business/security-auth.md#4. 端点暴露面(与探活)
+  text: '- 匿名放行仅:`/api/auth/login`、`/api/auth/forgot-password/**`、`/api/system/configs/public`、`/api/system/configs/logo`、`/api/file/download/public/**`、`/actuator/health`。(2026-10-12 移除 `/api/auth/captcha`:验证码端点后端不存在、前端零调用,属残留白名单)
+
+    - **公网 nginx 把 /actuator/health 回退到 SPA 首页**(200 的 index.html),不可用作探活;部署脚本探活用 `/api/system/configs/public`(判据=HTTP 200 且 body 含 "code":200,防回退假阳性)。
+
+    - metrics/prometheus 需认证;探活类脚本禁止真实登录(失败登录会污染审计与限流计数)。'
+  text_hash: sha256:046a331a1ff92ba79b696a39effc1191b1bb4f07076ed633c2203f74e377606d
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/security-auth.md
+  hints: *id009
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-security-auth-S05
+  title: 5. 越权防护要点
+  heading: 5. 越权防护要点
+  source: docs/business/security-auth.md#5. 越权防护要点
+  text: '- @PreAuthorize(权限码)+ 数据范围 + 对象级守卫三层;服务层拒绝统一 400"无权"语义。403 越权拒绝**已汇入结构化安全审计**(BS-A09 2026-09-19:SecurityConfig.accessDeniedHandler 统一出口,留 uri/用户/IP 痕迹+IP 阈值告警)——2026-09-24 更正本文旧说法"不落日志"(该说法源于 BS-A09 之前的状态;服务层 400"无权"业务异常确实仅 WARN 日志,排查仍靠探测,两者勿混)。
+
+    - 用户管理三写接口(update/delete/reset-password)守卫:`admin ∨ orgAdmin 且可管理该用户`(2026-09-22 P0 修复:原短路写法曾允许行政改 admin)。'
+  text_hash: sha256:bc1a19e953539d862e7bc3f3ed6e3aafa171cde3b14453320db76b119e14da93
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/security-auth.md
+  hints: *id009
+  section_no: 5
+  kind: non-functional
+- id: REQ-AIGICRM-system-admin-S01
+  title: 1. 管理边界:admin 与组织管理员(orgAdmin)
+  heading: 1. 管理边界:admin 与组织管理员(orgAdmin)
+  source: docs/business/system-admin.md#1. 管理边界:admin 与组织管理员(orgAdmin)
+  text: '```
+
+    可操作某用户 = admin 角色 ∨ (isOrgAdmin ∧ 该用户 org ∈ 本人受管组织 ∧ 目标不是 admin 角色账号)
+
+    ```
+
+    - **组织管理员不得操作 admin 角色账号**(H1 安全:否则重置密码拿临时口令即接管全系统;角色硬校验放在组织范围判断之前)。
+
+    - orgAdmin 绑定存 `sys_org_admin`(组织→管理员多对多)。'
+  text_hash: sha256:de2fee31b848d776f9711881fc370202ccc97ce4428ed5f9878d05f99ff66322
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: &id010
+  - 系统
+  - 认证
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-system-admin-S02
+  title: 2. 用户管理规则
+  heading: 2. 用户管理规则
+  source: docs/business/system-admin.md#2. 用户管理规则
+  text: '- 建用户必填:账号/姓名/手机号/角色/**数据范围**(缺一报"XX不能为空")。
+
+    - **org_id 自动落库**(2026-09-23 根修):insert 前 syncDefaultOrg——部门有集团→org=部门节点,否则兜底主集团顶级组织 1,显式指定尊重;编辑随部门重算。漏配 org 的用户对非 admin 是全租户表盲(fail-closed,见 [visibility.md](visibility.md) §2)。**【裁决 2026-10-04】单集团部署,兜底组织 1 维持现状**——"误分配集团"风险单集团下不存在(GPT P0-002 据此关闭;引入第二集团时需重评为"拒绝保存")。
+
+    - 重置密码发临时口令并置 pwd_reset_required(首登强制改密);admin 初口令同机制。
+
+    - 写接口守卫实际口径(【更正 2026-10-08 需求对齐】原"五写接口统一公式"与实现不符):**update/delete/reset-password 三接口统一 `admin ∨ canManageUser(target)`**;**create=功能权限 `system:user:add` + orgAdmin 调用方按 canManageOrg 校验**(非 orgAdmin 非 admin 持码者无对象级守卫,由可授角色/数据范围约束兜底);**change-password=自助接口**(仅校验旧密码)。'
+  text_hash: sha256:828d035ba85ef7f65ccda4c837e93b3fef35aabb01d04d1c6df5dde151a1af22
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: *id010
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-system-admin-S03
+  title: 3. 角色与权限管理
+  heading: 3. 角色与权限管理
+  source: docs/business/system-admin.md#3. 角色与权限管理
+  text: '- 角色权限=菜单树勾选(sys_role_menu);权限码与菜单行按 **permission 码**对账(渲染层按 path 去重)。【更正 2026-10-08】"每权限码只绑一行菜单"不是 DB 不变量:sys_menu.permission 无唯一约束、无菜单写接口,且同码多路由为合法模式(V2026.09.21.1 迁移注释明确定性),生产尚存少量手工写入的同 path 冗余行(AuthService 注释在案,仅渲染层消除重复)。
+
+    - `perm_version` 版本号驱动权限缓存即时生效(勾选/撤销 403→200→403 往返可验)。
+
+    - 敏感权限(如 system:user:edit、incentive:person-rank:export、incentive:read-ranking:view)默认仅 admin,其他角色由管理员勾选放开。
+
+    - **迁移纪律**:改 sys_menu/sys_role_menu 一律按 permission 码定位,禁硬编码行 id(legacy 库与重放库 id 错位曾致全员 403,23.1 事故)。'
+  text_hash: sha256:fcc2cbefbc7118b420d2bf5cdff88d2fe524ab517afed8c58ca9242888378da8
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: *id010
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-system-admin-S04
+  title: 4. 岗位/组织/配置/字典/日志
+  heading: 4. 岗位/组织/配置/字典/日志
+  source: docs/business/system-admin.md#4. 岗位/组织/配置/字典/日志
+  text: '- 岗位(position):绑定数据范围规则与集团;用户集团推导**岗位优先于 org_id**(visibility §2)。
+
+    - 组织(dept):树形,大区(2)/办事处(3)分层;leader 驱动审批兜底流与直属领导查找;客户/用户/公海池多处挂 office。
+
+    - 配置(config):`configs/public` 匿名只读(系统名/logo/客户参数等——见 business/README 数值速查);其余配置管理 `system:config:*`。
+
+    - 字典(dict):行业/开发类型等;开发类型终态四项(含"新建改建扩建大修"整词)。
+
+    - 日志(log):登录/操作审计,集团内可见(WithinGroup)。'
+  text_hash: sha256:0db792261a3bc04c8720647037e9fca947551231057704c6aebcff66712b55c3
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: *id010
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-system-admin-S05
+  title: 4.1 回收站(已删除客户/已删除人员,2026-10-18)
+  heading: 4.1 回收站(已删除客户/已删除人员,2026-10-18)
+  source: docs/business/system-admin.md#4.1 回收站(已删除客户/已删除人员,2026-10-18)
+  text: '- 入口:`/system/recycle`,权限 `system:recycle:view`(页面/列表)+`system:recycle:restore`(恢复),**默认仅系统管理员**;其他角色由管理员在角色管理勾选(perm_version 即时生效)。
+
+    - 数据口径:只列 `deleted=1` 的逻辑删行(显式 SQL 绕过 @TableLogic),不改动任何现有列表/查询;删除仍是终态,恢复是显式管理动作。
+
+    - 客户恢复闸门(任一不满足即拒绝):① 无同名活跃客户(防重复卡);② 原负责人未删除且存在;③ 无 `available/pending_approval` 公海池残留。恢复后 status=normal,回到原负责人名下。
+
+    - 人员恢复闸门:账号名未被活跃用户占用;原部门仍存在。**删除时已清除角色/岗位/组织关联(sys_user_role/sys_user_position/sys_user_org),恢复后须在人员管理重新分配角色**;恢复即 `perm_version+1`+权限缓存失效。
+
+    - 留痕:恢复/彻底删除动作写 `sys_log`(module=系统, action=恢复客户/恢复人员/恢复文件/彻底删除客户/彻底删除人员/彻底删除文件, 含客户名/账号/文件名与关键 id),管理员可在日志管理回查。
+
+    - 详情与彻底删除(2026-10-18):三类回收站数据均可点开详情抽屉查看完整字段与关联数据计数;`system:recycle:purge` 持有者可“彻底删除”(不可恢复):
+
+    - 客户:存在发票/回款/激励记录/六项指标/跟进日志/阶段金额/审批单时拒绝并给出数量;分享/提醒/公海残留随彻底删除清理;
+
+    - 人员:存在名下客户/审批/激励/上传文件/日志/提醒/被分享/阶段金额/转移记录时拒绝;角色/岗位/组织关联随彻底删除清理,系统日志保留账号名;
+
+    - 文件:仍被激励记录五槽引用时拒绝;否则物理内容与台账行一并清除。
+
+    - 文件回收站(2026-10-18):**删除文件不再物理清除**,只做逻辑删并进入回收站(私有文件删除即归还配额,恢复时重新占用);保留期由系统设置 `file.recycle.retention.days` 控制(默认 30 天,0=不自动清理),每日 03:30 由 `FileRecycleCleanupTask` 清理到期文件(物理内容+台账行);管理员也可在回收站「已删除文件」手动清空(立即清除全部)。恢复前校验:物理内容仍在、私有文件上传人未删除、私有配额充足;原文件夹已删除时恢复到对应根目录(folder_id 置空),不再要求重建旧文件夹。
+
+    - 历史文件(本改动之前删除的)字节已被物理清除,回收站中标注“已清除/不可恢复”,仅保留删除记录;如需找回走备份还原。
+
+    - 不在回收站的内容:经 SQL 直删且 deleted=1 的行虽然仍是软删,但若其负责人/部门等外键失效会被恢复闸门拒绝(需先修复依赖);文件夹为硬删除(仅允许空夹删除),不进入回收站。'
+  text_hash: sha256:718583beac74eb9b577adbe3a3f8b2ffc502142d92db76272cad2fa3d86bbb2c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: *id010
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-system-admin-S06
+  title: 5. 已知待裁决口径(非缺陷,产品决定)
+  heading: 5. 已知待裁决口径(非缺陷,产品决定)
+  source: docs/business/system-admin.md#5. 已知待裁决口径(非缺陷,产品决定)
+  text: '- 行政(05)未绑 statistics:view/task:view(两库一致);
+
+    - 激励授权面板与角色管理勾选的边界(面板按人、角色按岗)。'
+  text_hash: sha256:d43e87359ab5f8d7f59c8c9ea22f12bff6e2ce71529f0f918ede0645d5645674
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/system-admin.md
+  hints: *id010
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-task-S01
+  title: 1. 权限与操作面
+  heading: 1. 权限与操作面
+  source: docs/business/task.md#1. 权限与操作面
+  text: '| 操作 | 权限码 |
+
+    | --- | --- |
+
+    | 任务列表/统计 | `task:view` |
+
+    | 创建/编辑/完成/取消 | `task:manage`(管理操作仅 PC) |'
+  text_hash: sha256:144ac9a0e1ca720a5fc698af121276d229fcbaa9745748493f24c6839a9f202c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/task.md
+  hints: &id011
+  - 待办任务
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-task-S02
+  title: 2. 可见性(含 IDOR 收口)
+  heading: 2. 可见性(含 IDOR 收口)
+  source: docs/business/task.md#2. 可见性(含 IDOR 收口)
+  text: '- 非 admin 不带筛选时**默认只看自己的任务**;admin 看全部。
+
+    - 显式指定 `assigneeId` 查他人任务:须在 **task 模块可见人员集合**内,越权 403(2026-09-21 权限审计批次 1 收口;此前参数型 IDOR 可枚举他人任务)。
+
+    - 任务可挂客户(customerId 筛选)。'
+  text_hash: sha256:7545f3b76aef7b8830a466feec7e68b0398b82df52b736d7206ffe0351c9ac13
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/task.md
+  hints: *id011
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-task-S03
+  title: 3. 状态机与超期
+  heading: 3. 状态机与超期
+  source: docs/business/task.md#3. 状态机与超期
+  text: '```
+
+    pending → completed / cancelled
+
+    超期 = status=pending 且 due_date < 今天(overdue 筛选)
+
+    ```'
+  text_hash: sha256:2fdb219a3eff6aeaa34c2b1f81b41c8021aa63e5864f916a0f9dc4490489a54c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/task.md
+  hints: *id011
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-task-S04
+  title: 4. 工作台联动
+  heading: 4. 工作台联动
+  source: docs/business/task.md#4. 工作台联动
+  text: '- 工作台(dashboard)加载时调用 `/api/task/statistics`——该接口属 task:view 门禁,**权限行缺失时全员 403 弹错**(V2026.09.23.1 迁移 id 碰撞事故即此处:历史事故记录见 git 5ae921f2)。'
+  text_hash: sha256:7b0300ceaed07f7fb878fc3c3d16f6244eaec98e2d98ba6736bfbb7506260995
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/task.md
+  hints: *id011
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-task-S05
+  title: 5. 权限行登记状态
+  heading: 5. 权限行登记状态
+  source: docs/business/task.md#5. 权限行登记状态
+  text: '- `task:view`/`task:manage` 按 V2026.09.19.8 登记、23.1 修复恢复并绑定 admin/0/06;**行政(05)未绑**(既有口径,放开待用户裁决)。'
+  text_hash: sha256:0b759be974dfde18b5cd4b8a434b4b3f032805cb145c4ce72e382448bb36b3f9
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/task.md
+  hints: *id011
+  section_no: 5
+  kind: non-functional
+- id: REQ-AIGICRM-visibility-S01
+  title: 1. 数据范围七档(DataScopeType 有效值, 2026-10-12 核对)
+  heading: 1. 数据范围七档(DataScopeType 有效值, 2026-10-12 核对)
+  source: docs/business/visibility.md#1. 数据范围七档(DataScopeType 有效值, 2026-10-12 核对)
+  text: '| 档 | 语义 |
+
+    | --- | --- |
+
+    | `all` | 全部(仅 admin 真跨集团;非 admin 的 all 收敛为当前集团) |
+
+    | `region` | 本大区及以下(按区域类型祖先锚点) |
+
+    | `dept` | 本部门及以下(部门树向下) |
+
+    | `office` | 本办事处 |
+
+    | `team` | 本团队(部门树向下,深度上限 5) |
+
+    | `self` | 仅本人 |
+
+    | `custom` | 自定义组织集合(sys_role_org) |
+
+    > 【体检 2026-10-12 文档修正】原写"五档"漏 region/dept 两档——两者在 OrgScopeResolver 双锚点
+
+    > 均有完整活跃分支、在用户级覆盖合法集 VALID_DATA_SCOPES 内、且配置界面可选,是真实有效档位。
+
+    - 优先级:用户级 override > 岗位绑定 > 角色默认;多角色并集。
+
+    - 模块级细化:`resolveModuleUsers(user, module)` 支持 statistics/reminder/score/system 等模块各自的范围配置。'
+  text_hash: sha256:122f2291cc801dcb702ecc3e05434f3a5bc0012a23abb533dc0480e113033709
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/visibility.md
+  hints: &id012 []
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-visibility-S02
+  title: 2. 集团归属链(fail-closed)
+  heading: 2. 集团归属链(fail-closed)
+  source: docs/business/visibility.md#2. 集团归属链(fail-closed)
+  text: '```
+
+    用户集团集合 = 岗位 position.org_id → dept.group_id(有岗位优先)
+
+    ∪ sys_user.org_id → dept.group_id(仅无岗位者回退)
+
+    ```
+
+    - **org_id 为空的非 admin 用户:全部租户白名单表查询恒空**(tenant_id=NULL 恒假)——fail-closed 设计,不是 bug。
+
+    - admin 角色豁免租户条件,这会掩盖普通用户的数据不可见问题(单一 admin 账号验收测不出)。
+
+    - 历史事故与根修:legacy 库 67 用户 org 从未配置(V2026.09.23.3 回填);新建/编辑用户自动落 org(SysUserService.syncDefaultOrg,2026-09-23)。
+
+    - **【修复 2026-10-08 需求对齐】`GroupScopeUtil.userIdsInGroup` 已收口为与登录推导链同口径**:原实现直挂 `sys_position.group_id` 且无条件 UNION(岗位 group_id 与其 org 部门 group_id 不一致时,同一用户登录推导与选人/转移校验归属不同集团);现改为岗位经 `position.org_id→dept.group_id` 推导、无岗位者才回退本人 org——单集团部署下行为不变,多集团上线前隐患已消除。'
+  text_hash: sha256:9280de78f9a659fd83ea5aa847ea19f93689ca03d497cbc3c2d84ece308ff19c
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/visibility.md
+  hints: *id012
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-visibility-S03
+  title: 3. 两类"选人/筛选"下拉的分工(09-24 定型)
+  heading: 3. 两类"选人/筛选"下拉的分工(09-24 定型)
+  source: docs/business/visibility.md#3. 两类"选人/筛选"下拉的分工(09-24 定型)
+  text: '| 场景 | 接口 | 边界 |
+
+    | --- | --- | --- |
+
+    | **筛选**(提醒负责人筛选等) | `/common/scope/users` | 数据范围感知(范围感知筛选器,设计文档 §6.3 统一入口) |
+
+    | **选人**(转移/分享接收人) | `/customer/users/simple` | 当前集团成员(与业务边界一致,不挂数据范围) |
+
+    | 激励人员筛选 | `/incentive/users` | 分享制语义(本人+有 shared 记录的作者) |
+
+    误挂后果实证:选人接口挂数据范围 → 跨团队合法转移选不到人;筛选接口挂集团边界 → 选到范围外的人得到空列表。'
+  text_hash: sha256:60d7948de1303bd172773b2103e5efb4f5fb6dd77bae53d67b3f0b7e60003119
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/visibility.md
+  hints: *id012
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-visibility-S04
+  title: 4. 各模块可见性口径对照(易混淆,逐个记)
+  heading: 4. 各模块可见性口径对照(易混淆,逐个记)
+  source: docs/business/visibility.md#4. 各模块可见性口径对照(易混淆,逐个记)
+  text: '| 模块/数据 | 口径 |
+
+    | --- | --- |
+
+    | 客户/文件/提醒/审批/任务 | 数据范围(七档)+集团租户 |
+
+    | 激励记录 | **分享制**(独立体系,见 [incentive.md](incentive.md) §3) |
+
+    | 激励个人排行/积分榜 | 公司级全量(含未分享聚合) |
+
+    | 统计-四项服务客户排行 | 分享制(09-24 对齐) |
+
+    | 统计-客情/六项指标 | 客户可见范围(G2 安全收口,矩阵回归钉住;与激励口径**有意不同**) |
+
+    | sys_log/score | 集团内(WithinGroup) |'
+  text_hash: sha256:b584be0f9ab9df2badcf94d31606df365530403c6323ade06f1b1dbc55671bd1
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/visibility.md
+  hints: *id012
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-visibility-S05
+  title: 5. 排查姿势(沉淀自三次实战)
+  heading: 5. 排查姿势(沉淀自三次实战)
+  source: docs/business/visibility.md#5. 排查姿势(沉淀自三次实战)
+  text: '"某用户看不到数据"类问题,按序:
+
+    1. **数据侧计数**(表里有没有、tenant/shared 归属对不对);
+
+    2. **同角色临时用户 curl 探测**复现(用完即删;admin 账号看一切正常不能证明没问题);
+
+    3. 区分 403(权限码缺)/200 空(范围语义)/200 有数据。
+
+    4. 403 越权拒绝有结构化安全审计(BS-A09:uri/用户/IP);但**服务层 400"无权"业务异常只落 WARN**,且文案不进审计——这类仍靠同角色临时用户探测(2026-09-24 更正旧说法)。'
+  text_hash: sha256:2d59faa4bcadd22ddb4030192e36e4ecf2b6a3964fe9016cb484157e83edda4f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/business/visibility.md
+  hints: *id012
+  section_no: 5
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S01
+  title: 一、业务流与验证状态
+  heading: 一、业务流与验证状态
+  source: docs/fabushi-business-completeness-20261117.md#一、业务流与验证状态
+  text: '状态口径：✅ 运行态已验（UI/接口实测）；◐ 仅接口矩阵或单测覆盖；○ 未验证。
+
+    | # | 业务流 | 入口 | 关键接口 | 状态 | 证据 / 缺口 |
+
+    |---:|---|---|---|---|---|
+
+    | 1 | 书目新增/编辑 | PC 书目管理 `/fabushi/book` | `POST/PUT /fabushi/books` | ✅ | **2026-11-17 UI 回归**：新增书A/B/C 三本实测（弹窗四字段/门类页签 2→3/左侧列表联动/待审核计数 0→1，toast+截图+库内 id=5,6,7 三态一致）；编辑路径未单测 |
+
+    | 2 | 书目审核/驳回/停用 | PC 书目管理 | `PUT /books/{id}/approve|reject|disable` | ✅ | **2026-11-17 UI 回归**：通过（书B approved）/ 驳回+原因留痕（书A rejected+查看原因回显逐字）/ 停用（书C disabled）全链 toast+截图+库内一致 |
+
+    | 3 | 书目删除（软删） | PC 书目管理 | `DELETE /books/{id}` | ✅ | 四步实测：无权限 403 → admin 200 → 列表消失 → 重复删 404；T5f 书D 软删 deleted=1 复证 |
+
+    | 4 | **挂载电子书（上传→挂载）** | PC 书目管理「挂载电子书 PDF」 | `POST /file/upload` → `POST /books/{id}/pdf` | ✅ | **2026-11-17 修复双 /api 前缀后**：测试服上传 200、挂载 200；生产前端产物无 `/api/api/` |
+
+    | 5 | 章节树新增/删除 | PC 书目管理（章节弹窗） | `GET/POST/DELETE /books/{bookId}/sections` | ✅ | **2026-11-17 UI 回归**：书B 加章×2+节×1（序/部分/章/节四级下拉）+ 删节生效；库内 3 行 level_code=chapter/section，删除=软删 deleted=1 |
+
+    | 6 | 分享发布（含附件上传） | PC 认知广场 `/fabushi/feed`、MP 发布页 | `POST /fabushi/posts`、`POST /file/upload`、附件接口 | ✅（上传路径） | 上传路径同 #4 已修；正文发布 UI 未回归 |
+
+    | 7 | 评论/点赞/已读 | PC 详情、MP 详情 | `POST /posts/{id}/comments|like`、`POST /reads/mark` | ✅ | **2026-11-17 UI 回归（NO001）**：木鱼 toggle 双向 28→27（取消）→28（再赞）；评论 5→6 落库显示真名"马吉亮"；进详情自动标已读 |
+
+    | 8 | 内容下架/恢复 | PC 内容管理 `/fabushi/content` | `PUT /posts/{id}/offline|restore` | ◐ | 矩阵覆盖；UI 未回归（T5 交接单未点名，保持 ◐） |
+
+    | 9 | 书目浏览/详情 | PC `/fabushi/library`、MP A4 | `GET /fabushi/books*` | ✅ | P3 实测 + 矩阵 |
+
+    | 10 | 在线阅读（PC） | PC `/fabushi/read/:bookId` | `GET /file/download/{id}`、`GET/PUT /progress/{bookId}` | ✅ | Playwright 12/12（渲染/翻页回传/续读） |
+
+    | 11 | 在线阅读（MP） | MP web-view `/mp-fabushi-reader` | 同上 | ✅ | MP H5 5/5；**真机未验** |
+
+    | 12 | 我的觉醒/书架管理/阅读记录/提醒设置 | PC `/fabushi/shelf`、MP 觉醒/书架页签 | `/awaken/status`、`/shelf*`、`/records`、`/settings`、`/bookmarks*` | ◐ | 切片 6/7 单测+构建覆盖；觉醒聚合（Asia/Shanghai 日/月界）、书架三态/置顶/分组/批量、页码书签同页幂等、版式设置按书记忆均有单测；**真机/UI 回归未做** |
+
+    | 13 | ~~共读活动~~ | ~~PC 书架页签 / MP~~ | `/activities*` | ⛔ 已下线 | **2026-11-22 裁决 D22**：双端入口隐藏，接口冻结（`@Deprecated`），存量数据保留可查；权限码不回收 |
+
+    | 14 | 统计看板/团队/月度/导出 | PC `/fabushi/stats`、MP | `/stats/*` | ✅ | P3 实测 + 矩阵；D28 视觉升级（切片 7）零接口/口径改动 |
+
+    | 15 | 权限与菜单 | 权限中心 | 9 个 `fabushi:*` 码、6 子菜单 | ✅ | 矩阵 42,511 例 + UI 枚举；**2026-11-17 运行态复证**：NO001（销售总监）侧栏=员工 4 项（无书目管理/内容管理），admin=6 项全量 |'
+  text_hash: sha256:5512d9a6f76157eca04831793f92c6e180f78b4574ddf71199e91883ba2c822a
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: &id013
+  - 法布施
+  section_no: 1
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S02
+  title: 二、2026-11-17 修复项
+  heading: 二、2026-11-17 修复项
+  source: docs/fabushi-business-completeness-20261117.md#二、2026-11-17 修复项
+  text: '- **挂载电子书/附件上传 404**：`book.vue`、`feed.vue` 写 `request.post(''/api/file/upload'')`，
+
+    axios `baseURL=/api` → `/api/api/file/upload` → 404「请求的地址不存在」。
+
+    - 修复为 `''/file/upload''`；测试服上传/挂载 200；生产前端已更新。
+
+    - **门禁固化**：`scripts/check-ui-api-prefix.py`（含负例自证）已接入 `dev-verify.sh contracts`
+
+    → `gate.sh [5b]` 每次必跑，同类双前缀直接变红。'
+  text_hash: sha256:3c359cd79a23afe97edc25f65cafb655f6cba865435859b450867dbab3a68a92
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: *id013
+  section_no: 2
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S03
+  title: 三、仍存在的完整性缺口（如实披露）
+  heading: 三、仍存在的完整性缺口（如实披露）
+  source: docs/fabushi-business-completeness-20261117.md#三、仍存在的完整性缺口（如实披露）
+  text: '1. **MP 真机 web-view**：仅 DevTools/HTTP 模拟验证，真机域名校验与性能未验（待体验版，1.0.72 已上传）；
+
+    2. **生产真实文件上传**：本次只验证了路由与路径（生产 `/api/file/upload` 返回 400 缺文件），未在生产写入测试文件；
+
+    3. **内容下架/恢复、书目编辑、书架/记录/提醒设置**：接口级矩阵覆盖，UI 未逐项回归（不在 11-17 T5 交接点名范围）；
+
+    4. **上传类型/大小边界**：用例已补（`scripts/test-fabushi-upload-limits.js`，2/2 实测），**但发现两个真实缺口待裁修复**（见第五节）。'
+  text_hash: sha256:081fc4060437acde2a0a38b1ad2675aedb9f7800c978339069b17dc27c112b94
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: *id013
+  section_no: 3
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S04
+  title: 四、门禁与清单的衔接
+  heading: 四、门禁与清单的衔接
+  source: docs/fabushi-business-completeness-20261117.md#四、门禁与清单的衔接
+  text: '- 新增契约：`scripts/check-ui-api-prefix.py`（负例自证：违规必红、合法不误报）；
+
+    - 任何新增前端请求若再写 `request.*(''/api/...'')`，`gate.sh` 立即失败；
+
+    - **2026-11-17 新增**：`scripts/test-fabushi-upload-limits.js`（上传类型/大小边界用例，Node 原生 fetch，测试服可重复执行）；
+
+    - 本清单作为法布施业务的“完成定义”基线，新增业务流必须补行并给出验证证据。'
+  text_hash: sha256:505e5e351124dd913f6854701807d2b69eb38b64123a5fdfd1c5963db6ecbdc5
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: *id013
+  section_no: 4
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S05
+  title: 五、2026-11-17 T5 补测发现的上传边界缺口 → ✅ 已修复（同日，待生产发布）
+  heading: 五、2026-11-17 T5 补测发现的上传边界缺口 → ✅ 已修复（同日，待生产发布）
+  source: docs/fabushi-business-completeness-20261117.md#五、2026-11-17 T5 补测发现的上传边界缺口 → ✅ 已修复（同日，待生产发布）
+  text: '> 发现用例：`scripts/test-fabushi-upload-limits.js`；修复后同脚本转为验收用例（4/4 PASS，测试服实测）
+
+    > 用户令：「U1/U2 修复方案选型 按照建议修复」（2026-11-17）
+
+    | # | 缺口 | 修复（分层校验） | 文件 | 验证 |
+
+    |---|---|---|---|---|
+
+    | U1 | 挂 PDF 无类型校验（纯文本 fake.pdf 可上传+挂载） | ①**上传层魔数**：`.pdf` 扩展名上传须含 `%PDF-`（前 1024 字节内，PDF 规范 7.5.1），全站生效挡内容伪装；②**挂载层**：file_type 须=PDF（file_type=扩展名大写口径） | `FileService.java`（assertPdfMagic + uploadStorage 调用）、`FabushiBookService.java`（attachPdf） | 单测 6+7 例；负例自证（破坏校验→3 负例精准红）；测试服实测 fake.pdf 上传 400 |
+
+    | U2 | 「≤100MB」文案零实施 | ①**挂载层**：attachPdf 校验 file_size ≤ MAX_PDF_BYTES=100MB（只作用挂 PDF 场景，**不误伤 feed 音视频大附件**）；②**前端预检**：handlePdfChosen 提前拦 type/size（省 110MB 白传流量） | `FabushiBookService.java`、`book.vue` | 测试服实测 110MB 上传 200→挂载 400「PDF 不能超过 100MB(当前 110MB)」；真 PDF 全链 200 |
+
+    **修复后验收（测试服 111.229.37.220，后端 jar fcac2205，前端 index-Q-DEZwbc）**：
+
+    `4/4 PASS`（case1 假 PDF 上传 400 / case2 110MB 上传 200 / case2b 挂载 400 / case3 真 PDF 200+200）
+
+    **既有行为保持钉**（attachPdf 单测覆盖）：scope=fabushi 校验、fileId=null 400、404 均不回归。
+
+    **测试遗留**：书 D 已软删；fake/big110/real 等测试文件行留 fabushi scope（孤儿清理通道口径，测试环境）。
+
+    **待生产发布**：后端 jar + 前端 dist（与生产无关的 MP 无改动）；无 DB 迁移。'
+  text_hash: sha256:73ab061ae680c111dd8d9c42cd9799225459f5cd128a8331c347108a8f823841
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: *id013
+  section_no: 5
+  kind: non-functional
+- id: REQ-AIGICRM-fabushi-business-completeness-20261117-S06
+  title: 六、2026-11-23 需求变更（D1–D28）落地状态
+  heading: 六、2026-11-23 需求变更（D1–D28）落地状态
+  source: docs/fabushi-business-completeness-20261117.md#六、2026-11-23 需求变更（D1–D28）落地状态
+  text: '> 依据：`Agent/05-领域/01-工程/10-项目/aigicrm/03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md`（Q1–Q14 已确认）。
+
+    > 证据：切片 5/6/7 报告（`03-阶段/06-测试/02-证据/FABUSHI-SLICE{5,6,7}-20261123.md`）。
+
+    | 变更 | 状态 | 说明 |
+
+    |---|---|---|
+
+    | D1/D4/D5/D6 类型重构与命名排序 | ✅ 已落地 | `FabushiScopeType` 单源 + `V2026.11.23.1` 迁移；我的觉醒最前、认知广场第二 |
+
+    | D7 我的觉醒三板块 | ✅ 已落地 | `GET /fabushi/awaken/status`，当日/本月/累计；PC/MP 双端 |
+
+    | D8/D9/D10 三类上传 | ✅ 已落地 | 诵读（直接传/选书章节）、随施（免标题免书目）、再读一本（三级选书+章节自录） |
+
+    | D11 每日提醒触达 | ◐ **平台受限** | 设置/开关/时间可改；**微信小程序订阅消息真推送未实现**：缺 openid 与模板 ID，且类目授权受限。当前降级=应用内红点（`fabushiUnread`），按 Q8 如实标注，不伪造推送 |
+
+    | D12 图片编辑 | ◐ PC 已落地；MP 放大+裁剪+标注已写、未验证 | （2026-11-24 更正，原写“未做”；2026-11-25 补标注）PC 发布器：九宫格放大 / 裁剪 / 标注（`FabushiPublishDialog.vue`，标注只有红框）。MP：放大查看 + 裁剪 + 标注（划线 / 方框 / 圈，可选颜色与粗细，可撤销、清空；`pages/fabushi/image-editor`；node 层行为测试通过；开发者工具未登录、页面级冒烟未跑；**真机未验**，手工验收项见 `mobile-manual-qa-checklist.md` 的 P2b）。MP 标注的范围：原型 v7 标为“待裁（Q9）”，这里按已批准的上线计划正文补做 |
+
+    | D13 本人修改/删除 | ✅ 已落地 | `PUT/DELETE /fabushi/posts/{id}`，作者本人；软删留痕，治理链不受影响 |
+
+    | D14 复诵 | ✅ 已落地 | 独立 `biz_fabushi_recitation` 表 + 计数/列表；PC/MP 录音上传 |
+
+    | D15 认知广场三分区+按书浏览 | ✅ 已落地 | 三分区 + 再读一本按书下钻（`bookId` 服务端过滤） |
+
+    | D16 服务端搜索 | ✅ 已落地 | 用户名/书名/正文 LIKE，分页 |
+
+    | D17 电子书保留 | ✅ 回归不破坏 | PDF 逐页+进度+续读保留 |
+
+    | D18 类别字典重整 | ✅ 已落地 | `V2026.11.19.3` 已按客户 10 类改 label，value 不变，历史数据无损 |
+
+    | D19 阅读器版式设置 | ✅ 已落地 | （2026-11-24 更正，原写“批 1”）背景/缩放/对比度/裁边/单连续页/百分比 + 版式标记；重排、字号行距、书内搜索（11-23）；挂载前质检（`utils/pdf-inspect.js`，上传时提示无文本层/页面尺寸不一，可“仍然挂载”）；不做 OCR |
+
+    | D20 书架管理 | ✅ 已落地 | 续读大卡/封面网格/状态分组排序/批量/自建分组+10 类自动组 |
+
+    | D21 朋友圈式分享 | ✅ 已落地 | 信息流/九宫格/语音/操作行；发布器三通道 |
+
+    | D22 共读活动下线 | ✅ 已落地 | 双端入口隐藏；`FabushiActivityController` `@Deprecated`；manifest 标注已下线 |
+
+    | D23 阅读管理 | ✅ 已落地 | 想读/在读/已读完三态 + `finished_at`；阅读记录归入 |
+
+    | D24 阅读器体验扩充 | ◐ 书内搜索已落地；文本级划线未做 | （2026-11-24 更正）页码书签（存库）+ 百分比 + 书内搜索（有文本层才可用；影印版如实不可搜）；**文本级划线未做** |
+
+    | D25 PC 木鱼美化 | ✅ 已落地 | CSS 木鱼（渐变/敲击/波纹/+1），零后端改动 |
+
+    | D26 发布器多媒体 | ✅ 已落地 | 图片/拍摄/视频/说话/文件/位置，沿用现网附件能力 |
+
+    | D27 附件归档与权限显性化 | ✅ 回归核验 | 归档 `文件中心›法布施`；四层判定链与 `canViewFabushiFile` 未动 |
+
+    | D28 统计视觉升级 | ✅ 已落地 | PC hero/图标 KPI/奖牌/多彩类别；MP tile 渐变+趋势角标；零接口改动 |
+
+    **部署前置**（2026-11-24 更正）：`V2026.11.23.1` → `.2` → … → `.9`，共 **9 支**（原写 `.1` → `.4` 共 4 支的说法已过期；之后又加了 `.5` 补复诵表 `tenant_id`、`.6` 行业词表种子、`.7` 首启向导标记、`.8` “内容治理”改名“内容管理”、`.9` 统计看板移入“统计分析”组）。迁移**不随应用启动**，由 `scripts/deploy-db.sh` 在发布后端之前执行。新增表 3 张（recitation / shelf_group / bookmark），新增列 4 组（post 类型、shelf 四列、book layout_type）。无新增权限码。'
+  text_hash: sha256:d8378209fbc98aaaf27c604b1e3022032c7c1834bc721f1a52c80009925bf3a4
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: docs/fabushi-business-completeness-20261117.md
+  hints: *id013
+  section_no: 6
+  kind: non-functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S01
+  title: 〇、Q 裁决记录（2026-11-22/23 用户逐项拍板）
+  heading: 〇、Q 裁决记录（2026-11-22/23 用户逐项拍板）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#〇、Q 裁决记录（2026-11-22/23 用户逐项拍板）
+  text: '| Q | 裁决 |
+
+    |---|---|
+
+    | Q1/Q3 | 按建议映射：旧 recitation→每日诵读(songdu)，旧 heart+znl→每日随施(suishi)；Flyway 一次性迁移+对账留证 |
+
+    | Q2 | 统一「每日随施」 |
+
+    | Q4 | **诵读 A 通道也必选书**（免标题仍成立） |
+
+    | Q5 | PC=/fabushi/shelf 升级觉醒聚合页；MP=工作台首屏 |
+
+    | Q6 | **复诵做独立实体表**（biz_fabushi_recitation，可同帖多次；不复用评论） |
+
+    | Q7 | 二维码去掉，不做扫码（D3 否决） |
+
+    | Q8 | 订阅消息+应用内降级（真推送 BLOCKED：openid 未存储+待微信模板 ID） |
+
+    | Q9 | MP 图片编辑先放大+裁剪，标注 PC 优先（**覆盖原文"不分端"要求，批2 补**） |
+
+    | Q10 | 不新增权限码（9 码全复用） |
+
+    | Q11 | **章节自录维持 book:manage**，普通用户仅选择（**覆盖原文"自我录入"要求，收紧**） |
+
+    | Q12 | 关闭（用户重贴原文全文，无新增条目） |
+
+    | Q14 | 随施图片**对齐朋友圈 9 张**（**覆盖原文"1-5 页"规格——仅随施；songdu/zaidu 仍 1-5/1-10/1-5**） |
+
+    > 上述"覆盖原文"标注（Q9/Q11/Q14）均为用户 2026-11-23 明确拍板，非实现偏离。
+
+    ---'
+  text_hash: sha256:65714e8f4834d9f2389849f51ada542bec66ab1946c44cd4b917055399346af1
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: &id014
+  - 法布施
+  section_no: 1
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S02
+  title: 一、变更总览（一句话）
+  heading: 一、变更总览（一句话）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#一、变更总览（一句话）
+  text: '法布施从「心得/诵读/正能量 + 分享广场」重构为「**每日诵读 / 每日随施 / 再读一本**」三类型体系：
+
+    个人侧新增《我的觉醒》聚合页（排最前），社区侧《认知广场》替代分享广场（第二）；
+
+    上传拆为三个专用界面（随施免标题免关联、诵读双通道、再读必选书选章节）；
+
+    书目选择强化到「类别→书目→具体版本」并考虑扫码；
+
+    新增复诵、图片编辑、本人修改/删除、服务端搜索、按书聚合浏览。'
+  text_hash: sha256:2fe4876662c43225a05a944cf40825f7c59f83c8ac3b5895c2e7e2caf30d9dda
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 2
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S03
+  title: 二、现状基线核验（证据）
+  heading: 二、现状基线核验（证据）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#二、现状基线核验（证据）
+  text: '| 现状事实 | 证据（file:line / 命令） |
+
+    |---|---|
+
+    | 内容类型 = `heart`(心得)/`recitation`(诵读)/`znl`(正能量) | `FabushiPostService.java:61` `SCOPE_TYPES = Set.of("heart","recitation","znl")` |
+
+    | post 已有 `scopeType/bookId/sectionId/title/content/status` 字段 | `BizFabushiPost.java:18-24` |
+
+    | 书目已有 `categoryCode/title/author/publisher/editionType(版本)/pages/pdfFileId` | `BizFabushiBook.java:17-23` |
+
+    | 提醒设置已有 `reminderEnabled/freqCode/remindTime/soundEnabled` | `BizFabushiUserSetting.java:13-16` |
+
+    | 评论已有三类型：text / highlight(重点描述) / audio(**语音诵读**) | `FabushiPostService.java:73`（F2 2026-11-19 拍板③） |
+
+    | PC `/fabushi/shelf` 页标题就是「我的阅读」 | `shelf.vue:4` |
+
+    | 路由/菜单现名「分享广场」（v6 notes 所说"内容流"已被 11-16 改掉） | `router/index.js:144` |
+
+    | feed 搜索是**前端本地过滤**（仅过滤已加载页） | `feed.vue:183` |
+
+    | post 无本人修改/删除接口（仅治理 offline/restore） | `FabushiPostController.java:71-79` |
+
+    | MP tabBar 已含「法布施」（第 3 位，文件 tab 已撤） | `aigicrm-miniprogram/app.json` tabBar.list |
+
+    | 附件规格图1-5/音1-10×60s/视1-5、PDF 逐页+进度记忆、章节树四级、书架/记录/设置、统计看板/部门进度/月度报告/导出、共读活动、30 天 NEW 均已上线 | `fabushi-implementation-20261116.md`、`unified-feature-manifest.md` fabushi.* 行 |'
+  text_hash: sha256:c35f481bd8a735e74bf75ae26429c9988c98d7cfd1bdaf9c98dc291734026065
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 3
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S04
+  title: 三、变更表（D1–D17）
+  heading: 三、变更表（D1–D17）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#三、变更表（D1–D17）
+  text: '| # | 变更点 | 新增/修改/删除 | 来源（客户原话要点） | 受影响端 | 现状对照与差距 | 验收标准（草案） | 待确认 |
+
+    |---|---|---|---|---|---|---|---|
+
+    | D1 | **类型体系重构**：每日诵读/每日随施/再读一本 替代 心得/诵读/正能量 | 修改 | §1 主题词 | PC/MP/后端/DB | 现三类 heart/recitation/znl（`FabushiPostService.java:61`）；需重定义类型枚举+存量迁移+统计口径 | 三类型在发布/浏览/统计/契约全链一致；存量数据按 Q3 映射迁移，迁移前后条数一致 | Q1/Q2/Q3 |
+
+    | D2 | **书目版本确定链**：类别→书目→具体版本（书名/作者/版本）三级选择；如同四项激励先选客户 | 修改 | §2 | PC/MP/后端 | Book 已有 author/editionType 字段（`BizFabushiBook.java:19-21`）；差距=选择交互与「每次分享/诵读必先选书」的规则（随施除外，见 D9） | 选书三级级联；再读一本/诵读B通道发布时书目+章节必填校验（后端 400 负例） | Q4 |
+
+    | D3 | ~~扫码选书~~ | **已否决移除** | **用户 2026-11-22 拍板：「二维码那个去掉」** | — | 不做扫码选书（含馆藏码方案 A 与 ISBN 方案 B），选书=三级级联；原型 v7 已同步移除全部扫码入口 | 无（Q7 关闭） | 已裁决 |
+
+    | D4 | **命名：「我的阅读」→「我的觉醒」** | 修改 | §3 | PC/MP | PC `shelf.vue:4`、`feed.vue:61`、`library.vue`、`stats.vue:251` 及 MP 对应文案 | 双端全局无「我的阅读」残留（grep 0 命中）；菜单/路由/面包屑一致 | — |
+
+    | D5 | **命名：「分享广场」→「认知广场」** | 修改 | §3/§7 | PC/MP | `router/index.js:144` title 及菜单 seed、面包屑 | 双端全局无「分享广场」残留；菜单/路由/parentTitle 一致 | — |
+
+    | D6 | **排序：《我的觉醒》最前、《认知广场》第二**（先自己后别人） | 修改 | §3 | PC/MP | 现状 PC 侧栏=分享广场/书目浏览/…（菜单顺序）；MP 工作台页签顺序 | PC 法布施组菜单：我的觉醒、认知广场、…；MP 对应入口同序 | Q5 |
+
+    | D7 | **《我的觉醒》三板块聚合页**：每日诵读(每天朗读背诵)/每日随施(每天上传点东西)/再读一本(阶段性精读一本) | 修改(重构) | §4 | PC/MP | 现 shelf 页=书架/记录/提醒设置；需升级为三板块入口+个人数据聚合，书架/记录/提醒收纳其下 | 页面含三板块入口与个人当日/累计数据；原书架/记录/提醒功能不丢失 | Q5 |
+
+    | D8 | **上传界面一：每日诵读**——A.直接传：先传文字/图片再语音朗读背诵其内容；B.选择式：先在《再读一本》完善内容，选具体书(版本)→具体段落→诵读，日积月累；定位=每天固定时点、小而短读经典 | 修改 | §5.1 | PC/MP/后端 | 现单一发布弹窗/页；差距=双通道表单（文字/图片+语音组合）、B 通道强制书+章节 | A 通道：文字或图片+语音可组合提交；B 通道：书/章节必填；两通道均计入每日诵读 | Q4 |
+
+    | D9 | **上传界面二：每日随施**——随时上传任何正能量（书页1-5/心得/照片等）；文字/语音/图片/文件不限，像朋友圈；**不关联书目、不设标题、直接上传** | 修改 | §5.2 | PC/MP/后端 | 附件能力已具备；差距=免标题免关联的极简发布流 + 后端分型校验（随施 title/bookId 必须为空） | 无标题无书关联一键发布成功；后端拒绝随施带 title/bookId（400 负例） | — |
+
+    | D10 | **上传界面三：再读一本**——按章节日日上传某本书，整本精读记录；三级选书→章节（选择**或自我录入**第几章第几节，如《了凡四训》序/章/节）→上传内容 | 修改 | §5.3 | PC/MP/后端 | 章节树四级（序/部分/章/节）已有（sections 接口）；差距=发布时章节级联选择 + **普通用户自录章节**（现章节维护为 book:manage） | 普通用户(fabushi:create)可在所选书下自录章节并挂内容；章节选择级联正确 | Q11 |
+
+    | D11 | **每日提醒（闹钟式）**：设置每日提醒具体时间；可修改/可关闭/当日可不上传（非强制） | 修改(增强) | §6.1 | MP/PC/后端 | 数据字段已有（`reminderEnabled/freqCode/remindTime`）；差距=**到点触达机制**。微信小程序无真闹钟：需订阅消息（用户授权，类目受限）或应用内角标降级 | 设置页可改时间/开关；触达按 Q8 裁决的降级方案实现并如实标注能力边界 | **Q8（平台限制）** |
+
+    | D12 | **图片编辑+放大**：上传图片可裁剪、标注（划线/圈/框）；上传后点击放大查看 | 新增 | §6.2 | PC/MP | 无编辑器；放大查看待核（详情图可能已可预览） | PC：裁剪+标注+放大全有；MP 按 Q9 裁决范围交付 | Q9 |
+
+    | D13 | **本人修改/删除上传内容** | 新增 | §6.3 | PC/MP/后端 | 现无本人 PUT/DELETE（仅治理 offline/restore，`FabushiPostController.java:71-79`） | 作者可编辑正文/附件、可删除(软删留痕)；非作者 403；治理链不受影响 | — |
+
+    | D14 | **复诵**：他人对某条内容也进行朗读/背诵，不必自建每日诵读；挂在该内容下 | 修改(增强) | §6.3 | PC/MP/后端 | **评论已有 audio=语音诵读类型**（`FabushiPostService.java:73`），语义接近复诵 | 按 Q6 裁决：基础=复用 audio 评论；增强=独立复诵计数/列表/统计口径 | Q6 |
+
+    | D15 | **《认知广场》三分区浏览**：每日诵读/每日随施/再读一本 三部分；再读一本**按书籍罗列**（如同四项激励按客户罗列），点击进入每本书看每个人上传内容；时间顺序排列 | 修改(重构) | §7 | PC/MP | feed 现为单流+类型胶囊；差距=三分区 + 书籍聚合下钻视图（书→该书全部成员内容） | 广场默认时间序；再读一本分区=书籍列表→书详情(成员内容流)；旧 feed 能力不回退 | — |
+
+    | D16 | **搜索**：按人名、书籍、具体文字搜索 | 修改 | §7 注 | PC/MP/后端 | 现为前端本地过滤（`feed.vue:183`，仅已加载页）；差距=服务端搜索（用户名/书名/正文） | 服务端关键词查询（LIKE 或 FULLTEXT，数据量级评估后定）；搜索结果分页正确 | — |
+
+    | D17 | **电子书功能保留** | 不变 | §8 | — | PDF 逐页+进度记忆+续读已上线 | 回归不破坏即可（列入回归项） | — |
+
+    | D18 | **类别字典重整**：现网 10 类为占位名（弟子规/了凡四训/…，`V2026.11.16.1` 种子注释明写"名称待甲方确认"），与客户 2026-10-11 口径的 10 大类型（团队必读/国学建议/小说/管理/实用/诗歌/传记/国外/健康/其他）不一致 | 修改 | 2026-10-11 §一 + 2026-11-22 §2 | DB/PC/MP/后端 | 字典 `fabushi_category` 现值 dizigui/liaofan/…（`V2026.11.16.1__fabushi_module.sql` L261-270）；客户口径 10 类见原需求 | Flyway 迁移改 label（value 不变则书目/统计历史数据无损）；若增删 value 需评估存量映射 | 类别名单/排序/是否新增 value 待客户确认（原型 v7 P4 已按客户口径画） |
+
+    | D19 | **阅读器版式设置与书目版式标记**：上传 PDF 原排版不好看时的阅读兜底 | 新增 | 用户 2026-11-22 提问「原文件排版不好看，阅读器如何设置/设计」 | PC/MP/后端(轻) | 现状 PDF.js 页码级**原样渲染**，无任何版式调节；差距=①设置面板：模式（原样/重排，重排仅限含文本层 PDF）、背景三档（纸白/护眼米黄/夜间）、对比度增强（扫描件去灰底）、裁页边白边、缩放/适应宽度、单页/连续滚动；②书目级版式标记（文本版/影印版）：挂载 PDF 时自动检测文本层，管理员确认标记，阅读器按标记给默认版式；③源头把关：挂载质检提示（无文本层/页尺寸不一预警）+「换 PDF」引导找更好版本。**不做在线 OCR 重排**（经典文本错字风险大、成本高） | 设置全部即时生效且按书目记忆；文本版默认可重排、影印版默认原样+增强；管理端可见版式标记 | 挂载质检提示的检测深度可后置（批2），面板+标记进批1 |
+
+    | D20 | **书架管理（对标微信读书）** | 新增 | 用户 2026-11-22「书架管理呢，我的书架呢 你看看微信阅读」 | PC/MP/后端/DB | 现状 fb_shelf 已上线（书架/进度/续读，`/fabushi/shelf`），但形态=平铺卡片，无 置顶/分组/排序/多选编辑/继续阅读大卡 | ①「继续阅读」置顶大卡（上次的书+页码/章节+一键续读）；②封面网格+进度角标（x/章·%·读完✓·NEW）+置顶星标；③状态/分组/排序（最近阅读/加入时间/手动拖拽）+封面/列表视图+书架内搜索；④批量管理=多选→置顶/移出（**保留阅读进度与上传内容**）/加入分组；⑤分组=10 大类型自动归类+自建分组。私密书架/听书不做（场景不符） | PC P9B / MP C1·C2 已画；DB 需 fb_shelf 增 pinned/sort_no 与分组承载（字段或分组表，T2 定） |
+
+    | D21 | **朋友圈式分享（发布+展示）** | 修改 | 用户 2026-11-22「分享的方式和微信朋友圈一样」 | PC/MP/后端 | 现状 feed=卡片列表（标题+摘要）、发布=表单弹窗/页 | **展示**=朋友圈信息流：头像+昵称+正文+图片网格（1/4/9 宫格自适应，点击放大）+语音条+时间·来源（关联书目蓝字）+灰底操作行（木鱼·评论·复诵计数+⋯菜单）+互动折叠区（谁点了木鱼+评论串）；**发布器**=「这一刻的想法」大框+九宫格选图+裁剪/标注+语音/文件附加+所在位置（选填）+谁可以看（全员）；纯文字可发；免标题免书目（随施负例校验保留） | 双端形态对齐朋友圈；随施图片上限待裁（Q14：沿用 1-5 张/次 或 9 张）；部分可见/不给谁看暂不做（社区全员共享） |
+
+    | D22 | **组队读书（共读活动）下线** | 删除（已上线功能下线） | 用户 2026-11-22「组队读书 去掉 我的想法是 有个书架管理 的」 | PC/MP/后端 | 现网已上线（activity 五接口 + PC 书架「共读活动」页签 + MP 工作台活动卡 + fabushi:activity:manage，2026-11-16 上线） | 处置=**双端入口隐藏**（PC 活动页签/MP 活动卡不再展示），接口冻结不再投入，存量活动数据保留可查；权限码 activity:manage 保留不回收（避免权限中心/矩阵联动改动）；manifest `fabushi.activity` 行标注"已下线（2026-11-22 裁决）" | 是否连接口/表一并退役（删表需单独审批）→ T2 评估 |
+
+    | D23 | **阅读管理（微信读书式）** | 新增 | 用户 2026-11-22「微信读书还要取 阅读管理，阅读器」 | PC/MP/后端/DB | 现状：书架仅 在读/已读完/收藏（fb_shelf），无「想读」愿望单；阅读器划线/书摘无承载 | ①**书架状态三态**：想读 / 在读 / 已读完——加入书架可选"想读"，打开阅读自动转"在读"，读完手动确认（翻到末页提示）；②继续阅读与进度管理（已有，归入本项）；③阅读记录管理（C3 已有，归入）；④**我的书摘**：阅读器内划线/写想法 + 随施图片标注，按书汇总一处管理；⑤我的阅读数据（P9 已有，归入） | DB：fb_shelf 增 reading_status（wish/reading/finished）；书摘承载=新表或复用评论类型（T2 定）；书摘是否支持导出待裁 |
+
+    | D24 | **阅读器体验扩充（微信读书式，扩 D19）** | 新增 | 用户 2026-11-22「微信读书还要取 阅读管理，阅读器」 | PC/MP | D19 已含 模式/背景/对比度/裁边/缩放/翻页/版式标记；本项再补：**书签**（页码书签：标记/跳转/管理）＋**书内搜索**（文本版全文检索并跳转；影印版无文本层，如实提示不可搜）＋**进度百分比**（页码+百分比同显）＋**字号/行距调节**（重排模式）＋阅读器内**划线/写想法→我的书摘**（与 D23 打通） | 与 D19 合并实现；影印版的书内搜索/划线不做（无文本层，如实标注）；剩余时间估算无时长数据源不画 |
+
+    | D25 | **PC 木鱼可视化美化** | 修改 | 用户 2026-11-22「PC端的木鱼好丑…需要美化」 | PC | 现状 PC 木鱼=线性 SVG 图标+文字按钮，与 MP 的精致木鱼（造型/波纹/动画）差距大 | PC P3 交互区改用与 MP 同源的 CSS 木鱼组件（径向渐变木鱼造型+点击敲击动画+波纹环+「+1」飞起+计数），沿用木鱼=点赞语义与现有计数/接口；P1 信息流操作行保持轻量文字 | 纯前端样式与动画，零后端改动；视觉与 MP B3 同源 |
+
+    | D26 | **发布器多媒体补齐（朋友圈式）** | 修改 | 用户 2026-11-22「发布心得体会…和微信朋友圈一样，有发图片，视频，文字，或者说话」 | PC/MP | D21 已含九宫格图片+文字+语音/文件附加；本项工具行图标化并显式补 **拍摄**（拍照/录视频）与 **说话**（录语音，1-10 段×≤60s） | PC P7 / MP B3 工具行=图片/拍摄/视频/说话/文件/位置/谁可以看；能力全部落在现网附件与 H5 通道（不新增权限码）；拍摄走 chooseMedia 已有能力 | 图片上限随 Q14 |
+
+    | D27 | **附件归档「文件中心›法布施」+ 权限设计** | 修改(口径显性化) | 用户 2026-11-22「文件归属到文件管理里面，注意权限的设计」 | PC/MP/后端(核验) | 现网发布附件本就落 scope=fabushi（文件中心法布施空间），但界面未显性表达归属与权限 | ①发布器/详情页标注附件归档位置（文件中心›法布施）；②可见性显性化=四层判定链沿用（fabushi:view → 授权引擎 DENY/ALLOW → **社区内容放行**（已挂到已发布内容的附件自动可见）→ 上传人数据范围），书停用/内容下架即回落上传人范围；③**不新增权限码、不动 `*/*` 红线与 canViewFabushiFile 判定链（R2）**；文件中心内法布施空间的常规 ACL 不受影响 | 归档为现网既有行为，本项=原型标注+T4 回归核验（含社区文件 403/200 矩阵） |
+
+    | D28 | **统计看板视觉升级** | 修改 | 用户 2026-11-22「统计的页面美化」 | PC/MP | 现状 P12/C5 为朴素卡片 | PC P12：渐变 hero 头（标题/范围/周期/导出内聚）+ 指标卡图标化（渐变图标块+趋势 pill+7 日迷你趋势条）+ 成员榜头像列+金银铜奖牌 + 类别热度多彩渐变条；MP C5：tile 数字渐变+趋势角标。**数据口径与接口零改动** | 纯前端样式；周/月切换交互保留 |'
+  text_hash: sha256:e22f55940ef861808c1815f70b61638e0d5af70b612d48438bcbb691e86562ba
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 4
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S05
+  title: 原 20261011 需求对照（本批不新增开发，仅核对差距）
+  heading: 原 20261011 需求对照（本批不新增开发，仅核对差距）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#原 20261011 需求对照（本批不新增开发，仅核对差距）
+  text: '| 原需求项 | 现状 | 结论 |
+
+    |---|---|---|
+
+    | 10 大类型 + 参考书目预置 | 字典 `fabushi_category` + 书目种子 | 已实现，保留 |
+
+    | 每本书补充书名/作者/版本/页数 | `BizFabushiBook` 字段已有 | 已实现，保留 |
+
+    | 管理员增类别 | 字典管理（book:manage） | 已实现 |
+
+    | 每个人能增加书名 | 用户提交书目待审（fabushi:create） | 已实现（入口随 D2/D10 一并核对体验） |
+
+    | 附件 图1-5/音1-10×60s/视1-5 | 已上线 | 保留 |
+
+    | 木鱼动画+1+音效 | 动画已有；音效开关字段已有（soundEnabled） | 随 D7 重构核对音效实际效果 |
+
+    | 互动：评论/重点描述/语音诵读 | F2 拍板③ 三类型评论 | 保留，D14 在此上增强 |
+
+    | PDF 逐页阅读+记忆 | 已上线（PC/MP H5 阅读器） | D17 保留 |
+
+    | 提醒个人设置每天/工作日/休息日 | freqCode/remindTime 字段已有 | D11 增强触达 |
+
+    | 已读未读+一月内 NEW | 已实现（30 天 NEW） | 保留 |
+
+    | 统计（团队/个人） | 看板/成员榜/部门进度/月度报告/导出 | 保留，统计口径随 D1 类型重构同步 |'
+  text_hash: sha256:63a7f5154b2f688de6e979d7b42582fb9c0701db3c3a20260cd18f5ed5e99441
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 5
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S06
+  title: 四、明确不改（U，防顺手重构）
+  heading: 四、明确不改（U，防顺手重构）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#四、明确不改（U，防顺手重构）
+  text: '1. **权限底座**：权限码体系与数据范围轴原则上**不新增**（全部复用 `fabushi:view/create/book:*/content:*/stats:*`）；`USER>POSITION>ROLE`、`*/*` 红线、`canViewFabushiFile` 判定链、R2 四层防复发**一行不动**。
+
+    2. PDF 电子书阅读链（逐页/进度/续读/书架）、统计看板现有能力；**共读活动（组队读书）改为下线，见 D22**。
+
+    3. 10 大类别字典与管理员维护流程；附件数量/时长规格。
+
+    4. 后端架构约定（Result/PageResult、Flyway V2026.11.x、软删、审计留痕）。
+
+    5. 与法布施无关的模块（客户/审批/激励/公海/提醒/文件中心既有链路）。'
+  text_hash: sha256:5c70893114c52e3126a5d219034a5b7c93023f2bb23b563a9986cf6fc255851f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 6
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S07
+  title: 五、影响面初判（T2 细化）
+  heading: 五、影响面初判（T2 细化）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#五、影响面初判（T2 细化）
+  text: '- **DB（Flyway 新迁移）**：post 存量 `scope_type` 重映射（heart/znl→随施、recitation→每日诵读，按 Q3）；类型白名单契约；如 Q6 选独立复诵则新增表；如 Q7 选自建码则书目二维码字段。
+
+    - **后端**：FabushiPostService（类型/分型校验/本人编辑删除）、搜索接口、复诵、章节自录权限（create 而非 book:manage）。
+
+    - **前端 PC**：router/菜单命名与排序、三个上传界面、我的觉醒聚合页、认知广场三分区+按书下钻、图片编辑组件选型。
+
+    - **MP**：工作台/发布/feed/设置页随 D1/D6/D7/D8/D9/D10/D15 改造；扫码（如 Q7 选 A）。
+
+    - **契约/测试**：类型契约负例、菜单命名断言、七档矩阵、法布施账号回归、TEST-MATRIX 补行；服务端搜索需性能评估。
+
+    - **文档**：REQUIREMENTS/manifest fabushi.* 行/business 篇/权限字典/原型归档说明同步。'
+  text_hash: sha256:0bdd8588689dfbcb3e399ab7754c09cafa608f60850862e4990951f8375ccccf
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 7
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S08
+  title: 六、分期建议（待用户裁决）
+  heading: 六、分期建议（待用户裁决）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#六、分期建议（待用户裁决）
+  text: '- **批 1（产品语义核心，先行）**：D1 类型重构、D4/D5/D6 命名排序、D7 我的觉醒、D8/D9/D10 三上传界面、D13 本人修改删除、D15 认知广场、D16 服务端搜索、D19 阅读器版式设置（面板+版式标记）、D20 书架管理（微信读书式）、D21 朋友圈式分享（发布+展示）。
+
+    - **批 2（增强，外部依赖多）**：D11 提醒触达（微信订阅授权限制）、D12 图片编辑（组件选型+MP 能力边界）、D14 复诵增强、D19 的挂载自动质检提示、**D22 共读活动入口下线**（轻量，随批 1 一并做亦可）。'
+  text_hash: sha256:0cfc3115ea93c507c90ba9d3725d7bd9905bf4ced209641a3bcaeef71cac2f63
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 8
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S09
+  title: 已裁决（微信读书借鉴范围，2026-11-22 用户两轮拍板）
+  heading: 已裁决（微信读书借鉴范围，2026-11-22 用户两轮拍板）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#已裁决（微信读书借鉴范围，2026-11-22 用户两轮拍板）
+  text: '对标微信读书，借鉴范围 = **书架管理（D20）＋ 阅读管理（D23）＋ 阅读器体验（D19/D24）**；
+
+    **组队读书不做**（现网共读活动下线，D22）；
+
+    其余候选——我的月报 / 成就徽章 / 我的内容中心 / 阅读目标挑战 / 等级体系 / 私密选项——**均不采纳**，不再跟进（如后续需要另行立项）。'
+  text_hash: sha256:e5e9322c468264465fa75ce9759900f31e2d5fc0b1fd9c9e227a15799103cb7f
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 9
+  kind: functional
+- id: REQ-AIGICRM-REQUIREMENT-DELTA-20261122-S10
+  title: 七、待确认问题（Q1–Q12）
+  heading: 七、待确认问题（Q1–Q12）
+  source: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md#七、待确认问题（Q1–Q12）
+  text: '| Q# | 问题 | 我的理解/建议 |
+
+    |---|---|---|
+
+    | Q1 | §1 说替代「**读书**、心得、正能量」——现网三类是 心得/**诵读**/正能量。「读书」是否即现「诵读」？ | 建议按 心得→每日随施、正能量→每日随施、诵读→每日诵读 理解 |
+
+    | Q2 | 用词不一致：§4/§5 写「每日**随施**」，§7 写「每日**布施**」。统一哪个？ | 建议统一「每日随施」（模块名即法布施，避免布施/随施混用） |
+
+    | Q3 | 存量旧内容如何迁移？（旧心得/正能量→每日随施、旧诵读→每日诵读？） | 建议如左映射，Flyway 一次性迁移并留存迁移前后条数证据 |
+
+    | Q4 | 每日诵读 A 通道（直接传文字/图片+语音）是否**不关联书目、无标题**？B 通道才选书选段落？ | 建议是（与 §5.1 两种办法描述一致） |
+
+    | Q5 | 《我的觉醒》的落位：是否= 现 PC `/fabushi/shelf`（我的阅读页）升级为三板块聚合页？MP 端落工作台哪个位置？ | 建议是；MP 工作台首屏改三板块入口 |
+
+    | Q6 | 复诵：复用现有「语音诵读评论」即可，还是独立复诵实体（独立计数/列表/进统计）？ | 建议批 1 复用评论、补复诵计数展示；独立实体视统计需求批 2 |
+
+    | Q7 | ~~扫码选书方案~~ | **已裁决（2026-11-22 用户）：二维码去掉，不做扫码**。Q7 关闭，D3 置为已否决 |
+
+    | Q8 | **微信平台限制**：小程序做不到真闹钟推送。可否接受降级=应用内提醒（角标/红点）+ 每日一条订阅消息（需用户每次授权）？ | 建议接受并设置页如实说明 |
+
+    | Q9 | 图片编辑：PC 全功能（裁剪+标注）；MP 是否可先交付「放大查看+裁剪」，标注 PC-only？ | 建议 MP 先放大+裁剪，标注批 2 |
+
+    | Q10 | 确认本批**不新增权限码**（三上传界面仍 `fabushi:create`，新页面仍 `fabushi:view`）？ | 建议不新增（权限中心/矩阵零改动） |
+
+    | Q11 | 「每个人能增加书名」维持现状（提交书目待审核）；章节自我录入（D10）开放给 `fabushi:create`？ | 建议章节自录开放 create，纳入内容治理下架范围 |
+
+    | Q12 | §3 末尾「其他？？？」——是否还有未列完的变更点？ | 请补充 |
+
+    | Q14 | 随施/朋友圈式图片**单次上限**：沿用现网规格 1-5 张/次，还是对齐朋友圈 9 张？（影响上传校验与九宫格布局） | 建议对齐朋友圈 9 张（随施定位=随手分享，1-5 限制来自书目页附件场景） |
+
+    ---
+
+    > **下一步**：用户逐条回复 Q1–Q12（或直接批注本表）→ 我更新本单状态为「已确认」→ 进入 T2 影响面细化与 T3 小步实现。
+
+    > 在此之前，不动任何业务代码、不建 Flyway 迁移、不改菜单 seed。
+
+    >
+
+    > **评审载体（2026-11-22 定稿）**：可视化原型定稿候选已出——
+
+    > `source/00-项目管理/法布施原型存档-20261012/fabushi_pc_proto_v8.html`（PC 13 屏）、`fabushi_mp_proto_v7.html`（MP 16 屏）、说明 `fabushi_proto_v8_notes.md`（D1–D24 全量落图）。
+
+    > 状态=定稿候选，待用户对开口 Q 拍板后本单置「已确认」进入 T2/T3。'
+  text_hash: sha256:b20d6a0922b34aad203a492d86eb5ef1082eb9e15d5ff2b85685e88042c94cee
+  authority: current-doc
+  status: active
+  owner: dongjun
+  doc_file: 03-阶段/02-需求/REQUIREMENT-DELTA-20261122.md
+  hints: *id014
+  section_no: 10
+  kind: functional
