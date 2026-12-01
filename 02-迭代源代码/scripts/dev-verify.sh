@@ -736,6 +736,10 @@ local_contracts() {
   #   隔离夹具(临时目录里几个 chunk 文件), 不需要构建。
   run bash "$ROOT/scripts/test-verify-webview-kernel-compat.sh"
   run bash "$ROOT/scripts/test-sea-claim-matrix-safety.sh"
+  # 【2026-12-01】verify-perm-matrix.sh 解析失败守卫的行为测试: 原写法 [ "$GOT" = "PARSE_ERR:"* ] 在 POSIX [ ] 里
+  #   * 是字面量、分支永不触发(shellcheck SC2081), 解析失败被报成"集合不一致"。抽出 parse_failed 函数验正反例,
+  #   并用旧写法做负例自证(改回去必红)。不联网。
+  run bash "$ROOT/scripts/test-verify-perm-matrix-guard.sh"
   run "$ROOT/scripts/check-prototype-state-contract.sh"
   run python3 "$ROOT/scripts/check-mobile-navigation-contract.py"
   # 【2026-11-07 工程纪律守则】复盘25条错误固化的七段机器执法层(假绿写法/显式出口/迁移硬编码id/

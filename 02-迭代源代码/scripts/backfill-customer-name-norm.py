@@ -22,8 +22,9 @@ def normalize(raw: str):
     if raw is None:
         return None
     s = unicodedata.normalize("NFKC", raw)
-    s = (s.replace("​", "").replace("‌", "").replace("‍", "")
-          .replace("﻿", "").replace("­", ""))
+    # 零宽/不可见字符一律写成转义，避免源码里混入肉眼看不见的字面量
+    s = (s.replace("\u200b", "").replace("\u200c", "").replace("\u200d", "")
+          .replace("\ufeff", "").replace("\u00ad", ""))
     s = (s.replace("【", "(").replace("】", ")")
           .replace("〔", "(").replace("〕", ")")
           .replace("〖", "(").replace("〗", ")")

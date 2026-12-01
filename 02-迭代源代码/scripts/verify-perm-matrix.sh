@@ -19,6 +19,10 @@ bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
 # 日志里截取响应文本: 读取指定字节数后按 UTF-8 解码, 丢掉被切断的多字节字符尾巴
 # 【2026-11-25 修正】原 head -c 120 会把汉字切成两半, 输出不是合法 UTF-8, test-loop 解码失败后整轮输出丢失
 snip() { python3 -c 'import sys; print(sys.stdin.buffer.read(int(sys.argv[1])).decode("utf-8", "ignore").replace("\n", " "))' "$1"; }
+# tier_check 的应答解析失败判定: python 侧出错时输出以 "PARSE_ERR:" 开头。
+# 【修正 2026-12-01】原写法 [ "$GOT" = "PARSE_ERR:"* ] 在 POSIX [ ] 里 * 是字面量, 分支永不触发(shellcheck SC2081),
+# 解析失败会被下面的集合比对报成"集合不一致"。行为测试见 test-verify-perm-matrix-guard.sh。
+parse_failed() { case "$1" in PARSE_ERR:*) return 0 ;; esac; return 1; }
 
 # 密钥只在服务器侧 .env 展开, 经 docker exec -e 注入容器; SQL 走 stdin, 不拼远程命令
 db() {
@@ -317,7 +321,7 @@ try:
   d=json.load(sys.stdin); recs=(d.get("data") or {}).get("records") or []
   print("\n".join(sorted(r["customerName"][len("pmx7-c-"):] for r in recs if str(r.get("customerName","")).startswith("pmx7-c-"))))
 except Exception as e: print("PARSE_ERR:"+str(e))')
-  if [ "${GOT%%$'\n'*}" = "PARSE_ERR:"* ] || [ "$GOT" = "PARSE_ERR:"* ]; then bad "$label: 响应解析失败 $GOT"; return; fi
+  if parse_failed "${GOT%%$'\n'*}" || parse_failed "$GOT"; then bad "$label: 响应解析失败 $GOT"; return; fi
   local EXP=$(printf '%s' "$expected" | tr ',' '\n' | sed '/^$/d' | sort)
   if [ "$GOT" = "$EXP" ]; then
     ok "$label: 集合精确匹配($(echo "$EXP" | grep -c .)项: $(echo "$EXP" | paste -sd, -))"

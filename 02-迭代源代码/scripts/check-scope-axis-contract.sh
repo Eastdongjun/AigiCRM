@@ -81,7 +81,7 @@ while IFS='|' read -r mod act anchor decl; do
   # 该模块动作在迁移链中"作为 role_perm_scope 行值"出现的形态(宽松: 同文件同时提 module 与 action)
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if grep -q "$mod" "$f" 2>/dev/null && grep -Eq "action.{0,6}['\"]$act['\"]|['\"]$act['\"].{0,40}action" "$f" 2>/dev/null; then
+    if grep -q "$mod" "$f" 2>/dev/null && grep -Eq "action.{0,6}['\"]${act}['\"]|['\"]${act}['\"].{0,40}action" "$f" 2>/dev/null; then
       if ! grep -q "^$mod|$act|" <<<"$AXIS"; then
         echo "  [配置面超发] $f 写入 ($mod,$act) 但动作轴未声明"
         miss=$((miss+1))

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # 自动确保 JAVA_HOME 指向真正的 JDK 21（pom.xml 要求）。
 # 被 verify-and-commit.sh / auto-pipeline.sh source，不单独执行。
 
