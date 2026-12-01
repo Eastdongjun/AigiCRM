@@ -12,6 +12,7 @@
 set -uo pipefail
 BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
 API_USER="${AIGI_TEST_USER:-admin}"
+API_PASS="${AIGI_TEST_PASS:-}"
 SSH="ssh -o ConnectTimeout=20 -o BatchMode=yes aigicrm-test"
 # 【T0 整改】夹具口令运行期随机生成(不出现口令字面量)
 PW="PD$(date +%s)$RANDOM"
@@ -24,9 +25,10 @@ info() { echo "INFO: $1"; }
 parse_failed() { case "$1" in PARSE_ERR:*) return 0 ;; esac; return 1; }
 
 # 密钥只在服务器侧 .env 展开, 经 docker exec -e 注入容器; SQL 走 stdin, 不拼远程命令(与 verify-perm-matrix.sh 同通道)
+# -N -B: 非批处理模式会把语句原样回显到输出, 计数断言就废了(12-02 首跑实测)
 db() {
   printf 'SET NAMES utf8mb4;\n%s\n' "$1" \
-    | $SSH 'set -a; . ~/aigicrm/.env; docker exec -e MYSQL_PWD="$DB_PASSWORD" -i shared-mysql mysql -uroot "$DB_NAME"' 2>/dev/null
+    | $SSH 'set -a; . ~/aigicrm/.env; docker exec -e MYSQL_PWD="$DB_PASSWORD" -i shared-mysql mysql -uroot -N -B "$DB_NAME"' 2>/dev/null
 }
 cleanup() {
   db "DELETE FROM biz_customer WHERE customer_name LIKE '${PFX}%';
@@ -132,7 +134,8 @@ fl=d.get("fileRelativeLevels") or []
 if len(fl)==5 and (fl[0].get("unlimited") is True) and all(x.get("unlimited") is False for x in fl[1:]):
     ok("文件授权相对范围=不限+经典 4 档(%s)" % "/".join(x.get("value") for x in fl))
 else: bad("fileRelativeLevels 形态不对: %s" % [x.get("value") for x in fl])
-print("META_PASS=%d META_FAIL=%d" % (p,f))' > "$META_OUT"
+print("META_PASS=%d" % p)
+print("META_FAIL=%d" % f)' > "$META_OUT"
 cat "$META_OUT"
 MP=$(grep '^META_PASS=' "$META_OUT" | cut -d= -f2 | tr -d '[:space:]'); MF=$(grep '^META_FAIL=' "$META_OUT" | cut -d= -f2 | tr -d '[:space:]')
 PASS=$((PASS + ${MP:-0})); FAIL=$((FAIL + ${MF:-1}))
@@ -146,12 +149,63 @@ clr; row customer view direct ORG; R=$(run); expect "S3b 按码 customer:view=di
 clr; row customer view team ORG; R=$(run); expect "S3c 按码 customer:view=team/ORG(没有下级)" "$R" "bot"
 clr; row customer view self OWNER; R=$(run); expect "S4 按码 customer:view=self/OWNER" "$R" "bot"
 
+# ---- 管理员凭据(C 段的解析器层断言与 E 段写入面都要用): 优先用 AIGI_TEST_USER/AIGI_TEST_PASS; 没给就现造一个只带权限中心所需权限码的夹具管理员 ----
+AT=""
+if [ -n "$API_PASS" ]; then
+  AT=$(admin_token); [ -n "$AT" ] || bad "管理员 $API_USER 登录失败(凭据失效?)"
+else
+  AROLE="pmd12_admrole$TS"
+  db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES ($TG,'PMD12ADMROLE$TS','$AROLE','范围收口回归夹具管理员,即删','self',1);" >/dev/null
+  ARID=$(db "SELECT id FROM sys_role WHERE role_code='$AROLE';" | tail -1)
+  db "INSERT INTO sys_role_menu (role_id, menu_id) SELECT $ARID, id FROM sys_menu WHERE permission IN ('system:scope:grant','system:config:view','system:menu:view','system:role:view') AND status=1;
+      INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('pmd12_adm','$H','pmd12_adm',1,0,$D_D2,$D_D2);
+      INSERT INTO sys_user_role (user_id, role_id) SELECT u.id, $ARID FROM sys_user u WHERE u.username='pmd12_adm';" >/dev/null
+  AT=$(login pmd12_adm)
+  [ -n "$AT" ] && info "未提供 AIGI_TEST_PASS: 使用夹具管理员(仅权限中心 4 个权限码, 运行后即删)" || bad "夹具管理员登录失败"
+fi
+# preview_count <bot的uid> → 权限中心生效预览里 (customer,view) 行的可见人数(解析器层, 不经客户列表的 auto_share); 解析失败输出 PARSE_ERR:
+preview_count() {
+  getjson "$BASE/api/system/perm-center/preview?userId=$1" "$AT" | python3 -c '
+import json,sys
+try:
+    d=json.load(sys.stdin).get("data") or {}
+    rows=[r for r in (d.get("scopes") or []) if r.get("module")=="customer" and r.get("action")=="view"]
+    print(rows[0].get("visibleUserCount") if rows else "NOROW")
+except Exception as e: print("PARSE_ERR:"+str(e))'
+}
+
 echo "--- C 两个系统开关下线(有下属/是组织管理员时可见范围不因此变宽) ---"
+# 客户列表层还叠着一层"客户默认共享规则" customer.auto_share(B1-A 2026-11-18): superior=true 时直接上级在列表里看得到直属下级的客户,
+# 这不是本次下线的两个系统开关, 但和 Q2「仅本人=当前个人」冲突——待 Owner 裁决(PERM-SCOPE-DELTA §8.3)。列表层断言按它开着/关着分别处理;
+# 解析器层(权限中心生效预览的可见人数, 不经 auto_share)无论它开关都必须只含本人。
+AS=$(db "SELECT config_value FROM sys_config WHERE config_key='customer.auto_share';" | tail -1)
+AS_SUP=$(printf '%s' "$AS" | python3 -c 'import json,sys
+try: print("on" if (json.load(sys.stdin) or {}).get("superior") is True else "off")
+except Exception: print("off")')
+info "customer.auto_share.superior=$AS_SUP ($AS)"
 clr; setrole self
 db "UPDATE sys_user SET manager_id=$UB WHERE id=$U3;" >/dev/null
-R=$(run); expect "C1 角色级 self, u3 是 bot 的直接下级(perm.superior.see.subordinate 已下线)" "$R" "bot"
-setrole dept; R=$(run); expect "C2 角色级 dept(本部门及以下), 直接下级 u3 在隔壁部门" "$R" "bot,col"
-setrole self; clr; row customer view org ORG; R=$(run); expect "C2b 按码 customer:view=org/ORG(本部门·按组织), 直接下级 u3 在隔壁部门" "$R" "bot,col"
+bump; PC=$(preview_count "$UB")
+if parse_failed "$PC"; then bad "C1 生效预览解析失败 $PC"; else expect "C1 解析器层: 角色级 self + 有直接下级 → (customer,view) 可见人数" "$PC" "1"; fi
+R=$(run)
+if [ "$AS_SUP" = "on" ]; then info "C1b 列表层: auto_share.superior 开着 → 角色级 self 看到 [$R]（直接上级看直属下级的共享规则在生效, 待 Owner 裁决）"
+else expect "C1b 列表层: 角色级 self, u3 是 bot 的直接下级" "$R" "bot"; fi
+setrole dept; bump; PC=$(preview_count "$UB")
+if parse_failed "$PC"; then bad "C2 生效预览解析失败 $PC"; else expect "C2 解析器层: 角色级 dept + 直接下级在隔壁部门 → 可见人数" "$PC" "2"; fi
+R=$(run)
+if [ "$AS_SUP" = "on" ]; then info "C2b 列表层: auto_share.superior 开着 → 角色级 dept 看到 [$R]（待 Owner 裁决）"
+else expect "C2b 列表层: 角色级 dept(本部门及以下), 直接下级 u3 在隔壁部门" "$R" "bot,col"; fi
+setrole self; clr; row customer view org ORG; bump; PC=$(preview_count "$UB")
+if parse_failed "$PC"; then bad "C2c 生效预览解析失败 $PC"; else expect "C2c 解析器层: 按码 customer:view=org/ORG + 直接下级在隔壁部门 → 可见部门数(部门 d2)" "$(getjson "$BASE/api/system/perm-center/preview?userId=$UB" "$AT" | python3 -c '
+import json,sys
+try:
+    d=json.load(sys.stdin).get("data") or {}
+    rows=[r for r in (d.get("scopes") or []) if r.get("module")=="customer" and r.get("action")=="view"]
+    print(rows[0].get("visibleDeptCount") if rows else "NOROW")
+except Exception as e: print("PARSE_ERR:"+str(e))')" "1"; fi
+R=$(run)
+if [ "$AS_SUP" = "on" ]; then info "C2d 列表层: auto_share.superior 开着 → 按码 org/ORG 看到 [$R]（待 Owner 裁决）"
+else expect "C2d 列表层: 按码 customer:view=org/ORG(本部门·按组织), 直接下级 u3 在隔壁部门" "$R" "bot,col"; fi
 db "UPDATE sys_user SET manager_id=NULL WHERE id=$U3;" >/dev/null
 # C3 组织管理员通道(UserDetailsServiceImpl.applyOrgAdminUpgrade): 托管组织非空时档位被提升到 org_and_children(本部门及下级 ∪ 托管组织子树)。
 # 这是 11-15 就有的独立通道(不是本次下线的两个开关), 是否只保留"管人"不放大"看数据"待 Owner 裁决——这里只如实记录, 不判 PASS/FAIL。
@@ -167,22 +221,9 @@ clr; row customer view office_only OWNER; R=$(run); expect "A5 按码 customer:v
 clr; row customer view office OWNER; R=$(run); expect "A6 按码 customer:view=office(本办事处及以下)" "$R" "bot,col,u3"
 clr; row customer view org OWNER; R=$(run); expect "A7 按码 customer:view=org(本部门, 不含下级)" "$R" "bot,col"
 
-# ---- E 写入面: 管理员凭据优先用 AIGI_TEST_USER/AIGI_TEST_PASS; 没给就现造一个只带权限中心所需权限码的夹具管理员 ----
+# ---- E 写入面 ----
 echo "--- E 写入面 ---"
 clr; setrole self
-AT=""
-if [ -n "${AIGI_TEST_PASS:-}" ]; then
-  AT=$(admin_token); [ -n "$AT" ] || bad "管理员 $API_USER 登录失败(凭据失效?)"
-else
-  AROLE="pmd12_admrole$TS"
-  db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES ($TG,'PMD12ADMROLE$TS','$AROLE','范围收口回归夹具管理员,即删','self',1);" >/dev/null
-  ARID=$(db "SELECT id FROM sys_role WHERE role_code='$AROLE';" | tail -1)
-  db "INSERT INTO sys_role_menu (role_id, menu_id) SELECT $ARID, id FROM sys_menu WHERE permission IN ('system:scope:grant','system:config:view','system:menu:view','system:role:view') AND status=1;
-      INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('pmd12_adm','$H','pmd12_adm',1,0,$D_D2,$D_D2);
-      INSERT INTO sys_user_role (user_id, role_id) SELECT u.id, $ARID FROM sys_user u WHERE u.username='pmd12_adm';" >/dev/null
-  AT=$(login pmd12_adm)
-  [ -n "$AT" ] && info "未提供 AIGI_TEST_PASS: 使用夹具管理员(仅权限中心 4 个权限码, 运行后即删)" || bad "夹具管理员登录失败"
-fi
 if [ -n "$AT" ]; then
     meta=$(getjson "$BASE/api/system/perm-center/scope-tiers" "$AT" | python3 -c '
 import json,sys

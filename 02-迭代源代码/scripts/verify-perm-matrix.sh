@@ -16,6 +16,7 @@ TMP_PW="PM$(date +%s)$RANDOM"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
+info() { echo "INFO: $1"; }
 # 日志里截取响应文本: 读取指定字节数后按 UTF-8 解码, 丢掉被切断的多字节字符尾巴
 # 【2026-11-25 修正】原 head -c 120 会把汉字切成两半, 输出不是合法 UTF-8, test-loop 解码失败后整轮输出丢失
 snip() { python3 -c 'import sys; print(sys.stdin.buffer.read(int(sys.argv[1])).decode("utf-8", "ignore").replace("\n", " "))' "$1"; }
@@ -340,13 +341,13 @@ db "DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
     INSERT INTO sys_role_menu (role_id, menu_id) VALUES ($BOT_RID, $MENU_ID);" >/dev/null
 tier_check "self 档(仅本人)"        self   "$D_D21" "bot"
 tier_check "dept 档(本部门及以下)"  dept   "$D_D21" "bot,d21"
-tier_check "office 档(本办事处及以下)" office "$D_D21" "bot,d2,d21"
-tier_check "region 档(本大区及以下)" region "$D_D21" "bot,d2,d21,d3"
+tier_check "office 档(本办事处及以下)" office "$D_D21" "bot,d2,d21,off"
+tier_check "region 档(本大区及以下)" region "$D_D21" "bot,d2,d21,d3,off,rgn"
 # 【PERM-SCOPE-DELTA-20261202】"本级"三档: 只看直接挂在该层级部门上的人(不含其下属办事处/部门)
 tier_check "org 档(本部门·不含下级 d21)" org "$D_D2" "bot,d2"
 tier_check "office_only 档(本办事处·本级,不含部门里的人)" office_only "$D_D21" "bot,off"
 tier_check "region_only 档(本大区·本级,不含办事处/部门里的人)" region_only "$D_D21" "bot,rgn"
-tier_check "custom 档(off子树+d3不含子)" custom "$D_D21" "bot,d2,d21,d3" \
+tier_check "custom 档(off子树+d3不含子)" custom "$D_D21" "bot,d2,d21,d3,off" \
   "INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES ($BOT_RID,$D_OFF,1),($BOT_RID,$D_D3,0);"
 # 多角色叠加: self(角色1) + dept(角色2) → 取最宽 dept(bot@d2: {d2,d21}∪本人)
 db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES ($TG,'pmx7叠加','pmx7_stack','七档矩阵夹具,即删','dept',1);" >/dev/null
@@ -360,8 +361,19 @@ db "UPDATE sys_user SET manager_id=$BOT_UID WHERE username='pmx7_b2';" >/dev/nul
 tier_check "team 档(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6"
 # 【PERM-SCOPE-DELTA-20261202】direct 档: 只 1 层(b2), 第 2 层 b3 不可见
 tier_check "direct 档(本人及直接下级·第2层b3不可见)" direct "$D_D21" "bot,b2"
-# 【PERM-SCOPE-DELTA-20261202 Q1/Q2】有下属时"仅本人"仍只看自己: 两个系统开关已下线, 不再把下属链并进来
-tier_check "有下属时 self 档仍只看自己" self "$D_D21" "bot"
+# 【PERM-SCOPE-DELTA-20261202 Q1/Q2】有下属时"仅本人"仍只看自己: 两个系统开关已下线, 不再把下属链并进来。
+# 客户列表层还叠着"客户默认共享规则" customer.auto_share(superior=true 时直接上级在列表里看得到直属下级, 待 Owner 裁决):
+# 它开着时本例在列表层无法判定, 只记录; 解析器层由 verify-perm-scope-delta.sh 的 C1(生效预览可见人数)钉住。
+AS_SUP=$(db "SELECT config_value FROM sys_config WHERE config_key='customer.auto_share';" | tail -1 | python3 -c 'import json,sys
+try: print("on" if (json.load(sys.stdin) or {}).get("superior") is True else "off")
+except Exception: print("off")')
+if [ "$AS_SUP" = "on" ]; then
+  # 子壳里把 bad 换成 info: 这条在列表层无法判定, 只如实记录实得集合, 不计 FAIL
+  ( bad() { info "$1"; }; tier_check "有下属时 self 档(列表层; auto_share.superior 开着, 只记录)" self "$D_D21" "bot" )
+  info "customer.auto_share.superior 开着 → 直接上级看直属下级的共享规则在客户列表生效(与 Q2 冲突, 待 Owner 裁决); 解析器层见 verify-perm-scope-delta.sh C1"
+else
+  tier_check "有下属时 self 档仍只看自己" self "$D_D21" "bot"
+fi
 # 【BUG-20261122-001 回归】用户级通配 team（R2-FABUSHI-SCOPE-001 同型配置）：
 # 角色 data_scope=self + USER */*=team，用户级覆盖路径仍须 5 层截断（b7 第6层不可见）。
 db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,action,scope_level,anchor)
@@ -374,12 +386,14 @@ db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
 db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
     VALUES ('perm_matrix_tmp','ROLE','perm_matrix_tmp','customer','view','self','ORG');" >/dev/null
 tier_check "按码行 self/ORG(存量脏锚点)→按码赢且只看自己(同部门 d2 不可见)" self "$D_D2" "bot" "" region
-# 【PERM-SCOPE-DELTA-20261202 Q1】按码行"本部门·本级 + ORG": 不并入组织负责人托管组织/上级链
-db "UPDATE sys_user SET manager_id=$BOT_UID WHERE username='pmx7_b2';" >/dev/null
-# ORG 锚按客户"归属组织"(dept_id)过滤: 先把夹具客户的归属部门同步成负责人当前所在部门(按码 self/ORG 一例不受影响——它被强制按负责人)
+# 【PERM-SCOPE-DELTA-20261202 Q1】按码行"本部门·本级 + ORG": 本部门·不含下级(角色级兜底是 region, 按码行必须赢)
+# 先清掉上一例的按码行: 唯一键含 anchor, 同槽同锚点留两行时读取取最早一条(self/ORG 会赢)
+db "DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';" >/dev/null
+db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
+    VALUES ('perm_matrix_tmp','ROLE','perm_matrix_tmp','customer','view','org','ORG');" >/dev/null
+# ORG 锚按客户"归属组织"(dept_id)过滤: 矩阵夹具客户建表时没写 dept_id, 这里同步成负责人当前所在部门(上一例已把 bot 放到 d2)
 db "UPDATE biz_customer c JOIN sys_user u ON u.id=c.owner_id SET c.dept_id=u.dept_id WHERE c.customer_name LIKE 'pmx7-c-%';" >/dev/null
-tier_check "按码行 org/ORG 有下属→本部门·不含下级(客户归属部门=本人部门), 不并入下属链" org "$D_D2" "bot,d2" "" region
-db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
+tier_check "按码行 org/ORG→本部门·不含下级(客户归属部门=本人部门), 按码赢过角色级 region" org "$D_D2" "bot,d2" "" region
 db "DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';" >/dev/null
 tier_check "all 档(全量fixture可见)" all "$D_D21" "bot,d2,d21,d3,off,rgn,b2,b3,b4,b5,b6,b7"
 
