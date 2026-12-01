@@ -1,10 +1,10 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-11-23 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-01 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(350 个)
+## 接口清单(353 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -25,9 +25,11 @@
 | GET | `/api/auth/info` | `登录即可` | getUserInfo | AuthController.java |
 | POST | `/api/auth/login` | `匿名` | login | AuthController.java |
 | POST | `/api/auth/logout` | `登录即可` | logout | AuthController.java |
+| GET | `/api/auth/perm-epoch` | `登录即可` | permEpoch | AuthController.java |
 | GET | `/api/auth/permission-explain` | `isAuthenticated()` | explain | PermissionExplainController.java |
 | GET | `/api/auth/permission-explain/preview/{userId}` | `hasAuthority('system:config:view')` | preview | PermissionExplainController.java |
 | POST | `/api/auth/switch-group` | `登录即可` | switchGroup | AuthController.java |
+| GET | `/api/auth/ws-ticket` | `登录即可` | wsTicket | AuthController.java |
 | GET | `/api/common/scope/depts` | `登录即可` | depts | ScopeController.java |
 | GET | `/api/common/scope/users` | `登录即可` | users | ScopeController.java |
 | POST | `/api/customer/add` | `hasAuthority('customer:add')` | create | CustomerController.java |
@@ -109,6 +111,7 @@
 | PUT | `/api/fabushi/posts/{id}/offline` | `hasAuthority('fabushi:content:manage')` | offline | FabushiPostController.java |
 | GET | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:view')` | list | FabushiRecitationController.java |
 | POST | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:create')` | create | FabushiRecitationController.java |
+| DELETE | `/api/fabushi/posts/{id}/recitations/{rid}` | `hasAuthority('fabushi:create')` | remove | FabushiRecitationController.java |
 | PUT | `/api/fabushi/posts/{id}/restore` | `hasAuthority('fabushi:content:manage')` | restore | FabushiPostController.java |
 | PUT | `/api/fabushi/posts/{id}/restore-deleted` | `hasAuthority('fabushi:content:manage')` | restoreDeleted | FabushiPostController.java |
 | DELETE | `/api/fabushi/posts/{postId}/attachments/{attachmentId}` | `hasAuthority('fabushi:create')` | removeAttachment | FabushiPostController.java |
@@ -249,12 +252,12 @@
 | GET | `/api/system/configs/logo` | `匿名` | logo | SysConfigController.java |
 | GET | `/api/system/configs/public` | `匿名` | publicConfig | SysConfigController.java |
 | GET | `/api/system/depts` | `isAuthenticated()` | list | SysDeptController.java |
-| POST | `/api/system/depts` | `hasAuthority('system:dept:edit')` | create | SysDeptController.java |
+| POST | `/api/system/depts` | `hasAnyAuthority('system:dept:edit','system:dept:add')` | create | SysDeptController.java |
 | GET | `/api/system/depts/tree` | `isAuthenticated()` | tree | SysDeptController.java |
 | GET | `/api/system/depts/{deptId}/admins` | `hasAuthority('system:dept:view')` | getAdmins | SysDeptController.java |
 | POST | `/api/system/depts/{deptId}/admins` | `hasAuthority('system:dept:edit')` | addAdmin | SysDeptController.java |
 | DELETE | `/api/system/depts/{deptId}/admins/{id}` | `hasAuthority('system:dept:edit')` | removeAdmin | SysDeptController.java |
-| DELETE | `/api/system/depts/{id}` | `hasAuthority('system:dept:edit')` | delete | SysDeptController.java |
+| DELETE | `/api/system/depts/{id}` | `hasAnyAuthority('system:dept:edit','system:dept:delete')` | delete | SysDeptController.java |
 | PUT | `/api/system/depts/{id}` | `hasAuthority('system:dept:edit')` | update | SysDeptController.java |
 | POST | `/api/system/dict/data` | `hasAuthority('system:config:edit')` | createData | SysDictController.java |
 | GET | `/api/system/dict/data/type/{typeId}` | `isAuthenticated()` | listDataByTypeId | SysDictController.java |

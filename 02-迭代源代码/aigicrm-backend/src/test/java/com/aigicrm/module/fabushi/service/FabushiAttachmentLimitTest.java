@@ -200,7 +200,7 @@ class FabushiAttachmentLimitTest {
         assertEquals("视频已达上限5段", ex.getMessage());
     }
 
-    // ===== 音 ≤10 且单段 ≤60s =====
+    // ===== 音 ≤10 且单段 ≤5分钟（FABUSHI-DELTA-20261128 S1：60s→5 分钟，实现见 FabushiPostService.MAX_AUDIO_SECONDS）=====
 
     @Test
     void audio_10th_allowed_11th_rejected() {
@@ -210,10 +210,10 @@ class FabushiAttachmentLimitTest {
     }
 
     @Test
-    void audio_60s_allowed_61s_rejected() {
-        allow("audio", 60, 0, 0, 0);
-        BusinessException ex = reject("audio", 61, 0, 0, 0);
-        assertEquals("单段语音不得超过60秒", ex.getMessage());
+    void audio_5min_allowed_301s_rejected() {
+        allow("audio", 300, 0, 0, 0);
+        BusinessException ex = reject("audio", 301, 0, 0, 0);
+        assertEquals("单段语音不得超过5分钟", ex.getMessage());
     }
 
     @Test

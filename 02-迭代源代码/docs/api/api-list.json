@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-23",
- "count": 350,
+ "generated_at": "2026-12-01",
+ "count": 353,
  "endpoints": [
   {
    "method": "POST",
@@ -106,6 +106,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/auth/perm-epoch",
+   "permission": "登录即可",
+   "handler": "permEpoch"
+  },
+  {
+   "method": "GET",
    "path": "/api/auth/permission-explain",
    "permission": "isAuthenticated()",
    "handler": "explain"
@@ -121,6 +127,12 @@
    "path": "/api/auth/switch-group",
    "permission": "登录即可",
    "handler": "switchGroup"
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/ws-ticket",
+   "permission": "登录即可",
+   "handler": "wsTicket"
   },
   {
    "method": "GET",
@@ -607,6 +619,12 @@
    "path": "/api/fabushi/posts/{id}/recitations",
    "permission": "hasAuthority('fabushi:create')",
    "handler": "create"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/fabushi/posts/{id}/recitations/{rid}",
+   "permission": "hasAuthority('fabushi:create')",
+   "handler": "remove"
   },
   {
    "method": "PUT",
@@ -1451,7 +1469,7 @@
   {
    "method": "POST",
    "path": "/api/system/depts",
-   "permission": "hasAuthority('system:dept:edit')",
+   "permission": "hasAnyAuthority('system:dept:edit','system:dept:add')",
    "handler": "create"
   },
   {
@@ -1481,7 +1499,7 @@
   {
    "method": "DELETE",
    "path": "/api/system/depts/{id}",
-   "permission": "hasAuthority('system:dept:edit')",
+   "permission": "hasAnyAuthority('system:dept:edit','system:dept:delete')",
    "handler": "delete"
   },
   {
