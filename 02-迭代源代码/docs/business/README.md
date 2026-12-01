@@ -32,6 +32,12 @@
 | `sea.claim.lock.days` | 3(默认,管理员可改) | 公海捞取审批锁超时自动释放天数(0=不启用) |
 | 登录限流 | 5 次(IP+用户名)/ 20 次(IP) | 锁 15 分钟 |
 | 默认存储配额 | 10 GB/人 | sys_user.storage_quota 默认值 |
+| 法布施单段语音时长上限 | 5 分钟(300s) | 【FABUSHI-DELTA-20261128 S1】旧 60s;附件路径 `FabushiPostService.MAX_AUDIO_SECONDS`、复诵路径 `FabushiRecitationService.MAX_SECONDS`;超限 400「单段语音不得超过5分钟」/「复诵不能超过 5 分钟」 |
+| 法布施复诵移除 | 仅发起人本人 | 【S5 2026-11-28】`DELETE /api/fabushi/posts/{id}/recitations/{rid}`;行级软删+音频软删进回收站+审计(`FabushiRecitationService`) |
+| 权限配置生效延迟 | ≤1 秒 | 【P4 2026-11-27】管理端勾选→写点 epoch bump+WS(Redis 扇出)+1s 已打开页面兜底拉新;PC `utils/perm-socket.js`/MP `utils/perm-socket.js`;契约 `check-perm-realtime-contract.sh` |
+| 部门动作码细分 | dept:add / dept:delete | 【P4 2026-11-27】POST/DELETE `/api/system/depts*` 由 `hasAuthority('system:dept:edit')` 细分为 `hasAnyAuthority(edit, add/delete)`;持旧 edit 码的存量角色不受影响 |
+| 角色自锁防护 | 禁移除自持码 | 【权限审计 2026-11-30】非超管编辑自身所属角色时,禁止移除调用者当前持有的码(`SysRoleService.assertNoSelfPrivilegeRemoval`);超管 `system:role:grant` 不受限 |
+| 角色级 */* 数据范围 | 允许管理员改 | 【2026-12-01】ROLE 级 `*/*` 行是角色全局默认范围而非死配置;`RolePermScopeService` 放行该轴编辑(行政 office→region 场景) |
 
 ## 已裁决口径(2026-09-24 批)
 

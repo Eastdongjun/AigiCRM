@@ -109,7 +109,7 @@
 | `fabushi.contentManage` | 法布施 | `/fabushi/content`(下架/恢复留痕) | `PC-only` | `fabushi:content:manage` | — | 内容下架/恢复/治理 | `PC-only` ⟦一期 2026-11-15; 恢复 2026-11-16⟧ |
 | `fabushi.stats` | 法布施 | `/fabushi/stats`(渐变 hero+图标 KPI+成员榜奖牌+部门进度+月度报告+类别热度+趋势) | `pages/fabushi/index`(工作台统计页签: 个人/团队/部门进度/月度简报) | `fabushi:stats:view`(独立数据范围档 fabushi/stats_view, 照激励拍板B模式; 月度导出 `fabushi:stats:export`) | 团队统计可见集(独立档) | 读取/统计 | 已实现 ⟦一期 2026-11-15; 看板聚合+CSV 导出 2026-11-16; 部门进度+月度报告 2026-11-16 P3; D28 视觉升级 2026-11-23 切片7（口径与接口零改动）⟧ |
 | `fabushi.activity` | 法布施 | ~~`/fabushi/shelf`(共读活动页签)~~ | — | `fabushi:view`(+`fabushi:activity:manage` 发起/结束) | 社区全员可见 | **已下线（2026-11-22 裁决 D22）**：双端入口隐藏；接口冻结保留（`FabushiActivityController` 标注 `@Deprecated`），存量活动数据可查；权限码 `fabushi:activity:manage` 保留不回收 | 已移除 ⟦2026-11-22 D22⟧ |
-| `fabushi.feed` | 法布施 | `/fabushi/feed`(认知广场) | `pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index` | `fabushi:view`/`fabushi:create` | 社区全员可见 | 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create | 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5⟧ |
+| `fabushi.feed` | 法布施 | `/fabushi/feed`(认知广场) | `pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index` | `fabushi:view`/`fabushi:create` | 社区全员可见 | 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create；**复诵可由发起人本人移除（S5，行级软删+音频软删进回收站）**；**单段语音/复诵音频上限 5 分钟（S1，旧 60s）** | 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5; FABUSHI-DELTA-20261128 S1/S5/S4「打开这本书」2026-11-28⟧ |
 | `profile.diagnostic` | 我的 | — | `pages/profile/diagnostic/index` | `authenticated` | 仅本人 | 权限诊断(用户/范围/epoch/权限码只读展示) | 已实现 ⟦2026-11-15⟧ |
 
 ## 3. 工程使用规则
@@ -119,3 +119,5 @@
 - 每个小程序页面必须使用 `/api/auth/info` 下发的权限集合,禁止自建独立角色规则。
 - 新增后端端点后必须重跑 `scripts/gen-unified-feature-audit.py` 更新对账输出。
 - 新增权限码必须先经迁移/数据库配置登记,再重新生成权限字典。
+- 权限配置变更必须走 epoch+WS 实时通道(P4,2026-11-27):写点 bump、PC/MP 客户端订阅、1s 兜底;契约 `check-perm-realtime-contract.sh`;禁止绕过 epoch 直改缓存。
+- 非超管编辑自身所属角色时,禁止移除调用者当前持有的权限码(防 403 自锁;`SysRoleService.assertNoSelfPrivilegeRemoval`,权限审计 2026-11-30)。
