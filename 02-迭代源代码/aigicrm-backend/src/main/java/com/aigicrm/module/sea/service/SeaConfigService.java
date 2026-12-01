@@ -40,9 +40,13 @@ public class SeaConfigService {
     private final SysRoleMapper roleMapper;
     // 【体检P4 2026-11-09】池名单=权限等价写操作(view/edit/delete/import/claim), 补操作人审计
     private final com.aigicrm.security.SecurityAuditService securityAudit;
-    /** 【P4.2 2026-11-27】池名单变更推进权限版本；单测直构时缺省跳过。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** 【P4.2 2026-11-27】池名单变更推进权限版本；单测直构时缺省跳过（可选依赖走 setter 注入，Sonar S6813）。 */
     private com.aigicrm.common.auth.PermEpochService permEpochService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPermEpochService(com.aigicrm.common.auth.PermEpochService permEpochService) {
+        this.permEpochService = permEpochService;
+    }
 
     /** 全部公海池(供管理页面,含禁用池——禁用池也需可查看/重新启用) */
     public List<BizSeaConfig> list() {

@@ -53,9 +53,13 @@ public class FolderTypeDefaultService {
     private final com.aigicrm.security.SecurityAuditService securityAudit;
     /** 【A2 §2.5】旧配置入口双写 biz_file_grant（同事务：失败整回滚，不允许旧表成功/新表失败）。 */
     private final LegacyFileGrantSyncService legacySync;
-    /** 【P4.2 2026-11-27】授权写点推进权限版本；单测直构时缺省跳过。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** 【P4.2 2026-11-27】授权写点推进权限版本；单测直构时缺省跳过（可选依赖走 setter 注入，Sonar S6813）。 */
     private com.aigicrm.common.auth.PermEpochService permEpochService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPermEpochService(com.aigicrm.common.auth.PermEpochService permEpochService) {
+        this.permEpochService = permEpochService;
+    }
 
     /** 授权列表(含主体名/定向夹名/过期状态) */
     public List<Map<String, Object>> listGrants() {

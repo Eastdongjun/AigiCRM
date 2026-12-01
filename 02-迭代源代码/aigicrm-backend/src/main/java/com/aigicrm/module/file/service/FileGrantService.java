@@ -82,22 +82,47 @@ public class FileGrantService {
     private String grantMode;
 
     /** 目标对象存在性校验（P0 纵深防御）；单测可缺省。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private BizFileMapper fileMapper;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private BizFileFolderMapper folderMapper;
     /** 授权变更审计；单测可缺省。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.aigicrm.security.SecurityAuditService securityAudit;
     /** 组织闭包（A1 子树）；单测可缺省，缺省退精确匹配。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
     /** RELATIVE 档位解析（同旧 scopeCovers 口径）；单测可缺省，缺省 fail-closed。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
     /** 【P4.2 2026-11-27】授权变更推进权限版本，双端已打开页面才能感知；单测可缺省。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.aigicrm.common.auth.PermEpochService permEpochService;
+
+    // 以上可选依赖统一走 setter 注入（required=false 语义不变，构造签名不动，直构单测不受影响；Sonar S6813）
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFileMapper(BizFileMapper fileMapper) {
+        this.fileMapper = fileMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFolderMapper(BizFileFolderMapper folderMapper) {
+        this.folderMapper = folderMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSecurityAudit(com.aigicrm.security.SecurityAuditService securityAudit) {
+        this.securityAudit = securityAudit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setJdbc(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setScopeResolver(com.aigicrm.common.scope.OrgScopeResolver scopeResolver) {
+        this.scopeResolver = scopeResolver;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPermEpochService(com.aigicrm.common.auth.PermEpochService permEpochService) {
+        this.permEpochService = permEpochService;
+    }
 
     /** 文件判定。 */
     public Decision decideFile(BizFile file, String action, Long userId) {

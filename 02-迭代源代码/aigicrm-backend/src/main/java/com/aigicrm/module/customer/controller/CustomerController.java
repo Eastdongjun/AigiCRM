@@ -662,8 +662,8 @@ public class CustomerController {
         response.setHeader("Content-Disposition", "attachment;filename=" +
                 URLEncoder.encode("客户列表.xlsx", StandardCharsets.UTF_8));
         // 【容量加固 2026-10-05】查全部（不分页），受数据范围控制——
-        // 改走 exportList(selectList):旧实现 page(1,10000) 会被分页拦截器 maxLimit=500 静默截断;
-        // 同时导出与列表共享 buildListWrapper 全量条件(含高级筛选),口径一致。
+        // 改走 exportList 做全量查询——旧实现只取第一页一万条, 会被分页拦截器的五百条上限静默截断；
+        // 同时导出与列表共用同一套列表条件构造, 含高级筛选, 口径一致。
         java.util.List<BizCustomer> rows = customerService.exportList(buildListFilter(new CustomerListQuery(keyword, industry, officeId,
                 regionId, status, null, scope, devType, null, deptId, protectionStatus, province, city,
                 regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)));

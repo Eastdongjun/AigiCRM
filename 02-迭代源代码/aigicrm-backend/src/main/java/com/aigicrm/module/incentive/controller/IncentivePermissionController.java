@@ -29,9 +29,13 @@ public class IncentivePermissionController {
     private final com.aigicrm.module.system.service.SysRuleVersionService ruleVersionService;
     // 【11-08 修复清单5】授权保存同步写 sys_audit_log(操作人审计; 与 LOGIN_SUCCESS 同一 service/mapper, 旁路失败不阻断)
     private final com.aigicrm.security.SecurityAuditService securityAuditService;
-    /** 【P4.2 2026-11-27】授权写点推进权限版本；单测可缺省。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** 【P4.2 2026-11-27】授权写点推进权限版本；单测可缺省（可选依赖走 setter 注入，Sonar S6813）。 */
     private com.aigicrm.common.auth.PermEpochService permEpochService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPermEpochService(com.aigicrm.common.auth.PermEpochService permEpochService) {
+        this.permEpochService = permEpochService;
+    }
 
     /**
      * 激励授权面板列表：所有存在专项授权记录的用户及其四个开关

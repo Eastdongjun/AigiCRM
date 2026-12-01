@@ -924,9 +924,15 @@ public class PermissionMatrixTest {
         assertTrue(controllerBody.contains("logMapper.insert(log)")
                         && controllerBody.contains("catch (Exception ignored)"),
                 "登录审计日志应尽力而为，日志落库失败不能阻断登录主流程");
-        assertTrue(controllerBody.contains("auth.startsWith(\"Bearer \")")
-                        && controllerBody.contains("authService.logout(auth.substring(7))"),
-                "AuthController.logout 必须只提取 Bearer token 并交给 AuthService.logout 拉黑");
+        assertTrue(controllerBody.contains("AuthHeaders.bearerTokenOf(httpRequest)")
+                        && controllerBody.contains("authService.logout(token)"),
+                "AuthController.logout 必须只提取 Bearer token 并交给 AuthService.logout 拉黑（提取逻辑单一出处 AuthHeaders）");
+        Path headersSrc = Paths.get("src/main/java/com/aigicrm/common/util/AuthHeaders.java")
+                .toAbsolutePath().normalize();
+        String headersBody = readSource(headersSrc, "AuthHeaders");
+        assertTrue(headersBody.contains("startsWith(PREFIX_BEARER)")
+                        && headersBody.contains("substring(PREFIX_BEARER.length())"),
+                "AuthHeaders.bearerTokenOf 只认 Bearer 方案，且截取长度跟随前缀常量");
         assertTrue(controllerBody.contains("body.get(\"groupId\")")
                         && controllerBody.contains("authService.switchGroup(token, groupId)"),
                 "AuthController.switchGroup 必须接收 groupId 并委托服务层完成归属校验和重签");

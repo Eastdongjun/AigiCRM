@@ -43,35 +43,10 @@ public class FileShareService {
     public void shareFile(Long fileId, List<Long> userIds) {
         Long currentUserId = SecurityUtils.getCurrentUserId();
 
-        // 上传者/管理员，或对象授权/组织矩阵放行的分享（private 无夹仍仅上传者）
         BizFile file = fileMapper.selectById(fileId);
         if (file == null) throw new BusinessException(LIT_FILE_NOT_FOUND);
-        // 【P4.1 2026-11-27】夹内 + 公共/四项服务无夹文件统一走文件授权链（管理员/本人/上级链/对象授权/矩阵）；
-        // private 无夹仍仅上传者本人。权限中心给任何人配 share 都必须生效。
-        boolean objectScoped = file.getFolderId() != null
-                || LIT_PUBLIC.equals(file.getFileScope())
-                || LIT_INCENTIVE.equals(file.getFileScope());
-        if (objectScoped) {
-            if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_SHARE, currentUserId)) {
-                throw new BusinessException(403, LIT_NO_PERMISSION);
-            }
-        } else if (!currentUserId.equals(file.getUploaderId())) {
-            throw new BusinessException(403, "无权分享该文件");
-        }
-        // 【2026-10-27 深度检查修复】文件共享不得绕过集团边界：
-        // 跨集团分享会写入对方永远看不到的死行（biz_file_share 被租户拦截器按查看者集团改写）。
-        if (!userIds.isEmpty()) {
-            Long group = GroupScopeUtil.currentGroupOrNull();
-            if (group != null) {
-                List<Long> groupMembers = GroupScopeUtil.userIdsInGroup(jdbc, group);
-                List<Long> foreign = userIds.stream().filter(uid -> !groupMembers.contains(uid)).toList();
-                if (!foreign.isEmpty()) {
-                    throw new BusinessException("不能共享给其他集团用户（目标用户不在当前集团）");
-                }
-            } else {
-                throw new BusinessException(403, "无有效集团归属，禁止共享");
-            }
-        }
+        assertCanShare(fileId, file, currentUserId);
+        assertSameGroup(userIds);
         for (Long uid : userIds) {
             Long count = fileShareMapper.selectCount(
                     new LambdaQueryWrapper<BizFileShare>()
@@ -84,6 +59,39 @@ public class FileShareService {
                 share.setSharedByUserId(currentUserId);
                 fileShareMapper.insert(share);
             }
+        }
+    }
+
+    /** 分享权限门：上传者/管理员，或对象授权/组织矩阵放行（S3776 拆分，语义与原内联逻辑一致）。 */
+    private void assertCanShare(Long fileId, BizFile file, Long currentUserId) {
+        // 【P4.1 2026-11-27】夹内 + 公共/四项服务无夹文件统一走文件授权链（管理员/本人/上级链/对象授权/矩阵）；
+        // private 无夹仍仅上传者本人。权限中心给任何人配 share 都必须生效。
+        boolean objectScoped = file.getFolderId() != null
+                || LIT_PUBLIC.equals(file.getFileScope())
+                || LIT_INCENTIVE.equals(file.getFileScope());
+        if (objectScoped) {
+            if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_SHARE, currentUserId)) {
+                throw new BusinessException(403, LIT_NO_PERMISSION);
+            }
+        } else if (!currentUserId.equals(file.getUploaderId())) {
+            throw new BusinessException(403, "无权分享该文件");
+        }
+    }
+
+    /**
+     * 【2026-10-27 深度检查修复】文件共享不得绕过集团边界：
+     * 跨集团分享会写入对方永远看不到的死行（biz_file_share 被租户拦截器按查看者集团改写）。
+     */
+    private void assertSameGroup(List<Long> userIds) {
+        if (userIds.isEmpty()) return;
+        Long group = GroupScopeUtil.currentGroupOrNull();
+        if (group == null) {
+            throw new BusinessException(403, "无有效集团归属，禁止共享");
+        }
+        List<Long> groupMembers = GroupScopeUtil.userIdsInGroup(jdbc, group);
+        List<Long> foreign = userIds.stream().filter(uid -> !groupMembers.contains(uid)).toList();
+        if (!foreign.isEmpty()) {
+            throw new BusinessException("不能共享给其他集团用户（目标用户不在当前集团）");
         }
     }
 

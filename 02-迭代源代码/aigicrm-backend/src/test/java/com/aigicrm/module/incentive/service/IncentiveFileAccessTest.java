@@ -48,9 +48,9 @@ class IncentiveFileAccessTest {
 
     @Test
     void attachesUploaderAndRowPerms() {
-        BizIncentiveRecord record = new BizIncentiveRecord();
-        record.setId(1L);
-        record.setFileId("100");
+        BizIncentiveRecord rec = new BizIncentiveRecord();
+        rec.setId(1L);
+        rec.setFileId("100");
         BizFile file = new BizFile();
         file.setId(100L);
         file.setUploaderId(99L);
@@ -65,21 +65,21 @@ class IncentiveFileAccessTest {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
             m.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
-            Map<Long, BizFile> fileMap = stats.fillFileNames(List.of(record));
-            stats.applyFileAccess(List.of(record), fileMap);
+            Map<Long, BizFile> fileMap = stats.fillFileNames(List.of(rec));
+            stats.applyFileAccess(List.of(rec), fileMap);
         }
 
-        assertNotNull(record.getFileAccess(), "有 file:view 时应回填 fileAccess");
-        assertEquals(99L, record.getFileAccess().get(100L).getUploaderId(), "uploaderId 必须是文件上传人");
+        assertNotNull(rec.getFileAccess(), "有 file:view 时应回填 fileAccess");
+        assertEquals(99L, rec.getFileAccess().get(100L).getUploaderId(), "uploaderId 必须是文件上传人");
         assertEquals(List.of("view", "rename", "delete"),
-                record.getFileAccess().get(100L).getPerms(), "perms 应与 /file/list 行级同源");
+                rec.getFileAccess().get(100L).getPerms(), "perms 应与 /file/list 行级同源");
     }
 
     @Test
     void withoutFileView_doesNotComputeRowPerms() {
-        BizIncentiveRecord record = new BizIncentiveRecord();
-        record.setId(2L);
-        record.setFileId("101");
+        BizIncentiveRecord rec = new BizIncentiveRecord();
+        rec.setId(2L);
+        rec.setFileId("101");
         BizFile file = new BizFile();
         file.setId(101L);
         file.setUploaderId(99L);
@@ -92,11 +92,11 @@ class IncentiveFileAccessTest {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
             m.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
-            Map<Long, BizFile> fileMap = stats.fillFileNames(List.of(record));
-            stats.applyFileAccess(List.of(record), fileMap);
+            Map<Long, BizFile> fileMap = stats.fillFileNames(List.of(rec));
+            stats.applyFileAccess(List.of(rec), fileMap);
         }
 
-        assertNull(record.getFileAccess(), "无 file:view 不得返回文件动作元数据");
+        assertNull(rec.getFileAccess(), "无 file:view 不得返回文件动作元数据");
         verify(fps, never()).permsForFiles(any(), any());
     }
 }

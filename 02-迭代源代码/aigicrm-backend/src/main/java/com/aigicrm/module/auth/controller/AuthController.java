@@ -2,6 +2,7 @@ package com.aigicrm.module.auth.controller;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
+import com.aigicrm.common.util.AuthHeaders;
 import com.aigicrm.common.util.ClientIpUtils;
 import com.aigicrm.module.auth.dto.*;
 import com.aigicrm.module.auth.service.AuthService;
@@ -76,9 +77,9 @@ public class AuthController {
     @PostMapping("/logout")
     public Result<Void> logout(HttpServletRequest httpRequest) {
         // 【安全 2026-08-10 M2】拉黑当前 token(按 jti)——注销即失效, 防被盗 token 复用
-        String auth = httpRequest.getHeader("Authorization");
-        if (auth != null && auth.startsWith("Bearer ")) {
-            authService.logout(auth.substring(7));
+        String token = AuthHeaders.bearerTokenOf(httpRequest);
+        if (token != null) {
+            authService.logout(token);
         }
         return Result.ok();
     }
@@ -86,8 +87,7 @@ public class AuthController {
     /** 【P4.3 2026-11-27】实时权限 WebSocket 握手票：主 JWT 换 60s scope=ws 一次性票。 */
     @GetMapping("/ws-ticket")
     public Result<java.util.Map<String, Object>> wsTicket(HttpServletRequest httpRequest) {
-        String auth = httpRequest.getHeader("Authorization");
-        String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null;
+        String token = AuthHeaders.bearerTokenOf(httpRequest);
         return Result.ok(authService.issueWsTicket(token));
     }
 
@@ -97,8 +97,7 @@ public class AuthController {
                                              HttpServletRequest httpRequest) {
         Object gid = body.get("groupId");
         Long groupId = gid == null ? null : Long.parseLong(String.valueOf(gid));
-        String auth = httpRequest.getHeader("Authorization");
-        String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null;
+        String token = AuthHeaders.bearerTokenOf(httpRequest);
         return Result.ok(authService.switchGroup(token, groupId));
     }
 

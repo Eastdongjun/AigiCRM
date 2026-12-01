@@ -25,9 +25,13 @@ public class ApprovalConfigService {
     private final SysRoleMapper roleMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApprovalConfigService.class);
-    /** 【P4.2 2026-11-27】审批流程/审批人变更推进权限版本；单测直构时缺省跳过。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** 【P4.2 2026-11-27】审批流程/审批人变更推进权限版本；单测直构时缺省跳过（可选依赖走 setter 注入，Sonar S6813）。 */
     private com.aigicrm.common.auth.PermEpochService permEpochService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPermEpochService(com.aigicrm.common.auth.PermEpochService permEpochService) {
+        this.permEpochService = permEpochService;
+    }
 
     public List<BizApprovalConfig> list() {
         return configMapper.selectList(

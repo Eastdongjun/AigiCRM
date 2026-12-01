@@ -10,10 +10,15 @@ import org.springframework.web.socket.WebSocketSession;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,6 +71,64 @@ class PermWebSocketHandlerTest {
         handler.broadcast(2L);
 
         verify(session, times(1)).sendMessage(any());
+        assertEquals(0, handler.sessionCount());
+    }
+
+    /** 多线程同时广播：每条都经装饰器送达，不丢、不关连接（Sonar S2445 改造的回归钉）。 */
+    @Test
+    void concurrentBroadcasts_allDeliveredWithoutClosing() throws Exception {
+        PermEpochService epoch = mock(PermEpochService.class);
+        when(epoch.current()).thenReturn(1L);
+        PermWebSocketHandler handler = newHandler(epoch);
+        WebSocketSession session = session();
+        doAnswer(inv -> {
+            Thread.sleep(20);
+            return null;
+        }).when(session).sendMessage(any());
+        handler.afterConnectionEstablished(session);
+
+        Thread[] broadcasters = new Thread[4];
+        for (int i = 0; i < broadcasters.length; i++) {
+            long value = 10L + i;
+            broadcasters[i] = new Thread(() -> handler.broadcast(value));
+            broadcasters[i].start();
+        }
+        for (Thread t : broadcasters) t.join(5_000);
+
+        verify(session, times(1 + broadcasters.length)).sendMessage(any());
+        verify(session, never()).close(any());
+        assertEquals(1, handler.sessionCount());
+    }
+
+    /** 慢消费者：发送超时被装饰器以 SESSION_NOT_RELIABLE 关闭，断开回调后从登记表移除。 */
+    @Test
+    void slowConsumer_closedAsNotReliable() throws Exception {
+        PermEpochService epoch = mock(PermEpochService.class);
+        when(epoch.current()).thenReturn(1L);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PermEpochService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(epoch);
+        PermWebSocketHandler handler = new PermWebSocketHandler(provider, 0, 64 * 1024);
+        WebSocketSession session = session();
+        CountDownLatch sending = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(inv -> {
+            sending.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(session).sendMessage(any());
+
+        Thread first = new Thread(() -> handler.afterConnectionEstablished(session));
+        first.start();
+        assertTrue(sending.await(5, TimeUnit.SECONDS), "首条消息应已进入底层发送");
+        Thread.sleep(5);
+
+        handler.broadcast(2L);
+
+        verify(session).close(CloseStatus.SESSION_NOT_RELIABLE);
+        release.countDown();
+        first.join(5_000);
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
         assertEquals(0, handler.sessionCount());
     }
 }

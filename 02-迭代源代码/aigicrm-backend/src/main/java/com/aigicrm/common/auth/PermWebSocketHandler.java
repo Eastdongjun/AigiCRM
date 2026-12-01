@@ -1,12 +1,12 @@
 package com.aigicrm.common.auth;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.util.Map;
@@ -19,17 +19,39 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>握手由 {@link PermWsHandshakeInterceptor} 用 60s scope=ws 一次性票鉴权；
  * 连接建立即下发当前 epoch，之后每次权限写点（本机或 Redis 广播）推送新 epoch。
  * 客户端只拿 epoch 做单调比对，权限本体仍走 /auth/info，避免在通道里复制权限数据。</p>
+ *
+ * <p>同一连接的并发发送由 {@link ConcurrentWebSocketSessionDecorator} 串行化（不锁定容器持有的
+ * session 对象）；发送过慢或积压超限的连接会被关闭，客户端自动落回 1s 轮询。</p>
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class PermWebSocketHandler extends TextWebSocketHandler {
 
     public static final String ATTR_USER_ID = "permWsUserId";
 
+    /** 单条消息发送超过此时长仍未发完 → 判定连接不可靠并关闭。 */
+    static final int DEFAULT_SEND_TIME_LIMIT_MS = 5_000;
+    /** 待发缓冲上限：慢连接积压超过即关闭，避免内存被单个连接拖住。 */
+    static final int DEFAULT_BUFFER_SIZE_LIMIT_BYTES = 512 * 1024;
+
     private final ObjectProvider<PermEpochService> epochProvider;
-    /** userId → sessions；同一用户多端同时在线都保留。 */
+    private final int sendTimeLimitMs;
+    private final int bufferSizeLimitBytes;
+
+    /** userId → 会话集合；同一用户多端同时在线都保留。 */
     private final Map<Long, Set<WebSocketSession>> sessions = new ConcurrentHashMap<>();
+    /** sessionId → 已登记的会话；容器回调拿到的是原始会话，发送前按 id 找回包装实例。 */
+    private final Map<String, WebSocketSession> sessionsById = new ConcurrentHashMap<>();
+
+    public PermWebSocketHandler(ObjectProvider<PermEpochService> epochProvider) {
+        this(epochProvider, DEFAULT_SEND_TIME_LIMIT_MS, DEFAULT_BUFFER_SIZE_LIMIT_BYTES);
+    }
+
+    PermWebSocketHandler(ObjectProvider<PermEpochService> epochProvider, int sendTimeLimitMs, int bufferSizeLimitBytes) {
+        this.epochProvider = epochProvider;
+        this.sendTimeLimitMs = sendTimeLimitMs;
+        this.bufferSizeLimitBytes = bufferSizeLimitBytes;
+    }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -38,7 +60,9 @@ public class PermWebSocketHandler extends TextWebSocketHandler {
             closeQuietly(session, CloseStatus.POLICY_VIOLATION);
             return;
         }
-        sessions.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(session);
+        WebSocketSession registered = new ConcurrentWebSocketSessionDecorator(session, sendTimeLimitMs, bufferSizeLimitBytes);
+        sessions.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(registered);
+        sessionsById.put(keyOf(registered), registered);
         PermEpochService epoch = epochProvider.getIfAvailable();
         send(session, payload(epoch == null ? 0L : epoch.current()));
     }
@@ -71,7 +95,7 @@ public class PermWebSocketHandler extends TextWebSocketHandler {
 
     /** 当前在线连接数（健康检查/测试用）。 */
     public int sessionCount() {
-        return sessions.values().stream().mapToInt(Set::size).sum();
+        return sessionsById.size();
     }
 
     private String payload(long epoch) {
@@ -86,25 +110,33 @@ public class PermWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void send(WebSocketSession session, String payload) {
-        if (session == null || !session.isOpen()) {
+        WebSocketSession target = registered(session);
+        if (target == null) {
             remove(session);
             return;
         }
         try {
-            // 原始 session 不允许并发 send；多写点同时广播时串行化同一连接。
-            synchronized (session) {
-                session.sendMessage(new TextMessage(payload));
-            }
+            target.sendMessage(new TextMessage(payload));
         } catch (Exception e) {
             log.debug("权限 WS 发送失败，关闭连接: {}", e.getMessage());
             remove(session);
-            closeQuietly(session, CloseStatus.SERVER_ERROR);
+            closeQuietly(target, CloseStatus.SERVER_ERROR);
         }
+    }
+
+    /** 已登记的会话用包装实例发送（串行化 + 限流）；未登记的原样返回；已关闭的返回 null。 */
+    private WebSocketSession registered(WebSocketSession session) {
+        if (session == null) return null;
+        WebSocketSession target = sessionsById.getOrDefault(keyOf(session), session);
+        return target.isOpen() ? target : null;
     }
 
     private void remove(WebSocketSession session) {
         if (session == null) return;
-        sessions.values().forEach(set -> set.remove(session));
+        WebSocketSession registered = sessionsById.remove(keyOf(session));
+        if (registered != null) {
+            sessions.values().forEach(set -> set.remove(registered));
+        }
         sessions.entrySet().removeIf(entry -> entry.getValue().isEmpty());
     }
 
@@ -114,5 +146,10 @@ public class PermWebSocketHandler extends TextWebSocketHandler {
         } catch (Exception e) {
             log.debug("权限 WS 关闭失败: {}", e.getMessage());
         }
+    }
+
+    private static String keyOf(WebSocketSession session) {
+        String id = session.getId();
+        return id == null ? "" : id;
     }
 }

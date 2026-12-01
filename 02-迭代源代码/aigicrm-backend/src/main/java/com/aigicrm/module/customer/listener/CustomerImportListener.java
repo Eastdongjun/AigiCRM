@@ -50,8 +50,8 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
             BizCustomer customer = toEntity(dto);
             customer.setOfficeId(currentOfficeId);
 
-            // 3.1 负责人按姓名指定（【客户导入对齐 2026-12-01 Q2=B】）: 空白=导入操作人本人;
-            // 查无/停用/重名/无客户查看权限 → 该行失败(异常落入下方 catch 转行级失败)
+            // 3.1 负责人按姓名指定（【客户导入对齐 2026-12-01 Q2=B】）, 留空时归导入操作人本人，
+            // 查无、停用、重名、无客户查看权限的行一律失败——异常由下方 catch 转为行级失败
             Long ownerId = customerService.resolveOwnerByName(dto.getOwnerName());
             customer.setOwnerId(ownerId != null ? ownerId : currentUserId);
 

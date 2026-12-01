@@ -36,6 +36,7 @@ public class FileMutationService {
     private static final String LIT_FABUSHI = "fabushi";
     private static final String LIT_X = "没有访问权限，请联系管理员授权";
     private static final String LIT_X_2 = "文件不存在";
+    private static final String LIT_NO_DELETE_PERM = "无权删除该文件";
 
     private final BizFileMapper fileMapper;
     private final FolderPermissionService folderPermissionService;
@@ -62,19 +63,19 @@ public class FileMutationService {
             // (授权引擎/上传者/上级链/矩阵)，不再只认 file:delete 码(incentive 还只认上传者)。
             // 控制器仍保留 file:delete 全局码前置（双门）；admin 也需真实持有该码。
             if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_DELETE, userId)) {
-                throw new BusinessException(403, "无权删除该文件");
+                throw new BusinessException(403, LIT_NO_DELETE_PERM);
             }
         } else if (LIT_PRIVATE.equals(scope)) {
             // 【用户裁决 2026-11-27】private=个人空间仅个人，保持上传者本人可删（不走组织矩阵）
             if (!userId.equals(file.getUploaderId())) {
-                throw new BusinessException(403, "无权删除该文件");
+                throw new BusinessException(403, LIT_NO_DELETE_PERM);
             }
         } else if (LIT_FABUSHI.equals(scope)) {
             if (!folderPermissionService.canDeleteFabushiFile(file, userId)) {
                 throw new BusinessException(403, "删除法布殊文件需要 fabushi:file:delete 权限且在上传人数据范围内");
             }
         } else {
-            throw new BusinessException(403, "无权删除该文件");
+            throw new BusinessException(403, LIT_NO_DELETE_PERM);
         }
     }
 

@@ -65,7 +65,7 @@ public class SysConfigService {
         }
     }
 
-    /** 既有配置键更新：规则版本、权限开关审计与即时感知（S3776 拆分，语义与原内联逻辑一致）。 */
+    /** 既有配置键更新：规则版本、权限开关审计与即时感知（S3776 再拆分，语义与原内联逻辑一致）。 */
     private void applyExistingConfig(SysConfig config, SysConfig existing) {
         // 【PR-24 2026-09-19】规则键值变更自动记录版本(append-only,可追溯)
         if (isRuleKey(config.getConfigKey())
@@ -73,8 +73,7 @@ public class SysConfigService {
                 && !existing.getConfigValue().equals(config.getConfigValue())) {
             recordRuleVersion(config.getConfigKey(), existing.getConfigValue(), config.getConfigValue());
         }
-        // 【WP1.4】上级/负责人开关变更审计(旧值/新值/操作人)——权限语义键不静默变更;
-        // 旧值必须在 set 前捕获
+        // 【WP1.4】旧值必须在 set 前捕获
         String oldVal = existing.getConfigValue();
         existing.setConfigValue(config.getConfigValue());
         if (config.getDescription() != null) existing.setDescription(config.getDescription());
@@ -82,27 +81,35 @@ public class SysConfigService {
         String key = config.getConfigKey();
         boolean valueChanged = !java.util.Objects.equals(oldVal, config.getConfigValue());
         boolean switchChanged = ADMIN_ONLY_KEYS.contains(key) && oldVal != null && valueChanged;
-        if (switchChanged) {
-            securityAudit.permissionChange("perm_switch_changed",
-                    "key=" + key
-                            + " old=" + oldVal
-                            + " new=" + config.getConfigValue());
-        }
-        // 【P4.2 2026-11-27】权限语义配置变更: 同步清 30s 读模式/开关缓存 + 推进 epoch,
-        // 双端已打开页面下一次比对即感知(不再等缓存 TTL)。
         boolean readModeChanged = key != null
                 && key.startsWith(com.aigicrm.common.auth.AuthorizationService.READ_SWITCH_PREFIX)
                 && valueChanged;
-        if (switchChanged || readModeChanged) {
-            if (readModeChanged) {
-                com.aigicrm.common.auth.AuthorizationService auth = authorizationServiceProvider.getIfAvailable();
-                if (auth != null) auth.evictReadMode();
-            }
-            com.aigicrm.common.scope.OrgScopeResolver resolver = orgScopeResolverProvider.getIfAvailable();
-            if (resolver != null) resolver.evictSwitchCache();
-            com.aigicrm.common.auth.PermEpochService epoch = permEpochServiceProvider.getIfAvailable();
-            if (epoch != null) epoch.markChanged();
+        auditSwitchChange(key, oldVal, config.getConfigValue(), switchChanged);
+        propagatePermissionCacheChange(switchChanged, readModeChanged);
+    }
+
+    /** 【WP1.4】上级/负责人开关变更审计(旧值/新值/操作人)——权限语义键不静默变更。 */
+    private void auditSwitchChange(String key, String oldVal, String newVal, boolean switchChanged) {
+        if (switchChanged) {
+            securityAudit.permissionChange("perm_switch_changed",
+                    "key=" + key + " old=" + oldVal + " new=" + newVal);
         }
+    }
+
+    /**
+     * 【P4.2 2026-11-27】权限语义配置变更: 同步清 30s 读模式/开关缓存 + 推进 epoch,
+     * 双端已打开页面下一次比对即感知(不再等缓存 TTL)。
+     */
+    private void propagatePermissionCacheChange(boolean switchChanged, boolean readModeChanged) {
+        if (!switchChanged && !readModeChanged) return;
+        if (readModeChanged) {
+            com.aigicrm.common.auth.AuthorizationService auth = authorizationServiceProvider.getIfAvailable();
+            if (auth != null) auth.evictReadMode();
+        }
+        com.aigicrm.common.scope.OrgScopeResolver resolver = orgScopeResolverProvider.getIfAvailable();
+        if (resolver != null) resolver.evictSwitchCache();
+        com.aigicrm.common.auth.PermEpochService epoch = permEpochServiceProvider.getIfAvailable();
+        if (epoch != null) epoch.markChanged();
     }
 
     /** 【WP1.4 2026-11-13 锁定决策#8】上级/负责人开关 admin-only: 非 admin 写入即 400, 并写审计 */
