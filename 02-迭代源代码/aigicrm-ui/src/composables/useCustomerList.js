@@ -376,16 +376,19 @@ export function useCustomerList() {
     try {
       // 【布局级缓存】auth/info 由布局加载并缓存 30s，这里直接读 store，避免每页重复请求
       await userStore.fetchUserInfo()
-      const ds = userStore.dataScope
+      // 【PERM-SCOPE-DELTA-20261202】按权限码生效的客户范围(不再是角色级 dataScope); 最宽档取后端下发清单的首位
+      const ds = userStore.moduleScope('customer')
+      const isAll = !!userStore.widestTier && ds === userStore.widestTier
       const mgd = userStore.managedOrgIds || []
-      canFilterByOrg.value = ds === 'all' || mgd.length > 0
+      canFilterByOrg.value = isAll || mgd.length > 0
       if (canFilterByOrg.value) {
         // 【D4 2026-10-04】改走统一 request 封装（api 层）：自动带 token、统一错误映射与 401 处理；
         // 此前裸 fetch + 手拼 Authorization，请求失败时丢失拦截器的提示/登出能力
         const orgRes = await getDeptTree()
         filterOrgTree.value = orgRes?.data || []
       }
-      if (ds === 'all' || ds === 'org_and_children' || mgd.length > 0) {
+      // 组织管理员通道(托管组织非空)同样放开按人筛选——此前另判的 org_and_children 档必伴随托管组织, 已被 mgd 覆盖
+      if (isAll || mgd.length > 0) {
         // 用简易用户接口（只需 customer:view，不需要 system:user:view——避免销售员等角色 403）
         const userRes = await getSimpleUserList()
         filterUserOptions.value = (userRes?.data || []).map(u => ({ id: u.id, realName: u.realName }))

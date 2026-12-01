@@ -114,3 +114,117 @@ describe('user store', () => {
     expect(localStorage.getItem('aigicrm_remember_username')).toBe('spec_user')
   })
 })
+
+// 【PERM-SCOPE-DELTA-20261202 Q3/Q4】数据范围元数据: 全部来自后端 /auth/info 下发, store 只做存取与查找, 不写档位码与文案
+describe('user store 数据范围元数据（后端单一源）', () => {
+  const TIERS = [
+    { value: 'all', label: '全公司（本集团）', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'custom', label: '自定义组织', description: '', anchorOptional: true, orgSelectable: true },
+    { value: 'region', label: '本大区及以下', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'region_only', label: '本大区', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'office', label: '本办事处及以下', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'office_only', label: '本办事处', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'dept', label: '本部门及以下', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'org', label: '本部门', description: '', anchorOptional: true, orgSelectable: false },
+    { value: 'team', label: '本人及下级', description: '', anchorOptional: false, orgSelectable: false },
+    { value: 'direct', label: '本人及直接下级', description: '', anchorOptional: false, orgSelectable: false },
+    { value: 'self', label: '仅本人', description: '', anchorOptional: false, orgSelectable: false },
+  ]
+  const PAYLOAD = {
+    userId: 1, username: 'u', roles: ['sales'], roleName: '销售', permissions: [], menus: [],
+    dataScope: 'region',
+    moduleScopes: { customer: 'region_only', reminder: 'self', approval: 'team', task: 'self', score: 'self', statistics: 'region_only', file: 'self', sea: 'all', incentive: 'self' },
+    moduleScopeLabels: { customer: '本大区', reminder: '仅本人', approval: '本人及下级', task: '仅本人', score: '仅本人', statistics: '本大区', file: '仅本人', sea: '全公司（本集团）', incentive: '仅本人' },
+    scopeModuleLabels: { customer: '客户', reminder: '提醒', approval: '审批', task: '任务', score: '学分', statistics: '统计看板', file: '文件', sea: '公海', incentive: '激励' },
+    scopeTiers: TIERS,
+    scopeDefault: 'self',
+    scopeModels: { customer: 'tier', reminder: 'tier', approval: 'tier', task: 'tier', score: 'tier', statistics: 'tier', file: 'folder', sea: 'pool', incentive: 'grant', 'incentive:stats_view': 'tier' },
+    scopeModelLabels: { pool: '按公海池名单', grant: '按激励专项授权', folder: '按文件夹权限' },
+    fileRelativeLevels: [
+      { value: 'all', label: '全公司（本集团）', description: '', unlimited: true },
+      { value: 'region', label: '本大区及以下', description: '', unlimited: false },
+    ],
+  }
+  const loaded = async () => {
+    getUserInfo.mockResolvedValue({ data: PAYLOAD })
+    const store = useUserStore()
+    await store.fetchUserInfo()
+    return store
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('fetchUserInfo 原样接收后端下发的模块范围/中文档位/档位清单/模型', async () => {
+    const store = await loaded()
+    expect(store.moduleScopes.customer).toBe('region_only')
+    expect(store.moduleScopeLabels.customer).toBe('本大区')
+    expect(store.scopeModuleLabels.customer).toBe('客户')
+    expect(store.scopeTiers).toHaveLength(11)
+    expect(store.scopeDefault).toBe('self')
+    expect(store.scopeModels.incentive).toBe('grant')
+    expect(store.scopeModels['incentive:stats_view']).toBe('tier')
+    expect(store.scopeModelLabels.pool).toBe('按公海池名单')
+    expect(store.fileRelativeLevels).toHaveLength(2)
+  })
+
+  it('按码生效的模块范围优先于角色级 dataScope（配了"仅本人"时旧字段仍是"本大区"的老问题）', async () => {
+    const store = await loaded()
+    expect(store.dataScope).toBe('region')
+    expect(store.moduleScope('customer')).toBe('region_only')
+    expect(store.moduleScopeLabel('customer')).toBe('本大区')
+    expect(store.moduleScopeLabel('reminder')).toBe('仅本人')
+    expect(store.scopeModuleLabel('sea')).toBe('公海')
+  })
+
+  it('scopeLabelOf/scopeTierOf 从清单查档位; 清单里没有的码原样返回', async () => {
+    const store = await loaded()
+    expect(store.scopeLabelOf('office_only')).toBe('本办事处')
+    expect(store.scopeLabelOf('nope')).toBe('nope')
+    expect(store.scopeLabelOf('')).toBe('')
+    expect(store.scopeTierOf('custom')?.orgSelectable).toBe(true)
+    expect(store.scopeTierOf('self')?.anchorOptional).toBe(false)
+    expect(store.scopeTierOf('nope')).toBeNull()
+  })
+
+  it('widestTier/narrowestTier = 清单首末位(由宽到窄), 清单为空时为 undefined', async () => {
+    const store = await loaded()
+    expect(store.widestTier).toBe('all')
+    expect(store.narrowestTier).toBe('self')
+    // 另一个空 store(新 pinia): 清单未下发时两端档位都是 undefined, 调用方据此不启用依赖档位的判断
+    setActivePinia(createPinia())
+    const empty = useUserStore()
+    expect(empty.widestTier).toBeUndefined()
+    expect(empty.narrowestTier).toBeUndefined()
+  })
+
+  it('scopeModelOf 先查档位槽(module:action)再查模块层; 未下发按档位', async () => {
+    const store = await loaded()
+    expect(store.scopeModelOf('sea', 'view')).toBe('pool')
+    expect(store.scopeModelOf('incentive', 'stats_view')).toBe('tier')
+    expect(store.scopeModelOf('incentive', 'view')).toBe('grant')
+    expect(store.scopeModelOf('file')).toBe('folder')
+    expect(store.scopeModelOf('customer')).toBe('tier')
+    expect(useUserStore().scopeModelOf('anything', 'x')).toBe('tier')
+  })
+
+  it('旧后端未下发元数据: 范围回退角色级 dataScope, 再回退后端兜底档位; 标签回原码', async () => {
+    getUserInfo.mockResolvedValue({ data: {
+      userId: 1, username: 'u', roles: [], permissions: [], menus: [], dataScope: 'team',
+    } })
+    const store = useUserStore()
+    await store.fetchUserInfo()
+    expect(store.moduleScope('customer')).toBe('team')
+    expect(store.moduleScopeLabel('customer')).toBe('team')
+    expect(store.scopeTiers).toEqual([])
+    expect(store.fileRelativeLevels).toEqual([])
+    expect(store.scopeDefault).toBe('')
+    // 什么都没有: 不写死档位码, 返回空串由调用方兜底
+    getUserInfo.mockResolvedValue({ data: { userId: 1, permissions: [], menus: [] } })
+    await store.fetchUserInfo(true)
+    expect(store.dataScope).toBe('')
+    expect(store.moduleScope('customer')).toBe('')
+  })
+})

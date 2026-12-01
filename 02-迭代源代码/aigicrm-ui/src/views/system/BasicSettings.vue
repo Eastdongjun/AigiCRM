@@ -152,18 +152,9 @@
             <el-option v-for="u in allUsers" :key="u.id" :label="u.realName" :value="u.id" />
           </el-select>
         </el-form-item>
-        <div class="bs-mini-caption">系统级数据范围推导</div>
-        <div class="bs-switch-row">
-          <span class="bs-switch-label">上级看下属</span>
-          <el-switch v-model="configMap['perm.superior.see.subordinate']"
-            active-value="true" inactive-value="false"
-            active-text="直接上级默认可见递归下属链数据（最多5层）" />
-        </div>
-        <div class="bs-switch-row">
-          <span class="bs-switch-label">组织负责人</span>
-          <el-switch v-model="configMap['perm.org.leader.see.org']"
-            active-value="true" inactive-value="false"
-            active-text="组织负责人默认可见本组织整棵子树全部数据" />
+        <div class="bs-mini-caption">
+          数据范围说明：每个人能看到谁的数据，由「权限中心 → 功能与范围」按权限码显式配置
+          （想让他看下属就配「本人及下级」，想看整个部门就配「本部门及以下」）；不再有全局默认放宽开关。
         </div>
       </section>
     </div>
@@ -209,6 +200,9 @@ const uploadHeaders = () => ({ Authorization: 'Bearer ' + (getToken() || '') })
 const { allRoles, allUsers, loadAllUsers } = usePermissionData()
 
 const configs = ref([])
+// 【PERM-SCOPE-DELTA-20261202 Q1】已下线的系统级数据范围开关(与后端 OrgScopeResolver 的 @Deprecated 常量同契约):
+// 界面不展示、不保存; 库里残留的行由迁移 V2026.12.02.1 钉为 false。
+const RETIRED_SCOPE_SWITCHES = ['perm.superior.see.subordinate', 'perm.org.leader.see.org']
 const configMap = reactive({})
 const autoShare = reactive({ superior: true, admin: true, roles: [], users: [] })
 
@@ -287,11 +281,9 @@ const loadConfigs = async () => {
     if (retentionRaw !== undefined && retentionRaw !== null && retentionRaw !== '' && Number.isFinite(retentionNum)) {
       configMap[RETENTION_KEY] = String(Math.min(RETENTION_MAX, Math.max(0, Math.trunc(retentionNum))))
     }
-    // 【WP1.4 2026-11-13 锁定决策#8】系统级数据范围开关:缺行/脏值归一为**关**(与后端
-    // getBooleanValue 缺省 false 的 fail-closed 口径一致; 旧前端缺行归一 'true' 是 fail-open 假象)。
-    // 迁移 V2026.11.13.1 已为缺行环境补显式 'false', 此处口径仅兜底展示。
-    configMap['perm.superior.see.subordinate'] = normalizeSwitchValue(configMap['perm.superior.see.subordinate'], 'false')
-    configMap['perm.org.leader.see.org'] = normalizeSwitchValue(configMap['perm.org.leader.see.org'], 'false')
+    // 【PERM-SCOPE-DELTA-20261202 Q1】"上级看下属/组织负责人看本组织"两个系统级开关已下线:
+    // 解析器不再读取、界面不再展示; 从表单模型里剔除, 保存时也不会被原样写回。
+    RETIRED_SCOPE_SWITCHES.forEach(k => { delete configMap[k] })
     // 客户默认共享规则:从 customer.auto_share(JSON 字符串)回填到 autoShare
     const asRaw = configMap['customer.auto_share']
     if (asRaw) {
@@ -416,7 +408,9 @@ const handleSave = async () => {
     // 以 configMap 为准提交所有键(含 DB 中尚不存在的键),后端按 configKey upsert
     const metaByKey = {}
     configs.value.forEach(c => { metaByKey[c.configKey] = c })
-    const updated = Object.keys(configMap).map(key => ({
+    const updated = Object.keys(configMap)
+      .filter(key => !RETIRED_SCOPE_SWITCHES.includes(key))
+      .map(key => ({
       id: metaByKey[key]?.id ?? null,
       configKey: key,
       configValue: configMap[key],

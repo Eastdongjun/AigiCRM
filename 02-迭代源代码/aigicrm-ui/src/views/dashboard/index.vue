@@ -348,16 +348,12 @@ const loadTaskStats = async () => {
     taskStats.value = res.data || {}
   } catch { taskStats.value = {} }
 }
-// 【PR-11 后续批次】岗位差异化(议题三裁决后):self=销售卡片;非self=管理卡片
+// 【PR-11 后续批次】岗位差异化(议题三裁决后):客户范围=最窄档(仅本人)→销售卡片;其他档位→管理卡片
 // 【D17 修复】userStore2 与上方 userStore 重复获取，统一用 userStore
-const isSalesRole = computed(() => userStore.dataScope === 'self')
-const scopeLabel = computed(() => {
-    const s = userStore.dataScope
-    if (s === 'all') return '全量'
-    if (s === 'custom' || s === 'dept') return '部门范围'
-    if (s === 'team') return '团队'
-    return '个人'
-})
+// 【PERM-SCOPE-DELTA-20261202】改读按权限码生效的客户范围(moduleScope), 不再读角色级 dataScope;
+// 最窄档取后端下发的清单末位, 文案取后端档位标签——PC 不写档位码与文案
+const isSalesRole = computed(() => !!userStore.narrowestTier && userStore.moduleScope('customer') === userStore.narrowestTier)
+const scopeLabel = computed(() => userStore.moduleScopeLabel('customer') || '—')
 const myScore = ref(0)
 const myUploadCount = ref(0)
 const myReadCount = ref(0)

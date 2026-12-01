@@ -24,6 +24,8 @@ vi.mock('vue-router', () => ({
 import LayoutIndex from './index.vue'
 import { getUserInfo } from '@/api/auth'
 import { changePassword } from '@/api/system'
+/** @type {import('vitest').Mock} */
+const getUserInfoMock = /** @type {any} */ (getUserInfo)
 
 // 测试哑口令: 非任何真实系统凭据(片段拼接避免凭据字面量)
 const PWD_OLD = ['Old', 'Secret1'].join('')
@@ -67,6 +69,57 @@ describe('layout B1: 普通改密走 logout 清理口令遗留键', () => {
     expect(localStorage.getItem('aigicrm_remember_username')).toBe('spec_user')
     expect(localStorage.getItem('token')).toBeNull()
     expect(push).toHaveBeenCalledWith('/login')
+    wrapper.unmount()
+  })
+})
+
+// 【PERM-SCOPE-DELTA-20261202】个人信息里的数据范围: 按模块展示, 档位文案/模块名/模型说明全部取后端下发的元数据,
+// 不再读角色级 dataScope(按码配了"仅本人"时旧实现仍显示"本大区"), 也不在布局里写档位码与文案
+describe('layout 个人信息的数据范围（按模块，后端单一源）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    push.mockClear()
+    getUserInfoMock.mockResolvedValue({ data: {
+      userId: 1, username: 'spec_user', realName: '测试', avatar: '',
+      deptName: '', officeName: '', roles: [], roleName: '', dataScope: 'region',
+      permissions: [], menus: [],
+      moduleScopes: { customer: 'region_only', sea: 'all', incentive: 'self', file: 'self' },
+      moduleScopeLabels: { customer: '本大区', sea: '全公司（本集团）', incentive: '仅本人', file: '仅本人' },
+      scopeModuleLabels: { customer: '客户', sea: '公海', incentive: '激励', file: '文件' },
+      scopeModels: { customer: 'tier', sea: 'pool', incentive: 'grant', file: 'folder' },
+      scopeModelLabels: { pool: '按公海池名单', grant: '按激励专项授权', folder: '按文件夹权限' },
+    } })
+  })
+
+  it('scopeRowText: 档位模块显示后端中文档位; 公海/激励/文件显示"范围在哪配"', async () => {
+    const wrapper = mount(LayoutIndex, {
+      global: { plugins: [createPinia()], mocks: { $route: { path: '/dashboard', meta: {} } } },
+      shallow: true,
+    })
+    await flushPromises()
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.scopeModules).toEqual(['customer', 'sea', 'incentive', 'file'])
+    expect(vm.scopeRowText('customer')).toBe('本大区')
+    expect(vm.scopeRowText('sea')).toBe('按公海池名单')
+    expect(vm.scopeRowText('incentive')).toBe('按激励专项授权')
+    expect(vm.scopeRowText('file')).toBe('按文件夹权限')
+    wrapper.unmount()
+  })
+
+  it('旧后端未下发模型说明时回退到中文档位, 不报错', async () => {
+    getUserInfoMock.mockResolvedValue({ data: {
+      userId: 1, username: 'spec_user', realName: '测试', permissions: [], menus: [], dataScope: 'self',
+      moduleScopes: { customer: 'self' }, moduleScopeLabels: { customer: '仅本人' },
+    } })
+    const wrapper = mount(LayoutIndex, {
+      global: { plugins: [createPinia()], mocks: { $route: { path: '/dashboard', meta: {} } } },
+      shallow: true,
+    })
+    await flushPromises()
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.scopeModules).toEqual(['customer'])
+    expect(vm.scopeRowText('customer')).toBe('仅本人')
     wrapper.unmount()
   })
 })

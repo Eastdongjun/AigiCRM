@@ -19,8 +19,24 @@ export const useUserStore = defineStore('user', {
     officeName: '',
     roles: [],
     roleName: '',
-    dataScope: 'self',
+    /** 角色级兜底档位码(兼容字段; 展示与筛选请读 moduleScope/moduleScopeLabel)——加载前为空, 不写死档位码 */
+    dataScope: '',
     permissions: new Set(),
+    /** 【PERM-SCOPE-DELTA-20261202 Q3/Q4】按权限码生效的模块级范围(后端 /auth/info 下发, 文案/模型同源):
+     *  moduleScopes 模块→范围码; moduleScopeLabels 模块→中文档位(后端翻译, 含兼容档); scopeModuleLabels 模块→中文名;
+     *  scopeTiers 11 档清单(value/label/description/anchorOptional/orgSelectable, 由宽到窄); scopeDefault 兜底档位码;
+     *  scopeModels 模块或"模块:动作"→模型(tier/pool/grant/folder); scopeModelLabels 非档位模型的说明。 */
+    moduleScopes: /** @type {Record<string, string>} */ ({}),
+    moduleScopeLabels: /** @type {Record<string, string>} */ ({}),
+    scopeModuleLabels: /** @type {Record<string, string>} */ ({}),
+    /** @type {Array<{ value: string, label: string, description?: string, anchorOptional: boolean, orgSelectable?: boolean }>} */
+    scopeTiers: [],
+    scopeDefault: '',
+    scopeModels: /** @type {Record<string, string>} */ ({}),
+    scopeModelLabels: /** @type {Record<string, string>} */ ({}),
+    /** 文件授权可选的相对范围(value/label/description/unlimited; 文件域=经典 4 档+不限), 文件权限面板下拉用 */
+    /** @type {Array<{ value: string, label: string, description?: string, unlimited: boolean }>} */
+    fileRelativeLevels: [],
     /** 【P4.3】最近一次已生效的权限版本；只增不减，防止乱序响应把旧权限盖回来。 */
     permEpoch: 0,
     orgAdmin: false,
@@ -48,6 +64,22 @@ export const useUserStore = defineStore('user', {
   getters: {
     // 多集团用户才显示切换入口
     canSwitchGroup: (state) => (state.groupIds || []).length > 1,
+    /** 范围码 → 中文档位(标签来自后端枚举单一源; 未命中回退原码, 不在前端写字面量) */
+    scopeLabelOf: (state) => (code) => {
+      const tier = (state.scopeTiers || []).find(t => t.value === code)
+      return tier ? tier.label : (code || '')
+    },
+    /** 范围码 → 档位元数据(label/description/anchorOptional/orgSelectable); 未命中 null */
+    scopeTierOf: (state) => (code) => (state.scopeTiers || []).find(t => t.value === code) || null,
+    /** 清单首位/末位的档位=最宽档(全公司)/最窄档(仅本人); 清单为空时为 undefined(下标写法兼容当前 tsconfig lib) */
+    widestTier: (state) => {
+      const tiers = state.scopeTiers || []
+      return tiers.length ? tiers[0].value : undefined
+    },
+    narrowestTier: (state) => {
+      const tiers = state.scopeTiers || []
+      return tiers.length ? tiers[tiers.length - 1].value : undefined
+    },
   },
   actions: {
     async fetchUserInfo(force = false) {
@@ -64,7 +96,17 @@ export const useUserStore = defineStore('user', {
       this.officeName = data.officeName
       this.roles = data.roles
       this.roleName = data.roleName
-      this.dataScope = data.dataScope || 'self'
+      this.dataScope = data.dataScope || data.scopeDefault || ''
+      // 【PERM-SCOPE-DELTA-20261202】按码生效的模块范围与档位元数据(后端单一源)。PC 的个人信息/工作台/
+      // 筛选可见性此后读 moduleScopes, 不再只看角色级 dataScope(按码配了"仅本人"时旧字段仍显示"本大区")。
+      this.moduleScopes = data.moduleScopes || {}
+      this.moduleScopeLabels = data.moduleScopeLabels || {}
+      this.scopeModuleLabels = data.scopeModuleLabels || {}
+      this.scopeTiers = Array.isArray(data.scopeTiers) ? data.scopeTiers : []
+      this.scopeDefault = data.scopeDefault || ''
+      this.scopeModels = data.scopeModels || {}
+      this.scopeModelLabels = data.scopeModelLabels || {}
+      this.fileRelativeLevels = Array.isArray(data.fileRelativeLevels) ? data.fileRelativeLevels : []
       this.permissions = new Set(data.permissions)
       // 【P4.3】以服务端版本号为准，但只前进不后退（并发旧响应不回滚新权限）。
       const epoch = Number(data.permEpoch || 0)
@@ -129,6 +171,25 @@ export const useUserStore = defineStore('user', {
     },
     hasPermission(permission) {
       return this.permissions.has(permission)
+    },
+    /** 某模块当前生效的范围码(按权限码配置; 未下发时回退角色级 dataScope, 再回退后端兜底档位) */
+    moduleScope(module) {
+      return this.moduleScopes?.[module] || this.dataScope || this.scopeDefault || ''
+    },
+    /** 某模块当前生效范围的中文档位: 优先后端翻译(含兼容档), 其次清单匹配, 最后原码 */
+    moduleScopeLabel(module) {
+      return this.moduleScopeLabels?.[module] || this.scopeLabelOf(this.moduleScope(module))
+    },
+    /** 某模块的中文名; 未下发回模块码 */
+    scopeModuleLabel(module) {
+      return this.scopeModuleLabels?.[module] || module
+    },
+    /** 范围模型: tier(11 档) / pool(公海池名单) / grant(激励专项授权) / folder(文件夹权限)。
+     *  先查档位槽(module:action, 同一模块不同码可走不同模型), 再查模块层; 未下发按 tier */
+    scopeModelOf(module, action) {
+      const models = this.scopeModels || {}
+      if (action && models[`${module}:${action}`]) return models[`${module}:${action}`]
+      return models[module] || 'tier'
     },
     // 【批④】从登录响应写入集团信息(2026-10-08 起带名称: 展示层不再渲染裸 ID)
     applyGroupInfo(groupIds, currentGroupId, groupNames, currentGroupName) {

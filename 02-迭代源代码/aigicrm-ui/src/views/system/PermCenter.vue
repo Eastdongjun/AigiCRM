@@ -141,14 +141,24 @@
               <b class="pc-user-name">{{ preview.user.realName }}</b>
               <span class="pc-muted">（{{ preview.user.username }}）</span>
               <el-tag size="small" type="info" class="pc-pill">{{ (preview.user.roleCodes || []).join(' / ') || '无角色' }}</el-tag>
-              <el-tag size="small" class="pc-pill">数据范围: {{ preview.user.dataScope }}</el-tag>
               <el-tag v-if="preview.user.admin" size="small" type="danger" class="pc-pill">系统管理员(按码)</el-tag>
               <el-tag size="small" type="success" class="pc-pill">功能码 {{ (preview.permissions || []).length }} 项</el-tag>
+              <!-- 【PERM-SCOPE-DELTA-20261202】范围按模块用中文档位展示(模块名/标签来自后端单一源), 不再让人翻译裸码 -->
+              <el-tooltip v-for="(label, module) in preview.user.moduleScopeLabels || {}" :key="module"
+                          :content="scopeModelHintOf(module)" placement="top">
+                <el-tag size="small" class="pc-pill">{{ preview.user.scopeModuleLabels?.[module] || module }}：{{ label }}</el-tag>
+              </el-tooltip>
             </div>
             <el-table :data="preview.scopes" size="small" border style="width:100%">
               <el-table-column prop="label" label="权限范围" min-width="150" />
-              <el-table-column prop="scope" label="生效范围" min-width="110">
-                <template #default="scope"><code class="pc-code">{{ scope?.row?.scope }}</code></template>
+              <el-table-column prop="scope" label="生效范围" min-width="150">
+                <template #default="scope">
+                  <span>{{ scope?.row?.scopeLabel || scope?.row?.scope }}</span>
+                  <el-tooltip v-if="scope?.row?.scopeModel && scope.row.scopeModel !== 'tier'"
+                              :content="preview.user.scopeModelLabels?.[scope.row.scopeModel] || ''" placement="top">
+                    <el-tag size="small" type="warning" class="pc-pill">非档位</el-tag>
+                  </el-tooltip>
+                </template>
               </el-table-column>
               <el-table-column label="锚点" width="90">
                 <template #default="scope">{{ scope?.row?.anchor === 'ORG' ? '按组织' : '按人' }}</template>
@@ -288,6 +298,13 @@ const previewUserOptions = ref([])
 const userSearching = ref(false)
 const preview = ref(null)
 const previewLoading = ref(false)
+// 【PERM-SCOPE-DELTA-20261202】用户卡上每个模块范围 tag 的提示: 走 11 档的说明去哪调; 公海/激励/文件说明"范围在哪配"(文案来自后端)
+const scopeModelHintOf = (module) => {
+  const model = preview.value?.user?.scopeModels?.[module] || 'tier'
+  return model === 'tier'
+    ? '按权限码配置的档位（在「功能与范围」里调整，保存即生效）'
+    : (preview.value?.user?.scopeModelLabels?.[model] || '')
+}
 
 const searchPreviewUsers = async (query) => {
   userSearching.value = true

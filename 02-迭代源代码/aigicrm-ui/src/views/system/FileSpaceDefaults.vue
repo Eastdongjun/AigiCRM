@@ -194,20 +194,25 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFolderTypeDefaults, saveFolderTypeDefault, removeFolderTypeDefault, renewFolderTypeDefault, getAclRoles, getFolderTree } from '@/api/file'
 import { getUserList, getRole, getMenuTree, updateRole } from '@/api/system'
 import request from '@/utils/request'
+import { useUserStore } from '@/store/user'
 import FileGrantDialog from './FileGrantDialog.vue'
 
 defineProps({ canEdit: { type: Boolean, default: false } })
 const grantRef = ref(null)
+const userStore = useUserStore()
 
 const TYPES = [
   { value: 'public', icon: '📁', label: '公共空间', hint: '公司文件；文件夹动作=在此空间建夹/删夹/改名夹' },
   { value: 'private', icon: '🔒', label: '私人空间', hint: '个人文件；本人对私夹天然全权' },
   { value: 'incentive', icon: '⭐', label: '四项激励', hint: '激励附件（无文件夹层，只有文件动作）；记录可见性仍由「激励授权」管理' }
 ]
-const SCOPE_OPTS = [
-  { value: 'all', label: '全部' }, { value: 'region', label: '本大区' }, { value: 'office', label: '本办事处' },
-  { value: 'dept', label: '本部门' }, { value: 'self', label: '仅本人' }
-]
+/** 数据范围下拉(类型默认授权/例外授权共用): 取后端下发的文件域相对范围清单(/auth/info.fileRelativeLevels)。
+ *  文件域目前是经典 4 档 + 不限, 文案与 11 档同源(dept=本部门及以下, 不再写成"本部门"); PC 不写档位码与文案 */
+const SCOPE_OPTS = computed(() => userStore.fileRelativeLevels || [])
+/** "不限数据范围"的档位码(保存时落 null): 取清单里 unlimited 标记的档 */
+const UNLIMITED = computed(() => SCOPE_OPTS.value.find(o => o.unlimited)?.value || '')
+const asUnlimited = (v) => v || UNLIMITED.value
+const isUnlimited = (v) => !v || v === UNLIMITED.value
 const FILE_ACTIONS = [
   { value: 'view', label: '查看' }, { value: 'upload', label: '上传' }, { value: 'download', label: '下载' },
   { value: 'rename', label: '改名' }, { value: 'replace', label: '替换' }, { value: 'share', label: '分享' },
@@ -228,7 +233,7 @@ const presetNameOf = (row) => {
     : Object.entries(list).find(([, arr]) => arr.join(',') === perms)?.[0] === 'editor' ? '编辑者'
     : Object.entries(list).find(([, arr]) => arr.join(',') === perms)?.[0] === 'viewer' ? '查看者' : null
 }
-const scopeLabel = (v) => SCOPE_OPTS.find(o => o.value === (v || 'all'))?.label || '全部'
+const scopeLabel = (v) => SCOPE_OPTS.value.find(o => o.value === asUnlimited(v))?.label || asUnlimited(v)
 
 // 【P4.1d 2026-11-27】对象授权只是双门之一：目标角色还须持全局功能码，否则"勾了却不显示"。
 // 码→菜单行来自 /system/menus/tree（菜单行的 permission 字段）；补勾走 PUT /system/roles
@@ -264,7 +269,7 @@ const preset = ref('viewer')
 const expiryQuick = ref('forever')
 const form = reactive({
   scopeType: 'folder', folderId: null, subjectType: 'USER', subjectIds: [],
-  permsFile: [], permsFolder: [], scopeLevel: 'all', expiresAt: ''
+  permsFile: [], permsFolder: [], scopeLevel: null, expiresAt: ''
 })
 
 // ===== 类型默认矩阵推导: (type) → 每角色一行 {roleId, roleName, scopeLevel, filePerms, folderPerms} =====
@@ -276,7 +281,7 @@ const defaultRows = (type) => roleOptions.value.map(role => {
   const folderRow = mine.find(r => r.objectType === 'FOLDER')
   return {
     roleId: role.id, roleName: role.roleName,
-    scopeLevel: (fileRow || folderRow)?.scopeLevel || 'all',
+    scopeLevel: asUnlimited((fileRow || folderRow)?.scopeLevel),
     filePerms: fileRow?.perms || [], folderPerms: folderRow?.perms || []
   }
 })
@@ -404,10 +409,10 @@ const guardGlobalCodes = async (roleIds, reqs, savedText) => {
 // 勾选/换范围即存: 合成 FILE+FOLDER 两行(或删除)
 const onDefaultChange = async (type, roleId, patch) => {
   const cur = defaultRows(type).find(r => r.roleId === roleId) || { scopeLevel: null, filePerms: [], folderPerms: [] }
-  const next = { scopeLevel: cur.scopeLevel || 'all', filePerms: cur.filePerms || [], folderPerms: cur.folderPerms || [], ...patch }
+  const next = { scopeLevel: asUnlimited(cur.scopeLevel), filePerms: cur.filePerms || [], folderPerms: cur.folderPerms || [], ...patch }
   const prevRows = typeDefaultRows(type).filter(r => r.subjectId === roleId)
   const tasks = []
-  const mk = (objectType, perms) => ({ folderType: type, objectType, folderId: undefined, subjectType: 'ROLE', subjectId: roleId, perms, scopeLevel: next.scopeLevel === 'all' ? null : next.scopeLevel, expiresAt: undefined })
+  const mk = (objectType, perms) => ({ folderType: type, objectType, folderId: undefined, subjectType: 'ROLE', subjectId: roleId, perms, scopeLevel: isUnlimited(next.scopeLevel) ? null : next.scopeLevel, expiresAt: undefined })
   if (next.filePerms.length) tasks.push(saveFolderTypeDefault(mk('FILE', next.filePerms)))
   if (type !== 'incentive' && next.folderPerms.length) tasks.push(saveFolderTypeDefault(mk('FOLDER', next.folderPerms)))
   prevRows.forEach(r => { if (!tasks.length || (r.objectType === 'FILE' && !next.filePerms.length) || (r.objectType === 'FOLDER' && !next.folderPerms.length)) tasks.push(removeFolderTypeDefault(r.id)) })
@@ -437,7 +442,7 @@ const applyExpiry = (v) => {
 }
 const openAdd = (folderGroup) => {
   // 【Sonar javascript:S3923】原来写 folderGroup ? 'folder' : 'folder'（两个分支同值），这里就是固定 'folder'
-  Object.assign(form, { scopeType: 'folder', folderId: folderGroup?.folderId || null, subjectType: 'USER', subjectIds: [], permsFile: [], permsFolder: [], scopeLevel: 'all', expiresAt: '' })
+  Object.assign(form, { scopeType: 'folder', folderId: folderGroup?.folderId || null, subjectType: 'USER', subjectIds: [], permsFile: [], permsFolder: [], scopeLevel: UNLIMITED.value, expiresAt: '' })
   preset.value = 'viewer'; choosePreset('viewer')
   expiryQuick.value = 'forever'; applyExpiry('forever')
   userCount.value = 0
@@ -474,7 +479,7 @@ const buildPayload = (id, folderType, folderId, objectType, perms, scopeLevel) =
 
 const buildPayloads = (ids, folderType, folderId) => {
   const payloads = []
-  const scopeLevel = form.scopeLevel === 'all' ? null : form.scopeLevel
+  const scopeLevel = isUnlimited(form.scopeLevel) ? null : form.scopeLevel
   for (const id of ids) {
     if (form.permsFile.length) payloads.push(buildPayload(id, folderType, folderId, 'FILE', form.permsFile, scopeLevel))
     if (form.permsFolder.length) payloads.push(buildPayload(id, folderType, folderId, 'FOLDER', form.permsFolder, scopeLevel))

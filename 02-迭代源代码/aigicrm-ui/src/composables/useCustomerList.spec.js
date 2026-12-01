@@ -35,3 +35,16 @@ describe('客户列表列设置白名单一致性', () => {
     expect(keys).toContain('managerName')
   })
 })
+
+// 【PERM-SCOPE-DELTA-20261202】筛选入口的档位判断不再读角色级 dataScope、不写档位码:
+// 读按权限码生效的客户范围(moduleScope), "最宽档"取后端下发清单首位; 组织管理员通道(托管组织非空)同样放开按人筛选
+describe('客户列表筛选用到的数据范围', () => {
+  it('loadFilterData 读 moduleScope(customer) + widestTier, 不再比较角色级 dataScope 与档位码', () => {
+    const src = readFileSync('src/composables/useCustomerList.js', 'utf-8')
+    expect(src).toContain("userStore.moduleScope('customer')")
+    expect(src).toContain('userStore.widestTier')
+    expect(src).toContain('userStore.managedOrgIds')
+    expect(src).not.toMatch(/userStore\.dataScope\b/)
+    expect(src).not.toMatch(/ds === '(all|org_and_children)'/)
+  })
+})

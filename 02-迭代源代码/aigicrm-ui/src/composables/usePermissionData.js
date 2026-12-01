@@ -7,6 +7,7 @@ import { ElMessage } from 'element-plus'
 import { getRoleList, getMenuTree, updateRole, getPermissionMeta } from '@/api/system'
 import request from '@/utils/request'
 import { confirmAction } from '@/utils/confirm'
+import { useUserStore } from '@/store/user'
 
 // ---- 模块级共享状态（单例） ----
 const activeTab = ref('basic')
@@ -99,6 +100,13 @@ const permPointCount = computed(() => permModules.value.reduce((sum, g) => sum +
 //    旧文案"全部→本组织及下级→仅本组织→…"为过期层级；
 //  - 激励专项自 2026-08-16 授权表化后编辑/删除为按人勾选（见 permForm 四开关），旧文案"由角色 admin∨销售总监 控制"已失真；
 //  - 组织管理员数不再写死（后端仅有按组织查询接口，无汇总口径）。
+// 数据权限说明里的档位摘要: 取登录用户信息里后端下发的档位清单(由宽到窄); 清单未加载/无 pinia 时只省略摘要, 不报错
+const scopeTierSummary = () => {
+  let tiers = []
+  try { tiers = useUserStore().scopeTiers || [] } catch { tiers = [] }
+  return tiers.length ? `，共 ${tiers.length} 档（由宽到窄）：${tiers.map(t => t.label).join(' → ')}` : ''
+}
+
 const permOverview = computed(() => [
   {
     icon: '📋', title: '菜单权限',
@@ -109,10 +117,11 @@ const permOverview = computed(() => [
   },
   {
     icon: '📊', title: '数据权限',
-    tag: '角色管理 → 编辑',
+    tag: '权限中心 → 功能与范围',
     tagType: 'warning',
-    desc: '控制用户能看到多少条数据。共 7 档：全部(本集团) → 本大区及以下 → 本办事处及以下 → 本部门及以下 → 本人及下级 → 仅本人 → 自定义组织。',
-    buttons: [{ label: '前往配置 →', tab: 'perm' }]
+    // 【PERM-SCOPE-DELTA-20261202】档位清单与文案取后端下发的元数据(/auth/info.scopeTiers), 不在说明里手写档位
+    desc: `控制用户能看到谁的数据。每个权限码单独配一档${scopeTierSummary()}；在「功能与范围」里按角色/岗位/人员配置，保存即生效。`,
+    buttons: [{ label: '前往配置 →', tab: 'permCenter' }]
   },
   {
     icon: '✏️', title: '操作权限',

@@ -170,7 +170,7 @@
             <div class="profile-name">{{ userStore.realName }}</div>
             <div class="profile-tags">
               <span class="role-tag">{{ userStore.roleName }}</span>
-              <span class="scope-tag">{{ scopeLabel(userStore.dataScope) }}</span>
+              <span class="scope-tag">客户：{{ userStore.moduleScopeLabel('customer') || '—' }}</span>
             </div>
           </div>
         </div>
@@ -187,8 +187,18 @@
           <div class="profile-rows">
             <div class="profile-row"><span class="pl">用户ID</span><span class="pv">{{ userStore.userId }}</span></div>
             <div class="profile-row"><span class="pl">角色</span><span class="pv">{{ userStore.roleName || '—' }}</span></div>
-            <div class="profile-row"><span class="pl">数据范围</span><span class="pv">{{ scopeLabel(userStore.dataScope) }}</span></div>
             <div class="profile-row"><span class="pl">功能权限</span><span class="pv">{{ userStore.permissions?.size || 0 }} 项</span></div>
+          </div>
+        </div>
+        <!-- 【PERM-SCOPE-DELTA-20261202】数据范围按模块展示: 走档位的模块显示中文档位, 公海/激励/文件显示"范围在哪配";
+             模块清单、档位文案、模型说明都来自后端 /auth/info, 不再读角色级 dataScope(配了"仅本人"仍显示"本大区"的老问题) -->
+        <div class="profile-group">
+          <div class="profile-group-title">数据范围（按模块，以权限中心配置为准，保存即生效）</div>
+          <div class="profile-rows">
+            <div v-for="module in scopeModules" :key="module" class="profile-row">
+              <span class="pl">{{ userStore.scopeModuleLabel(module) }}</span>
+              <span class="pv profile-scope">{{ scopeRowText(module) }}</span>
+            </div>
           </div>
         </div>
       </el-dialog>
@@ -334,9 +344,13 @@ const toggleCollapse = () => {
 // 个人信息
 const showProfile = ref(false)
 
-// 数据范围中文映射（个人信息展示）
-const scopeMap = { self: '仅本人', team: '本人及下级', dept: '本部门及以下', office: '本办事处及以下', region: '本大区及以下', all: '全部数据', custom: '自定义', org: '本部门', org_and_children: '本部门及子级', dept_and_children: '本部门及子级' }
-const scopeLabel = (s) => scopeMap[s] || s || '—'
+// 【PERM-SCOPE-DELTA-20261202】个人信息里的数据范围: 模块清单/档位文案/模型说明全部取后端下发的元数据, PC 不写档位码与文案
+const scopeModules = computed(() => Object.keys(userStore.moduleScopeLabels || {}))
+const scopeRowText = (module) => {
+  const label = userStore.moduleScopeLabel(module)
+  if (label && userStore.scopeModelOf(module) === 'tier') return label
+  return userStore.scopeModelLabels?.[userStore.scopeModelOf(module)] || label || '—'
+}
 
 // 修改密码
 const showPassword = ref(false)
@@ -843,6 +857,8 @@ const handleCommand = (command) => {
   color: var(--text-primary);
   font-weight: 500;
 }
+/* 数据范围行: 说明文案较长, 右对齐并允许换行 */
+.profile-scope { margin-left: auto; text-align: right; line-height: 1.6; }
 .main-content {
   background: #f5f7fa;
   padding: 20px;

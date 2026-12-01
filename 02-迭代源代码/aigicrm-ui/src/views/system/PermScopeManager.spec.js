@@ -54,6 +54,28 @@ const stubs = {
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+// 【PERM-SCOPE-DELTA-20261202】后端 /auth/info 下发的档位元数据夹具(与 DataScopeType 11 档同形):
+// 组件不再自带档位清单/模型清单, 断言只认"来自 store"; 改这里的夹具就等于改后端枚举, 组件要跟着变才对。
+const TIERS = [
+  { value: 'all', label: '全公司（本集团）', anchorOptional: true, orgSelectable: false },
+  { value: 'custom', label: '自定义组织', anchorOptional: true, orgSelectable: true },
+  { value: 'region', label: '本大区及以下', anchorOptional: true, orgSelectable: false },
+  { value: 'region_only', label: '本大区', anchorOptional: true, orgSelectable: false },
+  { value: 'office', label: '本办事处及以下', anchorOptional: true, orgSelectable: false },
+  { value: 'office_only', label: '本办事处', anchorOptional: true, orgSelectable: false },
+  { value: 'dept', label: '本部门及以下', anchorOptional: true, orgSelectable: false },
+  { value: 'org', label: '本部门', anchorOptional: true, orgSelectable: false },
+  { value: 'team', label: '本人及下级', anchorOptional: false, orgSelectable: false },
+  { value: 'direct', label: '本人及直接下级', anchorOptional: false, orgSelectable: false },
+  { value: 'self', label: '仅本人', anchorOptional: false, orgSelectable: false },
+]
+// 模块层 + 档位槽层(module:action) 的范围模型(同 ModuleScopeModels.asMap 的形状)
+const SCOPE_MODELS = {
+  customer: 'tier', reminder: 'tier', approval: 'tier', task: 'tier', score: 'tier', statistics: 'tier',
+  file: 'folder', sea: 'pool', incentive: 'grant',
+  'incentive:stats_view': 'tier', 'fabushi:stats_view': 'tier',
+}
+
 function mockApi() {
   getRoleList.mockResolvedValue({ data: roles })
   getMenuTree.mockResolvedValue({ data: menuTree })
@@ -64,10 +86,21 @@ function mockApi() {
   updateAssigneePermScopes.mockResolvedValue({})
 }
 
-async function mountWithPermissions(permissions, roleCodes = []) {
+/** 把后端下发的元数据写进 store(等价于一次 fetchUserInfo 赋值); withModels=false 模拟旧后端未下发模型 */
+function seedScopeMeta(withModels = true) {
+  const store = useUserStore()
+  store.scopeTiers = TIERS.map((t) => ({ ...t }))
+  store.scopeDefault = 'self'
+  store.scopeModels = withModels ? { ...SCOPE_MODELS } : {}
+  store.scopeModelLabels = withModels
+    ? { pool: '按公海池名单', grant: '按激励专项授权', folder: '按文件夹权限' } : {}
+}
+
+async function mountWithPermissions(permissions, roleCodes = [], withModels = true) {
   const wrapper = mount(PermScopeManager, { global: { stubs } })
   useUserStore().permissions = new Set(permissions)
   useUserStore().roles = roleCodes
+  seedScopeMeta(withModels)
   await flushPromises()
   await flushPromises()
   return wrapper
@@ -168,29 +201,90 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
     mockApi()
   })
 
-  it('只对真实消费的权限码显示范围控件', async () => {
+  it('只对真实消费、且走档位模型的权限码显示范围控件', async () => {
     const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
-    // 【2026-11-03 范围对账】incentive/file 为死配置已摘; score 真消费已补
-    // 【WP1.5 2026-11-13 锁定决策#7】statistics:view 数据范围档退役(只做入口码, 统计走 customer:view 单一源)——
-    // 从可配范围清单摘除, 与后端 CONSUMED_AXIS 同步
+    const vm = /** @type {any} */ (wrapper.vm)
+    // 【2026-11-03 范围对账】incentive:view/file:view 为死配置已摘; score 真消费已补
+    // 【WP1.5 2026-11-13 锁定决策#7】statistics:view 数据范围档退役(只做入口码, 统计走 customer:view 单一源)
+    // 【PERM-SCOPE-DELTA-20261202 Q4】公海按池名单、激励记录按专项授权 → 不给档位下拉;
+    // 但四项激励统计/法布施团队统计是独立档位槽(module:action 槽层模型), 仍走档位
     for (const p of ['customer:view', 'customer:edit', 'customer:delete', 'customer:finance:edit',
-      'reminder:view', 'approval:view', 'task:view', 'sea:view', 'system:log:view',
-      'score:view']) {
-      expect(wrapper.vm.isScopeDriven({ permission: p }), p).toBe(true)
+      'reminder:view', 'approval:view', 'task:view', 'system:log:view', 'score:view',
+      'incentive:stats:view', 'incentive:rank:view', 'fabushi:stats:view']) {
+      expect(vm.isScopeDriven({ permission: p }), p).toBe(true)
     }
     for (const p of ['system:user:add', 'system:role:edit', 'sea:config', 'customer:date',
-      'incentive:view', 'file:view', 'system:menu:view', 'statistics:view']) {
-      expect(wrapper.vm.isScopeDriven({ permission: p }), p).toBe(false)
+      'sea:view', 'incentive:view', 'incentive:edit', 'file:view', 'system:menu:view', 'statistics:view']) {
+      expect(vm.isScopeDriven({ permission: p }), p).toBe(false)
     }
-    // 七档范围选项与角色/人员表单一致（含 custom）
-    expect(wrapper.vm.scopeOptions.map(o => o.value)).toContain('custom')
+    // 公海/激励记录/文件 行给直达入口而不是档位下拉
+    expect(vm.panelLinkOf({ permission: 'sea:view' })?.pane).toBe('sea')
+    expect(vm.panelLinkOf({ permission: 'incentive:view' })?.pane).toBe('incentive')
   })
 
-  it('锚点推荐: 查看类默认按组织, 编辑/财务类默认按人', async () => {
+  it('旧后端未下发模型时按档位处理(回退口径不变)', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'], false)
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.isScopeDriven({ permission: 'sea:view' })).toBe(true)
+    expect(vm.isScopeDriven({ permission: 'incentive:stats:view' })).toBe(true)
+  })
+
+  it('档位下拉清单来自后端下发的 11 档(由宽到窄), 组件不自带档位', async () => {
     const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
-    expect(wrapper.vm.recommendedAnchorOf(itemView)).toBe('ORG')
-    expect(wrapper.vm.recommendedAnchorOf({ permission: 'customer:edit' })).toBe('OWNER')
-    expect(wrapper.vm.recommendedAnchorOf(financeItem)).toBe('OWNER')
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.scopeOptions.map((o) => o.value)).toEqual(TIERS.map((t) => t.value))
+    expect(vm.scopeOptions).toHaveLength(11)
+    expect(vm.scopeLabelOf('region_only')).toBe('本大区')
+    // 自定义组织档的元数据标了"要选组织"(角色管理弹窗据此决定显示组织矩阵)
+    expect(useUserStore().scopeTierOf('custom')?.orgSelectable).toBe(true)
+  })
+
+  it('默认锚点=按负责人; 按人的档位即使存量写了 ORG 也按负责人解析', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    // customer:view 存量 = self/OWNER
+    expect(vm.anchorOf(itemView)).toBe('OWNER')
+    expect(vm.anchorOptional('self')).toBe(false)
+    expect(vm.anchorOptional('direct')).toBe(false)
+    expect(vm.anchorOptional('team')).toBe(false)
+    expect(vm.anchorOptional('office')).toBe(true)
+    // 存量把"仅本人"存成 ORG(老 bug 的来源): 界面不再回显可选组织锚
+    getRolePermScopes.mockResolvedValue({
+      data: [{ module: 'customer', action: 'view', scope_level: 'self', anchor: 'ORG' }],
+    })
+    await vm.switchRole(roles[1])
+    await flushPromises()
+    expect(vm.anchorOf(itemView)).toBe('OWNER')
+  })
+
+  it('以人为锚的档位保存时锚点强制 OWNER', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    await vm.saveScope(itemView, 'direct', 'ORG')
+    await flushPromises()
+    expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
+      { module: 'customer', action: 'view', scopeLevel: 'direct', anchor: 'OWNER' },
+    ])
+  })
+
+  it('角色默认范围: 未单独设置时显示角色旧默认(兜底档位), 保存写 (*,*) 行且仅角色模式可写', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    // roles 夹具没带 dataScope → 回退后端兜底档位
+    expect(vm.defaultScopeOf()).toBe('self')
+    expect(vm.roleDefaultTier).toBe('self')
+
+    await vm.saveDefaultScope('region')
+    await flushPromises()
+    expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
+      { module: '*', action: '*', scopeLevel: 'region', anchor: 'OWNER' },
+    ])
+    expect(vm.defaultScopeOf()).toBe('region')
+
+    updateRolePermScopes.mockClear()
+    vm.assigneeMode = 'USER'
+    await vm.saveDefaultScope('office')
+    expect(updateRolePermScopes).not.toHaveBeenCalled()
   })
 
   it('已保存的 (system, view) 配置能回显到 system:log:view 行', async () => {
@@ -207,9 +301,9 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
     await wrapper.vm.saveScope(logItem, 'office')
     await flushPromises()
 
-    // 【锚点推荐】未显式选锚点时按推荐保存: 查看类(view)=按组织 ORG
+    // 【PERM-SCOPE-DELTA-20261202】未显式选锚点 = 按负责人(Owner 拍板默认按人; 按客户归属组织为可选项)
     expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
-      { module: 'system', action: 'view', scopeLevel: 'office', anchor: 'ORG' },
+      { module: 'system', action: 'view', scopeLevel: 'office', anchor: 'OWNER' },
     ])
   })
 

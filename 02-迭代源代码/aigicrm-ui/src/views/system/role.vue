@@ -10,10 +10,10 @@
         <el-table-column prop="roleName" label="角色名称" width="150" />
         <el-table-column prop="roleCode" label="角色编码" width="150" />
         <el-table-column prop="description" label="描述" min-width="150" />
-        <el-table-column label="数据范围" width="130" align="center">
+        <el-table-column label="兜底档位" width="150" align="center">
           <template #default="{ row }">
-            <el-tag size="small" :type="{ all: 'danger', custom: 'success', region: 'warning', office: 'warning', dept: 'warning', team: 'info', self: 'info' }[row.dataScope] || 'info'">
-              {{ scopeLabel(row.dataScope) }}
+            <el-tag size="small" :type="scopeTagType(row.dataScope)">
+              {{ userStore.scopeLabelOf(row.dataScope) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -35,7 +35,7 @@
       </el-table>
     </el-card>
 
-    <!-- 提示：角色管理包含【菜单权限】（点「权限」按钮分配菜单）+【数据权限】（data_scope 下拉选择数据范围） -->
+    <!-- 提示：角色管理=基本信息 + 自定义组织的组织集合；菜单勾选与按权限码的数据范围唯一可写入口是「权限中心」 -->
     <el-dialog v-model="dialogVisible" :title="editForm.id ? '编辑角色' : '新增角色'" width="600px">
 <!-- 【UI 整改 2026-10-08】字段级校验：:rules + required 星标，报错落在字段下方，替代保存时静默失败 -->
       <el-form ref="formRef" :model="editForm" :rules="formRules" label-width="110px">
@@ -50,24 +50,28 @@
           <el-input v-model="editForm.description" type="textarea" :rows="2" placeholder="角色职责说明" />
         </el-form-item>
 
-        <el-divider content-position="left">权限设置</el-divider>
-        <el-form-item label="数据范围" prop="dataScope">
-          <el-select v-model="editForm.dataScope" style="width:100%" placeholder="选择数据可见范围" @change="onScopeChange">
-            <el-option label="仅本人" value="self" />
-            <el-option label="本人及下级" value="team" />
-            <el-option label="本部门及以下" value="dept" />
-            <el-option label="本办事处及以下" value="office" />
-            <el-option label="本大区及以下" value="region" />
-            <el-option label="全部数据(本集团)" value="all" />
-            <el-option label="自定义组织" value="custom" />
-          </el-select>
+        <el-divider content-position="left">数据权限</el-divider>
+        <!-- 【PERM-SCOPE-DELTA-20261202】"整角色一档"下拉下线: 每个权限码的范围在权限中心单独配, sys_role.data_scope
+             只剩兜底语义(对权限中心未配置的权限码生效), 故这里只读展示 + 跳转; 档位文案取后端单一源 -->
+        <el-form-item label="兜底档位">
+          <div class="scope-readonly">
+            <el-tag v-if="editForm.dataScope" size="small" :type="scopeTagType(editForm.dataScope)">
+              {{ userStore.scopeLabelOf(editForm.dataScope) }}
+            </el-tag>
+            <el-tag v-else size="small" type="info">系统默认：{{ userStore.scopeLabelOf(userStore.scopeDefault) }}</el-tag>
+            <el-button link type="primary" @click="goPermCenterFromEdit">去权限中心配置</el-button>
+          </div>
+          <div class="form-tip">
+            每个权限码的范围在「权限中心 → 功能与范围」单独配置（保存即生效）；这里只显示未单独配置时的兜底档位，不再整角色设一档。
+          </div>
         </el-form-item>
 
-        <!-- 自定义数据范围 → 组织矩阵 -->
-        <template v-if="editForm.dataScope === 'custom'">
-          <el-divider content-position="left">组织矩阵</el-divider>
+        <!-- 自定义组织 → 组织矩阵: 仅兜底档位为"自定义组织"的角色保留可写(后端只对这类角色落 sys_role_org);
+             组织选择器迁入权限中心后下线(PERM-SCOPE-DELTA-20261202 切片 D) -->
+        <template v-if="isOrgSelectableTier(editForm.dataScope)">
+          <el-divider content-position="left">自定义组织的组织集合</el-divider>
           <el-alert type="info" :closable="false" style="margin-bottom:12px">
-            勾选角色可访问的组织，勾选即包含其全部下级组织。
+            勾选该角色可访问的组织，勾选即包含其全部下级组织。
           </el-alert>
           <div class="org-matrix">
             <div v-for="org in flatOrgs" :key="org.id" class="org-matrix-row">
@@ -151,7 +155,8 @@ const saving = ref(false)
  */
 const orgMatrix = reactive({})
 
-const editForm = reactive({ id: null, roleName: '', roleCode: '', description: '', dataScope: 'self', orgId: null, sortOrder: 0 })
+// 新建角色不带 dataScope: 由后端/库默认(与后端 DataScopeType 默认档一致, 前端不写死档位码)
+const editForm = reactive({ id: null, roleName: '', roleCode: '', description: '', dataScope: null, orgId: null, sortOrder: 0 })
 // 【UI 整改 2026-10-08】名称类必填字段级校验（与 customer 表单同规范）
 const formRef = ref(null)
 const formRules = {
@@ -160,12 +165,18 @@ const formRules = {
     { required: true, message: '请输入角色编码', trigger: 'blur' },
     { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '编码须为字母开头的字母/数字/下划线', trigger: 'blur' },
   ],
-  dataScope: [{ required: true, message: '请选择数据范围', trigger: 'change' }],
 }
 
-/** 数据范围中文标签映射（与后端 DataScopeType 枚举一致：self/team/dept/office/region/all/custom） */
-const scopeMap = { self: '仅本人', team: '本人及下级', dept: '本部门及以下', office: '本办事处及以下', region: '本大区及以下', all: '全部', custom: '自定义' }
-const scopeLabel = s => scopeMap[s] || s || '仅本人'
+/** 档位标签颜色纯展示: 最宽档(清单首位)红色提醒、可选"按组织"锚点的橙、按人锚点的灰; 清单来自后端, 不写档位码 */
+const scopeTagType = (code) => {
+  const tiers = userStore.scopeTiers || []
+  const idx = tiers.findIndex(t => t.value === code)
+  if (idx < 0) return 'info'
+  if (idx === 0) return 'danger'
+  return tiers[idx].anchorOptional ? 'warning' : 'info'
+}
+/** 该档位是否需要勾选组织(自定义组织)——取后端档位元数据, 前端不认档位码 */
+const isOrgSelectableTier = (code) => userStore.scopeTierOf(code)?.orgSelectable === true
 
 const loadData = async () => {
   try {
@@ -193,13 +204,6 @@ const flattenOrg = (nodes, level) => {
   }
 }
 
-const onScopeChange = (val) => {
-  if (val !== 'custom') {
-    // 清空组织矩阵
-    Object.keys(orgMatrix).forEach(k => delete orgMatrix[k])
-  }
-}
-
 const toggleOrg = (orgId, checked) => {
   if (checked) {
     orgMatrix[orgId] = 1 // 后端保存时固定 include_children=1（含下级）
@@ -211,8 +215,8 @@ const toggleOrg = (orgId, checked) => {
 const openDialog = async (row) => {
   if (row) {
     Object.assign(editForm, row)
-    // 如果是自定义，加载已配置的组织矩阵
-    if (row.dataScope === 'custom') {
+    // 兜底档位为"自定义组织"时加载已配置的组织矩阵
+    if (isOrgSelectableTier(row.dataScope)) {
       // 先清空旧状态再加载：加载失败时不携带上一会话的残留勾选（所见即所存）
       Object.keys(orgMatrix).forEach(k => delete orgMatrix[k])
       try {
@@ -224,7 +228,7 @@ const openDialog = async (row) => {
       } catch (e) {}
     }
   } else {
-    Object.assign(editForm, { id: null, roleName: '', roleCode: '', description: '', dataScope: 'self', orgId: null, sortOrder: 0 })
+    Object.assign(editForm, { id: null, roleName: '', roleCode: '', description: '', dataScope: null, orgId: null, sortOrder: 0 })
     Object.keys(orgMatrix).forEach(k => delete orgMatrix[k])
   }
   dialogVisible.value = true
@@ -295,6 +299,12 @@ const goPermCenter = () => {
   router.push('/system/config')
 }
 
+// 编辑弹窗里的"去权限中心配置": 关掉编辑弹窗(未保存的修改不落库)再跳
+const goPermCenterFromEdit = () => {
+  dialogVisible.value = false
+  goPermCenter()
+}
+
 onMounted(() => {
   loadData()
   loadOrgs()
@@ -304,7 +314,8 @@ onMounted(() => {
 <style scoped>
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .page-header h2 { font-size: 20px; }
-.form-tip { font-size: 12px; color: var(--el-color-info); margin-top: 4px; }
+.form-tip { font-size: 12px; color: var(--el-color-info); margin-top: 4px; line-height: 1.6; }
+.scope-readonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .org-matrix { max-height: 320px; overflow-y: auto; border: 1px solid #e5e5e5; border-radius: var(--radius-sm); padding: 8px; }
 .org-matrix-row { display: flex; align-items: center; padding: 4px 0; }
 .org-matrix-row:hover { background: #f5f7fa; }

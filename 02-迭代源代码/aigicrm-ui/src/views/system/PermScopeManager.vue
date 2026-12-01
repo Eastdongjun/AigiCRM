@@ -51,7 +51,7 @@
         <header class="psm-head">
           <div class="psm-head-text">
             <div class="psm-head-title">{{ curModule?.name }}<span class="psm-head-sub"> · {{ currentAssigneeLabel }} · 已启用 {{ curEnabledCount }}/{{ curModule?.items.length }}</span></div>
-            <div class="psm-head-hint">勾选 = 能做什么 · 范围 = 对谁的数据 · 锚点未手选时按推荐自动保存（查看类=按组织看盘子，编辑类=按人跟负责人）</div>
+            <div class="psm-head-hint">勾选 = 能做什么 · 范围 = 对谁的数据 · 默认按负责人；"按客户归属组织"为可选项（按人的档位固定按负责人）</div>
           </div>
           <div v-if="canEditScope && isRoleMode" class="psm-head-actions">
             <el-button size="small" @click="toggleModuleAll(false)">全不勾</el-button>
@@ -59,6 +59,31 @@
             <el-button size="small" type="danger" plain @click="resetCurrent">恢复默认范围</el-button>
           </div>
         </header>
+
+        <!-- 【PERM-SCOPE-DELTA-20261202】角色默认范围: 未单独配置的权限码都按它(写 role_perm_scope 的 */* 行)。
+             角色管理弹窗里"整个角色一档"的下拉已下线, 这里是唯一入口。 -->
+        <div v-if="isRoleMode && currentRole" class="psm-default-row">
+          <div class="psm-default-info">
+            <span class="psm-default-name">默认范围</span>
+            <span class="psm-default-desc">下面没有单独配置的权限码，都按这个范围；等级由宽到窄</span>
+          </div>
+          <div class="psm-row-ctrl">
+            <el-select :model-value="defaultScopeOf()" size="small" class="psm-scope"
+                       :disabled="!canEditScope" @change="(s) => saveDefaultScope(s)">
+              <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
+            </el-select>
+            <el-select v-if="anchorOptional(defaultScopeOf())" :model-value="defaultAnchorOf()" size="small" class="psm-anchor"
+                       :disabled="!canEditScope" @change="(a) => saveDefaultScope(defaultScopeOf(), a)">
+              <el-option value="OWNER" label="按负责人" />
+              <el-option value="ORG" label="按客户归属组织" />
+            </el-select>
+            <span v-else class="psm-anchor-fixed">按负责人</span>
+            <span v-if="!defaultEntry" class="psm-default-inherit">未单独设置，沿用角色旧默认</span>
+            <span v-else-if="defaultScopeOf() !== roleDefaultTier" class="psm-default-inherit">
+              角色旧默认：{{ scopeLabelOf(roleDefaultTier) }}
+            </span>
+          </div>
+        </div>
 
         <div class="psm-rows">
           <div v-for="item in curModule?.items" :key="item.id" class="psm-row" :class="{ off: !isEnabled(item) }">
@@ -80,12 +105,17 @@
                            :disabled="!canEditScope" @change="(s) => saveScope(item, s)">
                   <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
-                <el-select :model-value="anchorOf(item)" size="small" class="psm-anchor"
+                <!-- 【PERM-SCOPE-DELTA-20261202 Q2】仅本人/本人及直接下级/本人及下级 固定按负责人, 不提供锚点选择 -->
+                <el-select v-if="anchorOptional(scopeOf(item))" :model-value="anchorOf(item)" size="small" class="psm-anchor"
                            :disabled="!canEditScope" @change="(a) => saveScope(item, scopeOf(item), a)">
-                  <el-option value="OWNER" label="按人" />
-                  <el-option value="ORG" label="按组织" />
+                  <el-option value="OWNER" label="按负责人" />
+                  <el-option value="ORG" label="按客户归属组织" />
                 </el-select>
-                <span v-if="anchorOf(item) === recommendedAnchorOf(item)" class="psm-rec" title="推荐锚点（未手选时自动按此保存）">荐</span>
+                <span v-else class="psm-anchor-fixed">按负责人</span>
+                <el-tooltip v-if="anchorOptional(scopeOf(item)) && anchorOf(item) === 'ORG'"
+                            content="按客户记录上的归属组织过滤（客户归属组织与负责人所在组织不一致时结果会不同）" placement="top">
+                  <span class="psm-rec">组织</span>
+                </el-tooltip>
               </template>
               <template v-else>
                 <span class="psm-na" :title="'该权限的数据范围' + scopeOwnerOf(item) + '，这里只配置功能开关'">
@@ -134,17 +164,18 @@ const current = ref('')
 const modules = computed(() => permModules.value)
 const curModule = computed(() => modules.value.find(m => m.name === current.value))
 
-// 【2026-11-03 权限中心】七档标签层级化(对齐 总部→大区→办事处→部门→团队→个人 的组织阶梯)
-const scopeOptions = [
-  { value: 'all', label: '全部(总部级)' },
-  { value: 'region', label: '本大区及以下' },
-  { value: 'office', label: '本办事处及以下' },
-  { value: 'dept', label: '本部门及以下' },
-  { value: 'team', label: '本人及下级' },
-  { value: 'self', label: '仅本人' },
-  { value: 'custom', label: '自定义组织' },
-]
-const scopeLabelOf = (v) => scopeOptions.find(o => o.value === v)?.label || v
+// 【PERM-SCOPE-DELTA-20261202 Q3】档位清单不再写死在 PC: 来自后端 DataScopeType 枚举(/auth/info 下发),
+// 当前 11 档——全公司(本集团)/本大区/本大区及以下/本办事处/本办事处及以下/本部门/本部门及以下/
+// 本人及直接下级/本人及下级/仅本人/自定义组织; 新增档位只改后端枚举, 三端自动对齐。
+const userStore = useUserStore()
+const scopeOptions = computed(() =>
+  (userStore.scopeTiers || []).map(t => ({ value: t.value, label: t.label })))
+const scopeLabelOf = (v) => (userStore.scopeTiers || []).find(o => o.value === v)?.label || v
+/** 档位是否允许选"按客户归属组织"(以人为锚的档位固定按负责人; 未下发的档位按允许处理) */
+const anchorOptional = (code) => {
+  const tier = (userStore.scopeTiers || []).find(o => o.value === code)
+  return tier ? tier.anchorOptional !== false : true
+}
 
 // ---- 主体三级: ROLE(默认, 角色chips) / POSITION / USER ----
 const assigneeMode = ref('ROLE')
@@ -213,6 +244,8 @@ const emit = defineEmits(['goto-panel'])
 const PANEL_LINKS = [
   { prefix: 'incentive', pane: 'incentive', label: '去激励授权面板' },
   { prefix: 'file', pane: 'file', label: '去文件夹权限' },
+  // 【PERM-SCOPE-DELTA-20261202 Q4】公海按池名单配可见范围, 不按组织档位
+  { prefix: 'sea', pane: 'sea', label: '去公海池面板' },
 ]
 const panelLinkOf = (item) => {
   const perm = item.permission || ''
@@ -232,8 +265,16 @@ const SCOPE_OWNER_HINTS = {
   // 【WP1.5 2026-11-13】statistics:view 只做入口码: 数据按来源动作过滤(客户域=客户·查看)
   statistics: '入口码(数据按来源动作, 如客户·查看)',
   score: '学分规则',
+  // 【PERM-SCOPE-DELTA-20261202 Q4】公海的范围在公海池面板按池名单配置
+  sea: '按公海池名单配置可见范围(不按组织档位)',
 }
-const isScopeDriven = (item) => scopeTargetOf(item.permission) !== null
+// 【PERM-SCOPE-DELTA-20261202 Q4】只对"走 11 档"的档位槽显示范围下拉; 公海(池名单)等模型显示说明+直达入口。
+// 模型清单来自后端(/auth/info.scopeModels, 槽层 module:action 优先), 不在 PC 写死——
+// 同一模块里不同码可走不同模型(如 incentive:stats:view 是独立档位, 激励记录本身是专项授权)。
+const isScopeDriven = (item) => {
+  const target = scopeTargetOf(item.permission)
+  return target !== null && userStore.scopeModelOf(target.module, target.action) === 'tier'
+}
 // 按码覆盖提示优先(同前缀下不同码可属不同控制面, 如 incentive:stats:view≠incentive:view 的分享制)
 const PERMISSION_HINT_OVERRIDES = {
   'incentive:stats:view': '四项激励独立数据范围(与统计分析档位解耦, 可分别勾选)',
@@ -272,13 +313,33 @@ const scopeKeyOf = (permission) => {
   const target = scopeTargetOf(permission)
   return target ? `${target.module}:${target.action}` : permission
 }
-const scopeOf = (item) => scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.scope || 'self'
-// 【锚点推荐】未显式配置的项在界面与保存时都按推荐走: 查看/统计类=按组织, 编辑/删除/财务类=按人
-const recommendedAnchorOf = (item) => (scopeTargetOf(item.permission)?.action === 'view' ? 'ORG' : 'OWNER')
-const anchorOf = (item) => scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.anchor || recommendedAnchorOf(item)
+/** 兜底档位码: 后端下发(新建角色/未配置时后端采用的档); 未下发时取清单最末位(最窄档), PC 不写档位码 */
+const defaultTier = computed(() => {
+  if (userStore.scopeDefault) return userStore.scopeDefault
+  const tiers = userStore.scopeTiers || []
+  return tiers.length ? tiers[tiers.length - 1].value : ''
+})
+const scopeOf = (item) => scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.scope || defaultTier.value
+// 【PERM-SCOPE-DELTA-20261202】默认锚点=按负责人(Owner 拍板: "对谁的数据"默认按人; 按客户归属组织为可选项)。
+// 以人为锚的档位(仅本人/直接下级/下级链)锚点恒 OWNER, 后端同样强制, 界面不再提供选择。
+const DEFAULT_ANCHOR = 'OWNER'
+const anchorOf = (item) => {
+  if (!anchorOptional(scopeOf(item))) return DEFAULT_ANCHOR
+  return scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.anchor || DEFAULT_ANCHOR
+}
+
+// ---- 角色默认范围(role_perm_scope 的 */* 行): 未单独配置的权限码都按它 ----
+const DEFAULT_ENTRY_KEY = '*:*'
+const defaultEntry = computed(() => scopeMap.value[assigneeScopeKey.value]?.[DEFAULT_ENTRY_KEY])
+/** 角色的旧默认(sys_role.data_scope, 只读兼容); 没有时用后端兜底档位 */
+const roleDefaultTier = computed(() => currentRole.value?.dataScope || defaultTier.value)
+const defaultScopeOf = () => defaultEntry.value?.scope || roleDefaultTier.value
+const defaultAnchorOf = () => {
+  if (!anchorOptional(defaultScopeOf())) return DEFAULT_ANCHOR
+  return defaultEntry.value?.anchor || DEFAULT_ANCHOR
+}
 
 const canEditScope = computed(() => userStore.hasPermission('system:scope:grant'))
-const userStore = useUserStore()
 
 // ---- 功能勾选(ROLE) ----
 const isEnabled = (item) => (isRoleMode.value && currentRole.value ? hasPerm(currentRole.value, item) : false)
@@ -333,37 +394,51 @@ const loadScopesFor = async (assigneeType, assigneeKey) => {
   } catch { /* 读失败保持空(按默认语义展示) */ }
 }
 
-const resolveScopeContext = (item, anchor) => {
+const resolveScopeContext = (item, anchor, targetOverride = null) => {
   if (!canEditScope.value) { ElMessage.warning('无权限修改权限范围（需 system:scope:grant）'); return null }
-  const target = scopeTargetOf(item.permission)
+  const target = targetOverride || scopeTargetOf(item.permission)
   if (!target) { ElMessage.warning('该权限项未接入数据范围配置'); return null }
   const key = assigneeScopeKey.value
   if (!key) { ElMessage.warning('请先选择要配置的角色 / 岗位 / 用户'); return null }
-  const entryKey = scopeKeyOf(item.permission)
-  const finalAnchor = anchor || scopeMap.value[key]?.[entryKey]?.anchor || recommendedAnchorOf(item)
+  const entryKey = target.module === '*' && target.action === '*' ? DEFAULT_ENTRY_KEY : scopeKeyOf(item.permission)
+  const scopeForAnchor = scopeMap.value[key]?.[entryKey]?.scope
+  // 以人为锚的档位锚点恒 OWNER(后端同样强制); 其他档未手选按默认(按负责人)
+  const finalAnchor = anchor || scopeMap.value[key]?.[entryKey]?.anchor || DEFAULT_ANCHOR
   const [type, assigneeKey] = key.split(':')
-  const prev = scopeMap.value[key]?.[entryKey] || { scope: 'self', anchor: 'OWNER' }
-  return { target, key, entryKey, finalAnchor, type, assigneeKey, prev }
+  const prev = scopeMap.value[key]?.[entryKey] || {
+    scope: entryKey === DEFAULT_ENTRY_KEY ? roleDefaultTier.value : defaultTier.value,
+    anchor: DEFAULT_ANCHOR,
+  }
+  return { target, key, entryKey, finalAnchor: anchorOptional(scopeForAnchor) ? finalAnchor : DEFAULT_ANCHOR, type, assigneeKey, prev }
 }
 
 const confirmHighRisk = async (item, scopeLevel) => {
   // 危险组合二次确认: 删除/财务类 × 全部数据
   try {
     await ElMessageBox.confirm(
-      `正在授予「${currentAssigneeLabel.value} · ${item.label} = 全部(总部级)」——全公司范围的高危组合，确认继续？`,
+      `正在授予「${currentAssigneeLabel.value} · ${item.label} = ${scopeLabelOf(scopeLevel)}」——全公司范围的高危组合，确认继续？`,
       '高危授权确认', { type: 'warning', confirmButtonText: '确认授予', cancelButtonText: '取消' }
     )
     return true
   } catch { return false }
 }
 
+/** 档位在清单里的位置(清单由宽到窄); 未登记返回 -1 */
+const tierIndexOf = (code) => (userStore.scopeTiers || []).findIndex(t => t.value === code)
+/** 是否"由宽档收窄到更窄的档": 两档都在清单里、从靠前的宽档改到靠后的窄档; 自定义组织(宽度取决于勾选)不参与判断 */
+const isNarrowing = (prevScope, nextScope) => {
+  const prevTier = userStore.scopeTierOf(prevScope)
+  const nextTier = userStore.scopeTierOf(nextScope)
+  if (!prevTier || !nextTier || prevTier.orgSelectable || nextTier.orgSelectable) return false
+  return tierIndexOf(nextScope) > tierIndexOf(prevScope)
+}
+
 const confirmImpact = async (type, assigneeKey, scopeLevel, prev, item) => {
-  // 【WP6 影响分析 2026-11-13】保存前计算受影响用户(规格 WP6); 收窄(原=all/区域 → 更窄)且人数超阈值须确认
+  // 【WP6 影响分析 2026-11-13】保存前计算受影响用户(规格 WP6); 由宽档收窄且人数超阈值须确认
   try {
     const res = await request.get(`/system/perm-scopes/impact/${type}/${assigneeKey}`)
     const { affectedUsers, confirmThreshold } = res.data || {}
-    const narrowing = ['all', 'region', 'office'].includes(prev.scope) && !['all', 'region', 'office'].includes(scopeLevel)
-    if (!(narrowing && affectedUsers >= (confirmThreshold || 20))) return true
+    if (!(isNarrowing(prev.scope, scopeLevel) && affectedUsers >= (confirmThreshold || 20))) return true
     try {
       await ElMessageBox.confirm(
         `本次范围调整影响 ${affectedUsers} 人（${currentAssigneeLabel.value} · ${item.label}）——超 ${confirmThreshold} 人确认线，确定继续？`,
@@ -375,19 +450,35 @@ const confirmImpact = async (type, assigneeKey, scopeLevel, prev, item) => {
 }
 
 const saveScope = async (item, scopeLevel, anchor) => {
-  const ctx = resolveScopeContext(item, anchor)
+  const target = scopeTargetOf(item.permission)
+  const ctx = resolveScopeContext({ permission: item.permission, label: item.label }, anchor, target)
   if (!ctx) return
-  const { target, key, entryKey, finalAnchor, type, assigneeKey, prev } = ctx
-  if (scopeLevel === 'all' && /delete|finance/.test(target.action)) {
+  await persistScope({ ...ctx, item }, scopeLevel)
+}
+
+/** 角色默认范围(未单独配置的权限码都按它): 写 role_perm_scope 的"模块通配+动作通配"行(后端 2026-12-01 起放行 ROLE 级通配) */
+const saveDefaultScope = async (scopeLevel, anchor) => {
+  if (!isRoleMode.value || !currentRole.value) return
+  const target = { module: '*', action: '*' }
+  const ctx = resolveScopeContext({ permission: '', label: '默认范围' }, anchor, target)
+  if (!ctx) return
+  await persistScope({ ...ctx, item: { label: '默认范围' }, entryKey: DEFAULT_ENTRY_KEY }, scopeLevel)
+}
+
+const persistScope = async ({ target, key, entryKey, finalAnchor, type, assigneeKey, prev, item }, scopeLevel) => {
+  // 最宽档(清单首位=全公司) × 删除/财务类: 高危组合二次确认
+  if (scopeLevel === userStore.scopeTiers?.[0]?.value && /delete|finance/.test(target.action)) {
     if (!(await confirmHighRisk(item, scopeLevel))) return
   }
   if (!(await confirmImpact(type, assigneeKey, scopeLevel, prev, item))) return
-  scopeMap.value[key] = { ...(scopeMap.value[key] || {}), [entryKey]: { scope: scopeLevel, anchor: finalAnchor } }
+  // 以人为锚的档位无论请求带什么锚点都按负责人(与后端 saveScopeConfig 同口径)
+  const effectiveAnchor = anchorOptional(scopeLevel) ? finalAnchor : DEFAULT_ANCHOR
+  scopeMap.value[key] = { ...(scopeMap.value[key] || {}), [entryKey]: { scope: scopeLevel, anchor: effectiveAnchor } }
   try {
-    const cfg = [{ module: target.module, action: target.action, scopeLevel, anchor: finalAnchor }]
+    const cfg = [{ module: target.module, action: target.action, scopeLevel, anchor: effectiveAnchor }]
     if (type === 'ROLE') await updateRolePermScopes(assigneeKey, cfg)
     else await updateAssigneePermScopes(type, assigneeKey, cfg)
-    ElMessage.success(`${item.label} → ${scopeLabelOf(scopeLevel)}（${finalAnchor === 'ORG' ? '按组织' : '按人'}）`)
+    ElMessage.success(`${item.label} → ${scopeLabelOf(scopeLevel)}（${effectiveAnchor === 'ORG' ? '按客户归属组织' : '按负责人'}）`)
   } catch (e) {
     scopeMap.value[key] = { ...(scopeMap.value[key] || {}), [entryKey]: prev }
     ElMessage.error(e?.response?.data?.message || '范围保存失败')
@@ -418,7 +509,7 @@ const summaryLines = computed(() => {
   for (const item of curModule.value.items) {
     if (!isEnabled(item)) continue
     if (isScopeDriven(item)) {
-      lines.push(`${item.label} = ${scopeLabelOf(scopeOf(item))}·${anchorOf(item) === 'ORG' ? '按组织' : '按人'}`)
+      lines.push(`${item.label} = ${scopeLabelOf(scopeOf(item))}·${anchorOf(item) === 'ORG' ? '按客户归属组织' : '按负责人'}`)
     } else {
       lines.push(`${item.label} = 开`)
     }
@@ -536,6 +627,14 @@ onMounted(loadAll)
 .psm-head-sub { font-size: 12px; font-weight: 400; color: var(--el-color-info); }
 .psm-head-hint { font-size: 12px; color: var(--el-color-info); margin-top: 4px; }
 .psm-head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+/* 默认范围行: 与下方权限码行同列对齐, 浅底色区分"这是兜底不是某个码" */
+.psm-default-row { display: flex; align-items: center; gap: 12px; padding: 9px 26px 9px 20px;
+  background: var(--el-color-primary-light-9); border-bottom: 1px solid #f0f2f5; }
+.psm-default-info { width: 332px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.psm-default-name { font-size: 13.5px; font-weight: 600; color: #303133; }
+.psm-default-desc { font-size: 12px; color: var(--el-color-info); }
+.psm-default-inherit { font-size: 12px; color: var(--el-color-info); }
+.psm-anchor-fixed { width: 100px; display: inline-flex; align-items: center; font-size: 12px; color: #a8abb2; }
 .psm-rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .psm-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; }
 .psm-row:hover { background: #f7f8fa; }
