@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""二期阅读链/附件/章节/活动/导出的定向权限冒烟：admin/0/05/06 真实 token。"""
+"""二期阅读链/附件/章节/活动/导出的定向权限冒烟：admin/0/05/06 真实 token。
+【D3 登记 2026-12-01】USERS 里的真实工号账号=权限范围断言绑这些用户的真实数据,
+待专用夹具账号建立后更换(人员契约路径豁免中, 见 check-no-hardcoded-persons.py)。"""
 import json,time,urllib.request,urllib.error
 from pathlib import Path
 import jwt

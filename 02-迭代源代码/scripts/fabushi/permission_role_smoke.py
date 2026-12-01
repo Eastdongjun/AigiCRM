@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""法布施 9 码定向权限冒烟：admin / 0 / 05 / 06 真实 token + 真实数据 ID。"""
+"""法布施 9 码定向权限冒烟：admin / 0 / 05 / 06 真实 token + 真实数据 ID。
+【D3 登记 2026-12-01】真实工号账号主语待专用夹具账号建立后更换(人员契约路径豁免中)。"""
 import json, time, urllib.request, urllib.error, sys
 from pathlib import Path
 import jwt

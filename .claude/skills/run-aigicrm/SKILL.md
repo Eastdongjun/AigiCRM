@@ -8,7 +8,9 @@ description: Run, start, build, screenshot, or drive the AigiCRM/AIGICRM custome
 Spring Boot 后端 (`aigicrm-backend/`, :8080) + Vue3 前端 (`aigicrm-ui/`, vite :3000, `/api` 代理到 :8080)。
 本机用 Homebrew MySQL/Redis 起全栈，浏览器交互由 Playwright 驱动脚本完成。
 
-**路径约定：本文所有相对路径相对仓库根 `<unit>/` = `/Users/donglai/东来/01-Projects/01-aigicrm/04-源码`。**
+**路径约定：本文所有相对路径相对仓库根 `<unit>/` = `/Users/dongjun/东来/Agent/05-领域/01-工程/10-项目/aigicrm/source`。**
+
+> 【2026-12-01 D4 凭据卫生】本地实例 root 口令不落仓库：运行前 `export LOCAL_MYSQL_ROOT_PASSWORD=<你自设的值>`（任意值，仅本机 /tmp 独立实例用），下文一律经该 env 引用。
 
 ## 先决条件（Homebrew，已装）
 
@@ -47,8 +49,8 @@ mysqld --initialize-insecure --datadir=/tmp/aigicrm-mysql-data   # 首次: root 
 mysqld --datadir=/tmp/aigicrm-mysql-data --port=3308 --socket=/tmp/aigicrm-mysql.sock \
   --pid-file=/tmp/aigicrm-mysql.pid --log-error=/tmp/aigicrm-mysql.log \
   --bind-address=127.0.0.1 --daemonize
-# 设 root 密码(匹配后端默认)+ 建库
-mysql -h127.0.0.1 -P3308 -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '123456'; CREATE DATABASE IF NOT EXISTS aigicrm DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_general_ci;"
+# 设 root 密码(经 env 注入, 不落仓库)+ 建库
+mysql -h127.0.0.1 -P3308 -uroot -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '$LOCAL_MYSQL_ROOT_PASSWORD'; CREATE DATABASE IF NOT EXISTS aigicrm DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_general_ci;"
 ```
 
 ### 2. Redis（独立 :6380，干净配置——**必须 `/dev/null` 作 config，否则继承全局 requirepass**）
@@ -65,7 +67,7 @@ cd ~ && source ~/.aigicrm-deploy.env
 sshpass -p "$TEST_PASS" ssh -o StrictHostKeyChecking=no "$TEST_USER@$TEST_HOST" \
   "docker exec shared-mysql mysqldump -u'$TEST_DB_ADMIN_USER' -p'$TEST_DB_ADMIN_PASSWORD' \
   --single-transaction --default-character-set=utf8mb4 --skip-lock-tables aigicrm" > /tmp/aigicrm-test-dump.sql
-mysql -h127.0.0.1 -P3308 -uroot -p123456 aigicrm < /tmp/aigicrm-test-dump.sql   # 62 表 + admin 种子
+mysql -h127.0.0.1 -P3308 -uroot -p"$LOCAL_MYSQL_ROOT_PASSWORD" aigicrm < /tmp/aigicrm-test-dump.sql   # 62 表 + admin 种子
 ```
 
 ### 4. 后端（Java 17；JWT_SECRET 必注入否则启动失败；OSS 需占位 key）
@@ -74,7 +76,7 @@ mysql -h127.0.0.1 -P3308 -uroot -p123456 aigicrm < /tmp/aigicrm-test-dump.sql   
 cd <unit>   # 仓库根, 让 LOGGING_CONFIG 相对路径成立
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 mkdir -p /tmp/aigicrm-logs /tmp/aigicrm-uploads
-DB_HOST=127.0.0.1 DB_PORT=3308 DB_USER=root DB_PASSWORD=123456 \
+DB_HOST=127.0.0.1 DB_PORT=3308 DB_USER=root DB_PASSWORD="$LOCAL_MYSQL_ROOT_PASSWORD" \
 REDIS_HOST=127.0.0.1 REDIS_PORT=6380 \
 JWT_SECRET=$(openssl rand -hex 32) CORS_ORIGINS=http://localhost:3000 \
 STORAGE_TYPE=local UPLOAD_DIR=/tmp/aigicrm-uploads TENANT_ENABLE=false \

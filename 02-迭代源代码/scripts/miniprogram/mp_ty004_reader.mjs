@@ -1,3 +1,5 @@
+// 【D3 登记 2026-12-01】阅读器冒烟以真实工号账号(TY004)为主语, 待专用夹具账号建立后更换
+// (人员契约路径豁免中, 见 check-no-hardcoded-persons.py; token 经 /tmp 文件注入不入库)
 import automator from 'miniprogram-automator'
 import fs from 'node:fs'
 const u=JSON.parse(fs.readFileSync('/tmp/mp_ty004_token.json','utf8')); const meta=JSON.parse(fs.readFileSync('/tmp/mp-ty004-book.json','utf8'))
