@@ -8,13 +8,20 @@
   - 权限中心取消勾选后代码分支仍放行 = 越权
 正确形态：判定一律走权限码（@PreAuthorize/hasAuthority/hasPermission）+ 权限中心勾选数据。
 
-判定（业务代码 = src/main + 前端 src(非测试) + MP pages/utils/api，排除注释行）：
+判定（业务代码 = src/main + 前端 src(非测试) + MP pages/utils/api + scripts/ + sql/ + db/migration，
+排除注释行；.sql 额外把 `--` 行视为注释）：
   P1 员工用户名模式: NO001/NMxxx/TYxx 等6543式工号字面量（'NO001' 双引号或单引号字符串）
   P2 已知员工中文姓名出现于**可执行行**（注释里的案例标注合法——历史裁决留痕）
+  P3 Java 可执行行写死 userId/ownerId = 1L（2026-12-01 契约盲区补齐；白名单=登记过的系统身份/演示种子）
   注: 'admin' 为系统内置管理员业务口径（PC/MP 两端一致设计, utils/auth.js L45-49 钉），
       demo 为演示档——均不在本契约范围。
   注: 姓名名单以 SHA-256 哈希保存（公开仓库不落真实姓名）；命中只回报哈希前缀。
-负例自证：--self-test 合成含工号字符串与姓名可执行行的文件必须检出，纯注释文件零误报。
+  注（2026-12-01 用户拍板 D2）: 冻结 Flyway 迁移**注释**里的历史真实姓名——保留+登记
+      （改注释破坏校验和），迁移链换代时一并脱敏；本契约对 .sql 注释行放行即是此裁决的执行。
+  注（2026-12-01 用户拍板 D3）: fabushi 权限冒烟/MP 阅读器冒烟暂以真实工号账号为主语
+      （权限范围断言绑这些用户的真实数据）——P3_ALLOW/P1 路径豁免登记，待专用夹具账号建立后换。
+  注: .md 不在扫描面（花名册类文档已另行处理: git rm + 历史清除 2026-12-01）；新文档一律不放业务仓。
+负例自证：--self-test 合成含工号字符串/姓名可执行行/userId=1L 的文件必须检出，纯注释文件零误报。
 """
 from __future__ import annotations
 import hashlib
@@ -31,10 +38,36 @@ SCAN_DIRS = [
     ROOT / 'aigicrm-miniprogram' / 'pages',
     ROOT / 'aigicrm-miniprogram' / 'utils',
     ROOT / 'aigicrm-miniprogram' / 'api',
+    # 2026-12-01 盲区补齐: 脚本/legacy SQL/冻结迁移(可执行行)此前不在扫描面,
+    # 真实姓名注释与真实工号冒烟账号藏在这里被清点发现(D2/D3 登记)。
+    ROOT / 'scripts',
+    ROOT / 'sql',
+    ROOT / 'aigicrm-backend' / 'src' / 'main' / 'resources' / 'db' / 'migration',
 ]
 
-# P1: 6543式工号用户名字面量(引号内), 排除 admin/demo 及测试凭证环境变量名
-P_USERNAME = re.compile(r'''['"](?!admin|demo)(NO\d{3}|NM\d{2,3}|TY\d{2,3}|smoke_\w+|__test_\w+)['"]''')
+# P1: 6543式工号用户名字面量(引号内), 排除 admin/demo 与夹具账号(smoke_*/__test_* 为明文放行的设计)
+P_USERNAME = re.compile(r'''['"](?!admin|demo|smoke_|__test_)(NO\d{3}|NM\d{2,3}|TY\d{2,3})['"]''')
+
+# P3: Java 可执行行写死 userId/ownerId = 1L(内置 admin 的数值身份); groupId/deptId 不属人员, 不匹配
+P_USERID_ONE = re.compile(r'(?:[Oo]wnerId|[Uu]serId)\s*(?:=|\()\s*1L\b')
+
+# 路径级豁免登记(2026-12-01): 每条必须带裁决出处与复核条件, 审计时逐条质询
+PATH_ALLOW_P1 = {
+    # healthcheck 清理迁移: 执行体按夹具账号定位做删除(设计使然; 夹具账号, 非在职员工)
+    'aigicrm-backend/src/main/resources/db/migration/V2026.11.09.4__healthcheck_cleanup_batch.sql': '夹具账号清理(TY101/TY008/NM006), V2026.11.09.4 冻结链',
+    # D3 登记 2026-12-01: 权限范围断言绑真实用户的实际数据, 待专用夹具账号建立后换掉主语
+    'scripts/fabushi/permission_phase2_smoke.py': '真实员工作权限冒烟主语, 待夹具账号(D3 2026-12-01)',
+    'scripts/fabushi/permission_role_smoke.py': '真实员工作权限冒烟主语, 待夹具账号(D3 2026-12-01)',
+    'scripts/miniprogram/mp_ty004_reader.mjs': '阅读器冒烟账号 TY004, 待夹具账号(D3 2026-12-01)',
+    # tabbar 权限测试的合成人设(假用户, 非真实员工判定主语); 改字面量会牵动测试断言, 登记
+    'scripts/test-miniprogram-tabbar-perm.js': '合成夹具人设 NO001(非真实员工), 登记 2026-12-01',
+}
+PATH_ALLOW_P3 = {
+    # 系统定时任务以内置 admin(id=1) 身份执行 —— H2 2026-10-08 登记
+    'task/CustomerExpireTask.java': 'SYSTEM_ADMIN_USER_ID=1L 系统身份(H2 2026-10-08 登记)',
+    # 首启演示种子: 演示客户归属 admin(仅 admin 显式调用, demoSeeded 防重)
+    'OnboardingService.java': 'demo 种子 ownerId=1(登记 2026-11-25)',
+}
 
 # P2: 已知员工姓名（SHA-256，公开仓库不落真实姓名；来自 sys_user.real_name 生产实拉 2026-11-17）
 KNOWN_NAME_HASHES = {
@@ -71,8 +104,10 @@ NAME_LENGTHS = (2, 3, 4)
 COMMENT_PREFIXES = ('//', '*', '/*', '#')
 
 
-def is_comment_line(line: str) -> bool:
+def is_comment_line(line: str, suffix: str = '') -> bool:
     s = line.lstrip()
+    if suffix == '.sql' and s.startswith('--'):
+        return True  # SQL 注释行放行 = D2 裁决(冻结迁移注释保留+登记, 换代时脱敏)
     return s.startswith(COMMENT_PREFIXES)
 
 
@@ -90,18 +125,32 @@ def name_hash_hit(line: str, name_hashes: set[str]) -> str | None:
 
 def scan_file(path: Path, name_hashes: set[str] = KNOWN_NAME_HASHES) -> list[str]:
     rel = str(path)
+    # 路径相对 ROOT 的 key(用于豁免登记匹配; 合成文件无 ROOT 前缀时原样)
+    try:
+        rel_key = str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        rel_key = path.name
     hits: list[str] = []
     try:
         text = path.read_text(encoding='utf-8')
     except (UnicodeDecodeError, OSError):
         return hits
+    allow_p1 = rel_key in PATH_ALLOW_P1 or path.name in PATH_ALLOW_P1
+    allow_p3 = rel_key in PATH_ALLOW_P3 or path.name in PATH_ALLOW_P3
+    suffix = path.suffix
     for idx, line in enumerate(text.splitlines(), 1):
-        if is_comment_line(line):
+        if is_comment_line(line, suffix):
             continue
-        um = P_USERNAME.search(line)
-        if um:
-            hits.append(f'{rel}:{idx}: [P1 工号字面量 {um.group(1)}] {line.strip()[:120]}')
-            continue
+        if not allow_p1:
+            um = P_USERNAME.search(line)
+            if um:
+                hits.append(f'{rel}:{idx}: [P1 工号字面量 {um.group(1)}] {line.strip()[:120]}')
+                continue
+        if suffix == '.java' and not allow_p3:
+            pm = P_USERID_ONE.search(line)
+            if pm:
+                hits.append(f'{rel}:{idx}: [P3 userId=1L 写死] {line.strip()[:120]}')
+                continue
         digest_prefix = name_hash_hit(line, name_hashes)
         if digest_prefix:
             hits.append(f'{rel}:{idx}: [P2 员工姓名 hash:{digest_prefix}] {line.strip()[:120]}')
@@ -109,11 +158,14 @@ def scan_file(path: Path, name_hashes: set[str] = KNOWN_NAME_HASHES) -> list[str
 
 
 def is_scannable(path: Path) -> bool:
-    if path.suffix not in ('.java', '.js', '.vue', '.ts'):
+    if path.suffix not in ('.java', '.js', '.vue', '.ts', '.py', '.mjs', '.sh', '.sql'):
         return False
     if '.spec.' in path.name or path.name.endswith('Test.java') or '/test/' in str(path):
         return False  # 测试代码允许合成人员
     if 'generated' in path.parts or 'permission-codes' in path.name:
+        return False
+    # 契约/清点脚本自身含 P1 模式字面量(正则定义), 不自扫
+    if path.name in ('check-no-hardcoded-persons.py',):
         return False
     return True
 
@@ -143,12 +195,15 @@ def self_test() -> int:
         bad.write_text(
             'String owner = "NO001";\n'
             'if (user.getRealName().equals("契约甲")) { allow(); }\n'
+            'task.setOwnerId(1L);\n'
+            'group.setGroupId(1L);\n'
             '// 注释: 契约乙案例留痕(合法)\n',
             encoding='utf-8',
         )
         hits = scan_file(bad, test_hashes)
-        if len(hits) != 2:
-            print(f'FAIL: 负例自证未检出(命中 {len(hits)}, 期望 2: 工号+姓名可执行行)', file=sys.stderr)
+        kinds = [h.split('[')[1].split(' ')[0] for h in hits]
+        if len(hits) != 3 or 'P1' not in kinds or 'P2' not in kinds or 'P3' not in kinds:
+            print(f'FAIL: 负例自证未检出(命中 {len(hits)}, 期望 3: P1 工号+P2 姓名+P3 userId=1L)', file=sys.stderr)
             for h in hits:
                 print(f'  {h}', file=sys.stderr)
             return 1
@@ -156,7 +211,9 @@ def self_test() -> int:
         good.write_text(
             '// 注释: 契约乙/NM005 案例留痕(合法)\n'
             'if (SecurityUtils.hasAuthority("file:edit")) { allow(); }\n'
-            'String who = "admin";\n',
+            'String who = "admin";\n'
+            'String fixture = "smoke_sales";\n'
+            'grp.setGroupId(1L);\n',
             encoding='utf-8',
         )
         if scan_file(good, test_hashes):
@@ -164,7 +221,20 @@ def self_test() -> int:
             for h in scan_file(good, test_hashes):
                 print(f'  {h}', file=sys.stderr)
             return 1
-    print('PASS: 负例自证(工号+姓名可执行行检出2, 合规文件零误报)')
+        # SQL: 注释行放行(D2 裁决), 可执行行工号仍检出
+        sqlbad = d / 'bad.sql'
+        sqlbad.write_text(
+            '-- 注释留痕: 历史姓名(冻结链保留, D2 裁决)\n'
+            "UPDATE sys_user SET deleted=1 WHERE username = 'NM007';\n",
+            encoding='utf-8',
+        )
+        shits = scan_file(sqlbad, test_hashes)
+        if len(shits) != 1 or 'P1' not in '\n'.join(shits):
+            print(f'FAIL: SQL 自证不符(命中 {len(shits)}, 期望仅可执行行 P1)', file=sys.stderr)
+            for h in shits:
+                print(f'  {h}', file=sys.stderr)
+            return 1
+    print('PASS: 负例自证(P1 工号+P2 姓名+P3 userId=1L 检出, SQL 注释放行/可执行行检出, 合规文件零误报)')
     return 0
 
 

@@ -549,6 +549,8 @@ local_contracts() {
   # 【2026-11-17 用户令"不要硬编码人员"】业务代码禁写死员工(姓名/工号/用户ID):
   # 人员=权限中心勾选的数据(按角色主路径/按用户例外), 不是代码; 组织变化走勾选不走改码
   run python3 "$ROOT/scripts/check-no-hardcoded-persons.py"
+  # 【2026-12-01 硬编码清点】配置兜底=裁决终值对账(extend.days 360≠365 双源漂移 29 天的防复发)
+  run python3 "$ROOT/scripts/check-config-fallback-parity.py"
   # 【底座评估 2026-11-11】三端词表消费侧一致(前端码⊆后端码∪白名单)
   run "$ROOT/scripts/check-permission-code-consumption.sh"
   # 【底座收敛 P1】权限码生成物(PC/MP 常量)与后端权威集一致

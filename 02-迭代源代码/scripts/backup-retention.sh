@@ -167,7 +167,7 @@ refresh_prod_mirror() {
     # shellcheck disable=SC1090
     . "$env_file"
     set +a
-    local key="${PROD_KEY:-$WORKSPACE_ROOT/06-部署与运维/阿里云环境/aigicrm.com.pem}"
+    local key="${PROD_KEY:-$HOME/.ssh/aigicrm.com.pem}"  # 【2026-12-01 D4】私钥已迁出仓库树→~/.ssh, 仓库树路径作废
     if [ ! -f "$key" ] || [ ! -r "$key" ]; then
       log "ERROR: 生产 SSH 密钥不存在或不可读($key)"
       printf 'prod ssh key missing\n' > "$MIRROR_HARD_FAIL_FILE"

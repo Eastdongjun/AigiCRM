@@ -140,7 +140,7 @@ rm -f /tmp/fetest.log
 # [9] 质量防自欺门禁(2026-08-09 进化, 标准化脚本): 测试弱化/同源/契约
 # 统一入口: control-plane/scripts/quality-gates.sh (AIGICRM 传入真实测试目录)
 echo "--- [9] 质量防自欺门禁(测试弱化/同源/契约) ---"
-QUALITY_GATES="${AIGICRM_QUALITY_GATES:-/Users/donglai/Agent/0-Claude/control-plane/scripts/quality-gates.sh}"
+QUALITY_GATES="${AIGICRM_QUALITY_GATES:-}"  # 【2026-12-01 C4】去掉他机用户路径默认值, 走下方 $REPO 回退
 if [ ! -x "$QUALITY_GATES" ] && [ -x "$REPO/scripts/quality-gate.sh" ]; then
   QUALITY_GATES="$REPO/scripts/quality-gate.sh"
 fi
