@@ -2,7 +2,6 @@ package com.aigicrm.module.system.service;
 
 import com.aigicrm.common.auth.AuthorizationService;
 import com.aigicrm.common.auth.PermEpochService;
-import com.aigicrm.common.scope.OrgScopeResolver;
 import com.aigicrm.module.system.entity.SysConfig;
 import com.aigicrm.module.system.mapper.SysConfigMapper;
 import com.aigicrm.module.system.mapper.SysRuleVersionMapper;
@@ -59,10 +58,10 @@ class SysConfigServicePermCacheTest {
     void retiredSwitchWrite_isAuditedAndBumpsEpoch() {
         SysConfigService svc = newService();
         SysConfig existing = new SysConfig();
-        existing.setConfigKey(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE);
+        existing.setConfigKey(SysConfigService.KEY_SUPERIOR_SEE_SUBORDINATE);
         existing.setConfigValue("false");
         SysConfig incoming = new SysConfig();
-        incoming.setConfigKey(OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE);
+        incoming.setConfigKey(SysConfigService.KEY_SUPERIOR_SEE_SUBORDINATE);
         incoming.setConfigValue("true");
 
         ReflectionTestUtils.invokeMethod(svc, "applyExistingConfig", incoming, existing);

@@ -483,7 +483,7 @@ class KernelScopeTest {
         when(registry.slotOf("file:view")).thenReturn(new String[]{"file", "view"});
         when(registry.codesOf("file", "view")).thenReturn(List.of("file:view"));
         when(configService.getValue("perm.read.file")).thenReturn("new");
-        // 闭包{11}; 部门{10,11}在职={7,88}; 上级开关已下线 → 不再有 teamOf(7)={8}
+        // 部门 10 的闭包只有 11; 部门 10 与 11 的在职用户是 7 和 88。上级开关已下线, 不再有人按汇报链被并进来(没有 teamOf 查询)
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("sys_org_closure"), eq(Long.class), eq(10L)))
                 .thenReturn(List.of(11L));
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("dept_id IN"), eq(Long.class), eq(10L), eq(11L)))

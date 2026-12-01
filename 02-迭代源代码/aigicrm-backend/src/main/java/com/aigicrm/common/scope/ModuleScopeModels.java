@@ -47,42 +47,55 @@ public final class ModuleScopeModels {
     /** 模块的中文名（"我的数据范围"按模块展示用，三端同源） */
     private static final Map<String, String> LABEL_OF_MODULE = new LinkedHashMap<>();
 
+    // 模块名常量（同一模块在 模型/中文名/档位槽 三处登记，避免字面量重复）
+    private static final String MOD_CUSTOMER = "customer";
+    private static final String MOD_REMINDER = "reminder";
+    private static final String MOD_APPROVAL = "approval";
+    private static final String MOD_TASK = "task";
+    private static final String MOD_SCORE = "score";
+    private static final String MOD_STATISTICS = "statistics";
+    private static final String MOD_FILE = "file";
+    private static final String MOD_SEA = "sea";
+    private static final String MOD_INCENTIVE = "incentive";
+    private static final String MOD_FABUSHI = "fabushi";
+    private static final String MOD_SYSTEM = "system";
+
     static {
         // 模块层(展示口径): 统计看板跟随客户查看的档(WP1.5: (statistics,view) 档已退役, 统计按来源动作过滤)
-        MODEL_OF_MODULE.put("customer", TIER);
-        MODEL_OF_MODULE.put("reminder", TIER);
-        MODEL_OF_MODULE.put("approval", TIER);
-        MODEL_OF_MODULE.put("task", TIER);
-        MODEL_OF_MODULE.put("score", TIER);
-        MODEL_OF_MODULE.put("statistics", TIER);
-        MODEL_OF_MODULE.put("file", FOLDER);
-        MODEL_OF_MODULE.put("sea", POOL);
-        MODEL_OF_MODULE.put("incentive", GRANT);
+        MODEL_OF_MODULE.put(MOD_CUSTOMER, TIER);
+        MODEL_OF_MODULE.put(MOD_REMINDER, TIER);
+        MODEL_OF_MODULE.put(MOD_APPROVAL, TIER);
+        MODEL_OF_MODULE.put(MOD_TASK, TIER);
+        MODEL_OF_MODULE.put(MOD_SCORE, TIER);
+        MODEL_OF_MODULE.put(MOD_STATISTICS, TIER);
+        MODEL_OF_MODULE.put(MOD_FILE, FOLDER);
+        MODEL_OF_MODULE.put(MOD_SEA, POOL);
+        MODEL_OF_MODULE.put(MOD_INCENTIVE, GRANT);
 
-        LABEL_OF_MODULE.put("customer", "客户");
-        LABEL_OF_MODULE.put("reminder", "提醒");
-        LABEL_OF_MODULE.put("approval", "审批");
-        LABEL_OF_MODULE.put("task", "任务");
-        LABEL_OF_MODULE.put("score", "学分");
-        LABEL_OF_MODULE.put("statistics", "统计看板");
-        LABEL_OF_MODULE.put("file", "文件");
-        LABEL_OF_MODULE.put("sea", "公海");
-        LABEL_OF_MODULE.put("incentive", "激励");
+        LABEL_OF_MODULE.put(MOD_CUSTOMER, "客户");
+        LABEL_OF_MODULE.put(MOD_REMINDER, "提醒");
+        LABEL_OF_MODULE.put(MOD_APPROVAL, "审批");
+        LABEL_OF_MODULE.put(MOD_TASK, "任务");
+        LABEL_OF_MODULE.put(MOD_SCORE, "学分");
+        LABEL_OF_MODULE.put(MOD_STATISTICS, "统计看板");
+        LABEL_OF_MODULE.put(MOD_FILE, "文件");
+        LABEL_OF_MODULE.put(MOD_SEA, "公海");
+        LABEL_OF_MODULE.put(MOD_INCENTIVE, "激励");
 
         // 档位槽层(配置口径): 与 PermCenterService.SCOPE_TARGETS 的 (module, action) 一一对应
         for (String action : new String[]{"view", "edit", "delete", "finance_edit"}) {
-            MODEL_OF_SLOT.put(slot("customer", action), TIER);
+            MODEL_OF_SLOT.put(slot(MOD_CUSTOMER, action), TIER);
         }
-        MODEL_OF_SLOT.put(slot("reminder", "view"), TIER);
-        MODEL_OF_SLOT.put(slot("approval", "view"), TIER);
-        MODEL_OF_SLOT.put(slot("task", "view"), TIER);
-        MODEL_OF_SLOT.put(slot("system", "view"), TIER);
-        MODEL_OF_SLOT.put(slot("score", "view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_REMINDER, "view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_APPROVAL, "view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_TASK, "view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_SYSTEM, "view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_SCORE, "view"), TIER);
         // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】两码共用 (incentive, stats_view) 独立档位
-        MODEL_OF_SLOT.put(slot("incentive", "stats_view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_INCENTIVE, "stats_view"), TIER);
         // 【法布施一期 2026-11-15】团队统计独立档
-        MODEL_OF_SLOT.put(slot("fabushi", "stats_view"), TIER);
-        MODEL_OF_SLOT.put(slot("sea", "view"), POOL);
+        MODEL_OF_SLOT.put(slot(MOD_FABUSHI, "stats_view"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_SEA, "view"), POOL);
 
         LABEL_OF_MODEL.put(POOL, "按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）");
         LABEL_OF_MODEL.put(GRANT, "按激励专项授权（在「激励授权」面板按人配置）");

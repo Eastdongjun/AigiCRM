@@ -109,10 +109,13 @@ public class SysConfigService {
         if (epoch != null) epoch.markChanged();
     }
 
+    /** 【PERM-SCOPE-DELTA-20261202 Q1】已下线的两个系统级数据范围开关(解析器已不读取); 键名只留给写入口做 admin-only 守卫 */
+    static final String KEY_SUPERIOR_SEE_SUBORDINATE = "perm.superior.see.subordinate";
+    static final String KEY_ORG_LEADER_SEE_ORG = "perm.org.leader.see.org";
+
     /** 【WP1.4 2026-11-13 锁定决策#8】上级/负责人开关 admin-only: 非 admin 写入即 400, 并写审计（开关已下线, 守卫保留） */
     private static final java.util.Set<String> ADMIN_ONLY_KEYS = java.util.Set.of(
-            com.aigicrm.common.scope.OrgScopeResolver.KEY_SUPERIOR_SEE_SUBORDINATE,
-            com.aigicrm.common.scope.OrgScopeResolver.KEY_ORG_LEADER_SEE_ORG);
+            KEY_SUPERIOR_SEE_SUBORDINATE, KEY_ORG_LEADER_SEE_ORG);
 
     private void assertConfigWriteAllowed(String key) {
         if (key == null || !ADMIN_ONLY_KEYS.contains(key)) return;

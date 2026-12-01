@@ -14,7 +14,6 @@ import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysRoleOrgMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.module.system.service.RolePermScopeService;
-import com.aigicrm.module.system.service.SysConfigService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -148,7 +147,6 @@ class PermissionSecurityFixTest {
     void orgAndChildren_mergesManagedOrgIds_withOwnDeptTree() {
         SysUserMapper userMapper = mock(SysUserMapper.class);
         SysDeptMapper deptMapper = mock(SysDeptMapper.class);
-        SysConfigService cfg = mock(SysConfigService.class);
         OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, mock(SysRoleOrgMapper.class), null, null);
 
         // 本人 dept=11; 授权组织 22/222。子树收集按"无子节点"处理(每个组织=自身);
@@ -175,7 +173,6 @@ class PermissionSecurityFixTest {
     void customScope_withEmptyManagedOrgs_fallsBackToRoleOrgs() {
         SysUserMapper userMapper = mock(SysUserMapper.class);
         SysDeptMapper deptMapper = mock(SysDeptMapper.class);
-        SysConfigService cfg = mock(SysConfigService.class);
         SysRoleOrgMapper roleOrgMapper = mock(SysRoleOrgMapper.class);
         OrgScopeResolver r = new OrgScopeResolver(userMapper, deptMapper, roleOrgMapper, null, null);
 

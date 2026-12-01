@@ -272,7 +272,7 @@ public class AuthorizationService {
                 ? anchorOverride : dominantAnchor(resolveCode, def);
         ScopeDecision d = anchor == ScopeRequest.AnchorType.ORG
                 ? buildOrgDecision(sets)
-                : buildOwnerDecision(user, def, sets.owners());
+                : buildOwnerDecision(user, sets.owners());
         return hasVisibleScope(d) ? d : ScopeDecision.none();
     }
 
@@ -335,7 +335,7 @@ public class AuthorizationService {
         return d;
     }
 
-    private ScopeDecision buildOwnerDecision(SecurityUser user, PermActionRegistry.ActionDef def, Set<Long> owners) {
+    private ScopeDecision buildOwnerDecision(SecurityUser user, Set<Long> owners) {
         // OWNER 锚: 用户维=OWNER 型人员 ∪ DEPT 型部门用户 ∪ 本人。
         // 【PERM-SCOPE-DELTA-20261202 Q1】上级/负责人两个系统级开关已下线——新轨同样只按授予表解析, 不再追加。
         ScopeDecision d = new ScopeDecision();

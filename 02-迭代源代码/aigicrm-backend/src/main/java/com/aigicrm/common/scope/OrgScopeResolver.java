@@ -40,15 +40,8 @@ public class OrgScopeResolver {
     public static final int TYPE_OFFICE = 3;
     public static final int TYPE_DEPT = 4;
 
-    /**
-     * 已下线的系统级开关配置键（PERM-SCOPE-DELTA-20261202 Q1）。常量仅保留给配置写入口做 admin-only 守卫
-     * （历史客户端若仍写这两键，非 admin 一律拒绝；写入不再影响任何解析）。
-     */
-    @Deprecated
-    public static final String KEY_SUPERIOR_SEE_SUBORDINATE = "perm.superior.see.subordinate";
-    /** @deprecated 已下线，见 {@link #KEY_SUPERIOR_SEE_SUBORDINATE} */
-    @Deprecated
-    public static final String KEY_ORG_LEADER_SEE_ORG = "perm.org.leader.see.org";
+    // 【PERM-SCOPE-DELTA-20261202 Q1】两个系统级开关(perm.superior.see.subordinate / perm.org.leader.see.org)已下线:
+    // 本类不再有任何读取入口, 也不保留常量——配置写入口的 admin-only 守卫见 SysConfigService.ADMIN_ONLY_KEYS。
 
     /**
      * 动作是否 view_like。保留给调用方判断动作语义（写动作不得被任何"看"类规则放宽）。
@@ -84,11 +77,6 @@ public class OrgScopeResolver {
 
     /** 按指定范围 code 解析可见 userIds（empty=全部）——每模块/动作独立范围；不再叠加系统级开关 */
     public Optional<List<Long>> resolveScope(SecurityUser user, String scope) {
-        return resolveScope(user, scope, "view");
-    }
-
-    /** 带动作版（动作参数保留给调用方语义；解析本身只看档位） */
-    public Optional<List<Long>> resolveScope(SecurityUser user, String scope, String action) {
         if (user == null || scope == null) return Optional.of(List.of());
         return resolveSingle(user, scope);
     }
