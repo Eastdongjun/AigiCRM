@@ -54,8 +54,8 @@ SonarQube 面板出现问题时，必须回到“读取问题 → 修改 → 重
 每次项目开发、诊断或审查前，先运行本机工程能力自检，并按共享工程体系生成项目级全景蓝图：
 
 ```bash
-python3 /Users/dongjun/东来/Agent/04-共享能力/engineering-system/local_capability_audit.py
-python3 /Users/dongjun/东来/Agent/04-共享能力/engineering-system/blueprint_planner.py --project AIGICRM.COM --requirement "<用户需求>" --output "/Users/dongjun/东来/Agent/00-管理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs/<run-id>/blueprint.json"
+python3 /Users/dongjun/东来/Agent/11-共享能力/engineering-system/local_capability_audit.py
+python3 /Users/dongjun/东来/Agent/11-共享能力/engineering-system/blueprint_planner.py --project AIGICRM.COM --requirement "<用户需求>" --output "/Users/dongjun/东来/Agent/00-治理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs/<run-id>/blueprint.json"
 ```
 
 开发必须消费 `blueprint.json` 中的 panorama 和当前 To-Do。每个 To-Do 完成前必须具备：原检查或最小相关测试、相关回归、VS Code Problems/SonarQube/SonarLint 诊断、review、handoff、修改前后 baseline 证据。缺任一项时使用 `task_progress_engine.py` 保持 blocked，不能进入下一项。

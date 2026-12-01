@@ -14,29 +14,36 @@
 | 项 | 值 |
 |---|---|
 | 门名 | `AIGICRM-P0-5` |
-| 本地项目 | `Eastdongjun_AigiCRM-local` |
-| SonarCloud 项目 | `Eastdongjun_AigiCRM` |
+| 后端项目 | `Eastdongjun_AigiCRM-local`（发布门禁按它判） |
+| 前端+小程序项目 | `aigicrm-frontend-local`（存量债务跟踪，不作发布门禁） |
 | 新代码条件 | `new_blocker_violations=0`、`new_critical_violations=0`、`new_bugs=0`、`new_vulnerabilities=0`、`new_major_violations=0` |
 | 继承条件 | `new_security_hotspots_reviewed=100`、`new_duplicated_lines_density≤3` |
 | 覆盖率 | **不设门禁条件**；JaCoCo 报告 `target/site/jacoco/jacoco.xml` 保留 |
 
 ## 配置方式
 
-本地（账号口令经环境变量 `SONAR_USER` / `SONAR_PASSWORD` 传入；脚本不再内置安装默认值）：
+本地门禁绑定（账号口令经环境变量 `SONAR_USER` / `SONAR_PASSWORD` 传入；脚本不再内置安装默认值）：
 
 ```bash
 cd 02-迭代源代码
 SONAR_PASSWORD='<本地 Sonar 口令>' bash scripts/sonar-quality-gate.sh
 ```
 
-SonarCloud（需项目管理员 token；把 token 作为用户名、空密码）：
+**日常扫描用工作区 runbook**（令牌取钥匙串，不回显）：
 
 ```bash
-SONAR_HOST_URL=https://sonarcloud.io \
-SONAR_TOKEN="$SONAR_TOKEN" \
-SONAR_PROJECT_KEY=Eastdongjun_AigiCRM \
-bash 02-迭代源代码/scripts/sonar-quality-gate.sh
+00-治理/runbooks/sonar-biz-scan.sh aigicrm            # 两个项目都扫
+00-治理/runbooks/sonar-biz-scan.sh aigicrm backend     # 只扫后端（发布前必跑）
 ```
+
+两个项目的**扫描根不同，不能混扫**（混扫会把从未分析过的一端全算成"新代码"而直接 ERROR）：
+后端从 `source/` 扫（`sonar.sources=02-迭代源代码/aigicrm-backend/src/main`），前端从 `02-迭代源代码/` 扫
+（`sonar.sources=aigicrm-ui/src,aigicrm-miniprogram`，组件路径 `aigicrm-ui/src/...`）。
+新代码周期是 PREVIOUS_VERSION（参照=上一次扫描），所以**每次发布前要扫一次**，同一天连扫两次的第二次 `new_lines=0` 不算结论。
+工作区有未提交的已跟踪文件时 runbook 直接拒绝——先提交，或从冻结快照扫。
+
+> SonarCloud（`Eastdongjun_AigiCRM`）已于 2026-10-11 随组织一起清零，仓库根 `sonar-project.properties` 里的
+> `sonar.host.url=https://sonarcloud.io` 只是历史配置，本地扫描一律用命令行覆盖 host / projectKey / organization。
 
 脚本是幂等的：创建门（已存在则忽略）、补条件（重复则忽略）、删除 `new_coverage` 条件、
 把门绑定到项目。绑定后 CI 的 `-Dsonar.qualitygate.wait=true` 会按新门判定。
