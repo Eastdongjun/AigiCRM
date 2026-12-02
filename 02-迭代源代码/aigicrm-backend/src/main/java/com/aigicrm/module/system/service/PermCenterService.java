@@ -34,6 +34,10 @@ import java.util.Map;
 public class PermCenterService {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_CUSTOMER = "customer";
+    // 预览行的三个计数键(与前端生效预览表列一致)
+    private static final String KEY_VISIBLE_USERS = "visibleUserCount";
+    private static final String KEY_VISIBLE_DEPTS = "visibleDeptCount";
+    private static final String KEY_VISIBLE_CUSTOMERS = "visibleCustomerCount";
 
 
     private final UserDetailsServiceImpl userDetailsService;
@@ -167,8 +171,8 @@ public class PermCenterService {
             row.put("scope", model);
             row.put("scopeLabel", com.aigicrm.common.scope.ModuleScopeModels.displayLabel(module, action, tierLabel));
             row.put("anchor", null);
-            row.put("visibleUserCount", null);
-            row.put("visibleDeptCount", null);
+            row.put(KEY_VISIBLE_USERS,null);
+            row.put(KEY_VISIBLE_DEPTS,null);
             return row;
         }
         // 【PERM-SCOPE-DELTA-20261202】中文档位(多码并集逐个翻译), 管理员核对不用再查枚举
@@ -179,20 +183,20 @@ public class PermCenterService {
         ScopeRequest req = ScopeRequest.builder().user(target).module(module).action(action).anchor(anchor).build();
         applyVisibleCounts(row, scopeResolver.resolveScope(req));
         if (LIT_CUSTOMER.equals(module) && "view".equals(action)) {
-            row.put("visibleCustomerCount", customerService.countByScopeFor(target));
+            row.put(KEY_VISIBLE_CUSTOMERS,customerService.countByScopeFor(target));
         }
         return row;
     }
 
     private void applyVisibleCounts(Map<String, Object> row, ScopeDecision d) {
         if (d.isAll()) {
-            row.put("visibleUserCount", -1); // -1 = 全部(前端显示"全部")
+            row.put(KEY_VISIBLE_USERS,-1); // -1 = 全部(前端显示"全部")
             return;
         }
         List<Long> uids = d.getVisibleUserIds();
-        row.put("visibleUserCount", uids == null ? 0 : uids.size());
+        row.put(KEY_VISIBLE_USERS,uids == null ? 0 : uids.size());
         List<Long> deptIds = d.getVisibleDeptIds();
-        row.put("visibleDeptCount", deptIds == null ? 0 : deptIds.size());
+        row.put(KEY_VISIBLE_DEPTS,deptIds == null ? 0 : deptIds.size());
     }
 
     private List<Map<String, Object>> buildPoolRows(SecurityUser target) {

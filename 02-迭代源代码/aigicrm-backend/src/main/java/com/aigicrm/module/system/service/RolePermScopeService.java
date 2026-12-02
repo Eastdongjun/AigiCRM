@@ -364,14 +364,19 @@ public class RolePermScopeService {
         String seenType = null;
         ScopeRequest.AnchorType wildcard = null;
         for (ScopeConfig c : user.getScopeConfigs()) {
-            if (!scopeConfigMatches(c, module, action)) continue;
-            String type = c.getAssigneeType() != null ? c.getAssigneeType() : ScopeConfig.ASSIGNEE_ROLE;
+            String type = matchingAssigneeType(c, module, action);
+            if (type == null || (seenType != null && !seenType.equals(type))) continue;
             if (seenType == null) seenType = type;
-            if (!seenType.equals(type)) continue;
             if (isExactScopeConfig(c, module, action)) return anchorOfRow(c.getAnchor());
             if (wildcard == null) wildcard = anchorOfRow(c.getAnchor());
         }
         return wildcard;
+    }
+
+    /** 配置行匹配 (module,action)（精确或通配）时返回其主体类型，否则 null */
+    private String matchingAssigneeType(ScopeConfig c, String module, String action) {
+        if (!scopeConfigMatches(c, module, action)) return null;
+        return c.getAssigneeType() != null ? c.getAssigneeType() : ScopeConfig.ASSIGNEE_ROLE;
     }
 
     /** 库读兜底：精确行优先，没有则取默认范围行（模块通配+动作通配），与 anchorFromMemory 同口径 */

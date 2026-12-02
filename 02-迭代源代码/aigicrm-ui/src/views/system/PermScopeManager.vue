@@ -648,8 +648,6 @@ onMounted(loadAll)
 .psm-default-inherit { font-size: 12px; color: var(--el-color-info); }
 /* 默认范围行的两个下拉不许被后面的"角色旧默认"说明挤窄(否则"按负责人"被截成"按负责…") */
 .psm-default-row .psm-scope, .psm-default-row .psm-anchor, .psm-default-row .psm-anchor-fixed { flex-shrink: 0; }
-.psm-anchor-fixed { width: 100px; display: inline-flex; align-items: center; font-size: 12px; color: #a8abb2; }
-.psm-inherit { font-size: 11px; color: var(--el-color-info); border: 1px dashed var(--el-border-color); border-radius: 4px; padding: 0 4px; line-height: 16px; cursor: help; }
 .psm-rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .psm-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; }
 .psm-row:hover { background: #f7f8fa; }
@@ -660,9 +658,12 @@ onMounted(loadAll)
 .psm-row-code { font-size: 11.5px; color: #909399; background: #f4f4f5; padding: 1px 6px; border-radius: 4px; }
 .psm-row-ctrl { display: flex; align-items: center; gap: 6px; }
 .psm-scope { width: 150px; }
-.psm-anchor { width: 100px; }
+/* 锚点下拉要放得下"按客户归属组织"(7 个字), 100px 会截成"按客户归…" */
+.psm-anchor { width: 138px; }
+.psm-anchor-fixed { width: 138px; display: inline-flex; align-items: center; font-size: 12px; color: #a8abb2; }
+.psm-inherit { font-size: 11px; color: var(--el-color-info); border: 1px dashed var(--el-border-color); border-radius: 4px; padding: 0 4px; line-height: 16px; cursor: help; white-space: nowrap; flex-shrink: 0; }
 .psm-rec { font-size: 11px; color: var(--el-color-success); border: 1px solid var(--el-color-success-light-5);
-  border-radius: 4px; padding: 0 4px; line-height: 16px; }
+  border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap; }
 .psm-na { font-size: 12px; color: #a8abb2; }
 
 /* 人话摘要 */
