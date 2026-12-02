@@ -17,6 +17,8 @@
 set -uo pipefail
 BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
+# 【2026-12-02】管理员账号名此前写死 admin, 文件头却写着可用 AIGI_TEST_USER 指定——改用临时管理员账号跑域回归时登录必败
+API_USER="${AIGI_TEST_USER:-admin}"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -50,7 +52,7 @@ login_token() {
     -d "{\"username\":\"$1\",\"password\":\"$2\"}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data") or {}).get("token") or "")'
 }
 T1=$(login_token "$U1" "$TMP_PW")
-TADM=$(login_token admin "$API_PASS")
+TADM=$(login_token "$API_USER" "$API_PASS")
 [ -n "$T1" ] && [ -n "$TADM" ] && ok "夹具登录" || { bad "夹具登录失败"; echo "==> 安全域回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
 
 # ---- SEC-01 纵向越权 ----
@@ -58,7 +60,7 @@ C1=$(code_only -X POST "$BASE/api/reminder/ensure-expiring" -H "Authorization: B
 [ "$C1" = "403" ] && ok "SEC-01 纵向越权: 无权限码调管理端点 403" || bad "SEC-01 纵向越权=$C1 (期望403)"
 
 # ---- SEC-02 横向越权 ----
-ADMIN_ID=$(q1 "SELECT id FROM sys_user WHERE username='admin'" | tail -1)
+ADMIN_ID=$(q1 "SELECT id FROM sys_user WHERE username='$API_USER'" | tail -1)
 VCID=$(q1 "SELECT id FROM biz_customer WHERE owner_id=$ADMIN_ID AND deleted=0 LIMIT 1" | tail -1)
 if [ -n "$VCID" ]; then
   C2=$(code_only "$BASE/api/customer/$VCID" -H "Authorization: Bearer $T1" -H "Origin: $BASE")

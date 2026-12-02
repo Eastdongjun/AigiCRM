@@ -16,6 +16,8 @@
 set -uo pipefail
 BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
+# 【2026-12-02】管理员账号名此前写死 admin(与文件头的 AIGI_TEST_USER 不符)
+API_USER="${AIGI_TEST_USER:-admin}"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -51,11 +53,11 @@ check() {
   else bad "$label: P95=${p95}ms > 预算${budget}ms (P50/P95/Max=${got})"; fi
 }
 
-TADM=$(login_token admin "$API_PASS")
-[ -n "$TADM" ] && ok "admin 登录" || { bad "admin 登录失败"; echo "==> 性能域回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
+TADM=$(login_token "$API_USER" "$API_PASS")
+[ -n "$TADM" ] && ok "$API_USER 登录" || { bad "$API_USER 登录失败"; echo "==> 性能域回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
 
 echo "=== [PERF-01..05,07] 接口基线 P50/P95/Max (ms) ==="
-R=$(sample "$BASE/api/auth/login" "" 30 "{\"username\":\"admin\",\"password\":\"$API_PASS\"}")
+R=$(sample "$BASE/api/auth/login" "" 30 "{\"username\":\"$API_USER\",\"password\":\"$API_PASS\"}")
 check "PERF-01 登录接口" "$R" 800
 R=$(sample "$BASE/api/auth/info" "$TADM" 30)
 check "PERF-02 /auth/info 权限装配" "$R" 500

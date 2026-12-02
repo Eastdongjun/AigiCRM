@@ -16,6 +16,8 @@
 set -uo pipefail
 BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
+# 【2026-12-02】管理员账号名此前写死 admin(与文件头的 AIGI_TEST_USER 不符)
+API_USER="${AIGI_TEST_USER:-admin}"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -74,7 +76,7 @@ ID2=$(db "SELECT id FROM sys_user WHERE username='$U2'" | tail -1)
 db "INSERT INTO biz_approval_config (flow_name, flow_type, approver_type, approver_ids, sign_mode, sort_order, status, tenant_id) VALUES ('pmxd-db链','extend','USER','[$ID2]','ANY',1,1,1);" >/dev/null
 
 T1=$(login_token "$U1" "$TMP_PW"); T2=$(login_token "$U2" "$TMP_PW")
-TADM=$(login_token admin "$API_PASS")
+TADM=$(login_token "$API_USER" "$API_PASS")
 [ -n "$T1" ] && [ -n "$T2" ] && [ -n "$TADM" ] && ok "夹具登录" || bad "夹具登录失败"
 
 # ---- DB-01 API建客→逐字段落库 ----

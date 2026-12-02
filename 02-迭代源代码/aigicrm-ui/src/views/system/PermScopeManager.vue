@@ -60,24 +60,29 @@
           </div>
         </header>
 
-        <!-- 【PERM-SCOPE-DELTA-20261202】角色默认范围: 未单独配置的权限码都按它(写 role_perm_scope 的 */* 行)。
-             角色管理弹窗里"整个角色一档"的下拉已下线, 这里是唯一入口。 -->
+        <!-- 【PERM-SCOPE-DELTA-20261202】角色默认范围: 未单独配置的权限码都按它(写 role_perm_scope 的"模块通配+动作通配"行)。
+             角色管理弹窗里"整个角色一档"的下拉已下线, 这里是唯一入口。说明文字放第二行, 不和两个下拉抢宽度。 -->
         <div v-if="isRoleMode && currentRole" class="psm-default-row">
-          <div class="psm-default-info">
-            <span class="psm-default-name">默认范围</span>
-            <span class="psm-default-desc">下面没有单独配置的权限码，都按这个范围；等级由宽到窄</span>
+          <div class="psm-default-main">
+            <div class="psm-default-info">
+              <span class="psm-default-name">默认范围</span>
+              <span class="psm-default-desc">下面没有单独配置的权限码，都按这个范围</span>
+            </div>
+            <div class="psm-row-ctrl">
+              <el-select :model-value="defaultScopeOf()" size="small" class="psm-scope"
+                         :disabled="!canEditScope" @change="(s) => saveDefaultScope(s)">
+                <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+              <el-select v-if="anchorOptional(defaultScopeOf())" :model-value="defaultAnchorOf()" size="small" class="psm-anchor"
+                         :disabled="!canEditScope" @change="(a) => saveDefaultScope(defaultScopeOf(), a)">
+                <el-option value="OWNER" label="按负责人" />
+                <el-option value="ORG" label="按客户归属组织" />
+              </el-select>
+              <span v-else class="psm-anchor-fixed">按负责人</span>
+            </div>
           </div>
-          <div class="psm-row-ctrl">
-            <el-select :model-value="defaultScopeOf()" size="small" class="psm-scope"
-                       :disabled="!canEditScope" @change="(s) => saveDefaultScope(s)">
-              <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
-            </el-select>
-            <el-select v-if="anchorOptional(defaultScopeOf())" :model-value="defaultAnchorOf()" size="small" class="psm-anchor"
-                       :disabled="!canEditScope" @change="(a) => saveDefaultScope(defaultScopeOf(), a)">
-              <el-option value="OWNER" label="按负责人" />
-              <el-option value="ORG" label="按客户归属组织" />
-            </el-select>
-            <span v-else class="psm-anchor-fixed">按负责人</span>
+          <div class="psm-default-note">
+            <span>等级由宽到窄</span>
             <span v-if="!defaultEntry" class="psm-default-inherit">未单独设置，沿用角色旧默认</span>
             <span v-else-if="defaultScopeOf() !== roleDefaultTier" class="psm-default-inherit">
               角色旧默认：{{ scopeLabelOf(roleDefaultTier) }}
@@ -639,24 +644,27 @@ onMounted(loadAll)
 .psm-head-sub { font-size: 12px; font-weight: 400; color: var(--el-color-info); }
 .psm-head-hint { font-size: 12px; color: var(--el-color-info); margin-top: 4px; }
 .psm-head-actions { display: flex; gap: 8px; flex-shrink: 0; }
-/* 默认范围行: 与下方权限码行同列对齐, 浅底色区分"这是兜底不是某个码" */
-.psm-default-row { display: flex; align-items: center; gap: 12px; padding: 9px 26px 9px 20px;
+/* 默认范围行: 与下方权限码行同列对齐, 浅底色区分"这是兜底不是某个码"。
+   第一行=名称+两个下拉, 第二行=说明(不与下拉抢宽度; 面板宽度约 690px, 名称列 294 + 下拉 150+138 刚好放下) */
+.psm-default-row { display: flex; flex-direction: column; gap: 3px; padding: 9px 26px 8px 20px;
   background: var(--el-color-primary-light-9); border-bottom: 1px solid #f0f2f5; }
-.psm-default-info { width: 332px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.psm-default-main { display: flex; align-items: center; gap: 12px; }
+.psm-default-info { width: 294px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .psm-default-name { font-size: 13.5px; font-weight: 600; color: #303133; }
 .psm-default-desc { font-size: 12px; color: var(--el-color-info); }
-.psm-default-inherit { font-size: 12px; color: var(--el-color-info); }
-/* 默认范围行的两个下拉不许被后面的"角色旧默认"说明挤窄(否则"按负责人"被截成"按负责…") */
+.psm-default-note { display: flex; gap: 12px; padding-left: 294px; font-size: 11px; color: var(--el-color-info); white-space: nowrap; }
+.psm-default-inherit { color: var(--el-color-info); }
 .psm-default-row .psm-scope, .psm-default-row .psm-anchor, .psm-default-row .psm-anchor-fixed { flex-shrink: 0; }
 .psm-rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .psm-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; }
 .psm-row:hover { background: #f7f8fa; }
 .psm-row.off .psm-row-name, .psm-row.off .psm-row-code, .psm-row.off .psm-row-ctrl { opacity: .45; }
 .psm-row-check { flex-shrink: 0; }
-.psm-row-info { width: 300px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 名称列 262px: 300px 时"档位+锚点+随默认"三个控件会顶出面板右缘; 名称/标签/码放不下时换行, 不再压到下拉上 */
+.psm-row-info { width: 262px; flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
 .psm-row-name { font-size: 13.5px; font-weight: 600; color: #303133; white-space: nowrap; }
-.psm-row-code { font-size: 11.5px; color: #909399; background: #f4f4f5; padding: 1px 6px; border-radius: 4px; }
-.psm-row-ctrl { display: flex; align-items: center; gap: 6px; }
+.psm-row-code { font-size: 11.5px; color: #909399; background: #f4f4f5; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.psm-row-ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .psm-scope { width: 150px; }
 /* 锚点下拉要放得下"按客户归属组织"(7 个字), 100px 会截成"按客户归…" */
 .psm-anchor { width: 138px; }

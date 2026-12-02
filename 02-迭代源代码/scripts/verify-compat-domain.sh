@@ -33,8 +33,10 @@ else bad "CMP-03 负例自证失效"; tail -3 /tmp/cmp-neg.log; fi
 echo "=== [CMP-04] 领域层通用工具参数化实跑(注入位/消费位分离) ==="
 DOM=/Users/dongjun/东来/Agent/05-领域/01-工程/06-测试/01-技能/test-system/scripts/verify-kernel-compat.sh
 if [ -f "$DOM" ]; then
+  # 【2026-12-02 对齐 CMP-01 口径】注入位只有 worker shim chunk: 阅读器 chunk 经静态 import 拿到同一份 polyfill,
+  # 自身不再内联补丁字面量; 这里仍把 useFabushiPdfReader-*.js 当注入位, 自 11 月底起一直红(本脚本不在任何门禁里)。
   if KERNEL_DIST=aigicrm-ui/dist POLY_LIT='called on incompatible receiver' \
-     POLY_CHUNK_GLOBS='pdfjs-worker-shim.worker-*.js useFabushiPdfReader-*.js' \
+     POLY_CHUNK_GLOBS='pdfjs-worker-shim.worker-*.js' \
      MARK_CHUNK_GLOBS='pdf-*.js' MARKERS='getOrInsertComputed fromBase64' \
      bash "$DOM" > /tmp/cmp-dom.log 2>&1; then
     ok "CMP-04 领域工具(跨项目复用形态)实跑 PASS"; grep '^PASS' /tmp/cmp-dom.log | sed 's/^/    /'
