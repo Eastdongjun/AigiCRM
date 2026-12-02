@@ -143,10 +143,12 @@
               <el-tag size="small" type="info" class="pc-pill">{{ (preview.user.roleCodes || []).join(' / ') || '无角色' }}</el-tag>
               <el-tag v-if="preview.user.admin" size="small" type="danger" class="pc-pill">系统管理员(按码)</el-tag>
               <el-tag size="small" type="success" class="pc-pill">功能码 {{ (preview.permissions || []).length }} 项</el-tag>
-              <!-- 【PERM-SCOPE-DELTA-20261202】范围按模块用中文档位展示(模块名/标签来自后端单一源), 不再让人翻译裸码 -->
+              <!-- 【PERM-SCOPE-DELTA-20261202】范围按模块用中文展示(模块名/文案来自后端单一源): 走档位的模块=中文档位,
+                   公海/激励/文件=模型短标签(后端 displayLabel), 长说明放 tooltip; 不再让人翻译裸码 -->
               <el-tooltip v-for="(label, module) in preview.user.moduleScopeLabels || {}" :key="module"
-                          :content="scopeModelHintOf(module)" placement="top">
-                <el-tag size="small" class="pc-pill">{{ preview.user.scopeModuleLabels?.[module] || module }}：{{ label }}</el-tag>
+                          :content="scopeModelHintOf(module)" placement="top"
+                          :disabled="!scopeModelHintOf(module)">
+                <el-tag size="small" class="pc-pill" :type="preview.user.scopeModels?.[module] === 'tier' ? 'primary' : 'info'">{{ preview.user.scopeModuleLabels?.[module] || module }}：{{ label }}</el-tag>
               </el-tooltip>
             </div>
             <el-table :data="preview.scopes" size="small" border style="width:100%">
@@ -161,12 +163,13 @@
                 </template>
               </el-table-column>
               <el-table-column label="锚点" width="90">
-                <template #default="scope">{{ scope?.row?.anchor === 'ORG' ? '按组织' : '按人' }}</template>
+                <template #default="scope">{{ scope?.row?.anchor == null ? '—' : (scope.row.anchor === 'ORG' ? '按组织' : '按人') }}</template>
               </el-table-column>
               <el-table-column label="可见人数" width="100">
                 <template #default="scope">
-                  <span v-if="scope?.row?.visibleUserCount === -1">全部</span>
-                  <span v-else>{{ scope?.row?.visibleUserCount }} 人</span>
+                  <span v-if="scope?.row?.visibleUserCount == null" class="pc-muted">—</span>
+                  <span v-else-if="scope.row.visibleUserCount === -1">全部</span>
+                  <span v-else>{{ scope.row.visibleUserCount }} 人</span>
                 </template>
               </el-table-column>
               <el-table-column label="可见部门" width="90">

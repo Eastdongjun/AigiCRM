@@ -80,6 +80,17 @@ check('scope-view: 后端翻译优先于生成物(兼容档/改文案都不用�
   assert.equal(rows.find((r) => r.key === 'customer').scopeText, '本部门及托管组织')
 })
 
+check('scope-view: 非档位模块优先用模型短标签(一句话), 没有短标签才用长说明', () => {
+  const withShort = scopeView.buildScopeRows({ ...META_USER, scopeModelShortLabels: { pool: '按公海池名单', grant: '按激励专项授权', folder: '按文件夹权限' } })
+  const byKey = Object.fromEntries(withShort.map((r) => [r.key, r.scopeText]))
+  assert.equal(byKey.sea, '按公海池名单')
+  assert.equal(byKey.incentive, '按激励专项授权')
+  assert.equal(byKey.file, '按文件夹权限')
+  // 旧后端只给长说明: 仍显示长说明, 不落回档位名
+  const longOnly = scopeView.buildScopeRows({ ...META_USER, scopeModelLabels: { pool: '按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）' } })
+  assert.equal(longOnly.find((r) => r.key === 'sea').scopeText, '按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）')
+})
+
 check('scope-view: 旧后端未下发元数据时回退——模块=moduleScopes 的键, 文案=生成物', () => {
   const rows = scopeView.buildScopeRows({ dataScope: 'dept', moduleScopes: { customer: 'office_only', sea: 'region' } })
   assert.deepEqual(rows, [

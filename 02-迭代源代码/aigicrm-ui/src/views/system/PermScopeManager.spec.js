@@ -40,6 +40,10 @@ import PermScopeManager from './PermScopeManager.vue'
 import { getRoleList, getMenuTree, getRolePermScopes, updateRolePermScopes, updateAssigneePermScopes } from '@/api/system'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
+/** @type {import('vitest').Mock} */
+const getRolePermScopesMock = /** @type {any} */ (getRolePermScopes)
+/** @type {import('vitest').Mock} */
+const updateRolePermScopesMock = /** @type {any} */ (updateRolePermScopes)
 
 const stubs = {
   'el-radio-group': { template: '<div><slot /></div>' },
@@ -79,7 +83,7 @@ const SCOPE_MODELS = {
 function mockApi() {
   getRoleList.mockResolvedValue({ data: roles })
   getMenuTree.mockResolvedValue({ data: menuTree })
-  getRolePermScopes.mockResolvedValue({
+  getRolePermScopesMock.mockResolvedValue({
     data: [{ module: 'customer', action: 'view', scope_level: 'self', anchor: 'OWNER' }],
   })
   updateRolePermScopes.mockResolvedValue({})
@@ -136,9 +140,9 @@ describe('PermScopeManager 新骨架(2026-11-03 权限中心: 给谁→模块→
   })
 
   it('切换角色会加载对应范围配置', async () => {
-    getRolePermScopes.mockClear()
+    getRolePermScopesMock.mockClear()
     const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
-    getRolePermScopes.mockClear()
+    getRolePermScopesMock.mockClear()
     await wrapper.vm.switchRole(roles[1])
     await flushPromises()
     expect(getRolePermScopes).toHaveBeenCalledWith('05')
@@ -249,7 +253,7 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
     expect(vm.anchorOptional('team')).toBe(false)
     expect(vm.anchorOptional('office')).toBe(true)
     // 存量把"仅本人"存成 ORG(老 bug 的来源): 界面不再回显可选组织锚
-    getRolePermScopes.mockResolvedValue({
+    getRolePermScopesMock.mockResolvedValue({
       data: [{ module: 'customer', action: 'view', scope_level: 'self', anchor: 'ORG' }],
     })
     await vm.switchRole(roles[1])
@@ -281,14 +285,44 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
     ])
     expect(vm.defaultScopeOf()).toBe('region')
 
-    updateRolePermScopes.mockClear()
+    updateRolePermScopesMock.mockClear()
     vm.assigneeMode = 'USER'
     await vm.saveDefaultScope('office')
     expect(updateRolePermScopes).not.toHaveBeenCalled()
   })
 
+  /** UI 端到端实测补: 没单独配置的权限码, 行上显示的档位/锚点必须跟随默认范围行(后端就是这么解析的), 并标"随默认" */
+  it('没单独配置的行跟随默认范围行(档位+锚点), 自己有配置的行不被默认行影响', async () => {
+    getRolePermScopesMock.mockResolvedValue({
+      data: [
+        { module: '*', action: '*', scope_level: 'region', anchor: 'ORG' },
+        { module: 'customer', action: 'edit', scope_level: 'self', anchor: 'ORG' },
+      ],
+    })
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    const editItem = { id: 2, label: '客户编辑', permission: 'customer:edit' }
+    // customer:view 没有自己的行 → 跟默认行: 本大区及以下 + 按客户归属组织
+    expect(vm.scopeOf(itemView)).toBe('region')
+    expect(vm.anchorOf(itemView)).toBe('ORG')
+    expect(vm.inheritsDefault(itemView)).toBe(true)
+    // customer:edit 自己配了仅本人(存量脏锚点 ORG) → 按人档恒按负责人, 且不算"随默认"
+    expect(vm.scopeOf(editItem)).toBe('self')
+    expect(vm.anchorOf(editItem)).toBe('OWNER')
+    expect(vm.inheritsDefault(editItem)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('没有默认范围行时, 没单独配置的行回落到角色旧默认/兜底档位, 不标"随默认"', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.scopeOf(itemView)).toBe('self')
+    expect(vm.inheritsDefault(itemView)).toBe(false)
+    wrapper.unmount()
+  })
+
   it('已保存的 (system, view) 配置能回显到 system:log:view 行', async () => {
-    getRolePermScopes.mockResolvedValue({
+    getRolePermScopesMock.mockResolvedValue({
       data: [{ module: 'system', action: 'view', scope_level: 'office', anchor: 'ORG' }],
     })
     const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])

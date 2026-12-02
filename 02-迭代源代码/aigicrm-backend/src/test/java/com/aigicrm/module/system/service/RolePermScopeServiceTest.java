@@ -393,4 +393,62 @@ class RolePermScopeServiceTest {
                 org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any(),
                 org.mockito.ArgumentMatchers.<Object>any());
     }
+
+    // ===== 锚点跟默认范围行走（UI 端到端实测补：档位跟了、锚点没跟）=====
+
+    private static com.aigicrm.common.scope.ScopeConfig cfg(String type, String module, String action, String scope, String anchor) {
+        com.aigicrm.common.scope.ScopeConfig c = new com.aigicrm.common.scope.ScopeConfig();
+        c.setAssigneeType(type);
+        c.setAssigneeKey("k");
+        c.setModule(module);
+        c.setAction(action);
+        c.setScopeLevel(scope);
+        c.setAnchor(anchor);
+        return c;
+    }
+
+    /** 没有精确行时, 锚点取「默认范围行」(模块通配+动作通配)的——否则管理员在默认行选"按客户归属组织"对未单独配置的码不生效 */
+    @Test
+    void anchorOf_inheritsWildcardDefaultRow_fromMemory() {
+        RolePermScopeService svc = svc(mock(JdbcTemplate.class));
+        SecurityUser u = user("sales");
+        u.setScopeConfigs(new java.util.ArrayList<>(List.of(
+                cfg("ROLE", "*", "*", "region", "ORG"))));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG,
+                svc.anchorOf(u, "customer", "view"), "没有精确行 → 跟默认范围行的锚点");
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG,
+                svc.anchorOf(u, "customer", "edit"), "任何未单独配置的码都跟默认行");
+        // 精确行优先于默认行
+        u.setScopeConfigs(new java.util.ArrayList<>(List.of(
+                cfg("ROLE", "*", "*", "region", "ORG"), cfg("ROLE", "customer", "view", "office", "OWNER"))));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                svc.anchorOf(u, "customer", "view"), "精确行赢");
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG,
+                svc.anchorOf(u, "customer", "delete"), "没精确行的码仍跟默认行");
+        // 用户级通配压过角色级精确(与档位读取同口径: 首条命中的主体类型决定)
+        u.setScopeConfigs(new java.util.ArrayList<>(List.of(
+                cfg("USER", "*", "*", "team", "OWNER"), cfg("ROLE", "customer", "view", "office", "ORG"))));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                svc.anchorOf(u, "customer", "view"), "用户级默认行(按人档)赢过角色级精确行");
+        // 默认行是按人档位时恒按负责人, 即使行上残留 ORG
+        u.setScopeConfigs(new java.util.ArrayList<>(List.of(cfg("ROLE", "*", "*", "self", "ORG"))));
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER,
+                svc.anchorOf(u, "customer", "view"));
+    }
+
+    /** 库读兜底同样: 精确行查不到就查默认范围行 */
+    @Test
+    void anchorOf_inheritsWildcardDefaultRow_fromDb() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = svc(jdbc);
+        when(jdbc.queryForList(contains("SELECT anchor"), eq(String.class), eq("sales"), eq("customer"), eq("view")))
+                .thenReturn(List.of());
+        when(jdbc.queryForList(contains("module='*' AND action='*'"), eq(String.class), eq("sales")))
+                .thenReturn(List.of("ORG"));
+        // effectiveScopes 也走库(精确/通配两条都为空 → 默认档), anchorOf 落到库读兜底
+        SecurityUser u = user("sales");
+        assertEquals(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG,
+                svc.anchorOf(u, "customer", "view"), "精确行没有 → 默认范围行的 ORG");
+        verify(jdbc).queryForList(contains("module='*' AND action='*'"), eq(String.class), eq("sales"));
+    }
 }

@@ -42,6 +42,8 @@ public class UserInfoResponse {
     private java.util.Map<String, String> scopeModels;
     /** 非 11 档模型的说明文案(给用户看"范围在哪配") */
     private java.util.Map<String, String> scopeModelLabels;
+    /** 非 11 档模型的短标签(公海/激励/文件在"我的数据范围"里显示它) */
+    private java.util.Map<String, String> scopeModelShortLabels;
     private List<SysMenu> menus;
     /** 【WP5 2026-11-13】权限版本号: 双端比对, 变更即拉新用户信息(菜单/按钮即时生效) */
     private Long permEpoch;

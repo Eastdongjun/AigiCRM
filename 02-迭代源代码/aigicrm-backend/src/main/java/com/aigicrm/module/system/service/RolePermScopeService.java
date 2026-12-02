@@ -182,21 +182,27 @@ public class RolePermScopeService {
         return defaultScopes(user, action);
     }
 
+    /** 内存配置: 与解析器同口径——首条命中的主体类型决定, 同主体内精确行优先、没有则跟「默认范围行」(模块通配+动作通配) */
     private List<String> memoryScopes(SecurityUser user, String module, String action) {
-        List<String> codes = new ArrayList<>();
-        if (user == null || user.getScopeConfigs() == null) return codes;
-        for (ScopeConfig c : user.getScopeConfigs()) {
-            if (module.equals(c.getModule()) && action.equals(c.getAction())) {
-                codes.add(c.getScopeLevel());
-            }
-        }
-        return codes;
+        if (user == null || user.getScopeConfigs() == null || user.getScopeConfigs().isEmpty()) return new ArrayList<>();
+        return new ArrayList<>(collectScopedCodes(user, module, action));
     }
 
+    /**
+     * 库读兜底(内存配置未装载时): 各角色的精确行优先; 都没有精确行时跟各角色的默认范围行。
+     * 【PERM-SCOPE-DELTA-20261202 UI 端到端实测补】此前只认精确行——权限中心生效预览里, 没单独配置的权限码
+     * 显示"仅本人", 而实际解析按默认范围行走; anchorOf 的按人档判断也跟着看错。
+     */
     private List<String> roleScopes(SecurityUser user, String module, String action) {
+        if (user == null || user.getRoleCodes() == null) return new ArrayList<>();
         List<String> codes = new ArrayList<>();
         for (String roleCode : user.getRoleCodes()) {
             String scope = lookup(roleCode, module, action);
+            if (scope != null) codes.add(scope);
+        }
+        if (!codes.isEmpty()) return codes;
+        for (String roleCode : user.getRoleCodes()) {
+            String scope = lookup(roleCode, "*", "*");
             if (scope != null) codes.add(scope);
         }
         return codes;
@@ -343,16 +349,32 @@ public class RolePermScopeService {
         return ScopeRequest.AnchorType.OWNER;
     }
 
-    private ScopeRequest.AnchorType anchorFromMemory(SecurityUser user, String module, String action) {
-        if (user.getScopeConfigs() == null) return null;
-        for (ScopeConfig c : user.getScopeConfigs()) {
-            if (module.equals(c.getModule()) && action.equals(c.getAction())) {
-                return "ORG".equalsIgnoreCase(c.getAnchor()) ? ScopeRequest.AnchorType.ORG : ScopeRequest.AnchorType.OWNER;
-            }
-        }
-        return null;
+    private static ScopeRequest.AnchorType anchorOfRow(String anchor) {
+        return "ORG".equalsIgnoreCase(anchor) ? ScopeRequest.AnchorType.ORG : ScopeRequest.AnchorType.OWNER;
     }
 
+    /**
+     * 锚点读取与档位读取同口径（PERM-SCOPE-DELTA-20261202，UI 端到端实测补）：首条命中的主体类型决定口径
+     * （USER&gt;POSITION&gt;ROLE，即 loadScopeConfigs 的装载序），同主体内精确行优先，没有精确行就取
+     * 「默认范围行」（模块通配+动作通配）的锚点。此前只认精确行——管理员在默认范围行选了"按客户归属组织"，
+     * 没单独配置的权限码却仍按负责人解析（档位跟默认行走、锚点不跟，配的和看的不一样）。
+     */
+    private ScopeRequest.AnchorType anchorFromMemory(SecurityUser user, String module, String action) {
+        if (user.getScopeConfigs() == null) return null;
+        String seenType = null;
+        ScopeRequest.AnchorType wildcard = null;
+        for (ScopeConfig c : user.getScopeConfigs()) {
+            if (!scopeConfigMatches(c, module, action)) continue;
+            String type = c.getAssigneeType() != null ? c.getAssigneeType() : ScopeConfig.ASSIGNEE_ROLE;
+            if (seenType == null) seenType = type;
+            if (!seenType.equals(type)) continue;
+            if (isExactScopeConfig(c, module, action)) return anchorOfRow(c.getAnchor());
+            if (wildcard == null) wildcard = anchorOfRow(c.getAnchor());
+        }
+        return wildcard;
+    }
+
+    /** 库读兜底：精确行优先，没有则取默认范围行（模块通配+动作通配），与 anchorFromMemory 同口径 */
     private ScopeRequest.AnchorType anchorFromRole(String roleCode, String module, String action) {
         AnchorCacheEntry hit = anchorCache.get(roleCode + ":" + module + ":" + action);
         if (hit != null && !hit.expired()) return hit.anchor();
@@ -360,8 +382,12 @@ public class RolePermScopeService {
             List<String> rows = jdbc.queryForList(
                     "SELECT anchor FROM role_perm_scope WHERE role_code=? AND module=? AND action=? ORDER BY id ASC LIMIT 1",
                     String.class, roleCode, module, action);
-            ScopeRequest.AnchorType a = rows.isEmpty() ? ScopeRequest.AnchorType.OWNER
-                    : "ORG".equalsIgnoreCase(rows.get(0)) ? ScopeRequest.AnchorType.ORG : ScopeRequest.AnchorType.OWNER;
+            if (rows.isEmpty()) {
+                rows = jdbc.queryForList(
+                        "SELECT anchor FROM role_perm_scope WHERE role_code=? AND module='*' AND action='*' ORDER BY id ASC LIMIT 1",
+                        String.class, roleCode);
+            }
+            ScopeRequest.AnchorType a = rows.isEmpty() ? ScopeRequest.AnchorType.OWNER : anchorOfRow(rows.get(0));
             anchorCache.put(roleCode + ":" + module + ":" + action, new AnchorCacheEntry(a, System.currentTimeMillis() + CACHE_TTL_MS));
             return a;
         } catch (Exception e) {

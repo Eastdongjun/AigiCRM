@@ -112,6 +112,11 @@
                   <el-option value="ORG" label="按客户归属组织" />
                 </el-select>
                 <span v-else class="psm-anchor-fixed">按负责人</span>
+                <!-- 自己没单独配置: 档位与锚点都跟随上方"默认范围"行(在这里改选会写成这一行自己的配置) -->
+                <el-tooltip v-if="inheritsDefault(item)"
+                            content="这一行没有单独配置，档位和锚点都跟随上方的「默认范围」；在这里改选会写成这一行自己的配置" placement="top">
+                  <span class="psm-inherit">随默认</span>
+                </el-tooltip>
                 <el-tooltip v-if="anchorOptional(scopeOf(item)) && anchorOf(item) === 'ORG'"
                             content="按客户记录上的归属组织过滤（客户归属组织与负责人所在组织不一致时结果会不同）" placement="top">
                   <span class="psm-rec">组织</span>
@@ -319,16 +324,9 @@ const defaultTier = computed(() => {
   const tiers = userStore.scopeTiers || []
   return tiers.length ? tiers[tiers.length - 1].value : ''
 })
-const scopeOf = (item) => scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.scope || defaultTier.value
-// 【PERM-SCOPE-DELTA-20261202】默认锚点=按负责人(Owner 拍板: "对谁的数据"默认按人; 按客户归属组织为可选项)。
-// 以人为锚的档位(仅本人/直接下级/下级链)锚点恒 OWNER, 后端同样强制, 界面不再提供选择。
-const DEFAULT_ANCHOR = 'OWNER'
-const anchorOf = (item) => {
-  if (!anchorOptional(scopeOf(item))) return DEFAULT_ANCHOR
-  return scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]?.anchor || DEFAULT_ANCHOR
-}
 
-// ---- 角色默认范围(role_perm_scope 的 */* 行): 未单独配置的权限码都按它 ----
+// ---- 角色默认范围(role_perm_scope 的"模块通配+动作通配"行): 未单独配置的权限码都按它 ----
+const DEFAULT_ANCHOR = 'OWNER'
 const DEFAULT_ENTRY_KEY = '*:*'
 const defaultEntry = computed(() => scopeMap.value[assigneeScopeKey.value]?.[DEFAULT_ENTRY_KEY])
 /** 角色的旧默认(sys_role.data_scope, 只读兼容); 没有时用后端兜底档位 */
@@ -337,6 +335,20 @@ const defaultScopeOf = () => defaultEntry.value?.scope || roleDefaultTier.value
 const defaultAnchorOf = () => {
   if (!anchorOptional(defaultScopeOf())) return DEFAULT_ANCHOR
   return defaultEntry.value?.anchor || DEFAULT_ANCHOR
+}
+
+// 某权限码自己的一行(没单独配置时为 undefined → 跟随默认范围行)
+const ownEntryOf = (item) => scopeMap.value[assigneeScopeKey.value]?.[scopeKeyOf(item.permission)]
+/** 这一行是否"随默认": 自己没配、而默认范围行设了明确的一档——界面标出来, 免得把继承来的当成这一行单独配的 */
+const inheritsDefault = (item) => !ownEntryOf(item) && !!defaultEntry.value
+// 行上显示的档位/锚点 = 自己的一行, 没有则跟随默认范围行(与后端解析同口径: 精确行优先 → 默认范围行 → 角色旧默认/兜底档)
+// 【UI 端到端实测补】此前没单独配置的行恒显示兜底档位"仅本人", 而实际生效的是默认范围行的档位——配的和看的不一样
+const scopeOf = (item) => ownEntryOf(item)?.scope || defaultScopeOf()
+// 【PERM-SCOPE-DELTA-20261202】默认锚点=按负责人(Owner 拍板: "对谁的数据"默认按人; 按客户归属组织为可选项)。
+// 以人为锚的档位(仅本人/直接下级/下级链)锚点恒 OWNER, 后端同样强制, 界面不再提供选择。
+const anchorOf = (item) => {
+  if (!anchorOptional(scopeOf(item))) return DEFAULT_ANCHOR
+  return ownEntryOf(item)?.anchor || defaultAnchorOf()
 }
 
 const canEditScope = computed(() => userStore.hasPermission('system:scope:grant'))
@@ -634,7 +646,10 @@ onMounted(loadAll)
 .psm-default-name { font-size: 13.5px; font-weight: 600; color: #303133; }
 .psm-default-desc { font-size: 12px; color: var(--el-color-info); }
 .psm-default-inherit { font-size: 12px; color: var(--el-color-info); }
+/* 默认范围行的两个下拉不许被后面的"角色旧默认"说明挤窄(否则"按负责人"被截成"按负责…") */
+.psm-default-row .psm-scope, .psm-default-row .psm-anchor, .psm-default-row .psm-anchor-fixed { flex-shrink: 0; }
 .psm-anchor-fixed { width: 100px; display: inline-flex; align-items: center; font-size: 12px; color: #a8abb2; }
+.psm-inherit { font-size: 11px; color: var(--el-color-info); border: 1px dashed var(--el-border-color); border-radius: 4px; padding: 0 4px; line-height: 16px; cursor: help; }
 .psm-rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .psm-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; }
 .psm-row:hover { background: #f7f8fa; }

@@ -210,6 +210,25 @@ describe('user store 数据范围元数据（后端单一源）', () => {
     expect(useUserStore().scopeModelOf('anything', 'x')).toBe('tier')
   })
 
+  it('非档位模块(公海/激励/文件)显示模型短标签而不是档位名; 走档位的模块显示后端翻译的档位', async () => {
+    const store = await loaded()
+    // PAYLOAD 没下发短标签 → 用模型长说明
+    expect(store.moduleScopeLabel('sea')).toBe('按公海池名单')
+    expect(store.moduleScopeLabel('customer')).toBe('本大区')
+    store.scopeModelShortLabels = { pool: '按公海池名单', grant: '按激励专项授权', folder: '按文件夹权限' }
+    expect(store.moduleScopeLabel('sea')).toBe('按公海池名单')
+    expect(store.moduleScopeLabel('incentive')).toBe('按激励专项授权')
+    expect(store.moduleScopeLabel('file')).toBe('按文件夹权限')
+    expect(store.scopeModelHintOf('sea')).toBe('按公海池名单')
+    expect(store.scopeModelHintOf('customer')).toBe('')
+    // 旧后端没下发模型清单: 一律按档位文案
+    getUserInfo.mockResolvedValue({ data: {
+      userId: 1, permissions: [], menus: [], dataScope: 'self', moduleScopes: { sea: 'all' }, moduleScopeLabels: { sea: '全公司（本集团）' },
+    } })
+    await store.fetchUserInfo(true)
+    expect(store.moduleScopeLabel('sea')).toBe('全公司（本集团）')
+  })
+
   it('旧后端未下发元数据: 范围回退角色级 dataScope, 再回退后端兜底档位; 标签回原码', async () => {
     getUserInfo.mockResolvedValue({ data: {
       userId: 1, username: 'u', roles: [], permissions: [], menus: [], dataScope: 'team',

@@ -34,6 +34,8 @@ export const useUserStore = defineStore('user', {
     scopeDefault: '',
     scopeModels: /** @type {Record<string, string>} */ ({}),
     scopeModelLabels: /** @type {Record<string, string>} */ ({}),
+    /** 非 11 档模型的短标签(按公海池名单/按激励专项授权/按文件夹权限): "我的数据范围"一行文字用 */
+    scopeModelShortLabels: /** @type {Record<string, string>} */ ({}),
     /** 文件授权可选的相对范围(value/label/description/unlimited; 文件域=经典 4 档+不限), 文件权限面板下拉用 */
     /** @type {Array<{ value: string, label: string, description?: string, unlimited: boolean }>} */
     fileRelativeLevels: [],
@@ -106,6 +108,7 @@ export const useUserStore = defineStore('user', {
       this.scopeDefault = data.scopeDefault || ''
       this.scopeModels = data.scopeModels || {}
       this.scopeModelLabels = data.scopeModelLabels || {}
+      this.scopeModelShortLabels = data.scopeModelShortLabels || {}
       this.fileRelativeLevels = Array.isArray(data.fileRelativeLevels) ? data.fileRelativeLevels : []
       this.permissions = new Set(data.permissions)
       // 【P4.3】以服务端版本号为准，但只前进不后退（并发旧响应不回滚新权限）。
@@ -176,9 +179,18 @@ export const useUserStore = defineStore('user', {
     moduleScope(module) {
       return this.moduleScopes?.[module] || this.dataScope || this.scopeDefault || ''
     },
-    /** 某模块当前生效范围的中文档位: 优先后端翻译(含兼容档), 其次清单匹配, 最后原码 */
+    /** 某模块当前生效范围的中文: 走档位的模块=后端翻译的中文档位; 公海/激励/文件=模型短标签(旧后端没下发短标签时用长说明) */
     moduleScopeLabel(module) {
+      const model = this.scopeModelOf(module)
+      if (model !== 'tier') {
+        return this.scopeModelShortLabels?.[model] || this.scopeModelLabels?.[model] || this.moduleScopeLabels?.[module] || ''
+      }
       return this.moduleScopeLabels?.[module] || this.scopeLabelOf(this.moduleScope(module))
+    },
+    /** 非档位模型的完整说明(放 tooltip); 走档位的模块返回空 */
+    scopeModelHintOf(module) {
+      const model = this.scopeModelOf(module)
+      return model === 'tier' ? '' : (this.scopeModelLabels?.[model] || '')
     },
     /** 某模块的中文名; 未下发回模块码 */
     scopeModuleLabel(module) {

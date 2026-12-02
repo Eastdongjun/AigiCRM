@@ -93,6 +93,11 @@ class AuthServiceUserInfoScopeTest {
         assertEquals("本大区", r.getModuleScopeLabels().get("customer"), "中文档位由后端翻译");
         assertEquals("仅本人", r.getModuleScopeLabels().get("reminder"));
         assertEquals("本大区", r.getModuleScopeLabels().get("statistics"), "统计看板跟随客户查看");
+        // 非档位模块不显示档位名(默认范围行的档位会按通配落到这些槽上), 显示"范围在哪配"的短标签
+        assertEquals("按公海池名单", r.getModuleScopeLabels().get("sea"));
+        assertEquals("按激励专项授权", r.getModuleScopeLabels().get("incentive"));
+        assertEquals("按文件夹权限", r.getModuleScopeLabels().get("file"));
+        assertEquals(ModuleScopeModels.shortLabels(), r.getScopeModelShortLabels());
         // 角色级字段仍保留(兼容), 但不再是界面口径
         assertEquals("region", r.getDataScope());
 

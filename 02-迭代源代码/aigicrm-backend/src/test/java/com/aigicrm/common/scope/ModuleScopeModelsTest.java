@@ -125,6 +125,24 @@ class ModuleScopeModelsTest {
         Map<String, String> labels = ModuleScopeModels.labels();
         assertEquals(java.util.Set.of(ModuleScopeModels.POOL, ModuleScopeModels.GRANT, ModuleScopeModels.FOLDER), labels.keySet());
         for (String l : labels.values()) assertFalse(l.isBlank());
+        // 短标签与长说明同键, 且都是短句(给"我的数据范围"一行文字用)
+        assertEquals(labels.keySet(), ModuleScopeModels.shortLabels().keySet());
+        for (Map.Entry<String, String> e : ModuleScopeModels.shortLabels().entrySet()) {
+            assertTrue(e.getValue().length() <= 8, "短标签要短: " + e.getValue());
+            assertTrue(labels.get(e.getKey()).startsWith(e.getValue()), "短标签应是长说明的开头: " + e.getKey());
+        }
+    }
+
+    /** 展示文案: 走档位的模块用中文档位; 公海/激励/文件用模型短标签(默认范围行的档位会按通配落到这些槽上, 不能当档位显示) */
+    @Test
+    void displayLabel_usesModelShortLabelForNonTierModules() {
+        assertEquals("本大区及以下", ModuleScopeModels.displayLabel("customer", "view", "本大区及以下"));
+        assertEquals("仅本人", ModuleScopeModels.displayLabel("customer", "finance_edit", "仅本人"));
+        assertEquals("按公海池名单", ModuleScopeModels.displayLabel("sea", "view", "本大区及以下"));
+        assertEquals("按激励专项授权", ModuleScopeModels.displayLabel("incentive", "view", "仅本人"));
+        assertEquals("按文件夹权限", ModuleScopeModels.displayLabel("file", "view", "仅本人"));
+        assertEquals("本部门", ModuleScopeModels.displayLabel("incentive", "stats_view", "本部门"), "独立档位槽仍是档位");
+        assertEquals("本部门", ModuleScopeModels.displayLabel("whatever", "x", "本部门"), "未登记模型按档位");
     }
 
     /** 文件域相对范围 = 经典 4 档 + 不限(首项), 解析与 11 档共用同一解析器, 所以文案直接取枚举标签 */

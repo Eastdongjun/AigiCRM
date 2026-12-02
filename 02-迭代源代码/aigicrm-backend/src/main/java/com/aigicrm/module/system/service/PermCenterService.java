@@ -122,6 +122,7 @@ public class PermCenterService {
         userInfo.put("scopeModuleLabels", com.aigicrm.common.scope.ModuleScopeModels.moduleLabels());
         userInfo.put("scopeModels", com.aigicrm.common.scope.ModuleScopeModels.asMap());
         userInfo.put("scopeModelLabels", com.aigicrm.common.scope.ModuleScopeModels.labels());
+        userInfo.put("scopeModelShortLabels", com.aigicrm.common.scope.ModuleScopeModels.shortLabels());
         userInfo.put("scopeTiers", com.aigicrm.common.scope.ModuleScopeModels.tiers());
         userInfo.put("scopeDefault", com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
         userInfo.put("admin", target.hasRole("admin"));
@@ -132,9 +133,11 @@ public class PermCenterService {
         return code == null ? null : com.aigicrm.common.enums.DataScopeType.fromCode(code).getLabel();
     }
 
+    /** 模块 → 展示文案: 走档位的模块=中文档位; 公海/激励/文件=模型短标签(与 /auth/info 同口径) */
     private static Map<String, String> labelMapOf(Map<String, String> scopesByModule) {
         Map<String, String> out = new LinkedHashMap<>();
-        scopesByModule.forEach((module, code) -> out.put(module, labelOf(code)));
+        scopesByModule.forEach((module, code) -> out.put(module,
+                com.aigicrm.common.scope.ModuleScopeModels.displayLabel(module, "view", labelOf(code))));
         return out;
     }
 
@@ -154,11 +157,23 @@ public class PermCenterService {
         row.put("action", action);
         row.put("label", t[2]);
         List<String> effective = rolePermScopeService.effectiveScopes(target, module, action);
-        row.put("scope", effective == null || effective.isEmpty() ? "默认" : String.join(",", effective));
+        String tierLabel = effective == null || effective.isEmpty() ? "默认"
+                : effective.stream().map(PermCenterService::labelOf).distinct().collect(java.util.stream.Collectors.joining("、"));
+        String model = com.aigicrm.common.scope.ModuleScopeModels.modelOf(module, action);
+        row.put("scopeModel", model);
+        if (!com.aigicrm.common.scope.ModuleScopeModels.TIER.equals(model)) {
+            // 公海(池名单)这类非档位模型: 档位名/锚点/可见人数对它没有意义, 显示"范围在哪配"的短标签, 其余留空让前端画"—"
+            // (默认范围行的档位会按通配落到这些槽上, 把它当档位显示会误导——UI 端到端实测补)
+            row.put("scope", model);
+            row.put("scopeLabel", com.aigicrm.common.scope.ModuleScopeModels.displayLabel(module, action, tierLabel));
+            row.put("anchor", null);
+            row.put("visibleUserCount", null);
+            row.put("visibleDeptCount", null);
+            return row;
+        }
         // 【PERM-SCOPE-DELTA-20261202】中文档位(多码并集逐个翻译), 管理员核对不用再查枚举
-        row.put("scopeLabel", effective == null || effective.isEmpty() ? "默认"
-                : effective.stream().map(PermCenterService::labelOf).distinct().collect(java.util.stream.Collectors.joining("、")));
-        row.put("scopeModel", com.aigicrm.common.scope.ModuleScopeModels.modelOf(module, action));
+        row.put("scope", effective == null || effective.isEmpty() ? "默认" : String.join(",", effective));
+        row.put("scopeLabel", tierLabel);
         ScopeRequest.AnchorType anchor = rolePermScopeService.anchorOf(target, module, action);
         row.put("anchor", anchor.name());
         ScopeRequest req = ScopeRequest.builder().user(target).module(module).action(action).anchor(anchor).build();

@@ -306,13 +306,16 @@ public class AuthService {
             // 解析不出范围码时按兜底档位下发, 不给双端留 null(文案与码都不缺)
             String effective = code != null ? code : com.aigicrm.common.scope.ModuleScopeModels.defaultTier();
             moduleScopes.put(m, effective);
-            moduleScopeLabels.put(m, com.aigicrm.common.enums.DataScopeType.fromCode(effective).getLabel());
+            // 展示文案: 走档位的模块=中文档位; 公海/激励/文件=模型短标签(不是档位名)
+            moduleScopeLabels.put(m, com.aigicrm.common.scope.ModuleScopeModels.displayLabel(m, "view",
+                    com.aigicrm.common.enums.DataScopeType.fromCode(effective).getLabel()));
         });
         response.setModuleScopeLabels(moduleScopeLabels);
         response.setScopeModuleLabels(com.aigicrm.common.scope.ModuleScopeModels.moduleLabels());
         response.setScopeTiers(com.aigicrm.common.scope.ModuleScopeModels.tiers());
         response.setScopeModels(com.aigicrm.common.scope.ModuleScopeModels.asMap());
         response.setScopeModelLabels(com.aigicrm.common.scope.ModuleScopeModels.labels());
+        response.setScopeModelShortLabels(com.aigicrm.common.scope.ModuleScopeModels.shortLabels());
         response.setScopeDefault(com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
         response.setFileRelativeLevels(com.aigicrm.common.scope.ModuleScopeModels.fileRelativeLevelOptions());
         response.setMenus(menuTree);

@@ -197,7 +197,7 @@
           <div class="profile-rows">
             <div v-for="module in scopeModules" :key="module" class="profile-row">
               <span class="pl">{{ userStore.scopeModuleLabel(module) }}</span>
-              <span class="pv profile-scope">{{ scopeRowText(module) }}</span>
+              <span class="pv profile-scope" :title="userStore.scopeModelHintOf(module)">{{ scopeRowText(module) }}</span>
             </div>
           </div>
         </div>
@@ -344,13 +344,10 @@ const toggleCollapse = () => {
 // 个人信息
 const showProfile = ref(false)
 
-// 【PERM-SCOPE-DELTA-20261202】个人信息里的数据范围: 模块清单/档位文案/模型说明全部取后端下发的元数据, PC 不写档位码与文案
+// 【PERM-SCOPE-DELTA-20261202】个人信息里的数据范围: 文案统一经 store.moduleScopeLabel(走档位的模块=后端翻译的中文档位,
+// 公海/激励/文件=模型短标签), 非档位模型的完整说明放 title; PC 不写档位码与文案
 const scopeModules = computed(() => Object.keys(userStore.moduleScopeLabels || {}))
-const scopeRowText = (module) => {
-  const label = userStore.moduleScopeLabel(module)
-  if (label && userStore.scopeModelOf(module) === 'tier') return label
-  return userStore.scopeModelLabels?.[userStore.scopeModelOf(module)] || label || '—'
-}
+const scopeRowText = (module) => userStore.moduleScopeLabel(module) || '—'
 
 // 修改密码
 const showPassword = ref(false)

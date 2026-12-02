@@ -48,6 +48,7 @@ public class PermCenterController {
         out.put("tiers", com.aigicrm.common.scope.ModuleScopeModels.tiers());
         out.put("models", com.aigicrm.common.scope.ModuleScopeModels.asMap());
         out.put("modelLabels", com.aigicrm.common.scope.ModuleScopeModels.labels());
+        out.put("modelShortLabels", com.aigicrm.common.scope.ModuleScopeModels.shortLabels());
         out.put("default", com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
         out.put("fileRelativeLevels", com.aigicrm.common.scope.ModuleScopeModels.fileRelativeLevelOptions());
         return Result.ok(out);

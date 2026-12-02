@@ -5,11 +5,12 @@
 const { SCOPE_TIERS } = require('../generated/scope-tiers')
 const { dataScopeLabel } = require('./label-maps')
 
-// 某模块的范围文案: 走档位的模块显示中文档位; 公海(池名单)/激励(专项授权)/文件(文件夹权限)显示"范围在哪配"
+// 某模块的范围文案: 走档位的模块显示中文档位; 公海(池名单)/激励(专项授权)/文件(文件夹权限)显示模型短标签(长说明只在有地方放时用)
 function scopeTextOf(user, module) {
   const u = user || {}
-  const models = u.scopeModels || {}
-  const model = models[module] || 'tier'
+  const model = u.scopeModels?.[module] || 'tier'
+  const short = u.scopeModelShortLabels?.[model]
+  if (model !== 'tier' && short) return short
   const label = (u.moduleScopeLabels && u.moduleScopeLabels[module])
     || dataScopeLabel((u.moduleScopes && u.moduleScopes[module]))
   if (model === 'tier') return label

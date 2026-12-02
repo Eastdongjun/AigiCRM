@@ -44,6 +44,8 @@ public final class ModuleScopeModels {
     private static final Map<String, String> MODEL_OF_MODULE = new LinkedHashMap<>();
     private static final Map<String, String> MODEL_OF_SLOT = new LinkedHashMap<>();
     private static final Map<String, String> LABEL_OF_MODEL = new LinkedHashMap<>();
+    /** 非 11 档模型的短标签（"我的数据范围"一行文字用；长说明在 LABEL_OF_MODEL） */
+    private static final Map<String, String> SHORT_LABEL_OF_MODEL = new LinkedHashMap<>();
     /** 模块的中文名（"我的数据范围"按模块展示用，三端同源） */
     private static final Map<String, String> LABEL_OF_MODULE = new LinkedHashMap<>();
 
@@ -100,6 +102,11 @@ public final class ModuleScopeModels {
         LABEL_OF_MODEL.put(POOL, "按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）");
         LABEL_OF_MODEL.put(GRANT, "按激励专项授权（在「激励授权」面板按人配置）");
         LABEL_OF_MODEL.put(FOLDER, "按文件夹权限（在「文件夹权限」面板按文件夹配置）");
+
+        // 短标签: 给"我的数据范围"那种只有一行文字的地方用(长说明放 tooltip); 与 LABEL_OF_MODEL 同键
+        SHORT_LABEL_OF_MODEL.put(POOL, "按公海池名单");
+        SHORT_LABEL_OF_MODEL.put(GRANT, "按激励专项授权");
+        SHORT_LABEL_OF_MODEL.put(FOLDER, "按文件夹权限");
     }
 
     private ModuleScopeModels() {
@@ -156,6 +163,22 @@ public final class ModuleScopeModels {
     /** 模型 → 给管理员看的说明（非 11 档模型才有） */
     public static Map<String, String> labels() {
         return new LinkedHashMap<>(LABEL_OF_MODEL);
+    }
+
+    /** 模型 → 短标签（非 11 档模型才有，与 labels() 同键）；公海/激励/文件在"我的数据范围"里显示它而不是一个档位名 */
+    public static Map<String, String> shortLabels() {
+        return new LinkedHashMap<>(SHORT_LABEL_OF_MODEL);
+    }
+
+    /**
+     * 某模块范围的一句话文案：走 11 档的模块用后端翻译的中文档位；公海/激励/文件这类非档位模型用模型短标签
+     * （给它们显示"本大区及以下"是把默认范围行的档位硬套上去，会误导——UI 端到端实测补）。
+     */
+    public static String displayLabel(String module, String action, String tierLabel) {
+        String model = modelOf(module, action);
+        if (TIER.equals(model)) return tierLabel;
+        String shortLabel = SHORT_LABEL_OF_MODEL.get(model);
+        return shortLabel != null ? shortLabel : tierLabel;
     }
 
     /** 11 档清单（声明序即宽松度降序），供权限中心下拉与双端文案使用；orgSelectable=该档位要勾选组织(自定义组织) */
