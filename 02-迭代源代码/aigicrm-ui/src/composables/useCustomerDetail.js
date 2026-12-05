@@ -201,6 +201,8 @@ export function useCustomerDetail() {
     loading.value = false
   }
   const loadDicts = async () => {
+    // 【BUG-20261205-032】激励类别树接口要 incentive:view: 无权限不发请求(与激励学分/激励记录同口径), 否则每次打开客户详情都弹红色「权限不足」
+    if (!canViewIncentive.value) return
     try { const res = await getCategoryTree(); catMap.value = (res.data||[]).reduce((m,c)=>{ m[c.id]=c; (c.children||[]).forEach(s=>m[s.id]=s); return m },{}) } catch(e) {}
   }
   const loadUsers = async () => { try { allUsers.value = (await getSimpleUserList()).data||[] } catch(e) {} }

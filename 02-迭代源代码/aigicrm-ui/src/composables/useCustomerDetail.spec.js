@@ -36,7 +36,7 @@ import { useCustomerDetail } from './useCustomerDetail'
 import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
 import { getCustomer, getCustomerLogs, getIndicator, getShares, saveIndicator } from '@/api/customer'
-import { getScoreByCustomer } from '@/api/incentive'
+import { getScoreByCustomer, getCategoryTree } from '@/api/incentive'
 import { submitApproval } from '@/api/approval'
 
 describe('useCustomerDetail 激励Tab文件能力', () => {
@@ -83,6 +83,25 @@ describe('useCustomerDetail 激励Tab文件能力', () => {
   it('previewIncentiveFile 无 id no-op', async () => {
     await detail.previewIncentiveFile({ id: null, label: 'x.mp4' })
     expect(detail.filePreviewVisible.value).toBe(false)
+  })
+
+  // 【BUG-20261205-032】没有 incentive:view 的角色打开客户详情，不应请求激励类别树(该接口要这个码；
+  // 10-27 的门控补了激励学分与激励记录两处，漏了这一处 → 每次打开详情都弹红色「权限不足」)
+  it('loadDicts 无 incentive:view 时不请求激励类别树', async () => {
+    useUserStore().permissions = new Set(['finance:view', 'contact:view'])
+    await detail.loadDicts()
+    expect(getCategoryTree).not.toHaveBeenCalled()
+  })
+
+  it('loadDicts 有 incentive:view 时照常请求并建立类别映射', async () => {
+    const categoryTree = /** @type {import('vitest').Mock} */ (getCategoryTree)
+    categoryTree.mockResolvedValue({ data: [
+      { id: 1, categoryName: '产品试点', parentId: 0, categoryCode: 'trial', children: [{ id: 11, categoryName: 'A 类', parentId: 1 }] },
+    ] })
+    await detail.loadDicts()
+    expect(categoryTree).toHaveBeenCalledTimes(1)
+    expect(detail.getMainCategory({ categoryId: 11 })).toBe('产品试点')
+    expect(detail.getSubCategory({ categoryId: 11 })).toBe('A 类')
   })
 
   it('核心指标保存失败时显示后端错误', async () => {
