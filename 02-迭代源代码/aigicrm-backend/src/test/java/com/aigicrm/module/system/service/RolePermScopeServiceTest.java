@@ -239,6 +239,81 @@ class RolePermScopeServiceTest {
         org.mockito.Mockito.verifyNoInteractions(jdbc);
     }
 
+    // ===== 【BUG-20261205-035】清空 / 删除 / 改名范围配置后，权限失效必须在提交后真的执行 =====
+
+    /** 真实的 PermissionCacheService（Redis 与组织同步给桩）：版本号递增只发生在它注册的 afterCommit 回调里 */
+    @SuppressWarnings("unchecked")
+    private static com.aigicrm.security.PermissionCacheService realCacheService(
+            com.aigicrm.common.auth.PermEpochService epochService) {
+        org.springframework.beans.factory.ObjectProvider<com.aigicrm.common.auth.PermEpochService> epochProvider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(epochProvider.getIfAvailable()).thenReturn(epochService);
+        return new com.aigicrm.security.PermissionCacheService(
+                mock(org.springframework.data.redis.core.RedisTemplate.class),
+                mock(com.aigicrm.module.system.mapper.SysRoleMapper.class),
+                mock(com.aigicrm.module.system.mapper.SysUserPositionMapper.class),
+                epochProvider,
+                mock(org.springframework.beans.factory.ObjectProvider.class));
+    }
+
+    /** 模拟 Spring 提交：只触发「这一刻已注册」的回调快照，回调里新注册的不会再执行（真实容器的语义）；清理由调用方的 finally 做 */
+    private static void commitNow() {
+        for (org.springframework.transaction.support.TransactionSynchronization s
+                : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+            s.afterCommit();
+        }
+    }
+
+    private void assertPermEpochBumpsAfterCommit(java.util.function.Consumer<RolePermScopeService> write) {
+        com.aigicrm.common.auth.PermEpochService epochService = mock(com.aigicrm.common.auth.PermEpochService.class);
+        RolePermScopeService svc = new RolePermScopeService(mock(JdbcTemplate.class), realCacheService(epochService),
+                mock(com.aigicrm.module.system.mapper.SysRuleVersionMapper.class),
+                mock(com.aigicrm.common.auth.PermActionRegistry.class));
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            write.accept(svc);
+            // 事务内不提前失效：提交前清缓存会被并发请求用旧数据重建
+            verify(epochService, org.mockito.Mockito.never()).markChanged();
+            commitNow();
+            // 提交后版本号必须递增：双端据此刷新范围显示（此前三处写法在回调里二次注册，这一步永远不发生）
+            verify(epochService).markChanged();
+        } finally {
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+    }
+
+    /** 恢复默认范围（空列表保存）：提交后权限版本号必须递增 */
+    @Test
+    void clearScopes_bumpsPermEpochAfterCommit() {
+        assertPermEpochBumpsAfterCommit(svc -> svc.updateScopes(
+                com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, "sales", List.of()));
+    }
+
+    /** 角色删除 / 重置时清掉全部范围配置：提交后权限版本号必须递增 */
+    @Test
+    void deleteRoleScopes_bumpsPermEpochAfterCommit() {
+        assertPermEpochBumpsAfterCommit(svc -> svc.deleteRoleScopes("sales"));
+    }
+
+    /** 角色码改名迁移范围配置：提交后权限版本号必须递增 */
+    @Test
+    void renameRoleCode_bumpsPermEpochAfterCommit() {
+        assertPermEpochBumpsAfterCommit(svc -> svc.renameRoleCode("old_code", "new_code"));
+    }
+
+    /** 没有事务时（同步未激活）清空范围：失效立即执行，不必等提交 */
+    @Test
+    void clearScopes_withoutTransaction_evictsImmediately() {
+        com.aigicrm.common.auth.PermEpochService epochService = mock(com.aigicrm.common.auth.PermEpochService.class);
+        RolePermScopeService svc = new RolePermScopeService(mock(JdbcTemplate.class), realCacheService(epochService),
+                mock(com.aigicrm.module.system.mapper.SysRuleVersionMapper.class),
+                mock(com.aigicrm.common.auth.PermActionRegistry.class));
+        svc.updateScopes(com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, "sales", List.of());
+        verify(epochService).markChanged();
+    }
+
     // ===== 【PERM-SCOPE-DELTA-20261202】Q2 以人为锚档位恒 OWNER / Q3 三个新档位 / 角色默认范围行 =====
 
     private RolePermScopeService svc(JdbcTemplate jdbc) {

@@ -482,7 +482,10 @@ public class RolePermScopeService {
             dualDeleteGrants(assigneeType, assigneeKey);
         }
         invalidate(assigneeKey);
-        com.aigicrm.common.tx.AfterCommit.run(permissionCacheService::evictAll);
+        // 【BUG-20261205-035】事务内直接调 evictAll：它自己会在事务内注册到 afterCommit 再执行（与 updateScopes 非空分支一致）。
+        // 不要再套一层 AfterCommit.run：回调里 isSynchronizationActive 仍为 true，evictAll 二次注册的 afterCommit 永远不会执行，
+        // 权限缓存不清、版本号不递增、已登录的 PC/小程序收不到刷新（与 SysRoleService 11-30 的同类修复同理）。
+        permissionCacheService.evictAll();
         // 【2026-08-14 缓存自愈】版本递增兜底：evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈
         bumpAllPermVersions();
     }
@@ -721,7 +724,8 @@ public class RolePermScopeService {
         jdbc.update("DELETE FROM role_perm_scope WHERE assignee_type='ROLE' AND assignee_key=?", roleCode);
         dualDeleteGrants("ROLE", roleCode); // 【WP8 双写】
         invalidate(roleCode);
-        com.aigicrm.common.tx.AfterCommit.run(permissionCacheService::evictAll);
+        // 【BUG-20261205-035】同 clearScopes：事务内直接调，不套 AfterCommit.run
+        permissionCacheService.evictAll();
         // 【2026-08-14 缓存自愈】版本递增兜底：evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈
         bumpAllPermVersions();
     }
@@ -804,7 +808,8 @@ public class RolePermScopeService {
         }
         invalidate(oldCode);
         invalidate(newCode);
-        com.aigicrm.common.tx.AfterCommit.run(permissionCacheService::evictAll);
+        // 【BUG-20261205-035】同 clearScopes：事务内直接调，不套 AfterCommit.run
+        permissionCacheService.evictAll();
         // 【2026-08-14 缓存自愈】版本递增兜底：evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈
         bumpAllPermVersions();
     }
