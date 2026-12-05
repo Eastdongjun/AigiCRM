@@ -739,6 +739,8 @@ local_contracts() {
   #   “没有被任何 chunk 静态 import”来认, 不看文件名顺序; 主线程/worker 任一份丢失、只有动态 import、缺 chunk 都必须红。
   #   隔离夹具(临时目录里几个 chunk 文件), 不需要构建。
   run bash "$ROOT/scripts/test-verify-webview-kernel-compat.sh"
+  # 【全系统测试矩阵·14 2026-12-05】公海捞取矩阵脚本(verify-sea-claim-matrix.sh)的安全闸门行为测试: 地址闸门/写开关/
+  #   run 前置 拦得住, 脚本自带的离线负例自证全绿, 且断言或闸门被改坏时自证变红(证明自证不是空转)。不联网、不连库。
   run bash "$ROOT/scripts/test-sea-claim-matrix-safety.sh"
   # 【2026-12-01】verify-perm-matrix.sh 解析失败守卫的行为测试: 原写法 [ "$GOT" = "PARSE_ERR:"* ] 在 POSIX [ ] 里
   #   * 是字面量、分支永不触发(shellcheck SC2081), 解析失败被报成"集合不一致"。抽出 parse_failed 函数验正反例,
