@@ -341,8 +341,9 @@ expect_in "SC-08 非审批人(B)操作: 统一文案拒绝" "资源不存在或�
 # ---- SC-09 节点转交 ----
 R=$(act "$T_A" "/api/approval/$AP1/nodes/$NODE1/transfer" "{\"newApproverId\":$ID_P}" PUT)
 expect_eq "SC-09 非管理员转交: 业务码 403" "403" "$(code_of "$R")"
+# 这里必须重新读库: 断言若拿 SC-05 时的旧值比自己, 被拒的转交其实改了节点也发现不了
 if [ -n "$CFG_APPROVER" ]; then
-  expect_in "SC-09 被拒的转交不改节点" "$NODE1:$CFG_APPROVER:pending" "$NS "
+  expect_in "SC-09 被拒的转交不改节点" "$NODE1:$CFG_APPROVER:pending" "$(node_of "$AP1") "
 fi
 R=$(act "$T_ADM" "/api/approval/$AP1/nodes/$NODE1/transfer" "{\"newApproverId\":$ID_P}" PUT)
 expect_ok "SC-09 管理员转交给临时审批人: 200" "$R"
