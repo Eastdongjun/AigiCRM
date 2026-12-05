@@ -319,7 +319,9 @@ fi
 ind_file="$(ls "$MIG_DIR" | grep -E '__industry_dict_seed\.sql$' | sort -t. -k2,2n -k3,3n -k4,4n | tail -1)"
 labels=""
 if [ -n "$ind_file" ]; then
-  labels="$(sed -n '/JOIN (/,/) v/p' "$MIG_DIR/$ind_file" | sed -n "s/.*SELECT '\([^']*\)'.*/\1/p" | grep -v '^$' | sort -u)"
+  # 【BUG-20261205-036】去重按字节比(LC_ALL=C): macOS 自带 sort 在 LC_ALL=en_US.UTF-8 下会把不同的中文标签 fold 成
+  # 同一个(10 个标签只剩 4 个), 断言就只核 4 个值; 版本号/文件名那几处 sort 只处理 ASCII, 不受影响。
+  labels="$(sed -n '/JOIN (/,/) v/p' "$MIG_DIR/$ind_file" | sed -n "s/.*SELECT '\([^']*\)'.*/\1/p" | grep -v '^$' | LC_ALL=C sort -u)"
 fi
 label_n=0; in_list=""
 for l in ${labels:-}; do

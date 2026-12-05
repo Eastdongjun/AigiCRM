@@ -140,6 +140,12 @@ n_pass="$(grep -c '^  PASS' "$TMP/out")"
 grep -q '4 支' "$TMP/out" || fail "输出应说明本批核对了 4 支迁移: $(cat "$TMP/out")"
 grep -q '2026.11.22.1' "$TMP/out" && fail "已在生产的 2026.11.22.1 不应出现在本批清单里: $(cat "$TMP/out")"
 
+# ---- ①b 区域设置不得影响结果(BUG-20261205-036): macOS 自带 sort 在 LC_ALL=en_US.UTF-8 下把不同的中文标签 fold 成同一个,
+#         行业词表断言曾因此只剩 4 个标签(假执行器要求 SQL 含「新行业」→ 这里会红)。去重按字节比之后, 换区域设置也必须退出 0。
+rc=0; LC_ALL=en_US.UTF-8 run_vpm good || rc=$?
+[ "$rc" -eq 0 ] || fail "LC_ALL=en_US.UTF-8 下全部正确时也应退出 0, 实际 rc=$rc; 输出: $(cat "$TMP/out")"
+grep -q 'query_failed' "$TMP/out" && fail "LC_ALL=en_US.UTF-8 下不应出现 query_failed: $(cat "$TMP/out")"
+
 # ---- ② 负例: 每个场景改坏一处 → 1, 且点名对应断言 ----
 expect_fail() { # $1=场景 $2=应点名的断言关键字
   rc=0; run_vpm "$1" || rc=$?
@@ -200,4 +206,4 @@ rc=0; SCENARIO=history_unreadable bash "$VPM" prod --snapshot > "$TMP/out" 2>&1 
 [ "$rc" -eq 1 ] || fail "读不到 Flyway 历史时快照应退出 1, 实际 rc=$rc; 输出: $(cat "$TMP/out")"
 grep -q '^SINCE=' "$TMP/out" && fail "读不到版本时不应该输出 SINCE=: $(cat "$TMP/out")"
 
-echo "PASS: verify-post-migrate.sh 行为测试(全部正确通过 / 17 种改坏逐一报红 / 缺前置计数为 BLOCKED / 非法表名拒绝 / 执行器失败不静默 / 每条 SQL 带关键条件且只读)。"
+echo "PASS: verify-post-migrate.sh 行为测试(全部正确通过 / 17 种改坏逐一报红 / 缺前置计数为 BLOCKED / 非法表名拒绝 / 执行器失败不静默 / 每条 SQL 带关键条件且只读 / 换区域设置结果不变)。"
