@@ -91,6 +91,7 @@ normal(正常) → warning(临期,≤30天) → expired(到期) → sea(公海�
   经删票/作废回算不得回填,防老票复活拉长保护期)。历史发票行不受影响。
   日期重置统一走 `CustomerService.applyClaimReset` 单一来源(SeaService 不再自带公式)。
   捞取后 180 天内维护提醒=现有 expiring 30 天每日循环自动覆盖(到期日=捞取日+180 天然联动)。
+- **捞取锁释放口径(BUG-20261205-029 修复 2026-12-05)**:审批驳回与锁超时释放共用 `SeaService.releaseClaimLock`——池行回 `available` 的同时**显式**把 `claim_user_id`、`claim_date` 置空。下一条里 H5 写的"驳回释放同步清空"自 10-12 起实际未生效:两处都是实体 set null + `updateById`,MyBatis-Plus 默认跳过 null 字段,available 行一直残留上一位认领人/认领时间(公海捞取验收矩阵 SC-10 抓出;列表与导出不展示这两列,用户无感)。释放只作用于仍为 `pending_approval` 的行——并发下已被捞走(claimed)的行不会被冲回 available;超时任务释放 0 行时不再去改审批单。存量残留行(生产 1 行、测试库 1 行)随发布单独清理。
 - **捞取锁超时释放(裁决 2026-09-24)**:审批锁时长=系统设置 `sea.claim.lock.days`(默认 3 天,0=不启用,管理员可在系统配置页手改);超时由凌晨任务自动释放池行回 available,并同步把对应 claim 审批连同 pending 节点置为 rejected(防释放后补批造成错误过户)。**【体检 H5 修复 2026-10-12】锁定时同步写 `claim_date`(超时判据=lt(claim_date,截止)), 驳回释放同步清空**——此前锁定不写时间戳, NULL 在 SQL 比较中永不命中, 超时释放零触发, 无人审批的锁永久锁死池行。
 - **删除**:仅 available 状态且持 `sea:pool:delete`;池编辑(`sea.edit`)不改属主/状态,防池编辑者自领绕过捞取审批。
 - **【生效 2026-10-18·审计 data-2】客户列表删除不得留下公海池行**:客户存在 `available` 或
