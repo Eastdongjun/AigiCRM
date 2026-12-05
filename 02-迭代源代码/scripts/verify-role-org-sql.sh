@@ -54,13 +54,15 @@ mysql_direct() { MYSQL_PWD="$DB_PASS" mysql -h"$DB_HOST" -u"$DB_USER" "$DB_NAME"
 # stdin 型调用必须用 *_once 封装(重试型封装第二次尝试会读到 EOF)。
 # shellcheck disable=SC2329
 mysql_remote() {
+  # 【2026-12-05】远端 mysql 的 stderr 不再丢弃: 它经 ssh 回到本脚本的 stderr, 不进 stdout(断言读的仍是 stdout);
+  # 此前 2>/dev/null 把"库不存在/无权限"这类错误吞掉, 表现成断言拿到 EMPTY、查不出原因。
   {
     printf 'DB_PASS=%q\n' "$DB_PASS"
     printf 'DB_USER=%q\n' "$DB_USER"
     printf 'DB_NAME=%q\n' "$DB_NAME"
     printf 'CONTAINER=%q\n' "$CONTAINER"
     cat <<'MREMOTE'
-docker exec -i -e MYSQL_PWD="$DB_PASS" "$CONTAINER" mysql -u"$DB_USER" "$DB_NAME" -N --default-character-set=utf8mb4 2>/dev/null <<'SQL'
+docker exec -i -e MYSQL_PWD="$DB_PASS" "$CONTAINER" mysql -u"$DB_USER" "$DB_NAME" -N --default-character-set=utf8mb4 <<'SQL'
 MREMOTE
     printf '%s\n' "$1"
     echo 'SQL'
@@ -74,7 +76,11 @@ fi
 if [ "$MODE" = "remote" ]; then
   # shellcheck source=deploy-lib.sh
   # shellcheck disable=SC1091
+  # 【2026-12-05】本脚本只借 deploy-lib.sh 的 ssh 封装; 它 source 部署 env 时会把 DB_NAME(及库凭据)覆盖成生产值,
+  # 所以先留存在脚本开头已校验的连接参数, source 之后恢复——否则打测试库会连到错库, 断言全空。
+  _vros_host="$DB_HOST"; _vros_user="$DB_USER"; _vros_pass="$DB_PASS"; _vros_name="$DB_NAME"
   source "$SCRIPT_DIR/deploy-lib.sh"
+  DB_HOST="$_vros_host"; DB_USER="$_vros_user"; DB_PASS="$_vros_pass"; DB_NAME="$_vros_name"
   # 【D4】stdin 型调用必须用 *_once 封装——重试型 ssh_prod/ssh_test 第二次尝试会读到 EOF
   if [ "$DB_HOST" = "${PROD_HOST:-}" ]; then SSH_FN=ssh_prod_once
   elif [ "$DB_HOST" = "${TEST_HOST:-}" ]; then SSH_FN=ssh_test_once

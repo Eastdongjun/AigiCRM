@@ -4,12 +4,14 @@
 #   → 操作放行X(真实下载 GET 走 checkFile) → 收回 → 双端复位(数据零残留)
 # 【T0 加固 2026-11-11 审计整改】零硬编码凭据/地址: 全参数走环境变量, 缺任一则 SKIP(exit 0);
 #   显式 AIGI_PERM_E2E=1 + 完整五变量才真执行(默认不跑, 离线/CI 不假红, 不碰共享测试环境)。
-#   管理员凭据仍走 ~/.aigicrm-deploy.env(HEALTH_CHECK_*), 本脚本不落任何口令默认值。
+#   管理员凭据(【2026-12-05】): 优先 PERM_E2E_ADMIN_USER/PERM_E2E_ADMIN_PASS(测试服 admin 口令不可用时,
+#   建一个 admin 角色的临时账号即可跑); 未设 PERM_E2E_ADMIN_PASS 时沿用 ~/.aigicrm-deploy.env(HEALTH_CHECK_*)。
+#   本脚本不落任何口令默认值。
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if [ "${AIGI_PERM_E2E:-0}" != "1" ]; then
-  echo "SKIP: 文件权限e2e默认不跑(设 AIGI_PERM_E2E=1 且提供 PERM_E2E_BASE/USER/PASS/UID/FOLDER 环境变量以启用)"
+  echo "SKIP: 文件权限e2e默认不跑(设 AIGI_PERM_E2E=1 且提供 PERM_E2E_BASE/USER/PASS/UID/FOLDER 环境变量以启用; 管理员: PERM_E2E_ADMIN_USER/PASS)"
   exit 0
 fi
 BASE="${PERM_E2E_BASE:-}"
@@ -24,8 +26,12 @@ fi
 GRANTS="view,download,share,delete,rename"
 PERMS_JSON=$(python3 -c "print(','.join('\"%s\"' % x for x in '$GRANTS'.split(',')))")
 
-source ~/.aigicrm-deploy.env 2>/dev/null || true
-[ -n "${HEALTH_CHECK_PASS:-}" ] || { echo "FAIL: 缺 HEALTH_CHECK_PASS(deploy.env)"; exit 1; }
+if [ -z "${PERM_E2E_ADMIN_PASS:-}" ]; then
+  source ~/.aigicrm-deploy.env 2>/dev/null || true
+  PERM_E2E_ADMIN_PASS="${HEALTH_CHECK_PASS:-}"
+  PERM_E2E_ADMIN_USER="${PERM_E2E_ADMIN_USER:-${HEALTH_CHECK_USER:-admin}}"
+fi
+[ -n "$PERM_E2E_ADMIN_PASS" ] || { echo "FAIL: 缺管理员口令(PERM_E2E_ADMIN_PASS, 或 deploy.env 的 HEALTH_CHECK_PASS)"; exit 1; }
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 login() { # 两次机会防网络抖动(小管道偶发断流)
@@ -39,7 +45,7 @@ login() { # 两次机会防网络抖动(小管道偶发断流)
   echo ''
 }
 
-AT=$(login "${HEALTH_CHECK_USER:-admin}" "$HEALTH_CHECK_PASS"); [ -n "$AT" ] || fail "admin 登录失败"
+AT=$(login "$PERM_E2E_ADMIN_USER" "$PERM_E2E_ADMIN_PASS"); [ -n "$AT" ] || fail "管理员 $PERM_E2E_ADMIN_USER 登录失败"
 T2=$(login "$E2E_TUSER" "$E2E_TPASS"); [ -n "$T2" ] || fail "测试号登录失败"
 
 # 数据快照(测试号在 public/FILE 的 USER 行)

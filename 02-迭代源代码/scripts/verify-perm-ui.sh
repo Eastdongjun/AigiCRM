@@ -8,11 +8,13 @@
 #   PUI-03 UI 取消生效: admin 浏览器取消 → fixture 用户新登录 API 403 + DB 绑定移除
 #   PUI-04 撤销即时生效: bump perm_version 后旧 token 也应 403（PC 权限缓存 version 自愈）
 #   PUI-05 不可越权: fixture 用户自己开权限中心配置面 → 不可写(canEditScope 由后端码门控)
-# 夹具: pmxu_ 角色(裸角色零绑定)+用户; UI admin 凭据走 env。
+# 夹具: pmxu_ 角色(裸角色零绑定)+用户; UI 管理员凭据走 env(账号缺省 admin——测试服 admin 口令不可用时,
+#   建一个 admin 角色的临时账号, 设 AIGI_TEST_USER/AIGI_TEST_PASS 即可)。
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-perm-ui.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+API_USER="${AIGI_TEST_USER:-admin}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
@@ -51,15 +53,15 @@ C0=$(api_code "$T0")
 
 # ---- PUI-02 UI 勾选(浏览器会话 A: 仅一次点击) ----
 ui_toggle_once() {  # 启浏览器→选角色→对 customer:view 行点一次→退出; 无内部状态判定
-  (cd aigicrm-ui && BASE="$BASE" ADMIN_PW="$API_PASS" ROLE_NAME="PUIROLE$TS" node - <<'NODE'
+  (cd aigicrm-ui && BASE="$BASE" ADMIN_USER="$API_USER" ADMIN_PW="$API_PASS" ROLE_NAME="PUIROLE$TS" node - <<'NODE'
 const { chromium } = require('@playwright/test');
-const BASE = process.env.BASE, PW = process.env.ADMIN_PW, RNAME = process.env.ROLE_NAME;
+const BASE = process.env.BASE, USER = process.env.ADMIN_USER, PW = process.env.ADMIN_PW, RNAME = process.env.ROLE_NAME;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
   await p.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await p.fill('input[placeholder*="账号"]', 'admin');
+  await p.fill('input[placeholder*="账号"]', USER);
   await p.fill('input[type="password"]', PW);
   await p.click('button:has-text("登")');
   await p.waitForSelector('text=工作台', { timeout: 30000 });

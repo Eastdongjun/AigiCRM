@@ -7,6 +7,7 @@
 // 运行：
 //   AIGI_FILE_PERM_E2E=1 AIGI_BASE=http://127.0.0.1:18080 AIGI_ADMIN_PASS=... \
 //     node scripts/verify-file-perm-config-e2e.mjs
+//   管理员账号缺省 admin；测试服 admin 口令不可用时，建一个 admin 角色的临时账号并设 AIGI_ADMIN_USER（【2026-12-05】）。
 //
 // 脚本自建临时角色/用户/激励文件/记录，finally 全清理；不输出任何口令。
 const enabled = process.env.AIGI_FILE_PERM_E2E === '1'
@@ -72,7 +73,7 @@ const cleanup = async () => {
 }
 
 try {
-  adminToken = await login('admin', adminPass)
+  adminToken = await login(process.env.AIGI_ADMIN_USER || 'admin', adminPass)
   const adminId = must(await api('/api/auth/info'), 'admin info').userId
   const depts = must(await api('/api/system/depts'), 'depts')
   const dept = (depts.find(d => d.deptType === 3) || depts[0] || {}).id
