@@ -338,7 +338,8 @@ public class SeaService {
             customer.setProtectionStatus("active");
             customer.setLastInvoiceDate(null); // 实体同步置空, 公式按新周期计算(DB 落空在 applyClaimReset)
             customerService.applyClaimReset(customer, today);
-            // 【生命线 2026-11-02 裁决D】捞取事件(操作人=捞取审批通过时的当前审批人)
+            // 【生命线 2026-11-02 裁决D】捞取事件。操作人=申请人(新负责人)——2026-12-05 Owner 裁决(BUG-20261205-030):
+            // 与延期/转移记审批人不同, 生命线上这条读作「谁捞走了这个客户」; 历史事件不回改
             customerEventService.record(customerId,
                     com.aigicrm.module.customer.service.CustomerEventService.TYPE_CLAIMED, today,
                     "公海捞取成功, 180 天短保护期开始", null, today.toString(), claimUserId);

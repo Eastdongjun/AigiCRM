@@ -393,6 +393,38 @@ class SeaServiceTest {
         verify(custMapper, never()).update(any(), any());
     }
 
+    @Test
+    void completeClaim_claimedEventOperator_isApplicantNotApprover() {
+        // 【BUG-20261205-030 Owner 裁决 2026-12-05】生命线「捞取」事件的操作人记申请人(新负责人), 不记审批人。
+        // 延期/转移记的是审批人, 这条是明确不同的选择, 所以申请人(8)与当前登录的审批人(7)故意取不同的 id。
+        SecurityUser approver = new SecurityUser();
+        approver.setUserId(7L);
+        setCurrentUser(approver);
+
+        BizSeaPool pool = new BizSeaPool();
+        pool.setId(100L);
+        pool.setCustomerId(500L);
+        pool.setStatus("pending_approval");
+        pool.setClaimUserId(8L);
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        when(poolMapper.selectOne(any())).thenReturn(pool);
+        BizCustomerMapper custMapper = mock(BizCustomerMapper.class);
+        when(custMapper.selectById(500L)).thenReturn(new BizCustomer());
+        com.aigicrm.module.customer.service.CustomerEventService eventService =
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class);
+        SeaService svc = new SeaService(poolMapper, mock(BizSeaConfigMapper.class), custMapper,
+                mock(SysUserMapper.class), mock(SysDeptMapper.class), mock(SeaConfigService.class),
+                mock(CustomerService.class), eventService);
+
+        svc.completeClaim(500L, 8L);
+
+        ArgumentCaptor<Long> operator = ArgumentCaptor.forClass(Long.class);
+        verify(eventService).record(org.mockito.ArgumentMatchers.eq(500L),
+                org.mockito.ArgumentMatchers.eq(com.aigicrm.module.customer.service.CustomerEventService.TYPE_CLAIMED),
+                any(), any(), any(), any(), operator.capture());
+        assertEquals(8L, operator.getValue(), "捞取事件操作人=申请人(新负责人), 不是审批人");
+    }
+
     // ===== releaseClaimLock 捞取锁释放（BUG-20261205-029） =====
 
     @Test

@@ -15,7 +15,7 @@
 #   SC-10 驳回释放锁: 整单 rejected + 意见落库; 池行回 available 且 claim_user_id/claim_date 清空; 记录状态 rejected; 客户不动
 #   SC-11 驳回后他人可再捞: 第二人提交成功(锁归第二人、生成新单)并审批通过
 #   SC-12 通过回写: 池行 claimed; 客户 owner=申请人/status=normal/protection=active/claim_date=当天/
-#         expire_date=adjust_date=claim_date+customer.adjust.days/approved_extend_days=0/last_invoice_date=NULL; claimed 事件(操作人=审批人)
+#         expire_date=adjust_date=claim_date+customer.adjust.days/approved_extend_days=0/last_invoice_date=NULL; claimed 事件(操作人=申请人, 2026-12-05 Owner 裁决)
 #   SC-13 通过后归属与隔离: 新负责人看得到客户, 原申请人看不到; 池内不再 available、对可见人员显示 claimed
 #   SC-14 终态守卫: 通过后再通过/驳回 → 拒绝; 已驳回单再驳回 → 拒绝; 已结束的单不能转交
 #   SC-15 审计留痕: approve/reject 在 sys_audit_log 留痕(不落=FAIL, 如实登记)
@@ -383,7 +383,7 @@ expect_eq "SC-12 claim_date=当天(库日期)" "$(db 'SELECT CURDATE()' | tail -
 EXPIRE_EXPECT="$(db "SELECT DATE_ADD('$CD', INTERVAL $ADJUST_DAYS DAY)" | tail -1)"
 expect_in "SC-12 expire_date = adjust_date = claim_date + $ADJUST_DAYS, 已批延期清零, 最近开票日置空" "|$EXPIRE_EXPECT|$EXPIRE_EXPECT|0|NULL" "$CUST"
 EV=$(db "SELECT CONCAT(COUNT(*),'|',IFNULL(MAX(created_by),'-'),'|',IFNULL(MAX(event_type),'-')) FROM biz_customer_event WHERE customer_id=$CID1 AND event_type='claimed'" | tail -1)
-expect_eq "SC-12 claimed 事件: 落库且操作人=审批人" "1|$ID_P|claimed" "$EV"
+expect_eq "SC-12 claimed 事件: 落库且操作人=申请人(新负责人, 2026-12-05 Owner 裁决)" "1|$ID_B|claimed" "$EV"
 
 # ---- SC-13 通过后归属与隔离 ----
 OWN_B="$(get_body "$T_B" "/api/customer/list?current=1&size=50&keyword=pmxs-c1" | ids_in)"
