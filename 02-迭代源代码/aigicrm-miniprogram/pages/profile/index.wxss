@@ -48,6 +48,10 @@
 .scope-merged { flex-direction: column; align-items: stretch; gap: 18rpx; }
 .scope-line { display: flex; align-items: center; min-width: 0; }
 .scope-line.with-divider { border-top: 1rpx solid #eef2f7; padding-top: 18rpx; }
+/* 【BUG-20261205-033】行首标签不参与收缩、不折行: 右侧说明文字长时, 标签曾被挤成一字一行(竖排四行) */
+.scope-label { flex-shrink: 0; white-space: nowrap; }
+/* 右侧是多行说明文字的那一行改顶部对齐: 标签与第一行文字齐平(居中会悬在中间一行) */
+.scope-line-top { align-items: flex-start; }
 
 /* 【11-08 审计项7】占位角标(微信绑定=即将上线 / 意见反馈=暂未接入服务端):
    样式参照 app.wxss 全局角标 .tag-unread 的琥珀底胶囊语言 */

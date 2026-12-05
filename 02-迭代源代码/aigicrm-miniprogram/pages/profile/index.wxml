@@ -13,19 +13,20 @@
   </view>
   <!-- 【2026-10-26 用户令"合并到一个区域"】当前集团+数据范围由两张卡并为一张(两行,细线分隔),
        集团切换 picker/说明文案全保留 -->
+  <!-- 【BUG-20261205-033】三行的行首标签带 scope-label(不收缩、不折行): 第三行说明文字长, 标签曾被挤成一字一行 -->
   <view class="card scope-card scope-merged">
     <view wx:if="{{profileView.showGroupCard}}" class="scope-line">
-      <text class="muted">当前集团</text>
+      <text class="muted scope-label">当前集团</text>
       <picker mode="selector" range="{{profileView.groupNamesText}}" value="{{groupIndex}}" bindchange="changeGroup" disabled="{{profileView.groupDisabled}}"><text class="pill">{{profileView.currentGroupText}}⌄</text></picker>
       <text wx:if="{{profileView.groupNoteText}}" class="muted scope-note">{{profileView.groupNoteText}}</text>
     </view>
     <view class="scope-line {{profileView.showGroupCard ? 'with-divider' : ''}}">
-      <text class="muted">数据范围</text>
+      <text class="muted scope-label">数据范围</text>
       <text class="pill">{{profileView.scopeText}}</text>
       <text class="muted scope-note">统一权限控制</text>
     </view>
-    <view wx:if="{{profileView.moduleScopeText}}" class="scope-line with-divider">
-      <text class="muted">模块范围</text>
+    <view wx:if="{{profileView.moduleScopeText}}" class="scope-line with-divider scope-line-top">
+      <text class="muted scope-label">模块范围</text>
       <text class="muted scope-note">{{profileView.moduleScopeText}}</text>
     </view>
   </view>
