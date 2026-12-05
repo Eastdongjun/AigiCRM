@@ -12,14 +12,19 @@
 #   SC-07 捞取记录: 本人 claim-records 可见(reviewing), 他人不可见
 #   SC-08 自审/非审批人操作: 申请人自批、他人批 → 统一文案拒绝
 #   SC-09 节点转交: 非管理员转交 → 403 且节点不变; 管理员(approval:transfer)转给临时审批人 → 节点审批人更新
-#   SC-10 驳回释放锁: 整单 rejected + 意见落库; 池行回 available 且 claim_user_id/claim_date 清空; 记录状态 rejected; 客户不动
+#   SC-10 驳回释放锁: 整单 rejected + 意见落库; 池行回 available 且 claim_user_id/claim_date 清空; 记录状态 rejected; 客户不动;
+#         池内原记录不变(池/原负责人/入库原因/入库时间——Owner 2026-12-05 口径: 驳回后客户留在公海, 保持原记录)
 #   SC-11 驳回后他人可再捞: 第二人提交成功(锁归第二人、生成新单)并审批通过
 #   SC-12 通过回写: 池行 claimed; 客户 owner=申请人/status=normal/protection=active/claim_date=当天/
 #         expire_date=adjust_date=claim_date+customer.adjust.days/approved_extend_days=0/last_invoice_date=NULL; claimed 事件(操作人=申请人, 2026-12-05 Owner 裁决)
 #   SC-13 通过后归属与隔离: 新负责人看得到客户, 原申请人看不到; 池内不再 available、对可见人员显示 claimed
 #   SC-14 终态守卫: 通过后再通过/驳回 → 拒绝; 已驳回单再驳回 → 拒绝; 已结束的单不能转交
 #   SC-15 审计留痕: approve/reject 在 sys_audit_log 留痕(不落=FAIL, 如实登记)
-# 不在本脚本: 锁超时释放(CustomerExpireTask.releaseStaleClaimLocks, 定时任务)由单测覆盖。
+#   SC-16 锁超时释放(运行态, 2026-12-05 补): 过期锁(认领时间早于 sea.claim.lock.days)被到期批释放——池行回 available 且认领字段清空;
+#         对应捞取单与待审节点置 rejected; 客户不动; 池内原记录不变; 日志记下这次释放且锁定时间非空
+#   SC-17 未超时的锁不受影响(同一次触发的对照组): 池行仍 pending_approval、认领人/认领时间不变; 捞取单仍 reviewing; 节点仍 pending
+#     SC-16 经管理员接口 POST /api/system/task/check-expire 触发——等同在测试库上同步跑一次凌晨任务链
+#     (到期入海/临期提醒/开票超期提醒/悬挂提醒回收/锁超时释放), 与每天 02:00 自动执行的是同一件事; run 模式会触发它。
 # 夹具: pmxs_ 前缀角色/用户/客户 + pmxs-pool 前缀公海池配置与池行(退出清理, 硬删); 临时账号随机口令。
 #       角色菜单按权限码从码表取(不写死菜单 id)。不改任何既有公海池配置与审批流程配置——
 #       审批人经「管理员转交节点」换成临时审批人。
@@ -175,9 +180,9 @@ try:
     d=json.load(sys.stdin); print((d.get("data") or {}).get("token") or "")
 except Exception: print("")'
 }
-act() { # $1=token $2=路径 $3=body(json或空) [$4=方法,缺省 POST] → 输出 "HTTP码 业务码 消息"
-  local m="${4:-POST}"
-  { [ -n "${3:-}" ] && printf '%s' "$3" || true; } | curl -s -m 20 -X "$m" "$BASE$2" -H "Authorization: Bearer $1" -H "Origin: $BASE" -H 'Content-Type: application/json' \
+act() { # $1=token $2=路径 $3=body(json或空) [$4=方法,缺省 POST] → 输出 "HTTP码 业务码 消息"; 慢接口用 ACT_MAX_TIME 放宽超时(秒, 缺省 20)
+  local m="${4:-POST}" t="${ACT_MAX_TIME:-20}"
+  { [ -n "${3:-}" ] && printf '%s' "$3" || true; } | curl -s -m "$t" -X "$m" "$BASE$2" -H "Authorization: Bearer $1" -H "Origin: $BASE" -H 'Content-Type: application/json' \
     --data-binary @- -w '\n%{http_code}' | python3 -c 'import json,sys
 raw=sys.stdin.read(); body,code=raw.rsplit("\n",1)
 try:
@@ -258,7 +263,7 @@ POOL_ID=$(db "SELECT id FROM biz_sea_config WHERE pool_name='$POOL_NAME'" | tail
 db "INSERT INTO biz_customer (customer_name, customer_code, tenant_id, owner_id, status, protection_status, deleted, created_at) VALUES
       ('$C1_NAME','PMXS1-$TS',1,$ID_ADM,'sea','expired',0,NOW()),
       ('$C2_NAME','PMXS2-$TS',1,$ID_A,'normal','active',0,NOW());
-    INSERT INTO biz_sea_pool (tenant_id, customer_id, original_owner_id, enter_reason, enter_date, status, pool_id) VALUES (1,(SELECT id FROM biz_customer WHERE customer_name='$C1_NAME' AND deleted=0 LIMIT 1),$ID_ADM,'manual',NOW(),'available',$POOL_ID);" >/dev/null
+    INSERT INTO biz_sea_pool (tenant_id, customer_id, original_owner_id, enter_reason, enter_date, status, pool_id) VALUES (1,(SELECT id FROM biz_customer WHERE customer_name='$C1_NAME' AND deleted=0 LIMIT 1),$ID_ADM,'manual',DATE_SUB(NOW(), INTERVAL 10 DAY),'available',$POOL_ID);" >/dev/null
 CID1=$(db "SELECT id FROM biz_customer WHERE customer_name='$C1_NAME'" | tail -1)
 CID2=$(db "SELECT id FROM biz_customer WHERE customer_name='$C2_NAME'" | tail -1)
 [ -n "$CID1" ] && [ -n "$CID2" ] || { bad "夹具客户创建失败"; finish; exit 1; }
@@ -271,12 +276,27 @@ T_X=$(login_token "$U_X" "$TMP_PW"); T_V=$(login_token "$U_V" "$TMP_PW"); T_P=$(
 if [ -n "$T_ADM" ] && [ -n "$T_A" ] && [ -n "$T_B" ] && [ -n "$T_X" ] && [ -n "$T_V" ] && [ -n "$T_P" ]; then ok "夹具: 六账号登录(管理员 + 申请人×2 + 无捞取权 + 不可见 + 审批人), 池级配置就位"
 else bad "夹具登录失败"; finish; exit 1; fi
 
-pool_state() { db "SELECT CONCAT(IFNULL(status,'-'),'|',IFNULL(claim_user_id,'NULL'),'|',IFNULL(claim_date,'NULL') <> 'NULL') FROM biz_sea_pool WHERE customer_id=$CID1 ORDER BY id DESC LIMIT 1" | tail -1; }
+pool_state_of() { # $1=customer id → "status|claim_user_id|有无claim_date"(最近一条池行)
+  db "SELECT CONCAT(IFNULL(status,'-'),'|',IFNULL(claim_user_id,'NULL'),'|',IFNULL(claim_date,'NULL') <> 'NULL') FROM biz_sea_pool WHERE customer_id=$1 ORDER BY id DESC LIMIT 1" | tail -1
+}
+pool_state() { pool_state_of "$CID1"; }
+pool_record() { # $1=customer id → "pool_id|original_owner_id|enter_reason|enter_date": 释放锁不该动这些(Owner 2026-12-05: 驳回后保持原记录)
+  db "SELECT CONCAT(IFNULL(pool_id,'-'),'|',IFNULL(original_owner_id,'-'),'|',IFNULL(enter_reason,'-'),'|',IFNULL(enter_date,'-')) FROM biz_sea_pool WHERE customer_id=$1 ORDER BY id DESC LIMIT 1" | tail -1
+}
+claim_date_of() { # $1=customer id → 该池行的认领时间原值
+  db "SELECT IFNULL(claim_date,'NULL') FROM biz_sea_pool WHERE customer_id=$1 ORDER BY id DESC LIMIT 1" | tail -1
+}
+backend_log_lines() { # $1=片段 [$2=since, 缺省 5m] → 后端容器日志里含该片段的行(可能多行); 依赖测试服上的容器名 ycmn-backend
+  ssh aigicrm-test "docker logs --since '${2:-5m}' ycmn-backend 2>&1" | grep -F -- "$1"
+}
 claim_body() { printf '{"type":"claim","customerId":"%s"}' "$1"; }
 latest_approval() { db "SELECT id FROM biz_approval WHERE applicant_id=$1 AND customer_id=$CID1 ORDER BY id DESC LIMIT 1" | tail -1; }
 node_of() { # $1=approval id → "nodeId:approverId:status" 列表
   db "SELECT CONCAT(id,':',IFNULL(approver_id,'-'),':',status) FROM biz_approval_node WHERE approval_id=$1 ORDER BY node_order, id" | tr '\n' ' '
 }
+
+# 池内原记录的基线: 在任何捞取动作之前取, SC-10 驳回释放后必须一字不差
+REC1="$(pool_record "$CID1")"
 
 # ---- SC-01 池可见性 ----
 VIS_A="$(get_body "$T_A" /api/sea/configs/visible | ids_in)"
@@ -360,6 +380,7 @@ REC_A="$(get_body "$T_A" "/api/sea/claim-records?current=1&size=50")"
 expect_eq "SC-10 A 的捞取记录状态: rejected" "rejected" "$(status_of_record "$REC_A" "$AP1")"
 CUST=$(db "SELECT CONCAT(owner_id,'|',status) FROM biz_customer WHERE id=$CID1" | tail -1)
 expect_eq "SC-10 驳回不改客户归属/状态" "$ID_ADM|sea" "$CUST"
+expect_eq "SC-10 驳回后客户仍在公海且池内原记录不变(池/原负责人/入库原因/入库时间)" "$REC1" "$(pool_record "$CID1")"
 
 # ---- SC-11 驳回后他人可再捞 ----
 R=$(act "$T_B" /api/approval/submit "$(claim_body "$CID1")")
@@ -409,5 +430,54 @@ expect_eq "SC-14 终态后池行不变" "claimed|$ID_B|1" "$(pool_state)"
 # ---- SC-15 审计留痕(不落=FAIL, 如实登记) ----
 LOG1=$(db "SELECT COUNT(*) FROM sys_audit_log WHERE created_at > NOW() - INTERVAL 30 MINUTE AND (actor_username='$U_P' OR detail LIKE '%pmxs%')" | tail -1)
 if [ "${LOG1:-0}" -ge 1 ] 2>/dev/null; then ok "SC-15 审批动作留痕(audit=$LOG1)"; else bad "SC-15 approve/reject 无任何审计留痕——登记问题单"; fi
+
+# ---- SC-16 / SC-17 锁超时释放(运行态) ----
+# 放在最后: 触发到期批会跑整条凌晨任务链, 夹具里不能留有会被它改动的数据(此时 C1 已 claimed、C2 在私海且无到期日)。
+LOCK_DAYS=$(db "SELECT config_value FROM sys_config WHERE config_key='sea.claim.lock.days'" | tail -1 | tr -d '[:space:]')
+case "$LOCK_DAYS" in ''|*[!0-9]*) LOCK_DAYS=3 ;; esac
+if [ "$LOCK_DAYS" = "0" ]; then
+  blocked "SC-16/SC-17 BLOCKED: 测试服 sea.claim.lock.days=0(锁超时释放未启用), 无法在运行态验证——环境缺失记 BLOCKED, 不算 PASS"
+fi
+  C3_NAME="pmxs-c3-$TS"; C4_NAME="pmxs-c4-$TS"
+  db "INSERT INTO biz_customer (customer_name, customer_code, tenant_id, owner_id, status, protection_status, deleted, created_at) VALUES
+        ('$C3_NAME','PMXS3-$TS',1,$ID_ADM,'sea','expired',0,NOW()),
+        ('$C4_NAME','PMXS4-$TS',1,$ID_ADM,'sea','expired',0,NOW());
+      INSERT INTO biz_sea_pool (tenant_id, customer_id, original_owner_id, enter_reason, enter_date, status, pool_id)
+        SELECT 1, c.id, $ID_ADM, '保护期满', DATE_SUB(NOW(), INTERVAL 10 DAY), 'available', $POOL_ID FROM biz_customer c
+        WHERE c.customer_name IN ('$C3_NAME','$C4_NAME') AND c.deleted=0;" >/dev/null
+  CID3=$(db "SELECT id FROM biz_customer WHERE customer_name='$C3_NAME'" | tail -1)
+  CID4=$(db "SELECT id FROM biz_customer WHERE customer_name='$C4_NAME'" | tail -1)
+  [ -n "$CID3" ] && [ -n "$CID4" ] || { bad "SC-16 夹具客户 C3/C4 创建失败"; finish; exit 1; }
+  # 两把在途的锁都走真实接口提交(单据/节点/锁定时间都由接口写), 只把 C3 的认领时间回拨成"过期"
+  R=$(act "$T_A" /api/approval/submit "$(claim_body "$CID3")")
+  expect_ok "SC-16 A 对 C3 提交捞取: 200" "$R"
+  AP3=$(db "SELECT id FROM biz_approval WHERE applicant_id=$ID_A AND customer_id=$CID3 ORDER BY id DESC LIMIT 1" | tail -1)
+  R=$(act "$T_B" /api/approval/submit "$(claim_body "$CID4")")
+  expect_ok "SC-17 B 对 C4 提交捞取: 200" "$R"
+  AP4=$(db "SELECT id FROM biz_approval WHERE applicant_id=$ID_B AND customer_id=$CID4 ORDER BY id DESC LIMIT 1" | tail -1)
+  [ -n "$AP3" ] && [ -n "$AP4" ] || { bad "SC-16/17 夹具单据创建失败(AP3=$AP3 AP4=$AP4)"; finish; exit 1; }
+  REC3="$(pool_record "$CID3")"
+  db "UPDATE biz_sea_pool SET claim_date = DATE_SUB(NOW(), INTERVAL $((LOCK_DAYS + 1)) DAY) WHERE customer_id=$CID3 AND status='pending_approval';" >/dev/null
+  CLAIM4="$(claim_date_of "$CID4")"
+  STALE_FLAG=$(db "SELECT claim_date < DATE_SUB(NOW(), INTERVAL $LOCK_DAYS DAY) FROM biz_sea_pool WHERE customer_id=$CID3 ORDER BY id DESC LIMIT 1" | tail -1)
+  expect_eq "SC-16 夹具自检: C3 的锁已早于超时阈值($LOCK_DAYS 天)" "1" "$STALE_FLAG"
+
+  info "SC-16 以管理员触发到期批 POST /api/system/task/check-expire(等同在测试库上跑一次凌晨任务链)"
+  R=$(ACT_MAX_TIME=240 act "$T_ADM" /api/system/task/check-expire)
+  expect_ok "SC-16 触发到期批: 200" "$R"
+
+  expect_eq "SC-16 过期锁被释放: 池行回 available 且 claim_user_id/claim_date 清空" "available|NULL|0" "$(pool_state_of "$CID3")"
+  expect_eq "SC-16 对应捞取单: rejected(防释放后补批造成错误过户)" "rejected" "$(db "SELECT status FROM biz_approval WHERE id=$AP3" | tail -1)"
+  ND3=$(db "SELECT CONCAT(IFNULL(status,'-'),'|',IFNULL(action,'-'),'|',IFNULL(comment,'-'),'|',IFNULL(operated_at,'NULL')<>'NULL') FROM biz_approval_node WHERE approval_id=$AP3 ORDER BY node_order, id LIMIT 1" | tail -1)
+  expect_eq "SC-16 待审节点: rejected/reject/「捞取审批锁超时自动释放」/有操作时间" "rejected|reject|捞取审批锁超时自动释放|1" "$ND3"
+  expect_eq "SC-16 客户不动(归属/状态)" "$ID_ADM|sea" "$(db "SELECT CONCAT(owner_id,'|',status) FROM biz_customer WHERE id=$CID3" | tail -1)"
+  expect_eq "SC-16 释放后客户仍在公海且池内原记录不变(池/原负责人/入库原因/入库时间)" "$REC3" "$(pool_record "$CID3")"
+  expect_in "SC-16 日志记下这次释放, 且锁定时间非空(修复前恒为 null)" "锁定于20" "$(backend_log_lines "公海锁超时释放: customerId=$CID3," | tail -1)"
+
+  expect_eq "SC-17 未超时的锁: 池行仍 pending_approval 且锁归 B" "pending_approval|$ID_B|1" "$(pool_state_of "$CID4")"
+  expect_eq "SC-17 未超时的锁: 认领时间不变" "$CLAIM4" "$(claim_date_of "$CID4")"
+  expect_eq "SC-17 未超时的锁: 捞取单仍 reviewing" "reviewing" "$(db "SELECT status FROM biz_approval WHERE id=$AP4" | tail -1)"
+  expect_eq "SC-17 未超时的锁: 节点仍 pending" "1" "$(db "SELECT COUNT(*) FROM biz_approval_node WHERE approval_id=$AP4 AND status='pending'" | tail -1)"
+  expect_eq "SC-17 未超时的锁: 日志里没有它的释放记录" "0" "$(backend_log_lines "公海锁超时释放: customerId=$CID4," | wc -l | tr -d ' ')"
 
 finish
