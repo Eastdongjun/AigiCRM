@@ -270,18 +270,36 @@ class CustomerExpireTaskTest {
         stale.setClaimDate(java.time.LocalDateTime.now().minusDays(5));
         when(seaPoolMapper.selectList(any())).thenReturn(java.util.List.of(stale));
         when(configService.getValue("sea.claim.lock.days")).thenReturn("3");
+        when(seaService.releaseClaimLock(31L)).thenReturn(1);
         com.aigicrm.module.approval.entity.BizApproval claim = new com.aigicrm.module.approval.entity.BizApproval();
         claim.setId(901L);
         when(approvalMapper.selectOne(any())).thenReturn(claim);
 
         task.releaseStaleClaimLocks();
 
-        var poolCap = org.mockito.ArgumentCaptor.forClass(com.aigicrm.module.sea.entity.BizSeaPool.class);
-        verify(seaPoolMapper).updateById(poolCap.capture());
-        org.junit.jupiter.api.Assertions.assertEquals("available", poolCap.getValue().getStatus());
-        org.junit.jupiter.api.Assertions.assertNull(poolCap.getValue().getClaimUserId());
+        // 【BUG-20261205-029】释放走 SeaService.releaseClaimLock(显式 SET NULL + 仅审批中行)。
+        // 旧断言查的是 updateById 捕获到的实体字段为 null——mock 层面恒真, 库里残留一直没被发现
+        verify(seaService).releaseClaimLock(31L);
+        verify(seaPoolMapper, never()).updateById(any(com.aigicrm.module.sea.entity.BizSeaPool.class));
         verify(approvalMapper).update(org.mockito.ArgumentMatchers.isNull(), any());
         verify(approvalNodeMapper).update(org.mockito.ArgumentMatchers.isNull(), any());
+    }
+
+    @Test
+    void staleClaimLock_rowNoLongerPending_skipsWithoutTouchingApproval() {
+        // 释放 0 行 = 该行已被并发捞走或已释放: 不再去改审批单(审批可能已被通过)
+        com.aigicrm.module.sea.entity.BizSeaPool stale = new com.aigicrm.module.sea.entity.BizSeaPool();
+        stale.setId(31L);
+        stale.setCustomerId(77L);
+        when(seaPoolMapper.selectList(any())).thenReturn(java.util.List.of(stale));
+        when(configService.getValue("sea.claim.lock.days")).thenReturn("3");
+        when(seaService.releaseClaimLock(31L)).thenReturn(0);
+
+        task.releaseStaleClaimLocks();
+
+        verify(approvalMapper, never()).selectOne(any());
+        verify(approvalMapper, never()).update(any(), any());
+        verify(approvalNodeMapper, never()).update(any(), any());
     }
 
     @Test

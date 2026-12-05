@@ -862,12 +862,12 @@ public class ApprovalService {
                                 .eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL)
                 );
                 if (pool != null) {
-                    pool.setStatus(LIT_AVAILABLE);
-                    pool.setClaimUserId(null);
-                    // 【体检 H5 2026-10-12】同步清 claim_date(锁定时已写入), 与超时释放口径一致,
-                    // 防 available 行残留旧时间戳干扰排查
-                    pool.setClaimDate(null);
-                    seaPoolMapper.updateById(pool);
+                    // 【BUG-20261205-029】认领字段要显式 SET NULL(updateById 跳过 null), 释放口径收敛到 SeaService
+                    int released = seaService.releaseClaimLock(pool.getId());
+                    if (released != 1) {
+                        org.slf4j.LoggerFactory.getLogger(ApprovalService.class).warn(
+                                "捞取审批 {} 驳回，但池行 {} 已不在审批中，未释放认领字段", approvalId, pool.getId());
+                    }
                 }
             }
         }

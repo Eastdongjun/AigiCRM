@@ -60,11 +60,15 @@ public class CustomerExpireTask {
                         .eq(com.aigicrm.module.sea.entity.BizSeaPool::getStatus, "pending_approval")
                         .lt(com.aigicrm.module.sea.entity.BizSeaPool::getClaimDate, deadline));
         for (com.aigicrm.module.sea.entity.BizSeaPool lock : stale) {
+            // 认领时间先留痕: 释放落库后要看的是"这把锁锁定于何时"
+            java.time.LocalDateTime lockedAt = lock.getClaimDate();
             try {
-                lock.setStatus("available");
-                lock.setClaimUserId(null);
-                lock.setClaimDate(null);
-                seaPoolMapper.updateById(lock);
+                // 【BUG-20261205-029】认领字段必须显式 SET NULL(updateById 跳过 null 字段), 与审批驳回
+                // 共用 SeaService.releaseClaimLock; 仅 status=pending_approval 的行才会被释放
+                if (seaService.releaseClaimLock(lock.getId()) != 1) {
+                    log.info("公海锁超时释放跳过: customerId={}, 池行{}已不在审批中", lock.getCustomerId(), lock.getId());
+                    continue;
+                }
                 com.aigicrm.module.approval.entity.BizApproval claim = approvalMapper.selectOne(
                         new LambdaQueryWrapper<com.aigicrm.module.approval.entity.BizApproval>()
                                 .eq(com.aigicrm.module.approval.entity.BizApproval::getApprovalType, "claim")
@@ -87,7 +91,7 @@ public class CustomerExpireTask {
                 }
                 meterRegistry.counter("sea.claim.lock.released").increment();
                 log.info("公海锁超时释放: customerId={}, 锁定于{}, 审批单{}",
-                        lock.getCustomerId(), lock.getClaimDate(), claim != null ? claim.getId() : "无");
+                        lock.getCustomerId(), lockedAt, claim != null ? claim.getId() : "无");
             } catch (Exception e) {
                 log.error("公海锁超时释放失败 customerId={}: {}", lock.getCustomerId(), e.getMessage());
             }

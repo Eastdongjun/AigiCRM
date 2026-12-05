@@ -65,6 +65,12 @@ class ApprovalServiceTest {
     /** 【PR-02】approve/reject 阶段语义测试用:需要拿到 SeaService/ConfigMapper 实例做验证 */
     private ApprovalService newApprovalService(BizApprovalMapper approvalMapper, BizApprovalNodeMapper nodeMapper,
                                                SeaService seaService, BizApprovalConfigMapper configMapper) {
+        return newApprovalService(approvalMapper, nodeMapper, seaService, configMapper, mock(BizSeaPoolMapper.class));
+    }
+
+    private ApprovalService newApprovalService(BizApprovalMapper approvalMapper, BizApprovalNodeMapper nodeMapper,
+                                               SeaService seaService, BizApprovalConfigMapper configMapper,
+                                               BizSeaPoolMapper seaPoolMapper) {
         return new ApprovalService(
                 configMapper,
                 approvalMapper,
@@ -74,7 +80,7 @@ class ApprovalServiceTest {
                 mock(SysUserMapper.class),
                 mock(SysUserRoleMapper.class),
                 mock(SysDeptMapper.class),
-                mock(BizSeaPoolMapper.class),
+                seaPoolMapper,
                 seaService,
                 mock(com.aigicrm.common.scope.OrgScopeResolver.class),
                 mock(SeaConfigService.class),
@@ -870,6 +876,71 @@ class ApprovalServiceTest {
         verify(nodeMapper, times(1)).updateById(argThat(
                 (com.aigicrm.module.approval.entity.BizApprovalNode n) ->
                         "rejected".equals(n.getStatus()) && "cancelled".equals(n.getAction())));
+    }
+
+    /** 【BUG-20261205-029】捞取驳回必须经 SeaService.releaseClaimLock 释放池锁(显式清认领字段), 不再 updateById */
+    @Test
+    void reject_claim_releasesPoolLockThroughSeaService() {
+        SecurityUser u = new SecurityUser();
+        u.setUserId(7L);
+        setCurrentUser(u, "approval:view");
+
+        com.aigicrm.module.approval.entity.BizApproval approval = approvalOf(16L, "claim", 42L);
+        BizApprovalMapper approvalMapper = mock(BizApprovalMapper.class);
+        when(approvalMapper.selectByIdForUpdate(16L)).thenReturn(approval);
+        when(approvalMapper.update(isNull(), any())).thenReturn(1);
+
+        BizApprovalNodeMapper nodeMapper = mock(BizApprovalNodeMapper.class);
+        when(nodeMapper.selectOne(any())).thenReturn(node(601L, 7L, 1, "ALL", 10L, "pending"));
+        when(nodeMapper.update(isNull(), any())).thenReturn(1);
+        when(nodeMapper.selectList(any())).thenReturn(java.util.List.of());
+
+        BizSeaPool pool = new BizSeaPool();
+        pool.setId(3L);
+        pool.setCustomerId(42L);
+        pool.setStatus("pending_approval");
+        BizSeaPoolMapper seaPoolMapper = mock(BizSeaPoolMapper.class);
+        when(seaPoolMapper.selectOne(any())).thenReturn(pool);
+        SeaService seaService = mock(SeaService.class);
+
+        ApprovalService svc = newApprovalService(approvalMapper, nodeMapper, seaService,
+                mock(BizApprovalConfigMapper.class), seaPoolMapper);
+
+        assertDoesNotThrow(() -> svc.reject(16L, "驳回"));
+
+        verify(seaService).releaseClaimLock(3L);
+        // 旧实现 set null + updateById: 实体字段在 mock 里看着已清, 库里却不清
+        verify(seaPoolMapper, never()).updateById(any(BizSeaPool.class));
+        verify(seaPoolMapper, never()).update(any(), any());
+    }
+
+    /** 非捞取类型的驳回不碰公海池 */
+    @Test
+    void reject_nonClaim_doesNotTouchSeaPool() {
+        SecurityUser u = new SecurityUser();
+        u.setUserId(7L);
+        setCurrentUser(u, "approval:view");
+
+        com.aigicrm.module.approval.entity.BizApproval approval = approvalOf(16L, "extend", 42L);
+        BizApprovalMapper approvalMapper = mock(BizApprovalMapper.class);
+        when(approvalMapper.selectByIdForUpdate(16L)).thenReturn(approval);
+        when(approvalMapper.update(isNull(), any())).thenReturn(1);
+
+        BizApprovalNodeMapper nodeMapper = mock(BizApprovalNodeMapper.class);
+        when(nodeMapper.selectOne(any())).thenReturn(node(601L, 7L, 1, "ALL", 10L, "pending"));
+        when(nodeMapper.update(isNull(), any())).thenReturn(1);
+        when(nodeMapper.selectList(any())).thenReturn(java.util.List.of());
+
+        BizSeaPoolMapper seaPoolMapper = mock(BizSeaPoolMapper.class);
+        SeaService seaService = mock(SeaService.class);
+        ApprovalService svc = newApprovalService(approvalMapper, nodeMapper, seaService,
+                mock(BizApprovalConfigMapper.class), seaPoolMapper);
+
+        assertDoesNotThrow(() -> svc.reject(16L, "驳回"));
+
+        verify(seaPoolMapper, never()).selectOne(any());
+        verify(seaPoolMapper, never()).update(any(), any());
+        verify(seaService, never()).releaseClaimLock(any());
     }
 
     // ===== 【PR-03 2026-09-19】零审批人假成功单据封堵 =====

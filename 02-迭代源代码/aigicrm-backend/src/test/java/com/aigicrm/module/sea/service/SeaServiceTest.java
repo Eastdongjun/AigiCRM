@@ -392,4 +392,41 @@ class SeaServiceTest {
         verify(custMapper, never()).updateById(any(BizCustomer.class));
         verify(custMapper, never()).update(any(), any());
     }
+
+    // ===== releaseClaimLock 捞取锁释放（BUG-20261205-029） =====
+
+    @Test
+    void releaseClaimLock_setsClaimFieldsNullExplicitly_andOnlyTouchesPendingRow() {
+        // 审批驳回与锁超时任务都经这里释放。认领字段必须作为 SET 项发往数据库: updateById 默认跳过
+        // null 字段, 原先"set null + updateById"在 mock 单测里实体字段看着已清, 库里却一直残留上一位
+        // 认领人。所以这条用例钉的是发往数据库的 SET 片段与绑定值, 不是实体对象上的字段值。
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        SeaService svc = new SeaService(poolMapper, mock(BizSeaConfigMapper.class), mock(BizCustomerMapper.class),
+                mock(SysUserMapper.class), mock(SysDeptMapper.class), mock(SeaConfigService.class),
+                mock(CustomerService.class), mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+        when(poolMapper.update(isNull(), any())).thenReturn(1);
+
+        assertEquals(1, svc.releaseClaimLock(100L));
+
+        verify(poolMapper, never()).updateById(any(BizSeaPool.class));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<BizSeaPool>> wcap =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(poolMapper).update(isNull(), wcap.capture());
+        com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<BizSeaPool> w =
+                (com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<BizSeaPool>) wcap.getValue();
+        String sqlSet = w.getSqlSet();
+        assertTrue(sqlSet.contains("status="), "释放必须写回状态: " + sqlSet);
+        assertTrue(sqlSet.contains("claim_user_id="), "必须显式 SET claim_user_id: " + sqlSet);
+        assertTrue(sqlSet.contains("claim_date="), "必须显式 SET claim_date: " + sqlSet);
+        java.util.Collection<Object> params = w.getParamNameValuePairs().values();
+        assertTrue(params.contains("available"), "状态应置 available: " + params);
+        // 三个 SET 里只有两个认领字段的值是 null(状态值、行 id、状态条件都非空)
+        assertEquals(2, params.stream().filter(java.util.Objects::isNull).count(),
+                "claim_user_id / claim_date 的 SET 值应为 null: " + params);
+        // 只释放审批中的行: 并发下已被人捞走(claimed)的行不会被冲回 available
+        assertTrue(w.getSqlSegment().contains("status"), "WHERE 条件必须限定 status: " + w.getSqlSegment());
+        assertTrue(params.contains("pending_approval"), "status 条件必须是 pending_approval: " + params);
+        assertTrue(params.contains(100L), "条件必须限定池行 id: " + params);
+    }
 }

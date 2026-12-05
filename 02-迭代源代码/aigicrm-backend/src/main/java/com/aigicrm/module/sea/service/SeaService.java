@@ -43,6 +43,7 @@ public class SeaService {
     private static final String LIT_AVAILABLE = "available";
     private static final String LIT_X = "资源不存在或无权访问";
     private static final String LIT_CLAIMED = "claimed";
+    private static final String LIT_PENDING_APPROVAL = "pending_approval";
 
 
     private final BizSeaPoolMapper seaPoolMapper;
@@ -305,14 +306,15 @@ public class SeaService {
         // 历史脏数据可能出现同客户多条审批中记录，取最近一条兜底，避免 selectOne 抛异常
         BizSeaPool pool = seaPoolMapper.selectOne(new LambdaQueryWrapper<BizSeaPool>()
                 .eq(BizSeaPool::getCustomerId, customerId)
-                .eq(BizSeaPool::getStatus, "pending_approval")
+                .eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL)
                 .orderByDesc(BizSeaPool::getEnterDate)
                 .last("LIMIT 1"));
         if (pool == null) return;
 
         // 【B2 加固 2026-10-21·backend-customer 域移交】提交认领时 ApprovalService 以原子锁写入
-        // claimUserId(available→pending_approval), 锁超时释放(CustomerExpireTask.releaseStaleClaimLocks)
-        // 清申请人回 available。若本行现属其他申请人, 说明本审批对应的认领已被取代——原样覆写会把
+        // claimUserId(available→pending_approval), 审批驳回与锁超时释放(CustomerExpireTask
+        // .releaseStaleClaimLocks)都经 releaseClaimLock 清申请人回 available。若本行现属其他申请人,
+        // 说明本审批对应的认领已被取代——原样覆写会把
         // 客户判给错误的人(错配认领链另一半)。fail-closed: 抛错回滚审批通过流程;
         // claimUserId 为空(历史脏数据)视为无主可认领, 照常完成。
         if (pool.getClaimUserId() != null && !pool.getClaimUserId().equals(claimUserId)) {
@@ -348,6 +350,23 @@ public class SeaService {
             // 池内期间理论无新生成, 此处兜底入海时点之后的漏网死行
             customerService.cleanPendingReminders(customerId);
         }
+    }
+
+    /**
+     * 释放捞取锁：池行回到 available，并清掉认领人与认领时间。返回受影响行数，0 表示该行已不在
+     * 审批中（并发下已被捞走或已释放），此时不动它。审批驳回与锁超时任务共用本方法。
+     *
+     * 【BUG-20261205-029】认领字段必须显式 SET = NULL：updateById 默认跳过 null 字段，此前两处都是
+     * set null + updateById，available 行一直残留上一位认领人/认领时间。
+     */
+    @Transactional
+    public int releaseClaimLock(Long poolId) {
+        return seaPoolMapper.update(null, new LambdaUpdateWrapper<BizSeaPool>()
+                .set(BizSeaPool::getStatus, LIT_AVAILABLE)
+                .set(BizSeaPool::getClaimUserId, null)
+                .set(BizSeaPool::getClaimDate, null)
+                .eq(BizSeaPool::getId, poolId)
+                .eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL));
     }
 
     /**
