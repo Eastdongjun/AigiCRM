@@ -271,6 +271,7 @@ docker exec shared-mysql mysql -uroot -p'[DB密码]' aigicrm
 | `FILE_GRANT_MODE` 必须显式设置 | `deploy-backend.sh`、`rollback.sh` 的后端回滚 | 生产现值是 `new`；不写的话旧写法默认 `legacy`，会把生产静默降回旧链 |
 | `RELEASE_MANIFEST` 冻结清单 | `deploy-backend.sh`、`deploy-frontend.sh` | 清单里的提交号 = 当前 HEAD；工作区干净；后端 jar 的 md5/sha256、前端入口文件的 sha256 与清单一致 |
 | 迁移后断言 | `deploy-db.sh` | 迁移后自动跑 16 条断言；不通过就中止并提示不要启动新后端 |
+| 后端容器运行用户 = root | `Dockerfile-run`（不带 `USER`） | 2026-12-05 用户裁决。要切到非 root，**先**把 NAS 上传树（`/Aigicrm/files/uploads`）与导出目录 chown 给目标用户（现在全是 `root:root 755`，不 chown 直接切 = 所有上传失败），并把运行用户比对加进发布后只读巡检 |
 
 ### 8.2 后端部署（生产）
 
@@ -303,6 +304,7 @@ bash scripts/deploy-frontend.sh
 - 后端：Mac 构建 jar → 上传 → `docker cp` 替换 → `docker restart aigicrm-backend`
 - 前端：`npm run build` → tar → `docker cp` 完整替换 `aigicrm-frontend:/usr/share/nginx/html/`
   - ⚠️ 不要 `rm -rf dist`；容器内替换用 `docker cp /tmp/new/. aigicrm-frontend:/usr/share/nginx/html/`
+- ⚠️ 测试服派生镜像的运行用户必须与生产一致（root，见 8.1 硬门）。2026-12-05 之前派生镜像写了 `USER 10001:10001`，同一份 jar 在测试服以非 root 运行，`uploads/public`、`uploads/private` 对容器不可写，新用户第一次往公共/私人空间上传必失败（生产不受影响）。现役镜像标签带 `-root` 后缀（如 `aigicrm-backend:perm-ab-84c69a3a-root`）。
 
 ### 8.5 数据库迁移
 
