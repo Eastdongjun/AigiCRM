@@ -212,6 +212,31 @@ class FolderTypeDefaultServiceTest {
         assertEquals(true, ineffective.get(3L), "定向到私人夹的行 → 已失效");
     }
 
+    @Test
+    void saveGrant_acceptsEveryRelativeTier_rejectsUnknownLevel() {
+        // 【PERM-SCOPE-DELTA-20261206 R1】旧表「数据范围」与其它模块同一套档位: 每一档都能存且原样落库, 清单外的码拒绝。
+        // 期望清单取自枚举而不是词表本身——词表被改窄(退回经典四档)时这里要先红。
+        // 档位码不得超过列宽 20(V2026.12.06.2 加宽后的 biz_folder_type_default.scope_level): 以后新增更长的码,
+        // 这里先红, 提醒先加宽列。
+        initLambdaCache();
+        bindEpoch();
+        when(roleMapper.selectById(9L)).thenReturn(role(9L, "05", 1));
+        List<String> tiers = java.util.Arrays.stream(com.aigicrm.common.enums.DataScopeType.activeTiers())
+                .map(com.aigicrm.common.enums.DataScopeType::getCode)
+                .filter(code -> !com.aigicrm.common.scope.ModuleScopeModels.FILE_SCOPE_LEVEL_ALL.equals(code))
+                .toList();
+        LocalDateTime exp = LocalDateTime.now().plusDays(30);
+        for (String level : tiers) {
+            assertTrue(level.length() <= 20, "档位码超过旧表列宽 20, 需要先加宽 biz_folder_type_default.scope_level: " + level);
+            svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FILE", null, null, level, "ROLE", 9L, List.of("view"), exp));
+        }
+        ArgumentCaptor<BizFolderTypeDefault> cap = ArgumentCaptor.forClass(BizFolderTypeDefault.class);
+        verify(grantMapper, times(tiers.size())).insert(cap.capture());
+        assertEquals(tiers, cap.getAllValues().stream().map(BizFolderTypeDefault::getScopeLevel).toList());
+        BusinessException bad = saveGrantRejected("public", "FILE", null, null, "bogus", "ROLE", 9L, List.of("view"), exp);
+        assertTrue(bad.getMessage().contains("非法数据范围"), "实际: " + bad.getMessage());
+    }
+
     private BusinessException saveGrantRejected(String folderType, String objectType, Long folderId,
                                                 Long scopeOrgId, String scopeLevel, String subjectType,
                                                 Long subjectId, List<String> perms, LocalDateTime expiresAt) {

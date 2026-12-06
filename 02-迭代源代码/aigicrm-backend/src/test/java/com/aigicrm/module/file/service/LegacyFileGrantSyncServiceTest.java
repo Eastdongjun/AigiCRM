@@ -98,6 +98,27 @@ class LegacyFileGrantSyncServiceTest {
     }
 
     @Test
+    void everyRelativeTierPassesThroughUnchanged() {
+        // 【PERM-SCOPE-DELTA-20261206 R1】旧表档位放开到全部档位后, 双写逐档原样透传(RELATIVE + 同一个档位码),
+        // 新旧两套判定才能"同码同义"。期望清单取自枚举而不是词表本身——词表被改窄时这里要先红。
+        when(grantMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
+        when(grantMapper.selectOne(any(Wrapper.class))).thenReturn(null);
+        List<String> tiers = java.util.Arrays.stream(com.aigicrm.common.enums.DataScopeType.activeTiers())
+                .map(com.aigicrm.common.enums.DataScopeType::getCode)
+                .filter(code -> !com.aigicrm.common.scope.ModuleScopeModels.FILE_SCOPE_LEVEL_ALL.equals(code))
+                .toList();
+        for (int i = 0; i < tiers.size(); i++) {
+            svc.syncUpsert(old(200L + i, "public", "FILE", null, tiers.get(i), "view", null));
+        }
+        ArgumentCaptor<BizFileGrant> cap = ArgumentCaptor.forClass(BizFileGrant.class);
+        verify(grantMapper, times(tiers.size())).insert(cap.capture());
+        assertEquals(tiers, cap.getAllValues().stream().map(BizFileGrant::getScopeLevel).toList());
+        for (BizFileGrant g : cap.getAllValues()) {
+            assertEquals(FileGrantService.SCOPE_RELATIVE, g.getScopeMode());
+        }
+    }
+
+    @Test
     void folderTargetedRowMapsToFolderInherit1() {
         when(grantMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
         when(grantMapper.selectOne(any(Wrapper.class))).thenReturn(null);

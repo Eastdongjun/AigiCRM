@@ -24,7 +24,8 @@ import java.util.Set;
  *   <li>FILE/FOLDER + folder_id NULL → SPACE（object_id=NULL；space_type=folder_type，blank→NULL）；</li>
  *   <li>folder_id 非空 → FOLDER（object_id=folder_id，inherit=1）；SPACE 行 inherit=0；</li>
  *   <li>perms 展开：create 保留；rename/replace 归并 edit；去重；</li>
- *   <li>scope_level NULL/blank/all → scope_mode=ANY、scope_level=NULL；self/dept/office/region → RELATIVE 保留；</li>
+ *   <li>scope_level NULL/blank/all → scope_mode=ANY、scope_level=NULL；其余档位码 → RELATIVE 原样保留
+ *       （词表单一源 {@code ModuleScopeModels.FILE_RELATIVE_LEVELS}，PERM-SCOPE-DELTA-20261206 起是全部档位）；</li>
  *   <li>旧 scope_org_id 被旧引擎忽略 → 新行 scope_org_id=NULL；effect=ALLOW；过期原样；</li>
  *   <li>legacy_ref='ftd:&lt;旧id&gt;:&lt;动作&gt;'——已存在（迁移/上次双写）则按行更新并保留 source
  *       （legacy/dual_write），不存在插 source='dual_write'；动作集合变化先删前缀下已不存在的动作行。</li>
@@ -134,7 +135,7 @@ public class LegacyFileGrantSyncService {
         return t == null || t.trim().isEmpty() ? null : t.trim();
     }
 
-    /** NULL/blank/all → NULL；其余原样（self/dept/office/region）。 */
+    /** NULL/blank/all → NULL；其余原样（全部档位，不在旧引擎里再判一次词表——保存入口已校验）。 */
     private String scopeLevelOf(BizFolderTypeDefault old) {
         String lv = old.getScopeLevel();
         return lv == null || lv.isBlank() || "all".equals(lv) ? null : lv;
