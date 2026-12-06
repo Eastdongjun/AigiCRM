@@ -25,9 +25,11 @@
         <el-table-column label="角色" width="90">
           <template #default="scope">{{ scope?.row?.roleName }}</template>
         </el-table-column>
-        <el-table-column label="数据范围" width="110">
+        <!-- 【PERM-SCOPE-DELTA-20261206 R1】数据范围放开到全部档位后文案变长(全公司（本集团）/本办事处及以下/本人及直接下级),
+             列与下拉加宽, 否则档位名被截成"本办事处及…" -->
+        <el-table-column label="数据范围" width="176">
           <template #default="scope">
-            <el-select v-if="canEdit" :model-value="scope?.row?.scopeLevel" size="small" style="width:96px"
+            <el-select v-if="canEdit" :model-value="scope?.row?.scopeLevel" size="small" style="width:164px"
                        @change="v => onDefaultChange(t.value, scope?.row?.roleId, { scopeLevel: v })">
               <el-option v-for="o in SCOPE_OPTS" :key="o.value" :label="o.label" :value="o.value" />
             </el-select>
@@ -159,7 +161,7 @@
         <div class="fsd-step-body">
           <div class="fsd-step-title">数据范围 与 有效期（均可选）</div>
           <div class="fsd-row">
-            <el-select v-model="form.scopeLevel" size="small" style="width:110px" placeholder="数据范围">
+            <el-select v-model="form.scopeLevel" size="small" style="width:170px" placeholder="数据范围">
               <el-option v-for="o in SCOPE_OPTS" :key="o.value" :label="o.label" :value="o.value" />
             </el-select>
             <el-radio-group v-model="expiryQuick" size="small" @change="applyExpiry">
