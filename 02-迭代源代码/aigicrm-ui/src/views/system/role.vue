@@ -68,7 +68,7 @@
 
         <!-- 【PERM-SCOPE-DELTA-20261206 R3】自定义组织集合: 这里只读回显。可写入口在「权限中心 → 选角色 → 自定义组织集合 · 维护」
              (12-02 起"整角色一档"下拉下线后, 新建角色在弹窗里选不到自定义组织档, 原先只对旧角色显示的勾选对新角色永远不出现)。
-             保存不再携带 orgIds——后端对不带 orgIds 的保存不动集合, 在这个弹窗里改个名字不会清掉权限中心维护的集合。 -->
+             保存只带这个弹窗能编辑的字段(见 handleSave)——集合与菜单都不发回, 在这里改个名字不会清掉、也不会覆盖权限中心维护的配置。 -->
         <el-form-item v-if="editForm.id" label="自定义组织">
           <div class="scope-readonly">
             <el-tag v-if="roleOrgIds.length" size="small" type="success">{{ roleOrgIds.length }} 个组织：{{ roleOrgNames }}</el-tag>
@@ -76,7 +76,7 @@
             <el-button link type="primary" @click="goPermCenterFromEdit">去权限中心维护</el-button>
           </div>
           <div class="form-tip">
-            任一权限码选「自定义组织」时，按这个集合（勾选即含下级）生效；没勾组织时该档位按「仅本人」生效。
+            任一权限码选「自定义组织」时，按这个集合（勾选即含下级）生效；要先勾组织才能选这一档，集合被清空后该档位按「仅本人」生效。
           </div>
         </el-form-item>
 
@@ -225,9 +225,11 @@ const handleSave = async () => {
   if (!valid) return
   saving.value = true
   try {
-    // 【PERM-SCOPE-DELTA-20261206 R3】请求体不再携带 orgIds: 自定义组织集合由权限中心维护(PUT /system/roles/{id}/orgs)。
-    // 后端对不带 orgIds 的保存不动集合——在这个弹窗里改名称/描述/兜底档位都不会清掉它。
-    const payload = { ...editForm }
+    // 【PERM-SCOPE-DELTA-20261206 R3】只提交这个弹窗能编辑的字段。菜单(menuIds)与自定义组织集合(orgIds)的唯一可写入口是权限中心，
+    // 状态、集团归属、兜底档位也不在这里改：把打开弹窗时从列表读到的值原样发回，会在弹窗开着的时候把别处刚改过的配置覆盖回旧值
+    // （后端对不带 orgIds / menuIds 的保存不动它们）。
+    const { id, roleName, roleCode, description, orgId, sortOrder } = editForm
+    const payload = { id, roleName, roleCode, description, orgId, sortOrder }
     if (editForm.id) {
       await updateRole(editForm.id, payload)
     } else {

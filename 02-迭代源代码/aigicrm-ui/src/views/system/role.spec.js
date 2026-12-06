@@ -134,17 +134,23 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     await vm.handleSave()
     expect(createRoleMock).toHaveBeenCalledTimes(1)
     const payload = createRoleMock.mock.calls[0][0]
-    expect(payload.dataScope).toBeNull()
-    // 【PERM-SCOPE-DELTA-20261206 R3】请求体不再携带 orgIds: 自定义组织集合只在权限中心维护
+    expect(payload.dataScope).toBeUndefined()
+    // 【PERM-SCOPE-DELTA-20261206 R3】请求体只有弹窗能编辑的字段: 不带档位码、不带 orgIds(自定义组织集合只在权限中心维护)
+    expect(Object.keys(payload).sort()).toEqual(['description', 'id', 'orgId', 'roleCode', 'roleName', 'sortOrder'])
     expect(payload.orgIds).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('已有角色的自定义组织集合只读回显: 弹窗里没有可写勾选, 保存不带 orgIds', async () => {
+  it('已有角色的自定义组织集合只读回显: 弹窗里没有可写勾选, 保存只带弹窗能编辑的字段', async () => {
     const wrapper = await mountView()
     const vm = /** @type {any} */ (wrapper.vm)
     const src = readFileSync('src/views/system/role.vue', 'utf-8')
-    vm.openDialog({ id: 2, roleCode: 'xteam', roleName: '自定义小组', dataScope: 'custom', status: 1, sortOrder: 2 })
+    // 列表行带着集合、菜单、状态等只读字段(后端 /system/roles 会下发), 弹窗打开时会被整行并入表单
+    vm.openDialog({
+      id: 2, roleCode: 'xteam', roleName: '自定义小组', description: '小组', dataScope: 'custom', status: 1, sortOrder: 2,
+      orgId: 5, groupId: 1, createdAt: '2026-12-06T00:00:00', updatedAt: '2026-12-06T00:00:00',
+      orgIds: [11, 12], menuIds: [115, 146],
+    })
     await flush()
     expect(getRoleOrgsMock).toHaveBeenCalledWith(2)
     const dialog = wrapper.find('.dialog')
@@ -152,13 +158,19 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     expect(dialog.text()).toContain('2 个组织')
     expect(dialog.text()).toContain('去权限中心维护')
     // 源码契约: 可写的组织勾选已迁到权限中心(OrgSetPicker), 角色弹窗不再有 toggleOrg/orgMatrix;
-    // 保存的请求体是表单本身, 不再拼 orgIds
+    // 保存请求体按"能编辑的字段"逐个挑出来, 不再整份表单发出
     expect(src).not.toContain('toggleOrg')
     expect(src).not.toContain('orgMatrix')
-    expect(src).toMatch(/const payload = \{ \.\.\.editForm \}/)
+    expect(src).not.toMatch(/const payload = \{ \.\.\.editForm \}/)
+    expect(src).toMatch(/const payload = \{ id, roleName, roleCode, description, orgId, sortOrder \}/)
     await vm.handleSave()
-    expect(updateRoleMock).toHaveBeenCalledWith(2, expect.objectContaining({ dataScope: 'custom' }))
-    expect(updateRoleMock.mock.calls[0][1].orgIds).toBeUndefined()
+    // 【PERM-SCOPE-DELTA-20261206 R3】打开弹窗时读到的集合/菜单/状态/集团/兜底档位不能原样发回:
+    // 否则弹窗开着的时候, 别处(权限中心)刚改过的集合或菜单会被旧值覆盖。后端对不带 orgIds / menuIds 的保存不动它们。
+    expect(updateRoleMock).toHaveBeenCalledTimes(1)
+    expect(updateRoleMock.mock.calls[0][0]).toBe(2)
+    expect(updateRoleMock.mock.calls[0][1]).toEqual({
+      id: 2, roleName: '自定义小组', roleCode: 'xteam', description: '小组', orgId: 5, sortOrder: 2,
+    })
     wrapper.unmount()
   })
 
