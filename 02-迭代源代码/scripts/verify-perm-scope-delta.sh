@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 权限/数据范围收口运行态回归(PERM-SCOPE-DELTA-20261202; 12-02 深度检查的 E2/E1b 两组实验转常驻)
-# 核对: A 元数据下发(11 档/中文档位/模型/兜底档位/文件域相对范围)
+# 权限/数据范围收口运行态回归(PERM-SCOPE-DELTA-20261202 + PERM-SCOPE-DELTA-20261206; 12-02 深度检查的 E2/E1b 两组实验转常驻)
+# 核对: A 元数据下发(11 档/中文档位/模型/兜底档位/文件域相对范围=不限+10 档)
 #       B 仅本人严格(角色级 self、按码 self/OWNER、存量脏锚点 self/ORG 都只看自己)
-#       C 两个系统开关下线(有下属/是组织管理员时, 可见范围不因此变宽——组织管理员通道另见 C3 说明)
+#       C 两个系统开关与客户默认共享规则下线、组织管理员通道只留管人(有下属/是组织管理员时, 可见范围不因此变宽; 列表层与解析器层都判硬断言)
 #       D 按码行优先于角色级(角色 region + 码 self → 只剩自己)
 #       E 写入面(需管理员凭据): 按人档强制 OWNER / 三个新档位放行 / ROLE 通配放行 / USER 通配拒绝
 # 用法: bash scripts/verify-perm-scope-delta.sh                                   (A–E; 夹具与管理员口令都运行期随机)
@@ -131,8 +131,10 @@ if sm.get("sea")=="pool" and sm.get("incentive")=="grant" and sm.get("incentive:
     ok("范围模型: 客户=档位 公海=池名单 激励记录=专项授权 四项激励统计=独立档位槽 文件=文件夹权限")
 else: bad("范围模型不对: %s" % json.dumps(sm, ensure_ascii=False))
 fl=d.get("fileRelativeLevels") or []
-if len(fl)==5 and (fl[0].get("unlimited") is True) and all(x.get("unlimited") is False for x in fl[1:]):
-    ok("文件授权相对范围=不限+经典 4 档(%s)" % "/".join(x.get("value") for x in fl))
+# 【PERM-SCOPE-DELTA-20261206 R1】文件授权相对范围放开到全部档位: 不限(首项) + 枚举里除全公司外的 10 档, 共 11 项
+if len(fl)==11 and (fl[0].get("unlimited") is True) and all(x.get("unlimited") is False for x in fl[1:]) \
+        and [x.get("value") for x in fl[1:]]==[t.get("value") for t in tiers[1:]]:
+    ok("文件授权相对范围=不限+10 档, 档位与顺序同 11 档清单(%s)" % "/".join(x.get("value") for x in fl))
 else: bad("fileRelativeLevels 形态不对: %s" % [x.get("value") for x in fl])
 print("META_PASS=%d" % p)
 print("META_FAIL=%d" % f)' > "$META_OUT"
@@ -224,7 +226,7 @@ try:
     print("%s|%s|%s|%s|%s" % (len(t), t[0].get("value") if t else "", t[-1].get("value") if t else "", d.get("default"), len(d.get("fileRelativeLevels") or [])))
 except Exception as e: print("PARSE_ERR:"+str(e))')
     if parse_failed "$meta"; then bad "E0 /scope-tiers 解析失败 $meta"; else
-      expect "E0 /scope-tiers 与登录信息同源(档数|首档|末档|兜底|文件域档数)" "$meta" "11|all|self|self|5"
+      expect "E0 /scope-tiers 与登录信息同源(档数|首档|末档|兜底|文件域档数)" "$meta" "11|all|self|self|11"
     fi
     pv=$(getjson "$BASE/api/system/perm-center/preview?userId=$UB" "$AT" | python3 -c '
 import json,sys
