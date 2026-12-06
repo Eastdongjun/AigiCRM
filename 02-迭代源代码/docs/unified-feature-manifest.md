@@ -66,7 +66,7 @@
 | `incentive.upload` | 激励 | `/incentive` 上传弹窗 | `pages/incentive/upload/index` 佐证上传 | `incentive:add` | 当前用户/客户范围 | 创建/上传 | 已实现 |
 | `incentive.recordEdit` | 激励 | 记录表格追加编辑 | `pages/incentive/detail/index`(含编辑/追加文件入口;customer-detail 载体 2026-11-09 退役) | 本人或授权 `canEdit` | 激励授权范围 | 更新 | 已实现 |
 | `incentive.recordDelete` | 激励 | 记录表格删除 | `pages/incentive/index` 最新记录操作与 `pages/incentive/detail/index` 删除(customer-detail 载体 2026-11-09 退役) | 本人或授权 `canDelete` | 激励授权范围 | 删除 | 已实现 |
-| `incentive.stats` | 激励 | `/incentive/stats`(激励统计表/客户排行 Tab;统计表下钻的激励明细页 `/incentive/stats/detail/:childId` 自 2026-12-06 起分页 20 条/页 + 关键词筛选,此前整表铺开) | `pages/statistics/index` 与 `pages/ranking/index` | `incentive:view` | 激励授权/数据范围 | 统计 | 已实现 |
+| `incentive.stats` | 激励 | `/incentive/stats`(激励统计表/客户排行 Tab;统计表下钻的激励明细页 IncentiveStatsDetail 自 2026-12-06 起分页 20 条/页 + 关键词筛选,此前整表铺开) | `pages/statistics/index` 与 `pages/ranking/index` | `incentive:view` | 激励授权/数据范围 | 统计 | 已实现 |
 | `incentive.personRank` | 激励 | `/incentive/stats` 个人排行 Tab;导出按钮 | `pages/ranking/index` 排行中心·激励个人排行区块 | 数据 `incentive:view`(公司级聚合,含未分享);导出 `incentive:person-rank:export`(默认仅 admin,可勾选) | 公司级(按人聚合总积分降序) | 统计/导出 | 已实现 ⟦补录 09-24:09-23 上线,英文版缺失⟧ |
 | `reminder.list` | 提醒 | `/reminder` | `pages/reminder/index` | `reminder:view` | 当前用户提醒 | 读取 | 已实现 |
 | `reminder.notification` | 提醒/通知 | 提醒通知中心/详情 | `pages/reminder/index` ⟦更正 10-07:notification 两页随 1b3c865b 死页面清理删除,提醒由 reminder 模块+tabBar 角标承载⟧ | `reminder:view` | 当前用户提醒/客户可见范围 | 读取/处理通知 | 已实现 |
