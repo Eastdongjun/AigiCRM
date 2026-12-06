@@ -3,6 +3,8 @@
 //
 // 用户口径：权限中心给任何人配了 rename/delete，目标用户（非上传者）就必须能操作；
 // 撤销后立即失效；private 空间仍保持"仅上传者"不变量。
+// 【DEC-020 2026-12-06】私人空间收紧为"只属于本人"：权限中心不再接受私人空间授权（保存即 400）、
+// 管理员（码全有）也看不到别人上传的私人文件；唯一对外通路是上传者本人主动分享（被分享者可下载、不可删除）。
 //
 // 运行：
 //   AIGI_FILE_PERM_E2E=1 AIGI_BASE=http://127.0.0.1:18080 AIGI_ADMIN_PASS=... \
@@ -27,11 +29,11 @@ let userId = null
 let roleId = null
 let grantId = null
 let publicGrantId = null
-let privateGrantId = null
 let recordId = null
 let fileId = null
 let fileId2 = null
 const publicFiles = []
+const userPrivateFiles = []
 let privateFileId = null
 
 const api = async (path, { method = 'GET', token = adminToken, body } = {}) => {
@@ -59,7 +61,8 @@ const cleanup = async () => {
     if (!adminToken) return
     if (grantId) await api('/api/file/folders/type-defaults/' + grantId, { method: 'DELETE' })
     if (publicGrantId) await api('/api/file/folders/type-defaults/' + publicGrantId, { method: 'DELETE' })
-    if (privateGrantId) await api('/api/file/folders/type-defaults/' + privateGrantId, { method: 'DELETE' })
+    // 别人上传的私人文件管理员删不了（DEC-020），清理由上传者本人做；放在删账号之前
+    for (const id of userPrivateFiles) await api('/api/file/' + id, { method: 'DELETE', token: userToken })
     if (recordId) await api('/api/incentive/records/' + recordId, { method: 'DELETE' })
     if (fileId) await api('/api/file/' + fileId, { method: 'DELETE' })
     if (fileId2) await api('/api/file/' + fileId2, { method: 'DELETE' })
@@ -120,22 +123,24 @@ try {
   const customerId = (customers.records || customers.list || [])[0]?.id
   if (!categoryId || !customerId) throw new Error('incentive category/customer missing')
 
-  const upload = async (name, scope) => {
+  const uploadAs = async (token, name, scope) => {
     const fd = new FormData()
     fd.append('file', new Blob(['p4 incentive e2e ' + name], { type: 'text/plain' }), name)
     fd.append('scope', scope)
     const res = await fetch(base + '/api/file/upload', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + adminToken }, body: fd
+      method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: fd
     })
     return must(await res.json(), 'upload ' + name).id
   }
+  const upload = (name, scope) => uploadAs(adminToken, name, scope)
   const shareCode = async (id) => (await api('/api/file/' + id + '/share', {
     method: 'POST', token: userToken, body: { userIds: [adminId] }
   })).code
-  const downloadHttp = async (id) => {
-    const token = must(await api('/api/file/download-token', { token: userToken }), 'download token').token
-    return (await fetch(base + '/api/file/download/' + id + '?token=' + encodeURIComponent(token))).status
+  const downloadHttpAs = async (token, id) => {
+    const dl = must(await api('/api/file/download-token', { token }), 'download token').token
+    return (await fetch(base + '/api/file/download/' + id + '?token=' + encodeURIComponent(dl))).status
   }
+  const downloadHttp = (id) => downloadHttpAs(userToken, id)
   // —— 公共空间：对象授权前后 + 撤销 + private 边界 ——
   const pub1 = await upload('p4-public-rename.txt', 'public')
   const pub2 = await upload('p4-public-delete.txt', 'public')
@@ -162,15 +167,38 @@ try {
   if (await shareCode(pub1) !== 200) throw new Error('public share after grant expected 200')
   console.log('PASS: 公共空间配置 rename/delete/share 后非上传者可操作 = 200')
 
-  must(await api('/api/file/folders/type-defaults', {
+  // —— 私人空间（DEC-020 2026-12-06）：只属于本人 ——
+  // ① 权限中心不再接受私人空间授权：保存即拒绝，报的是裁决口径
+  const privateGrant = await api('/api/file/folders/type-defaults', {
     method: 'POST',
     body: { folderType: 'private', objectType: 'FILE', subjectType: 'USER', subjectId: userId, perms: ['delete'], scopeLevel: null }
-  }), 'save private grant')
-  const privGrants = must(await api('/api/file/folders/type-defaults'), 'private grants')
-  privateGrantId = (privGrants.filter(g => g.subjectType === 'USER' && g.subjectId === userId
-    && g.folderType === 'private' && g.objectType === 'FILE').pop() || {}).id
+  })
+  if (privateGrant.code === 200) throw new Error('private grant must be rejected (DEC-020)')
+  if (!String(privateGrant.message || '').includes('私人空间')) {
+    throw new Error('private grant rejection must cite the ruling, got: ' + privateGrant.message)
+  }
   expectCode(await api('/api/file/' + privateFileId, { method: 'DELETE', token: userToken }), 403, 'private delete stays uploader-only')
-  console.log('PASS: private 空间 delete 授权不绕过上传者边界 = 403')
+  console.log('PASS: 私人空间授权被拒绝(code=' + privateGrant.code + ')，非上传者删除私人文件 = 403')
+
+  // ② 管理员码全有，也看不到别人上传的私人文件：下载 403、私人列表里不出现
+  const userPrivateFileId = await uploadAs(userToken, 'p4-user-private.txt', 'private')
+  userPrivateFiles.push(userPrivateFileId)
+  if ([200, 206].includes(await downloadHttpAs(adminToken, userPrivateFileId))) {
+    throw new Error('admin must not download others private file (DEC-020)')
+  }
+  const adminPrivateList = must(await api('/api/file/list?current=1&size=200&scope=private'), 'admin private list')
+  const adminSees = (adminPrivateList.records || []).some(f => f.id === userPrivateFileId)
+  if (adminSees) throw new Error('admin private list must not contain others private file (DEC-020)')
+  expectCode(await api('/api/file/' + userPrivateFileId, { method: 'DELETE' }), 403, 'admin cannot delete others private file')
+  console.log('PASS: 管理员对别人上传的私人文件：下载 403、列表不出现、删除 403')
+
+  // ③ 唯一对外通路=上传者本人主动分享：被分享者可下载，但仍不可删除
+  if ((await api('/api/file/' + privateFileId + '/share', { body: { userIds: [userId] } })).code !== 200) {
+    throw new Error('uploader share own private file expected 200')
+  }
+  if (![200, 206].includes(await downloadHttp(privateFileId))) throw new Error('sharee download private file expected 200/206')
+  expectCode(await api('/api/file/' + privateFileId, { method: 'DELETE', token: userToken }), 403, 'sharee cannot delete others private file')
+  console.log('PASS: 上传者主动分享后，被分享者可下载、仍不可删除')
 
   must(await api('/api/file/folders/type-defaults/' + publicGrantId, { method: 'DELETE' }), 'revoke public grant')
   publicGrantId = null
