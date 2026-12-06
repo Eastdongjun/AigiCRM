@@ -15,13 +15,20 @@
         </div>
       </div>
 
+      <div class="toolbar">
+        <el-input v-model="keyword" clearable placeholder="搜索客户 / 上传人 / 备注" class="keyword" />
+        <span class="order-note">按上传时间倒序</span>
+      </div>
+
+      <!-- 【2026-12-06】分页：此前整张表一次铺开，记录最多的小类有 272 行（INCENTIVE-DETAIL-PAGING-DELTA-20261206）。
+           接口照旧一次取回整个父类的记录，这里切片显示；头部的记录数 / 合计仍是这个细分的全量 -->
       <el-table
         v-loading="loading"
-        :data="records"
+        :data="pagedRecords"
         stripe
         size="small"
         style="width:100%"
-        empty-text="该细分暂无激励记录"
+        :empty-text="keyword ? '没有匹配的记录' : '该细分暂无激励记录'"
       >
         <el-table-column label="客户" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.customerName || '—' }}</template>
@@ -51,13 +58,25 @@
           <template #default="{ row }">{{ row.remark || row.preInstallQuestion || '—' }}</template>
         </el-table-column>
       </el-table>
+      <!-- 有记录就显示分页条：除了翻页，还要能随时切每页条数（只在超过一页时显示的话，切到大页后就切不回来了） -->
+      <el-pagination
+        v-if="filteredRecords.length"
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :total="filteredRecords.length"
+        :page-sizes="pageSizes(pageSize)"
+        :layout="PAGER_LAYOUT"
+        class="pager"
+        size="small"
+        background
+      />
     </div>
     <FilePreview v-model:visible="previewVisible" :url="previewUrl" type="doc" :file-name="previewName" />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
@@ -66,6 +85,7 @@ import { periodQueryValue } from '@/utils/incentive-period'
 import { SLOT_FIELDS, filterRecordsByCategory, slotFiles, sumScore } from '@/utils/incentive-detail'
 import { getDownloadToken, getToken, refreshDownloadToken } from '@/utils/token'
 import { downloadFile as downloadFileUtil } from '@/utils/download'
+import { PAGINATION_LAYOUT, paginate, pageSizes } from '@/utils/pagination'
 import FilePreview from '@/components/FilePreview.vue'
 
 const route = useRoute()
@@ -82,6 +102,25 @@ const slots = SLOT_FIELDS
 const loading = ref(false)
 const records = ref([])
 const totalScore = computed(() => sumScore(records.value))
+
+// ===== 分页与筛选（前端切片；数据量最大是一个父类几百条） =====
+const DEFAULT_PAGE_SIZE = 20
+const PAGER_LAYOUT = `total, ${PAGINATION_LAYOUT}`
+const pageNum = ref(1)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
+const keyword = ref('')
+// 关键词匹配 客户 / 上传人 / 备注 / 预装问题；去首尾空格、不区分大小写
+const filteredRecords = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  if (!text) return records.value
+  return records.value.filter((row) =>
+    [row.customerName, row.userName, row.remark, row.preInstallQuestion]
+      .some((field) => String(field || '').toLowerCase().includes(text))
+  )
+})
+const pagedRecords = computed(() => paginate(filteredRecords.value, pageNum.value, pageSize.value))
+// 结果集变了（换了关键词或每页条数）就回到第 1 页，免得停在一个已经不存在的页码上
+watch([keyword, pageSize], () => { pageNum.value = 1 })
 
 function goBack() {
   router.back()
@@ -138,6 +177,7 @@ async function load() {
       parentCategoryId: parentId.value ? Number(parentId.value) : null,
     })
     records.value = filterRecordsByCategory(res.data || [], childId.value)
+    pageNum.value = 1
   } catch (e) {
     records.value = []
     ElMessage.error('激励明细加载失败')
@@ -158,6 +198,10 @@ onMounted(load)
 .meta { display: flex; align-items: center; gap: 18px; font-size: 13px; color: #4e5969; }
 .meta b { color: #1d2129; }
 .blue { color: var(--el-color-primary); }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.keyword { width: 260px; }
+.order-note { font-size: 12px; color: var(--text-muted); }
+.pager { margin-top: 16px; justify-content: flex-end; }
 .files { display: flex; flex-direction: column; gap: 2px; }
 .file-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .file-tag { color: var(--el-color-primary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

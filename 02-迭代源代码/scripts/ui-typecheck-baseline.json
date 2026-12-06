@@ -1,5 +1,5 @@
 {
-  "_comment": "vue-tsc 基线(2026-11-16 收敛后收紧, vue-tsc 5.9.3, checkJs)——存量按文件冻结, 新增即FAIL; 修一处减一数。本轮修 18 处(含法布施/文件组件运行时缺陷)。2026-11-24 GL-14 再收紧 3 处(login/index.spec.js 里被 mock 的接口按 Mock 取用)。2026-12-02 PERM-SCOPE-DELTA 再收紧 7 处(store/user.js 状态补 JSDoc 类型后 user.spec 2→0; PermScopeManager.spec 重写后 26→22; UploadDialog.vue 存量 1→0）；同日 UI 端到端修复批再收紧 6 处(PermScopeManager.spec 里被 mock 的接口按 Mock 取用)。",
+  "_comment": "vue-tsc 基线(2026-11-16 收敛后收紧, vue-tsc 5.9.3, checkJs)——存量按文件冻结, 新增即FAIL; 修一处减一数。本轮修 18 处(含法布施/文件组件运行时缺陷)。2026-11-24 GL-14 再收紧 3 处(login/index.spec.js 里被 mock 的接口按 Mock 取用)。2026-12-02 PERM-SCOPE-DELTA 再收紧 7 处(store/user.js 状态补 JSDoc 类型后 user.spec 2→0; PermScopeManager.spec 重写后 26→22; UploadDialog.vue 存量 1→0）；同日 UI 端到端修复批再收紧 6 处(PermScopeManager.spec 里被 mock 的接口按 Mock 取用)。2026-12-06 激励明细分页(INCENTIVE-DETAIL-PAGING-DELTA)再收紧 3 处(StatsDetail.spec 重写后 3→0)。",
   "src/views/incentive/search.spec.js": 68,
   "src/views/reminder/index.spec.js": 42,
   "src/views/statistics/index.vue": 41,
@@ -33,7 +33,6 @@
   "src/views/system/incentive-read-ranking.vue": 4,
   "src/components/preview/PdfFrame.vue": 3,
   "src/composables/useIncentiveStats.js": 3,
-  "src/views/incentive/StatsDetail.spec.js": 3,
   "src/views/mp/FilePicker.vue": 3,
   "src/views/system/BasicSettings.spec.js": 3,
   "src/views/system/PermCenter.spec.js": 3,
