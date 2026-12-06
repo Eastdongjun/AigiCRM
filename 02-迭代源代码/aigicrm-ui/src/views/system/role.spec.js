@@ -136,7 +136,7 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     const payload = createRoleMock.mock.calls[0][0]
     expect(payload.dataScope).toBeUndefined()
     // 【PERM-SCOPE-DELTA-20261206 R3】请求体只有弹窗能编辑的字段: 不带档位码、不带 orgIds(自定义组织集合只在权限中心维护)
-    expect(Object.keys(payload).sort()).toEqual(['description', 'id', 'orgId', 'roleCode', 'roleName', 'sortOrder'])
+    expect(Object.keys(payload).sort((a, b) => a.localeCompare(b))).toEqual(['description', 'id', 'orgId', 'roleCode', 'roleName', 'sortOrder'])
     expect(payload.orgIds).toBeUndefined()
     wrapper.unmount()
   })
