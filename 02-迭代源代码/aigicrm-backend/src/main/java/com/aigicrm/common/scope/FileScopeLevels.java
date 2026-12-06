@@ -45,26 +45,39 @@ public final class FileScopeLevels {
             return targetUploaderId != null && targetUploaderId.equals(user.getUserId());
         }
         if (resolver == null) return false; // 解析器缺席 fail-closed
-        if (tier == DataScopeType.CUSTOM) {
-            // 自定义组织没勾组织: 两处口径统一为不命中(基础可见范围那边才保留"退化成仅本人"的兜底)
-            List<Long> orgSet = resolver.resolveDeptScope(user, level);
-            if (orgSet == null || orgSet.isEmpty()) return false;
-        }
-        if (!tier.isAnchorOptional()) {
-            // 以人为锚的档位: 按上传人, 解析不出人员集就不命中
-            if (targetUploaderId == null) return false;
-            Optional<List<Long>> users = resolver.resolveScope(user, level);
-            return users.isPresent() && users.get().contains(targetUploaderId);
-        }
-        if (targetOrgId != null) {
-            // resolver 返回 null=不限制, 放行(与授权"不限"语义一致; 2026-11-10 C 区验收口径)
-            List<Long> depts = resolver.resolveDeptScope(user, level);
-            return depts == null || depts.contains(targetOrgId);
-        }
-        if (targetUploaderId != null) {
-            Optional<List<Long>> users = resolver.resolveScope(user, level);
-            return users.isEmpty() || users.get().contains(targetUploaderId);
-        }
-        return false;
+        if (tier == DataScopeType.CUSTOM && customOrgSetIsEmpty(resolver, user, level)) return false;
+        if (!tier.isAnchorOptional()) return coversByUploader(resolver, user, level, targetUploaderId);
+        if (targetOrgId != null) return coversByOrg(resolver, user, level, targetOrgId);
+        return coversByUploaderUnrestrictedIfEmpty(resolver, user, level, targetUploaderId);
+    }
+
+    /** 自定义组织没勾组织: 两处口径统一为不命中(基础可见范围那边才保留"退化成仅本人"的兜底) */
+    private static boolean customOrgSetIsEmpty(OrgScopeResolver resolver, SecurityUser user, String level) {
+        List<Long> orgSet = resolver.resolveDeptScope(user, level);
+        return orgSet == null || orgSet.isEmpty();
+    }
+
+    /** 以人为锚的档位: 按上传人判定, 解析不出人员集(解析器给的是"不限")就不命中 */
+    private static boolean coversByUploader(OrgScopeResolver resolver, SecurityUser user, String level, Long targetUploaderId) {
+        if (targetUploaderId == null) return false;
+        Optional<List<Long>> users = resolver.resolveScope(user, level);
+        return users.isPresent() && users.get().contains(targetUploaderId);
+    }
+
+    /** 组织类档位、对象有归属组织: 该档部门集含此组织。resolver 返回 null=不限制, 放行(与授权"不限"语义一致; 2026-11-10 C 区验收口径) */
+    private static boolean coversByOrg(OrgScopeResolver resolver, SecurityUser user, String level, Long targetOrgId) {
+        List<Long> depts = resolver.resolveDeptScope(user, level);
+        return depts == null || depts.contains(targetOrgId);
+    }
+
+    /**
+     * 组织类档位、对象没有归属组织(不在文件夹里的文件): 该档人员集含上传人——存量 region/office/dept 的口径不变,
+     * 这里解析不出人员集(解析器给的是"不限")是放行的, 与以人为锚的档位相反。
+     */
+    private static boolean coversByUploaderUnrestrictedIfEmpty(OrgScopeResolver resolver, SecurityUser user, String level,
+                                                               Long targetUploaderId) {
+        if (targetUploaderId == null) return false;
+        Optional<List<Long>> users = resolver.resolveScope(user, level);
+        return users.isEmpty() || users.get().contains(targetUploaderId);
     }
 }

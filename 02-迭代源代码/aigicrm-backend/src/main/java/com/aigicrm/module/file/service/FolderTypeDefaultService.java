@@ -198,14 +198,18 @@ public class FolderTypeDefaultService {
             throw new BusinessException("四项激励类型只有文件动作");
         }
         if (scopeLevel != null && !SCOPES.contains(scopeLevel)) throw new BusinessException("非法数据范围: " + scopeLevel);
-        if (folderId != null) {
-            BizFileFolder target = folderMapper.selectById(folderId);
-            if (target == null) throw new BusinessException("定向文件夹不存在");
-            if (FolderPermissionService.isPrivateFolder(target)) throw new BusinessException(MSG_PRIVATE_NOT_GRANTABLE);
-        }
+        validateFolderTarget(folderId);
         if (subjectId == null) throw new BusinessException("授权主体不能为空");
         // 【2026-11-10 用户令】到期可选: NULL=永久(勾选即生效); 填了才校验须晚于当前
         if (expiresAt != null && !expiresAt.isAfter(LocalDateTime.now())) throw new BusinessException("到期时间必须晚于当前时间");
+    }
+
+    /** 定向文件夹(可空=不定向): 必须存在, 且不能是私人夹(DEC-020: 私人空间不可授权) */
+    private void validateFolderTarget(Long folderId) {
+        if (folderId == null) return;
+        BizFileFolder target = folderMapper.selectById(folderId);
+        if (target == null) throw new BusinessException("定向文件夹不存在");
+        if (FolderPermissionService.isPrivateFolder(target)) throw new BusinessException(MSG_PRIVATE_NOT_GRANTABLE);
     }
 
     /** 【DEC-020】该行是否针对私人空间(私人类型, 或定向到私人夹)——这类行运行期不生效。target=已查到的定向夹, 可空 */

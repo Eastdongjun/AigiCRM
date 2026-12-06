@@ -280,9 +280,9 @@ class FileGrantServiceTest {
 
     @Test
     void scopeModeRelative_newTiers_coverByUploaderAndCustomNeedsOrgSet() {
-        // 【PERM-SCOPE-DELTA-20261206 R1】文件授权放开到全部档位:
-        // ① 以人为锚的档(本人及直接下级)恒按上传人——同部门但不是下级的同事不因"同部门"被命中;
-        // ② 自定义组织没勾组织: 不命中(连本人上传的也不命中, 与旧表判定同口径)。
+        // 【PERM-SCOPE-DELTA-20261206 R1】文件授权放开到全部档位
+        // ① 以人为锚的档（本人及直接下级）恒按上传人，同部门但不是下级的同事不会因「同部门」被命中
+        // ② 自定义组织没勾组织时不命中，连本人上传的也不命中，与旧表判定同口径
         com.aigicrm.common.scope.OrgScopeResolver resolver =
                 mock(com.aigicrm.common.scope.OrgScopeResolver.class);
         setField("scopeResolver", resolver);
@@ -520,8 +520,8 @@ class FileGrantServiceTest {
 
     @Test
     void list_flagsAllowRowsOnPrivateSpaceAsIneffective() {
-        // 【DEC-020】发布前已有的「私人空间 ALLOW」行运行期不生效: 列表如实标出 ineffective=true;
-        // 公共行与 DENY 行不受影响; 同一个目标夹在整份列表里只查一次。
+        // 【DEC-020】发布前已有的「私人空间 ALLOW」行运行期不生效，列表如实标出「已失效」
+        // 公共行与 DENY 行不受影响，同一个目标夹在整份列表里只查一次
         setField("folderMapper", folderMapper);
         BizFileFolder privateFolder = new BizFileFolder();
         privateFolder.setId(7L);

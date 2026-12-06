@@ -193,6 +193,15 @@ public class FolderPermissionService {
             if (d == FileGrantService.Decision.DENY) return false;
             if (d == FileGrantService.Decision.ALLOW) return true;
         }
+        return ownerChainOrMatrixAllows(folder, action, userId);
+    }
+
+    /**
+     * 夹主 / 上级链 / 旧表授权 / 组织矩阵——四条通道按这个顺序判。
+     * 公共夹的查看/下载与其余情形最后落到同一个矩阵判定，中间只多一道「私人夹不走矩阵」的二次防线
+     * （DEC-020：非夹主含 admin/上级链/授权已在入口拒绝）；保留分支是为了让四条通道的顺序一眼可读。
+     */
+    private boolean ownerChainOrMatrixAllows(BizFileFolder folder, String action, Long userId) {
         if (Objects.equals(folder.getOwnerId(), userId)) return true;
         if (isManagerChain(userId, folder.getOwnerId())) return true;
         if (grantGranted(ctxObjectTypeOf(action), folder.getFolderType(), folder.getId(), folder.getOrgId(), folder.getOwnerId(), action, userId)) return true;
