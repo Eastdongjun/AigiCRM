@@ -137,7 +137,8 @@ describe('incentive/StatsDetail.vue', () => {
     const wrapper = mount(StatsDetail, { global: { stubs } })
     await flushPromises()
 
-    expect(getRecordsMock).toHaveBeenCalledWith({ period: '2026全年', parentCategoryId: 4 })
+    // 这一行被 scripts/check-incentive-period-contract.sh 钉住(激励周期口径), 文本保持原样
+    expect(getRecords).toHaveBeenCalledWith({ period: '2026全年', parentCategoryId: 4 })
     const text = wrapper.text()
     expect(text).toContain('项目方案 明细')
     expect(text).toContain('产品试点')
