@@ -362,19 +362,9 @@ db "UPDATE sys_user SET manager_id=$BOT_UID WHERE username='pmx7_b2';" >/dev/nul
 tier_check "team 档(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6"
 # 【PERM-SCOPE-DELTA-20261202】direct 档: 只 1 层(b2), 第 2 层 b3 不可见
 tier_check "direct 档(本人及直接下级·第2层b3不可见)" direct "$D_D21" "bot,b2"
-# 【PERM-SCOPE-DELTA-20261202 Q1/Q2】有下属时"仅本人"仍只看自己: 两个系统开关已下线, 不再把下属链并进来。
-# 客户列表层还叠着"客户默认共享规则" customer.auto_share(superior=true 时直接上级在列表里看得到直属下级, 待 Owner 裁决):
-# 它开着时本例在列表层无法判定, 只记录; 解析器层由 verify-perm-scope-delta.sh 的 C1(生效预览可见人数)钉住。
-AS_SUP=$(db "SELECT config_value FROM sys_config WHERE config_key='customer.auto_share';" | tail -1 | python3 -c 'import json,sys
-try: print("on" if (json.load(sys.stdin) or {}).get("superior") is True else "off")
-except Exception: print("off")')
-if [ "$AS_SUP" = "on" ]; then
-  # 子壳里把 bad 换成 info: 这条在列表层无法判定, 只如实记录实得集合, 不计 FAIL
-  ( bad() { info "$1"; }; tier_check "有下属时 self 档(列表层; auto_share.superior 开着, 只记录)" self "$D_D21" "bot" )
-  info "customer.auto_share.superior 开着 → 直接上级看直属下级的共享规则在客户列表生效(与 Q2 冲突, 待 Owner 裁决); 解析器层见 verify-perm-scope-delta.sh C1"
-else
-  tier_check "有下属时 self 档仍只看自己" self "$D_D21" "bot"
-fi
+# 【PERM-SCOPE-DELTA-20261202 Q1/Q2 + 20261206 R4】有下属时"仅本人"仍只看自己: 两个系统开关与"客户默认共享规则"
+# customer.auto_share 均已下线, 不再把下属链并进列表; 库里若还留着 superior=true 的旧值, 正是"后端不再读它"的反例。
+tier_check "有下属时 self 档仍只看自己(共享规则已下线)" self "$D_D21" "bot"
 # 【BUG-20261122-001 回归】用户级通配 team（R2-FABUSHI-SCOPE-001 同型配置）：
 # 角色 data_scope=self + USER */*=team，用户级覆盖路径仍须 5 层截断（b7 第6层不可见）。
 db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,action,scope_level,anchor)

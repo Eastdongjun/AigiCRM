@@ -174,27 +174,20 @@ try:
 except Exception as e: print("PARSE_ERR:"+str(e))'
 }
 
-echo "--- C 两个系统开关下线(有下属/是组织管理员时可见范围不因此变宽) ---"
-# 客户列表层还叠着一层"客户默认共享规则" customer.auto_share(B1-A 2026-11-18): superior=true 时直接上级在列表里看得到直属下级的客户,
-# 这不是本次下线的两个系统开关, 但和 Q2「仅本人=当前个人」冲突——待 Owner 裁决(PERM-SCOPE-DELTA §8.3)。列表层断言按它开着/关着分别处理;
-# 解析器层(权限中心生效预览的可见人数, 不经 auto_share)无论它开关都必须只含本人。
+echo "--- C 两个系统开关与客户默认共享规则下线(有下属/是组织管理员时可见范围不因此变宽) ---"
+# 【PERM-SCOPE-DELTA-20261206 R4】客户列表层原先还叠着一层"客户默认共享规则" customer.auto_share(superior=true 时直接上级
+# 在列表里看得到直属下级的客户), 已下线: 列表层与解析器层(权限中心生效预览的可见人数)现在同口径, 这里两层都判硬断言。
+# 库里若还留着 superior=true 的旧值, 正是用来证明"后端不再读它"的反例。
 AS=$(db "SELECT config_value FROM sys_config WHERE config_key='customer.auto_share';" | tail -1)
-AS_SUP=$(printf '%s' "$AS" | python3 -c 'import json,sys
-try: print("on" if (json.load(sys.stdin) or {}).get("superior") is True else "off")
-except Exception: print("off")')
-info "customer.auto_share.superior=$AS_SUP ($AS)"
+info "customer.auto_share 现值(已下线, 只留痕, 不应再影响列表): $AS"
 clr; setrole self
 db "UPDATE sys_user SET manager_id=$UB WHERE id=$U3;" >/dev/null
 bump; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C1 生效预览解析失败 $PC"; else expect "C1 解析器层: 角色级 self + 有直接下级 → (customer,view) 可见人数" "$PC" "1"; fi
-R=$(run)
-if [ "$AS_SUP" = "on" ]; then info "C1b 列表层: auto_share.superior 开着 → 角色级 self 看到 [$R]（直接上级看直属下级的共享规则在生效, 待 Owner 裁决）"
-else expect "C1b 列表层: 角色级 self, u3 是 bot 的直接下级" "$R" "bot"; fi
+R=$(run); expect "C1b 列表层: 角色级 self, u3 是 bot 的直接下级(共享规则已下线, 不再并入)" "$R" "bot"
 setrole dept; bump; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C2 生效预览解析失败 $PC"; else expect "C2 解析器层: 角色级 dept + 直接下级在隔壁部门 → 可见人数" "$PC" "2"; fi
-R=$(run)
-if [ "$AS_SUP" = "on" ]; then info "C2b 列表层: auto_share.superior 开着 → 角色级 dept 看到 [$R]（待 Owner 裁决）"
-else expect "C2b 列表层: 角色级 dept(本部门及以下), 直接下级 u3 在隔壁部门" "$R" "bot,col"; fi
+R=$(run); expect "C2b 列表层: 角色级 dept(本部门及以下), 直接下级 u3 在隔壁部门" "$R" "bot,col"
 setrole self; clr; row customer view org ORG; bump; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C2c 生效预览解析失败 $PC"; else expect "C2c 解析器层: 按码 customer:view=org/ORG + 直接下级在隔壁部门 → 可见部门数(部门 d2)" "$(getjson "$BASE/api/system/perm-center/preview?userId=$UB" "$AT" | python3 -c '
 import json,sys
@@ -203,9 +196,7 @@ try:
     rows=[r for r in (d.get("scopes") or []) if r.get("module")=="customer" and r.get("action")=="view"]
     print(rows[0].get("visibleDeptCount") if rows else "NOROW")
 except Exception as e: print("PARSE_ERR:"+str(e))')" "1"; fi
-R=$(run)
-if [ "$AS_SUP" = "on" ]; then info "C2d 列表层: auto_share.superior 开着 → 按码 org/ORG 看到 [$R]（待 Owner 裁决）"
-else expect "C2d 列表层: 按码 customer:view=org/ORG(本部门·按组织), 直接下级 u3 在隔壁部门" "$R" "bot,col"; fi
+R=$(run); expect "C2d 列表层: 按码 customer:view=org/ORG(本部门·按组织), 直接下级 u3 在隔壁部门" "$R" "bot,col"
 db "UPDATE sys_user SET manager_id=NULL WHERE id=$U3;" >/dev/null
 # C3 组织管理员通道(PERM-SCOPE-DELTA-20261206 R2): 托管组织只用于管人, 不再提升档位——
 # 角色级 self 的组织管理员, 客户列表里仍然只有自己(此前被提升到 org_and_children: 本部门及下级 ∪ 托管组织子树)。
