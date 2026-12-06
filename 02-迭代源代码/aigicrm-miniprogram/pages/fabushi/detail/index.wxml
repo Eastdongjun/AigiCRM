@@ -22,9 +22,9 @@
       <view wx:if="{{post.title}}" class="detail-title">{{post.title}}</view>
       <view class="detail-text">{{post.content}}</view>
 
-      <!-- 附件: 书页(图片)点击放大查看; 视频、语音用系统播放器 -->
+      <!-- 附件: 书页(图片)九宫格里取缩略图, 点击放大查看原图; 视频、语音用系统播放器 -->
       <view wx:if="{{imageUrls.length}}" class="attach-grid">
-        <image wx:for="{{imageUrls}}" wx:key="*this" wx:for-index="imgIndex" class="attach-thumb" src="{{item}}" mode="aspectFill" data-index="{{imgIndex}}" bindtap="previewImage" />
+        <image wx:for="{{imageThumbs}}" wx:key="*this" wx:for-index="imgIndex" class="attach-thumb" src="{{item}}" mode="aspectFill" data-index="{{imgIndex}}" bindtap="previewImage" />
       </view>
       <block wx:for="{{attachments}}" wx:key="id">
         <video wx:if="{{item.fileType === 'video' && item.url}}" class="attach-video" src="{{item.url}}" controls />

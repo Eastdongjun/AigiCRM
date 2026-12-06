@@ -176,9 +176,13 @@ async function run() {
     const listCalls = () => requests.filter((r) => /\/fabushi\/posts(\?|$)/.test(r.url))
     assert.equal(Object.prototype.hasOwnProperty.call(listCalls()[0].data, 'scopeType'), false, '“全部”不带类型参数')
     const [first, second] = page.data.posts
+    // 小图地址走缩略图接口(此前取原图: 一页帖子就是好几 MB, FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
     assert.deepEqual({ type: first.typeLabel, time: first.timeText, pics: first.pics.length, url: first.pics[0].url, picCount: first.picCount },
-      { type: '每日随施', time: '今天 09:30', pics: 3, url: 'https://api.test/api/file/download/101?token=' + FAKE_DOWNLOAD_TOKEN, picCount: 4 })
+      { type: '每日随施', time: '今天 09:30', pics: 3, url: 'https://api.test/api/file/download/101?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN, picCount: 4 })
     assert.deepEqual({ type: second.typeLabel, time: second.timeText, audio: second.audioCount, pics: second.pics.length }, { type: '再读一本', time: '昨天 07:50', audio: 1, pics: 0 })
+    // 广场页签的小图懒加载: 写在页面模板里, 画面抓不到, 这里钉住源码
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    assert.ok(wxml.includes('<image class="pic" src="{{pic.url}}" mode="aspectFill" lazy-load="{{true}}" />'), '广场页签小图带 lazy-load')
 
     page.onSearchInput({ detail: { value: ' 晚霞 ' } })
     page.onFeedTab(tap('zaidu'))

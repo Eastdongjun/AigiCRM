@@ -99,10 +99,14 @@ async function run() {
     await settle()
     assert.deepEqual(postCalls()[0].data, { current: 1, size: 10 }, '“全部”不带类型参数')
     const [first, second] = page.data.posts
+    // 小图地址走缩略图接口(此前取原图: 一页帖子就是好几 MB, FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
     assert.deepEqual({ type: first.typeLabel, time: first.timeText, avatar: first.avatarText, tone: first.avatarTone, isNew: first.isNew, url: first.pics[0].url },
-      { type: '再读一本', time: '昨天 18:40', avatar: '王', tone: 'navy', isNew: true, url: 'https://api.test/api/file/download/101?token=' + FAKE_DOWNLOAD_TOKEN })
+      { type: '再读一本', time: '昨天 18:40', avatar: '王', tone: 'navy', isNew: true, url: 'https://api.test/api/file/download/101?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN })
     assert.deepEqual({ type: second.typeLabel, avatar: second.avatarText, tone: second.avatarTone, pics: second.pics.length }, { type: '每日随施', avatar: '陈', tone: 'cyan', pics: 0 })
     assert.deepEqual({ active: page.data.active, more: page.data.noMore, total: page.data.total }, { active: 'all', more: true, total: 2 })
+    // 九宫格小图懒加载: 写在页面模板里, 画面抓不到, 这里钉住源码
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'feed', 'index.wxml'), 'utf-8')
+    assert.ok(wxml.includes('<image class="mimg-img" src="{{pic.url}}" mode="aspectFill" lazy-load="{{true}}" />'), '九宫格小图带 lazy-load')
   })
 
   await check('分页: 每页 10 条, 触底接着取, 取够总数就停, 再触底不发请求', async () => {

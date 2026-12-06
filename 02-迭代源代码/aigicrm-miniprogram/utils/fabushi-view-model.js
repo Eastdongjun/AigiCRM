@@ -123,9 +123,14 @@ function downloadTokenOf(res) {
   return res.token || (res.data && res.data.token) || ''
 }
 
-// 下载地址 + 令牌(与 api/file.js 的 getDownloadUrl 同一条通道); base 为空时只有路径
-function downloadUrl(fileId, token, base) {
-  return `${base || ''}/api/file/download/${fileId}${token ? `?token=${encodeURIComponent(token)}` : ''}`
+// 下载地址 + 令牌(与 api/file.js 的 getDownloadUrl 同一条通道); base 为空时只有路径。
+// thumbnail = 取缩略图(最长边 300px, 体积约为原图的 5%): 小方块里显示用它, 点开放大才取原图。
+// 【2026-12-06】此前信息流小图直接取原图, 一页帖子就是好几 MB(FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
+function downloadUrl(fileId, token, base, thumbnail) {
+  const query = []
+  if (thumbnail) query.push('thumbnail=1')
+  if (token) query.push(`token=${encodeURIComponent(token)}`)
+  return `${base || ''}/api/file/download/${fileId}${query.length ? '?' + query.join('&') : ''}`
 }
 
 // 发布成功页的文字(原型 B5): “每日诵读已发布” + 一句说明(挂了哪本书、哪个章节、带了几段语音 / 几张图)
@@ -140,7 +145,7 @@ function publishSuccessView(scopeType, form) {
   return { title: `${label}已发布`, summary: `${head}已进认知广场，${scopeType === 'songdu' ? '等书友来复诵你的声音吧' : '等大家来点木鱼吧'}。` }
 }
 
-// 信息流条目(原型 A2 / A1 广场页签): 类型名、时间、NEW、九宫格里的图片(最多 3 张)、音频段数、谁点了木鱼
+// 信息流条目(原型 A2 / A1 广场页签): 类型名、时间、NEW、九宫格里的图片(最多 3 张, 取缩略图)、音频段数、谁点了木鱼
 function postView(post, token, now, base) {
   const p = post || {}
   const attachments = Array.isArray(p.attachments) ? p.attachments : []
@@ -150,7 +155,7 @@ function postView(post, token, now, base) {
     typeLabel: SCOPE_LABEL[p.scopeType] || '内容',
     timeText: timeText(p.createdAt, now),
     isNew: Boolean(p.isNew),
-    pics: images.slice(0, 3).map((item) => ({ id: item.id, fileId: item.fileId, url: downloadUrl(item.fileId, token, base) })),
+    pics: images.slice(0, 3).map((item) => ({ id: item.id, fileId: item.fileId, url: downloadUrl(item.fileId, token, base, true) })),
     picCount: images.length,
     hasAudio: audio.length > 0,
     audioCount: audio.length,

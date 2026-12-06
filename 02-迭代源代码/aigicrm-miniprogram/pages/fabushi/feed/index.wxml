@@ -34,7 +34,7 @@
         </view>
         <view wx:if="{{item.pics.length}}" class="mom-grid">
           <view wx:for="{{item.pics}}" wx:for-item="pic" wx:for-index="picIndex" wx:key="id" class="mimg">
-            <image class="mimg-img" src="{{pic.url}}" mode="aspectFill" />
+            <image class="mimg-img" src="{{pic.url}}" mode="aspectFill" lazy-load="{{true}}" />
             <text wx:if="{{picIndex === 2 && item.picCount > 3}}" class="anno">+{{item.picCount - 3}}</text>
           </view>
         </view>

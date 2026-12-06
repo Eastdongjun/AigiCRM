@@ -608,9 +608,13 @@ Page({
     getDownloadToken().then((res) => {
       // 【2026-11-25 修正】令牌接口回来的是 {token}; 原来直接把整个应答对象拼进地址(成了 object Object), 九宫格预览一直是裂图
       const token = vm.downloadTokenOf(res)
+      // 下载地址后面接令牌; 地址自带参数(缩略图)时用 & 接
+      const sign = (url) => url + (token ? (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : '')
+      // 格子里的小图取缩略图(【2026-12-06】此前取原图, FABUSHI-FEED-THUMBNAIL-DELTA-20261206); 点开放大用的 origin 仍是原图
       const list = images.map((a) => ({
         fileId: a.fileId,
-        preview: getDownloadUrl({ id: a.fileId }) + (token ? '?token=' + encodeURIComponent(token) : '')
+        preview: sign(getDownloadUrl({ id: a.fileId }, true)),
+        origin: sign(getDownloadUrl({ id: a.fileId }))
       }))
       this.setData({ imageAttachments: list })
     }).catch(() => {})
@@ -618,7 +622,7 @@ Page({
 
   previewImage(e) {
     const index = Number(e.currentTarget.dataset.index)
-    const urls = this.data.imageAttachments.map((x) => x.preview)
+    const urls = this.data.imageAttachments.map((x) => x.origin)
     if (urls.length) wx.previewImage({ current: urls[index] || urls[0], urls })
   },
 

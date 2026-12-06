@@ -236,9 +236,17 @@ async function run() {
   await settle()
   assert.deepStrictEqual(page.data.imageUrls.map((u) => u.split('?')[0]), ['https://api.test/api/file/download/6001', 'https://api.test/api/file/download/6003'], '九宫格里只有图片')
   assert.ok(page.data.imageUrls[0].endsWith('?token=' + FAKE_DOWNLOAD_TOKEN), '地址带下载令牌')
+  // 九宫格里的书页小图(172×120rpx)走缩略图接口, 点开放大用的 imageUrls 仍是原图
+  // (此前小图也取原图, FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
+  assert.deepStrictEqual(page.data.imageThumbs, [
+    'https://api.test/api/file/download/6001?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN,
+    'https://api.test/api/file/download/6003?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN
+  ], '九宫格里的小图走缩略图接口, 顺序与书页一致')
+  const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'detail', 'index.wxml'), 'utf-8')
+  assert.ok(wxml.includes('wx:for="{{imageThumbs}}" wx:key="*this" wx:for-index="imgIndex" class="attach-thumb" src="{{item}}"'), '九宫格画的是缩略图地址')
   page.previewImage({ currentTarget: { dataset: { index: 1 } } })
-  assert.deepStrictEqual(previews.map((p) => p.current), [page.data.imageUrls[1]], '点第二张: 从第二张开始看')
-  assert.deepStrictEqual(previews[0].urls, page.data.imageUrls, '左右翻的是全部书页')
+  assert.deepStrictEqual(previews.map((p) => p.current), [page.data.imageUrls[1]], '点第二张: 从第二张开始看(原图)')
+  assert.deepStrictEqual(previews[0].urls, page.data.imageUrls, '左右翻的是全部书页原图')
 
   // ---- 11. 评论行: 头像首字与类型名(重点描述 / 语音诵读); 文字评论不带类型 ----
   page = await openPage([

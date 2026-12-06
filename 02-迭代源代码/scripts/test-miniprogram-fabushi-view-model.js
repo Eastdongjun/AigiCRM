@@ -217,7 +217,7 @@ check('翻到别的月份: 没有今天这一行、不写还没到的日子、�
 })
 
 console.log('信息流条目')
-check('时间、类型名、NEW 标记; 图片最多 3 张并带上下载令牌; 音频只计数', () => {
+check('时间、类型名、NEW 标记; 图片最多 3 张、小图走缩略图接口并带上下载令牌; 音频只计数', () => {
   const post = {
     id: 9, scopeType: 'suishi', title: null, content: '下班路上的晚霞', createdAt: '2026-11-25T09:30:00', isNew: true,
     attachments: [
@@ -234,10 +234,17 @@ check('时间、类型名、NEW 标记; 图片最多 3 张并带上下载令牌;
   assert.equal(view.timeText, '今天 09:30')
   assert.equal(view.isNew, true)
   assert.deepEqual(view.pics.map((pic) => pic.fileId), [101, 102, 103])
-  assert.ok(view.pics[0].url.endsWith('/api/file/download/101?token=tok%20en'), view.pics[0].url)
+  // 小方块(52–66 像素)取缩略图, 不取原图: 此前取原图, 一页帖子就是好几 MB(FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
+  assert.equal(view.pics[0].url, '/api/file/download/101?thumbnail=1&token=tok%20en', '小图地址 = 缩略图接口 + 下载令牌')
   assert.equal(view.hasAudio, true)
   assert.equal(view.audioCount, 1)
   assert.equal(view.picCount, 4)
+})
+check('下载地址: 取小图时带 thumbnail=1; 令牌可缺; base 可缺; 不取小图时地址不变', () => {
+  assert.equal(vm.downloadUrl(5, 't k', 'https://api.test'), 'https://api.test/api/file/download/5?token=t%20k')
+  assert.equal(vm.downloadUrl(5, 't k', 'https://api.test', true), 'https://api.test/api/file/download/5?thumbnail=1&token=t%20k')
+  assert.equal(vm.downloadUrl(5, '', 'https://api.test', true), 'https://api.test/api/file/download/5?thumbnail=1')
+  assert.equal(vm.downloadUrl(5, null, undefined), '/api/file/download/5')
 })
 check('没有附件、认不出的类型、没有令牌', () => {
   const view = vm.postView({ id: 1, scopeType: 'other', createdAt: '2026-11-24T18:40:00' }, '', NOW)

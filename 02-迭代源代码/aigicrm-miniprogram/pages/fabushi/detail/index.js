@@ -17,6 +17,7 @@ Page({
     isNew: false,
     attachments: [],
     imageUrls: [],
+    imageThumbs: [],
     comments: [],
     commentsTotal: 0,
     hasMoreComments: false,
@@ -89,6 +90,7 @@ Page({
         isNew: Boolean(post.isNew),
         attachments: data.attachments || [],
         imageUrls: [],
+        imageThumbs: [],
         likeCount: Number(data.likeCount) || 0,
         liked: Boolean(data.likedByMe),
         loading: false,
@@ -116,9 +118,18 @@ Page({
     if (!rows.length) return
     getDownloadToken().then((res) => {
       const token = tokenOf(res)
-      const attachments = rows.map((item) => ({ ...item, url: getDownloadUrl({ id: item.fileId }) + (token ? '?token=' + encodeURIComponent(token) : '') }))
-      // 书页(图片)单独列一份地址: 九宫格里按顺序显示, 点击放大查看
-      this.setData({ dlToken: token, attachments, imageUrls: attachments.filter((item) => item.fileType === 'image').map((item) => item.url) })
+      // 下载地址后面接令牌; 地址自带参数(缩略图)时用 & 接
+      const sign = (url) => url + (token ? (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : '')
+      const attachments = rows.map((item) => ({ ...item, url: sign(getDownloadUrl({ id: item.fileId })) }))
+      // 书页(图片)列两份地址: 九宫格里的书页小图取缩略图, 点击放大查看用原图。
+      // 【2026-12-06】此前小图也取原图(FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
+      const images = attachments.filter((item) => item.fileType === 'image')
+      this.setData({
+        dlToken: token,
+        attachments,
+        imageThumbs: images.map((item) => sign(getDownloadUrl({ id: item.fileId }, true))),
+        imageUrls: images.map((item) => item.url)
+      })
     }).catch(() => {})
   },
 

@@ -11,6 +11,7 @@ const FAKE_DOWNLOAD_TOKEN = ['dl-token', 'for-test'].join('-')
 const requests = []
 const toasts = []
 const titles = []
+const previews = []     // wx.previewImage 放大的图片
 let fixtures = {}
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
@@ -42,6 +43,7 @@ global.wx = {
   switchTab: () => {},
   vibrateShort: () => {},
   createInnerAudioContext: () => ({ stop() {}, play() {} }),
+  previewImage: (opts) => previews.push(opts),
 }
 const app = { globalData: { demoMode: false, apiBaseUrl: BASE, currentUser: { id: 7, username: 'admin', roles: ['admin'] }, permissions: [] } }
 global.getApp = () => app
@@ -101,22 +103,31 @@ async function run() {
     assert.equal(page.data.scopeType, 'songdu', '认不出的类型回到每日诵读')
   })
 
-  await check('九宫格预览地址 = 下载地址 + 下载令牌(不是整个应答对象); 令牌接口给字符串也认; 接口失败时地址不带令牌但不报错; 没有图片不取令牌', async () => {
+  await check('九宫格预览: 格子里的小图走缩略图接口, 点开放大用原图; 地址带下载令牌(不是整个应答对象); 令牌接口给字符串也认; 接口失败时地址不带令牌但不报错; 没有图片不取令牌', async () => {
     fixtures = { books: BOOKS }
     let page = open({ scope: 'suishi' })
     await settle()
     page.setData({ attachments: [{ fileId: 6001, fileType: 'image', name: 'a.jpg' }, { fileId: 6002, fileType: 'audio', name: 'b.mp3' }, { fileId: 6003, fileType: 'image', name: 'c.jpg' }] })
     page.syncImageAttachments()
     await settle()
+    // 格子里的小图取缩略图(此前取原图, FABUSHI-FEED-THUMBNAIL-DELTA-20261206); 放大用的 origin 仍是原图
     assert.deepEqual(page.data.imageAttachments.map((x) => x.preview),
+      ['https://api.test/api/file/download/6001?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN, 'https://api.test/api/file/download/6003?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN],
+      '只有图片进九宫格; 小图走缩略图接口; 地址带的是令牌本身')
+    assert.deepEqual(page.data.imageAttachments.map((x) => x.origin),
       ['https://api.test/api/file/download/6001?token=' + FAKE_DOWNLOAD_TOKEN, 'https://api.test/api/file/download/6003?token=' + FAKE_DOWNLOAD_TOKEN],
-      '只有图片进九宫格; 地址带的是令牌本身')
-    assert.ok(!page.data.imageAttachments.some((x) => x.preview.includes('object')), '地址里没有 object Object')
+      '点开放大用的是原图')
+    assert.ok(!page.data.imageAttachments.some((x) => x.preview.includes('object') || x.origin.includes('object')), '地址里没有 object Object')
+    page.previewImage({ currentTarget: { dataset: { index: 1 } } })
+    assert.deepEqual(previews.splice(0).map((p) => [p.current, p.urls]), [[
+      'https://api.test/api/file/download/6003?token=' + FAKE_DOWNLOAD_TOKEN,
+      ['https://api.test/api/file/download/6001?token=' + FAKE_DOWNLOAD_TOKEN, 'https://api.test/api/file/download/6003?token=' + FAKE_DOWNLOAD_TOKEN]
+    ]], '点第二张: 从第二张原图开始看, 左右翻的都是原图')
 
     fixtures.tokenShape = 'string'
     page.syncImageAttachments()
     await settle()
-    assert.equal(page.data.imageAttachments[0].preview, 'https://api.test/api/file/download/6001?token=' + FAKE_DOWNLOAD_TOKEN, '令牌接口直接给字符串')
+    assert.equal(page.data.imageAttachments[0].preview, 'https://api.test/api/file/download/6001?thumbnail=1&token=' + FAKE_DOWNLOAD_TOKEN, '令牌接口直接给字符串')
 
     fixtures = { books: BOOKS, tokenFail: true }
     page = open({ scope: 'suishi' })
