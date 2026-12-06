@@ -202,7 +202,7 @@ public class SeaService {
         LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
         stats.put("total", seaPoolMapper.selectCount(scoped(visiblePoolIds).eq(BizSeaPool::getStatus, LIT_AVAILABLE)));
         stats.put("newThisMonth", seaPoolMapper.selectCount(scoped(visiblePoolIds).ge(BizSeaPool::getEnterDate, monthStart)));
-        stats.put("pendingApproval", seaPoolMapper.selectCount(scoped(visiblePoolIds).eq(BizSeaPool::getStatus, "pending_approval")));
+        stats.put("pendingApproval", seaPoolMapper.selectCount(scoped(visiblePoolIds).eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL)));
         stats.put("claimedThisMonth", seaPoolMapper.selectCount(scoped(visiblePoolIds)
                 .eq(BizSeaPool::getStatus, LIT_CLAIMED).ge(BizSeaPool::getClaimDate, monthStart)));
         return stats;
