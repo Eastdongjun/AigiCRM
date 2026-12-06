@@ -17,9 +17,12 @@ import java.util.Optional;
 /**
  * 图片缩略图生成与磁盘缓存。
  *
- * <p>S5.3 从 {@link FileService} 抽出。缓存键含 fileId/version/ossKey 哈希/原图 size+mtime/
+ * <p>S5.3 从 {@link FileService} 抽出。缓存键含 fileId/version/ossKey 哈希/格式版本/原图 size+mtime/
  * 目标边长/编码，替换后自然失效；授权仍由调用方 downloadById 每次请求先行执行，
  * 缓存不参与鉴权。视频预览复用 {@link #thumbnailCacheRoot()} 作为缓存目录。</p>
+ *
+ * <p>2026-12-06 起按拍摄方向（EXIF Orientation）转正：手机竖拍的照片按横向存储，浏览器显示原图时会自己转，
+ * 缩略图是这里生成的，所以自己读方向标记。出图规则变了，缓存名里加了格式版本，旧缓存不再命中。</p>
  */
 @Service
 public class FileThumbnailService {
@@ -33,6 +36,20 @@ public class FileThumbnailService {
     /** 每写入 N 个缩略图触发一次容量巡检（摊销目录遍历成本） */
     private static final int THUMBNAIL_CACHE_PRUNE_INTERVAL = 200;
     private static final String THUMBNAIL_CACHE_DIR_NAME = "aigicrm-thumb-cache";
+    /** 缓存名里的出图规则版本：规则一变就换，旧缓存不再命中（o1 = 按拍摄方向转正） */
+    private static final String THUMBNAIL_KEY_VERSION = "o1";
+
+    /** EXIF 方向值：不需要转 */
+    private static final int ORIENTATION_NORMAL = 1;
+    /** EXIF 方向值 5–8 是转了 90°/270° 存的，转正后宽高互换 */
+    private static final int ORIENTATION_SIDEWAYS_FROM = 5;
+    /** 读拍摄方向只看文件开头这么多字节（方向段一定在开头） */
+    private static final int EXIF_HEAD_BYTES = 256 * 1024;
+    private static final byte[] EXIF_HEADER = {'E', 'x', 'i', 'f', 0, 0};
+    private static final int EXIF_TAG_ORIENTATION = 0x0112;
+    private static final int JPEG_MARKER_APP1 = 0xE1;
+    private static final int JPEG_MARKER_SOS = 0xDA;
+    private static final int JPEG_MARKER_EOI = 0xD9;
 
     /** 缩略图磁盘缓存目录；留空则使用 java.io.tmpdir/aigicrm-thumb-cache */
     @Value("${file.thumbnail-cache-dir:}")
@@ -51,11 +68,12 @@ public class FileThumbnailService {
         String lower = filename == null ? "" : filename.toLowerCase(java.util.Locale.ROOT);
         if (!lower.matches(".*\\.(jpg|jpeg|png|gif|webp|bmp)$")) return false;
         boolean png = lower.endsWith(".png");
+        boolean jpeg = lower.endsWith(".jpg") || lower.endsWith(".jpeg");
 
         ThumbnailCache cache = resolveThumbnailCache(file, filePath, png);
         if (writeCachedThumbnail(cache.cacheFile(), png, response)) return true;
 
-        byte[] bytes = generateThumbnailBytes(filePath, png).orElse(null);
+        byte[] bytes = generateThumbnailBytes(filePath, png, jpeg).orElse(null);
         if (bytes == null) return false;
 
         String cacheKey = storeGeneratedThumbnail(cache, file, filePath, png, bytes);
@@ -133,10 +151,11 @@ public class FileThumbnailService {
     private record ThumbnailPlan(javax.imageio.ImageReadParam param, int width, int height, boolean needScale) {}
 
     /**
-     * 解码 + 缩放为缩略图字节（保留原有子采样防 OOM 设计）。
+     * 解码 + 转正 + 缩放为缩略图字节（保留原有子采样防 OOM 设计）。
      * 返回 null 表示非图片/读取失败，调用方回退完整下载。
      */
-    private Optional<byte[]> generateThumbnailBytes(Path filePath, boolean png) {
+    private Optional<byte[]> generateThumbnailBytes(Path filePath, boolean png, boolean jpeg) {
+        int orientation = jpeg ? jpegExifOrientation(filePath) : ORIENTATION_NORMAL;
         try (javax.imageio.stream.ImageInputStream iis = javax.imageio.ImageIO.createImageInputStream(filePath.toFile())) {
             if (iis == null) return Optional.empty();
             java.util.Iterator<javax.imageio.ImageReader> readers = javax.imageio.ImageIO.getImageReaders(iis);
@@ -147,23 +166,156 @@ public class FileThumbnailService {
                 int w = reader.getWidth(0);
                 int h = reader.getHeight(0);
                 if (w <= 0 || h <= 0) return Optional.empty();
-                ThumbnailPlan plan = thumbnailPlan(reader, w, h);
+                // 子采样只降分辨率、不改朝向，所以先按存储尺寸解码，转正之后再缩到目标尺寸
+                ThumbnailPlan plan = thumbnailPlan(reader, w, h, orientation >= ORIENTATION_SIDEWAYS_FROM);
                 java.awt.image.BufferedImage img = reader.read(0, plan.param());
                 if (img == null) return Optional.empty();
-
-                java.awt.image.BufferedImage out = img;
-                if (plan.needScale() && (img.getWidth() != plan.width() || img.getHeight() != plan.height())) {
-                    out = scaleThumbnail(img, plan.width(), plan.height(), png);
-                }
-                return thumbnailBytes(out, png);
+                java.awt.image.BufferedImage upright = uprightImage(img, orientation);
+                return thumbnailBytes(fitThumbnail(upright, plan, png), png);
             }
         } catch (Exception ignored) {
             return Optional.empty();
         }
     }
 
-    /** 计算目标尺寸与子采样参数（S3776 拆分，语义与原内联逻辑一致）。 */
-    private ThumbnailPlan thumbnailPlan(javax.imageio.ImageReader reader, int w, int h) {
+    /** 需要缩小时缩到目标尺寸；解码出来的尺寸已经等于目标（子采样恰好对齐）就原样用。 */
+    private java.awt.image.BufferedImage fitThumbnail(java.awt.image.BufferedImage upright,
+                                                     ThumbnailPlan plan, boolean png) {
+        if (!plan.needScale() || (upright.getWidth() == plan.width() && upright.getHeight() == plan.height())) {
+            return upright;
+        }
+        return scaleThumbnail(upright, plan.width(), plan.height(), png);
+    }
+
+    /** 按拍摄方向转正；方向 1（或认不出）原样返回。5–8 转正后宽高互换。 */
+    private static java.awt.image.BufferedImage uprightImage(java.awt.image.BufferedImage img, int orientation) {
+        java.awt.geom.AffineTransform transform = orientationTransform(orientation, img.getWidth(), img.getHeight());
+        if (transform == null) return img;
+        boolean sideways = orientation >= ORIENTATION_SIDEWAYS_FROM;
+        int type = img.getColorModel().hasAlpha() ? java.awt.image.BufferedImage.TYPE_INT_ARGB
+                : java.awt.image.BufferedImage.TYPE_INT_RGB;
+        java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(
+                sideways ? img.getHeight() : img.getWidth(), sideways ? img.getWidth() : img.getHeight(), type);
+        java.awt.Graphics2D g = out.createGraphics();
+        try {
+            g.drawImage(img, transform, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    /**
+     * 存储坐标 → 正立坐标的仿射变换，每一行都照着方向值的定义写：
+     * 「第 0 行落在画面哪一侧、第 0 列落在画面哪一侧」。
+     * 六个参数依次是 m00、m10、m01、m11、m02、m12，即 u = m00·x + m01·y + m02，v = m10·x + m11·y + m12。
+     */
+    private static java.awt.geom.AffineTransform orientationTransform(int orientation, int w, int h) {
+        return switch (orientation) {
+            case 2 -> new java.awt.geom.AffineTransform(-1, 0, 0, 1, w, 0);     // 第 0 行在上、第 0 列在右：左右镜像
+            case 3 -> new java.awt.geom.AffineTransform(-1, 0, 0, -1, w, h);    // 第 0 行在下、第 0 列在右：转 180°
+            case 4 -> new java.awt.geom.AffineTransform(1, 0, 0, -1, 0, h);     // 第 0 行在下、第 0 列在左：上下镜像
+            case 5 -> new java.awt.geom.AffineTransform(0, 1, 1, 0, 0, 0);      // 第 0 行在左、第 0 列在上：转置
+            case 6 -> new java.awt.geom.AffineTransform(0, 1, -1, 0, h, 0);     // 第 0 行在右、第 0 列在上：顺时针 90°
+            case 7 -> new java.awt.geom.AffineTransform(0, -1, -1, 0, h, w);    // 第 0 行在右、第 0 列在下
+            case 8 -> new java.awt.geom.AffineTransform(0, -1, 1, 0, 0, w);     // 第 0 行在左、第 0 列在下：逆时针 90°
+            default -> null;
+        };
+    }
+
+    /**
+     * 读 JPEG 的拍摄方向（EXIF Orientation，1–8）。
+     * 非 JPEG、没有方向标记、结构读不懂，一律按 1（不转）。
+     */
+    static int jpegExifOrientation(Path file) {
+        byte[] head = readFileHead(file);
+        if (head == null || head.length < 4 || head[0] != (byte) 0xFF || head[1] != (byte) 0xD8) return ORIENTATION_NORMAL;
+        return orientationAfterSoi(head);
+    }
+
+    /** 读文件开头一小段；读不到返回 null。 */
+    private static byte[] readFileHead(Path file) {
+        try (java.io.InputStream in = Files.newInputStream(file)) {
+            byte[] buffer = new byte[EXIF_HEAD_BYTES];
+            int filled = 0;
+            while (filled < buffer.length) {
+                int read = in.read(buffer, filled, buffer.length - filled);
+                if (read < 0) break;
+                filled += read;
+            }
+            return java.util.Arrays.copyOf(buffer, filled);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 从 SOI 之后逐段往后找：碰到 Exif 段就读方向；碰到图像数据（SOS）说明前面没有 Exif。 */
+    private static int orientationAfterSoi(byte[] data) {
+        int pos = 2;
+        while (pos + 4 <= data.length) {
+            if (data[pos] != (byte) 0xFF) return ORIENTATION_NORMAL;
+            int marker = data[pos + 1] & 0xFF;
+            if (marker == 0xFF) {
+                pos++;
+                continue;
+            }
+            if (marker == JPEG_MARKER_SOS || marker == JPEG_MARKER_EOI) return ORIENTATION_NORMAL;
+            int length = ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
+            if (length < 2) return ORIENTATION_NORMAL;
+            if (marker == JPEG_MARKER_APP1) {
+                int orientation = exifOrientationOf(data, pos + 4, Math.min(pos + 2 + length, data.length));
+                if (orientation != 0) return orientation;
+            }
+            pos += 2 + length;
+        }
+        return ORIENTATION_NORMAL;
+    }
+
+    /**
+     * 解析 APP1 段内容里的方向标记（只看 data[start, end) 这一段）。
+     * 内容以 "Exif\0\0" 开头才算 Exif 段；返回方向 1–8，不是 Exif 段、没有方向标记或读不出来返回 0。
+     */
+    private static int exifOrientationOf(byte[] data, int start, int end) {
+        if (end - start < EXIF_HEADER.length + 10 || !startsWith(data, start, EXIF_HEADER)) return 0;
+        int tiff = start + EXIF_HEADER.length;
+        int order = ((data[tiff] & 0xFF) << 8) | (data[tiff + 1] & 0xFF);
+        boolean littleEndian = order == ('I' << 8 | 'I');
+        if (!littleEndian && order != ('M' << 8 | 'M')) return 0;
+        // 目录偏移相对 TIFF 头；目录必须还在这一段里
+        int directory = tiff + uint(data, tiff + 4, 4, littleEndian);
+        if (directory < tiff || directory + 2 > end) return 0;
+        int entries = uint(data, directory, 2, littleEndian);
+        // 条目数对不上（目录伸出了这一段）就整段不认：宁可少转，不可乱转
+        if (directory + 2 + entries * 12L > end) return 0;
+        for (int i = 0; i < entries; i++) {
+            int entry = directory + 2 + i * 12;
+            if (uint(data, entry, 2, littleEndian) == EXIF_TAG_ORIENTATION) {
+                int value = uint(data, entry + 8, 2, littleEndian);
+                return value >= ORIENTATION_NORMAL && value <= 8 ? value : 0;
+            }
+        }
+        return 0;
+    }
+
+    /** 按字节序读 1–4 字节的无符号整数 */
+    private static int uint(byte[] data, int at, int length, boolean littleEndian) {
+        int value = 0;
+        for (int i = 0; i < length; i++) {
+            int b = data[at + i] & 0xFF;
+            value = littleEndian ? value | (b << (8 * i)) : (value << 8) | b;
+        }
+        return value;
+    }
+
+    private static boolean startsWith(byte[] data, int at, byte[] prefix) {
+        for (int i = 0; i < prefix.length; i++) {
+            if (data[at + i] != prefix[i]) return false;
+        }
+        return true;
+    }
+
+    /** 计算目标尺寸与子采样参数（S3776 拆分，语义与原内联逻辑一致）。sideways = 转正后宽高互换。 */
+    private ThumbnailPlan thumbnailPlan(javax.imageio.ImageReader reader, int w, int h, boolean sideways) {
         int maxDim = THUMBNAIL_MAX_DIM;
         // 大图子采样解码：只解码部分像素（解码尺寸≈2×目标），避免整图解码——5MB+ JPEG 解码后
         // 原始像素 ~96MB/张，激励查询页首屏并发生成缩略图时撑爆 -Xmx512m 堆（2026-08-09 OOM 复盘）。
@@ -179,7 +331,7 @@ public class FileThumbnailService {
             while (Math.max(w, h) / sub > maxDim * 2 && sub < 64) sub <<= 1;
             if (sub > 1) param.setSourceSubsampling(sub, sub, 0, 0);
         }
-        return new ThumbnailPlan(param, nw, nh, needScale);
+        return new ThumbnailPlan(param, sideways ? nh : nw, sideways ? nw : nh, needScale);
     }
 
     private java.awt.image.BufferedImage scaleThumbnail(java.awt.image.BufferedImage img, int nw, int nh, boolean png) {
@@ -221,7 +373,7 @@ public class FileThumbnailService {
     }
 
     /**
-     * 缓存键：fileId + version + ossKey 哈希 + 原文件 size + mtime + 目标边长 + 编码。
+     * 缓存键：fileId + version + ossKey 哈希 + 出图规则版本 + 原文件 size + mtime + 目标边长 + 编码。
      * 文件名只由数字/安全哈希/固定标记拼成，不含任何未净化用户输入；原图不可读时返回 null。
      */
     private String thumbnailCacheKey(BizFile file, Path original, boolean png) {
@@ -240,8 +392,8 @@ public class FileThumbnailService {
     private String thumbnailCachePrefix(BizFile file) {
         if (file.getId() == null || file.getOssKey() == null) return null;
         int version = file.getVersion() == null ? 0 : file.getVersion();
-        return file.getId() + "-" + version + "-" + sha256Hex(file.getOssKey()).substring(0, 24)
-                + "-";
+        return file.getId() + "-" + version + "-" + THUMBNAIL_KEY_VERSION + "-"
+                + sha256Hex(file.getOssKey()).substring(0, 24) + "-";
     }
 
     private Path findCachedThumbnailByPrefix(Path cacheRoot, String prefix, boolean png) {
