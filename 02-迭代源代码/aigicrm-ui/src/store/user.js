@@ -98,18 +98,7 @@ export const useUserStore = defineStore('user', {
       this.officeName = data.officeName
       this.roles = data.roles
       this.roleName = data.roleName
-      this.dataScope = data.dataScope || data.scopeDefault || ''
-      // 【PERM-SCOPE-DELTA-20261202】按码生效的模块范围与档位元数据(后端单一源)。PC 的个人信息/工作台/
-      // 筛选可见性此后读 moduleScopes, 不再只看角色级 dataScope(按码配了"仅本人"时旧字段仍显示"本大区")。
-      this.moduleScopes = data.moduleScopes || {}
-      this.moduleScopeLabels = data.moduleScopeLabels || {}
-      this.scopeModuleLabels = data.scopeModuleLabels || {}
-      this.scopeTiers = Array.isArray(data.scopeTiers) ? data.scopeTiers : []
-      this.scopeDefault = data.scopeDefault || ''
-      this.scopeModels = data.scopeModels || {}
-      this.scopeModelLabels = data.scopeModelLabels || {}
-      this.scopeModelShortLabels = data.scopeModelShortLabels || {}
-      this.fileRelativeLevels = Array.isArray(data.fileRelativeLevels) ? data.fileRelativeLevels : []
+      this.applyScopeMeta(data)
       this.permissions = new Set(data.permissions)
       // 【P4.3】以服务端版本号为准，但只前进不后退（并发旧响应不回滚新权限）。
       const epoch = Number(data.permEpoch || 0)
@@ -122,6 +111,21 @@ export const useUserStore = defineStore('user', {
       this.managedOrgIds = data.managedOrgIds || []
       this.applyGroupInfo(data.groupIds, data.currentGroupId, data.groupNames, data.currentGroupName)
       this._userLoadedAt = now
+    },
+    /** 回填 /auth/info 下发的角色级兜底档与范围元数据(缺项按空值落, 不在前端写档位码) */
+    applyScopeMeta(data) {
+      this.dataScope = data.dataScope || data.scopeDefault || ''
+      // 【PERM-SCOPE-DELTA-20261202】按码生效的模块范围与档位元数据(后端单一源)。PC 的个人信息/工作台/
+      // 筛选可见性此后读 moduleScopes, 不再只看角色级 dataScope(按码配了"仅本人"时旧字段仍显示"本大区")。
+      this.moduleScopes = data.moduleScopes || {}
+      this.moduleScopeLabels = data.moduleScopeLabels || {}
+      this.scopeModuleLabels = data.scopeModuleLabels || {}
+      this.scopeTiers = Array.isArray(data.scopeTiers) ? data.scopeTiers : []
+      this.scopeDefault = data.scopeDefault || ''
+      this.scopeModels = data.scopeModels || {}
+      this.scopeModelLabels = data.scopeModelLabels || {}
+      this.scopeModelShortLabels = data.scopeModelShortLabels || {}
+      this.fileRelativeLevels = Array.isArray(data.fileRelativeLevels) ? data.fileRelativeLevels : []
     },
     /**
      * 【P4.3 2026-11-27】收到新 epoch 后单调拉新用户信息并广播页面刷新事件。
