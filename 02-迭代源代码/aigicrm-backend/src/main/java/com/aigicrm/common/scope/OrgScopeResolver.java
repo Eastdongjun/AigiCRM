@@ -478,7 +478,8 @@ public class OrgScopeResolver {
             case "dept_and_children": return Optional.of(resolveDeptTree(userId, deptId));
             case "team": return Optional.of(resolveTeam(userId));
             // 旧码兼容（DataScopeType @Deprecated）：org_and_children=本组织及下级 → 部门树含子级；
-            // org=仅本部门（不含子级）。组织管理员升级路径仍产出 org_and_children，必须可解析。
+            // org=仅本部门（不含子级）。PERM-SCOPE-DELTA-20261206 起没有代码再产生 org_and_children
+            //（组织管理员通道不再提升档位），这里只为读出库存配置保留。
             case LIT_ORG_AND_CHILDREN: return Optional.of(resolveOrgAndChildren(user, userId, deptId));
             case "org": return Optional.of(resolveDeptOnly(userId, deptId));
             // 本人及直接下级(只 1 层)
@@ -614,7 +615,7 @@ public class OrgScopeResolver {
         return refs;
     }
 
-    /** org_and_children = 本人部门树 ∪ 组织管理员/自定义授权组织子树(与列表 applyDataScope 同口径) */
+    /** org_and_children(库存兼容码) = 本人部门树 ∪ 托管/自定义授权组织子树(与列表 applyDataScope 同口径) */
     private List<Long> resolveOrgAndChildren(SecurityUser user, Long userId, Long deptId) {
         Set<Long> deptIds = new LinkedHashSet<>();
         if (deptId != null) collectSubtree(deptId, deptIds);

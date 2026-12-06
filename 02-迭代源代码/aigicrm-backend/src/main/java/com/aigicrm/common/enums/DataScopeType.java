@@ -11,12 +11,13 @@ import lombok.Getter;
  * 声明序即宽松度降序（rank() = ordinal，多角色叠加取最小时最宽松）：
  * all &lt; custom &lt; 本大区及以下 &lt; 本大区 &lt; 本办事处及以下 &lt; 本办事处 &lt; 本部门及以下 &lt; 本部门
  * &lt; 本人及下级(≤5层) &lt; 本人及直接下级(1层) &lt; 仅本人。
- * （@Deprecated 的 ORG_AND_CHILDREN 仍在组织管理员通道使用，夹在 DEPT 与 ORG 之间，不影响有效档位之间的相对顺序。）
+ * （@Deprecated 的 ORG_AND_CHILDREN 只作历史数据兼容，夹在 DEPT 与 ORG 之间，不影响有效档位之间的相对顺序。）
  * 新增档位必须插在正确的宽松度位置，不得追加到末尾。
  * 注意: 档位之间并非严格嵌套(如"本大区·本级"与"本办事处及以下"互不包含)，rank 只是用于"不得授出比自己宽的档"
  * 这类保守判断的近似全序；多角色/多配置行叠加按并集解析(configuredScopeCodes → resolveUnion)，不靠 rank 取舍。
  *
- * 兼容说明: ORG_AND_CHILDREN 为旧值遗留常量（@Deprecated），主代码仍有引用，删除前不得移除。
+ * 兼容说明: ORG_AND_CHILDREN 为旧值遗留常量（@Deprecated），自 PERM-SCOPE-DELTA-20261206 起不再有代码产生它，
+ * 只为读出库存配置保留（解析器仍认这个码），删除前不得移除。
  * 前端(PC/小程序)的档位文案由 scripts/gen-scope-tiers.py 从本枚举生成，不各自手写。
  */
 @Getter
@@ -44,9 +45,9 @@ public enum DataScopeType {
     DEPT("dept", "本部门及以下", "本人所在部门及其全部下级部门", true),
 
     /**
-     * @deprecated 不再作为可选档位下发（activeTiers 已排除），但组织管理员通道仍在用：
-     * UserDetailsServiceImpl.applyOrgAdminUpgrade 把组织管理员的档提升到本档（本人部门树 ∪ 托管组织子树），
-     * 删除前不得移除。标签要可读——它会作为"当前生效范围"展示给管理员。
+     * @deprecated 不再作为可选档位下发（activeTiers 已排除），也不再由代码产生——
+     * PERM-SCOPE-DELTA-20261206 R2 收掉了组织管理员通道的档位提升（托管组织只用于管人，可见范围只来自权限中心的档位）。
+     * 保留只为读出库存配置里的这个码（OrgScopeResolver 仍可解析：本人部门树 ∪ 托管组织子树）。标签要可读——它可能作为"当前生效范围"展示。
      */
     @Deprecated
     ORG_AND_CHILDREN("org_and_children", "本部门及托管组织", "本人部门及下级 + 组织管理员托管的组织", true),

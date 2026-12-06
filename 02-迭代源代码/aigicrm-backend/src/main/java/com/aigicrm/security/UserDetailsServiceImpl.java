@@ -39,13 +39,6 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UserDetailsServiceImpl.class);
 
-    /**
-     * @SuppressWarnings("deprecation") 有意保留 ORG_AND_CHILDREN:
-     * 组织管理员 dataScope 升级路径的语义是"本人部门 ∪ 托管组织子树"(OrgScopeResolver.resolveOrgAndChildren),
-     * 与 DEPT(仅本人部门树)【不等价】——迁移到 DEPT 会收窄组织管理员可见范围, 属行为变更, 不可机械替换。
-     * DataScopeType.ORG_AND_CHILDREN 由 DEPT 兼容替代的注释针对"旧 org 体系统一", 此处是显式例外。
-     */
-    @SuppressWarnings("deprecation")
     @Override
     public UserDetails loadUserByUsername(String usernameOrId) throws UsernameNotFoundException {
         SysUser user = findUser(usernameOrId);
@@ -96,8 +89,8 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         RuleResult ruleResult = PermissionRuleEngine.evaluate(securityUser.getPermissionRules(), securityUser);
         securityUser.setRuleResult(ruleResult);
 
-        // ======================== 5. 加载组织管理员 ========================
-        applyOrgAdminUpgrade(securityUser, uid);
+        // ======================== 5. 并入组织管理员的托管组织（只用于管人通道，不提升档位） ========================
+        applyOrgAdminManagedOrgs(securityUser, uid);
 
         permissionCacheService.put(user.getId(), toContext(securityUser));
         return securityUser;
@@ -280,32 +273,22 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     }
 
     /**
-     * 组织管理员管理通道：托管组织并入 + dataScope 提升到 ORG_AND_CHILDREN（含并集列表同步）。
-     * @SuppressWarnings("deprecation") 有意保留 ORG_AND_CHILDREN: 语义=本人部门 ∪ 托管组织子树,
-     * 与 DEPT(仅部门树)不等价——替换会收窄组织管理员可见范围, 属行为变更(见 loadUserByUsername 注释)。
+     * 组织管理员管理通道：把托管组织（sys_org_admin，含子树）并入 managedOrgIds——管人范围与客户列表"按人筛选"靠它。
+     *
+     * <p>【PERM-SCOPE-DELTA-20261206 R2】不再提升 dataScope。此前只要托管组织非空，就把档位提到
+     * {@code ORG_AND_CHILDREN}（本部门及下级 ∪ 托管组织子树），组织管理员即使配了"仅本人"也会被放大。
+     * 现在能看到什么只由权限中心的档位决定；要看托管组织的数据，在权限中心配「自定义组织」并勾托管组织。</p>
      */
-    @SuppressWarnings("deprecation")
-    private void applyOrgAdminUpgrade(SecurityUser securityUser, Long uid) {
+    private void applyOrgAdminManagedOrgs(SecurityUser securityUser, Long uid) {
         try {
             List<Long> managedOrgIds = orgAdminMapper.selectManagedOrgIds(uid);
             if (managedOrgIds.isEmpty()) return;
             Set<Long> allManaged = new HashSet<>(securityUser.getManagedOrgIds());
             allManaged.addAll(managedOrgIds);
             securityUser.setManagedOrgIds(new ArrayList<>(allManaged));
-
-            DataScopeType currentScope = DataScopeType.fromCode(securityUser.getDataScope());
-            if (currentScope.rank() > DataScopeType.ORG_AND_CHILDREN.rank()) {
-                securityUser.setDataScope(DataScopeType.ORG_AND_CHILDREN.getCode());
-                // 多角色并集路径同样生效：把升级后的 org_and_children 并入并集列表
-                List<String> scopes = new ArrayList<>(securityUser.getDataScopes());
-                if (!scopes.contains(DataScopeType.ORG_AND_CHILDREN.getCode())) {
-                    scopes.add(DataScopeType.ORG_AND_CHILDREN.getCode());
-                }
-                securityUser.setDataScopes(scopes);
-            }
         } catch (Exception e) {
-            // S4: 组织管理员 dataScope 提升查询失败不得静默——记录日志（当前未提升，保守 fail-closed）
-            log.error("查询组织管理员 dataScope 失败 userId={}", securityUser.getUserId(), e);
+            // 托管组织查询失败不得静默——记录日志（当前未并入，保守 fail-closed）
+            log.error("查询组织管理员托管组织失败 userId={}", securityUser.getUserId(), e);
         }
     }
 

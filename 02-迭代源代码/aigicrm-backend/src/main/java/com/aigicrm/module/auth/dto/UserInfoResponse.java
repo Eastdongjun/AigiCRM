@@ -28,7 +28,7 @@ public class UserInfoResponse {
     private Boolean orgAdmin;
     /** 【2026-11-15 小程序范围摘要】模块 -> 当前生效范围 code */
     private java.util.Map<String, String> moduleScopes;
-    /** 模块 -> 生效范围的中文档位（后端翻译；含未下发的兼容档如组织管理员通道的 org_and_children） */
+    /** 模块 -> 生效范围的中文档位（后端翻译；含未下发的库存兼容档如 org_and_children） */
     private java.util.Map<String, String> moduleScopeLabels;
     /** 模块 -> 中文名（与 moduleScopes 同键同序） */
     private java.util.Map<String, String> scopeModuleLabels;

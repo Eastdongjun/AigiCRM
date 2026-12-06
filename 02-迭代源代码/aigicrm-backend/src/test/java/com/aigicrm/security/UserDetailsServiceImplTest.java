@@ -170,6 +170,61 @@ class UserDetailsServiceImplTest {
                 "覆盖改为追加(去重), 不再清空并集列表——锁定决策#1 数据范围并集");
     }
 
+    // ==================== PERM-SCOPE-DELTA-20261206 R2：组织管理员通道只留"管人" ====================
+
+    /** 角色兜底"仅本人"的装载桩（与 stubCommonLoad 同口径，只是不桩托管组织——由各用例自己给） */
+    private void stubSelfRoleLoad(SysUser user, SysRole selfRole) {
+        when(userMapper.selectById(1L)).thenReturn(user);
+        when(menuMapper.selectPermissionsByUserId(1L)).thenReturn(Set.of("system:user:view"));
+        when(roleMapper.selectRolesByUserId(1L)).thenReturn(List.of(selfRole));
+        when(positionMapper.selectByUserId(1L)).thenReturn(List.of());
+        when(permissionRuleMapper.selectByRoleId(selfRole.getId())).thenReturn(List.of());
+    }
+
+    private SysRole selfRole() {
+        SysRole role = new SysRole();
+        role.setId(12L);
+        role.setRoleCode("clerk");
+        role.setDataScope("self");
+        return role;
+    }
+
+    /** 组织管理员(托管组织非空) + 角色兜底仅本人: 档位不再被提升到 org_and_children——能看到什么只由权限中心的档位决定;
+     *  托管组织照常并入 managedOrgIds(管人通道保留) */
+    @Test
+    void orgAdmin_keepsDataScopeAndStillGetsManagedOrgs() {
+        SysUser user = baseUser();
+        stubSelfRoleLoad(user, selfRole());
+        when(orgAdminMapper.selectManagedOrgIds(1L)).thenReturn(List.of(50L, 51L));
+
+        SecurityUser securityUser = (SecurityUser) service.loadUserByUsername("1");
+
+        assertEquals("self", securityUser.getDataScope(), "组织管理员身份不得提升档位");
+        assertEquals(List.of("self"), securityUser.getDataScopes(), "并集列表不得追加 org_and_children");
+        assertTrue(securityUser.isOrgAdmin(), "托管组织仍并入 managedOrgIds——管人通道保留");
+        assertEquals(Set.of(50L, 51L), new java.util.HashSet<>(securityUser.getManagedOrgIds()));
+    }
+
+    /** 多角色并集路径同样不追加: 组织管理员的角色并集保持 [dept, self]，不再混入 org_and_children */
+    @Test
+    void orgAdmin_multiRoleUnionHasNoLegacyTier() {
+        SysUser user = baseUser();
+        SysRole deptRole = roleWithDeptScope();
+        when(userMapper.selectById(1L)).thenReturn(user);
+        when(menuMapper.selectPermissionsByUserId(1L)).thenReturn(Set.of("system:user:view"));
+        when(roleMapper.selectRolesByUserId(1L)).thenReturn(List.of(deptRole, selfRole()));
+        when(positionMapper.selectByUserId(1L)).thenReturn(List.of());
+        when(permissionRuleMapper.selectByRoleId(deptRole.getId())).thenReturn(List.of());
+        when(permissionRuleMapper.selectByRoleId(selfRole().getId())).thenReturn(List.of());
+        when(orgAdminMapper.selectManagedOrgIds(1L)).thenReturn(List.of(60L));
+
+        SecurityUser securityUser = (SecurityUser) service.loadUserByUsername("1");
+
+        assertEquals(List.of("dept", "self"), securityUser.getDataScopes());
+        assertEquals("dept", securityUser.getDataScope(), "展示字段仍是并集里最宽的档");
+        assertTrue(securityUser.isOrgAdmin());
+    }
+
     // ==================== Redis 权限缓存：命中重组（2026-08-09）+ 版本自愈（2026-08-14） ====================
 
     /** cache-hit 时从 PermissionContext 重组 SecurityUser：authorities 由 permissions 重建、字段完整 */
