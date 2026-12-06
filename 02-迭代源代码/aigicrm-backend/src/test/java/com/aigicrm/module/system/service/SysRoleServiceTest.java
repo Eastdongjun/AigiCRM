@@ -461,6 +461,96 @@ class SysRoleServiceTest {
         verify(scopeService, never()).renameRoleCode(any(), any());
     }
 
+    // ==================== PERM-SCOPE-DELTA-20261206 R3：组织集合与兜底档位解绑，只有显式带 orgIds 才替换 ====================
+
+    /** 角色保存不带 orgIds（如只改名、改兜底档位）：组织集合原样保留——此前"兜底档位不是自定义组织就清空"会把它清掉 */
+    @Test
+    void update_withoutOrgIds_keepsOrgSet() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRoleOrgMapper orgMapper = mock(SysRoleOrgMapper.class);
+        when(roleMapper.selectById(5L)).thenReturn(roleOf(5L, 1L));
+        SysRoleService service = newServiceWith(roleMapper, orgMapper);
+        SysRole payload = roleOf(5L, null);
+        payload.setRoleName("改名");
+        payload.setDataScope("self");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentDataScope).thenReturn("all");
+
+            service.update(payload);
+        }
+        verify(roleMapper).updateById(payload);
+        verify(orgMapper, never()).deleteByRoleId(any());
+        verify(orgMapper, never()).insert(any(SysRoleOrg.class));
+    }
+
+    /** 旧版角色弹窗对非自定义角色恒传 orgIds=[]：按"没带"处理，清不掉权限中心维护的集合（清空只走 PUT /{id}/orgs） */
+    @Test
+    void update_withEmptyOrgIds_keepsOrgSet() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRoleOrgMapper orgMapper = mock(SysRoleOrgMapper.class);
+        when(roleMapper.selectById(5L)).thenReturn(roleOf(5L, 1L));
+        SysRoleService service = newServiceWith(roleMapper, orgMapper);
+        SysRole payload = roleOf(5L, null);
+        payload.setRoleName("改名");
+        payload.setOrgIds(List.of());
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+
+            service.update(payload);
+        }
+        verify(roleMapper).updateById(payload);
+        verify(orgMapper, never()).deleteByRoleId(any());
+        verify(orgMapper, never()).insert(any(SysRoleOrg.class));
+    }
+
+    /** 兜底档位不是自定义组织的角色，显式带了 orgIds 也照常整体替换（集合供权限中心按码选的「自定义组织」档解析） */
+    @Test
+    void update_withOrgIds_replacesSetForNonCustomRole() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRoleOrgMapper orgMapper = mock(SysRoleOrgMapper.class);
+        SysDeptMapper deptMapper = mock(SysDeptMapper.class);
+        when(roleMapper.selectById(5L)).thenReturn(roleOf(5L, 1L));
+        stubOrg(deptMapper, 10L, 1L, List.of());
+        SysRoleService service = newServiceWith(roleMapper, orgMapper, deptMapper);
+        SysRole payload = roleOf(5L, null);
+        payload.setRoleName("改名");
+        payload.setOrgIds(List.of(10L));
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+            m.when(SecurityUtils::getCurrentDataScope).thenReturn("all");
+
+            service.update(payload);
+        }
+        verify(roleMapper).updateById(payload);
+        verify(orgMapper).deleteByRoleId(5L);
+        verify(orgMapper, times(1)).insert(any(SysRoleOrg.class));
+    }
+
+    /** 角色详情对任何角色都带出组织集合（权限中心读集合走 GET /system/roles/{id}/orgs），不再只限兜底档位=自定义组织 */
+    @Test
+    void getById_nonCustomRole_loadsOrgIds() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRoleOrgMapper orgMapper = mock(SysRoleOrgMapper.class);
+        SysRole existing = roleOf(5L, 1L);
+        existing.setDataScope("self");
+        when(roleMapper.selectById(5L)).thenReturn(existing);
+        SysRoleOrg ro = new SysRoleOrg();
+        ro.setRoleId(5L);
+        ro.setOrgId(10L);
+        when(orgMapper.selectByRoleId(5L)).thenReturn(List.of(ro));
+        SysRoleService service = newServiceWith(roleMapper, orgMapper);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+
+            SysRole detail = service.getById(5L);
+
+            assertEquals(List.of(10L), detail.getOrgIds());
+        }
+    }
+
     /**
      * 【权限审计 2026-11-30】非超管编辑自己的角色时，禁止移除自己当前持有的权限码。
      * 原缺口：移除成功 → 调用者失去该码 → 再提交原集合被 requireGrantableMenus 403，

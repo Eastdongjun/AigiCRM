@@ -59,7 +59,7 @@ public class SysRoleService {
         return roleMapper.selectList(wrapper);
     }
 
-    /** 角色详情（含菜单权限与 custom 数据范围的组织集合；非 admin 越权集团返回 null，防 id 枚举） */
+    /** 角色详情（含菜单权限与「自定义组织」的组织集合；非 admin 越权集团返回 null，防 id 枚举） */
     public SysRole getById(Long id) {
         SysRole role = roleMapper.selectById(id);
         if (role != null) {
@@ -68,12 +68,11 @@ public class SysRoleService {
                 return null;
             }
             role.setMenuIds(menuMapper.selectMenuIdsByRoleId(id));
-            // 如果是 custom 类型，加载组织关联
-            if (DataScopeType.CUSTOM.getCode().equals(role.getDataScope())) {
-                role.setOrgIds(roleOrgMapper.selectByRoleId(id).stream()
-                        .map(SysRoleOrg::getOrgId)
-                        .toList());
-            }
+            // 【PERM-SCOPE-DELTA-20261206 R3】组织集合不再只属于"兜底档位=自定义组织"的角色——任何角色都可能有
+            // (供权限中心按码选的「自定义组织」档解析), 详情总是带出 orgIds; 权限中心读集合走 GET /system/roles/{id}/orgs。
+            role.setOrgIds(roleOrgMapper.selectByRoleId(id).stream()
+                    .map(SysRoleOrg::getOrgId)
+                    .toList());
         }
         return role;
     }
@@ -175,7 +174,10 @@ public class SysRoleService {
         if (count > 0) throw new BusinessException("角色编码已存在");
         roleMapper.insert(role);
         saveRoleMenus(role.getId(), role.getMenuIds(), java.util.Set.of());
-        saveRoleOrgs(role);
+        // 【PERM-SCOPE-DELTA-20261206 R3】只有请求显式带了组织集合才保存（新建时没有集合可清）
+        if (role.getOrgIds() != null && !role.getOrgIds().isEmpty()) {
+            saveRoleOrgs(role);
+        }
         // 【T10.4 2026-11-12】新角色写 file 域矩阵默认行(view/manage/delete=self 保守档):
         // V2026.11.10.1 CROSS JOIN 只覆盖当时已有角色, 此后新建角色 file 三档回退 self——
         // 与配置页"本部门可管"文案不符(勾了不生效歧义)。默认最保守, 上线后由权限中心按需放宽。
@@ -240,8 +242,10 @@ public class SysRoleService {
             roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>().eq(SysRoleMenu::getRoleId, role.getId()));
             saveRoleMenus(role.getId(), role.getMenuIds(), previousCodes);
         }
-        // 如果传了 dataScope，同步更新组织关联
-        if (role.getDataScope() != null) {
+        // 【PERM-SCOPE-DELTA-20261206 R3】只有请求显式带了非空 orgIds 才替换组织集合；不带或空集合都不动。
+        // 组织集合现在由权限中心维护（PUT /{id}/orgs），与兜底档位无关——不能因为改了名称/兜底档位就把它清掉。
+        // 空集合也按"没带"处理：清空集合只走 PUT /{id}/orgs，这样还没刷新页面的旧版角色弹窗（对非自定义角色恒传 []）清不掉它。
+        if (role.getOrgIds() != null && !role.getOrgIds().isEmpty()) {
             saveRoleOrgs(role);
         }
         // 【P1-5 2026-11-15】缓存失效由 evictByRole 内部注册 afterCommit；
@@ -253,11 +257,11 @@ public class SysRoleService {
     }
 
     /**
-     * 更新角色-组织数据范围关联
+     * 更新角色-组织关联 =「自定义组织」档位用的组织集合
      *
-     * 【需求】角色管理页面维护 custom 数据范围的组织集合
+     * 【入口】权限中心「自定义组织集合 · 维护」（PERM-SCOPE-DELTA-20261206 R3 起）；角色管理页的组织矩阵只读
      * 【方法】清空后按 orgIds 重建关联（saveRoleOrgs 幂等）
-     * 【业务规则】仅 custom 数据范围生效；orgIds 为空则清空
+     * 【业务规则】与角色的兜底档位无关，任何角色都可以有集合；orgIds 为空则清空
      * 【参数】roleId 角色ID；orgIds 选中组织ID集合
      * 【注意】调用方需有 system:role:edit 权限
      */
@@ -276,7 +280,6 @@ public class SysRoleService {
         }
         SysRole role = new SysRole();
         role.setId(roleId);
-        role.setDataScope(DataScopeType.CUSTOM.getCode());
         role.setOrgIds(orgIds);
         saveRoleOrgs(role);
         // 【Redis 权限缓存】custom 数据范围组织集变更立即失效
@@ -505,19 +508,16 @@ public class SysRoleService {
     }
 
     /**
-     * 保存角色-组织关联（custom 类型时生效）
-     * 非 custom 类型时清空所有关联
+     * 保存角色-组织关联 =「自定义组织」档位用的组织集合（整体替换：先清空，再按 orgIds 重建）。
+     *
+     * <p>【PERM-SCOPE-DELTA-20261206 R3】集合与角色的兜底档位无关：任何角色都可以有集合，供权限中心里按码选的
+     * 「自定义组织」档解析。只有显式带了非空 orgIds 的保存才会走到这里——不带 orgIds 的保存（如角色弹窗只改名称）
+     * 不动集合。此前"兜底档位不是自定义组织就清空"的写法，会把权限中心维护好的集合在角色弹窗里改个名字就清掉。</p>
      */
     private void saveRoleOrgs(SysRole role) {
         // 先清空
         roleOrgMapper.deleteByRoleId(role.getId());
 
-        // 非 custom 类型不保存组织关联
-        if (!DataScopeType.CUSTOM.getCode().equals(role.getDataScope())) {
-            return;
-        }
-
-        // custom 类型：保存选中的组织
         List<Long> orgIds = role.getOrgIds();
         if (orgIds == null || orgIds.isEmpty()) return;
 
