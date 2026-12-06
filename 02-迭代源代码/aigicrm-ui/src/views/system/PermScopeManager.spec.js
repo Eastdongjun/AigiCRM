@@ -418,23 +418,46 @@ describe('PermScopeManager 自定义组织集合入口（PERM-SCOPE-DELTA-202612
     expect(updateRoleOrgs).not.toHaveBeenCalled()
   })
 
-  it('R3d 角色集合为空时保存「自定义组织」档: 取消确认 → 不写; 确认 → 放行且提示里带上"未勾组织"', async () => {
+  it('R3d 角色集合为空时选「自定义组织」: 后端不接受没有组织绑定的自定义范围, 所以不提供"照样保存"——确认框只把人引到维护弹窗, 两种选择都不写接口', async () => {
     const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant', 'system:role:edit'], ['admin'])
     const vm = /** @type {any} */ (wrapper.vm)
-
     confirmMock.mockClear()
-    await vm.saveScope(itemView, 'custom')
-    await flushPromises()
-    expect(confirmMock).toHaveBeenCalledTimes(1)
-    expect(updateRolePermScopes).not.toHaveBeenCalled()
 
+    // 「去勾组织」: 打开维护弹窗, 这一行不保存
     confirmMock.mockResolvedValueOnce('confirm')
     await vm.saveScope(itemView, 'custom')
     await flushPromises()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    const [message, title, options] = confirmMock.mock.calls[0]
+    expect(title).toBe('还没勾组织')
+    expect(String(message)).toContain('先勾组织才能保存')
+    expect(options.confirmButtonText).toBe('去勾组织')
+    expect(options.cancelButtonText).toBe('取消')
+    expect(vm.orgSetVisible).toBe(true)
+    expect(updateRolePermScopes).not.toHaveBeenCalled()
+
+    // 「取消」: 维护弹窗不开, 这一行也不保存
+    vm.orgSetVisible = false
+    confirmMock.mockRejectedValueOnce(new Error('cancel'))
+    await vm.saveScope(itemView, 'custom')
+    await flushPromises()
+    expect(vm.orgSetVisible).toBe(false)
+    expect(updateRolePermScopes).not.toHaveBeenCalled()
+  })
+
+  it('R3f 角色集合非空时选「自定义组织」: 不弹确认, 直接保存', async () => {
+    getRoleOrgsMock.mockResolvedValue({ data: [11] })
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant', 'system:role:edit'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    confirmMock.mockClear()
+    await vm.saveScope(itemView, 'custom')
+    await flushPromises()
+    expect(confirmMock).not.toHaveBeenCalled()
     expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
       { module: 'customer', action: 'view', scopeLevel: 'custom', anchor: 'OWNER' },
     ])
-    expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('自定义组织（未勾组织，按仅本人）'))
+    expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('自定义组织'))
+    expect(ElMessage.success).not.toHaveBeenCalledWith(expect.stringContaining('未勾组织'))
   })
 
   it('R3e 按岗位: 「自定义组织」在下拉里禁用; 仍强行保存被拦截且不写接口', async () => {

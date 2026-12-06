@@ -95,7 +95,7 @@
         <div v-if="isRoleMode && currentRole" class="psm-orgset-row">
           <div class="psm-default-info">
             <span class="psm-default-name">自定义组织集合</span>
-            <span class="psm-default-desc">任一权限码选「自定义组织」时，按这里勾选的组织（含下级）生效</span>
+            <span class="psm-default-desc">任一权限码选「自定义组织」时，按这里勾选的组织（含下级）生效；要先勾组织才能保存这一档</span>
           </div>
           <div class="psm-orgset-state">
             <el-tag v-if="orgSetLoaded" :type="orgSet.length ? 'success' : 'info'" size="small">
@@ -521,7 +521,7 @@ const saveDefaultScope = async (scopeLevel, anchor) => {
 }
 
 const persistScope = async ({ target, key, entryKey, finalAnchor, type, assigneeKey, prev, item }, scopeLevel) => {
-  // 【PERM-SCOPE-DELTA-20261206 R3】选「自定义组织」: 先过组织集合守卫(岗位不给选 / 角色集合为空要确认)
+  // 【PERM-SCOPE-DELTA-20261206 R3】选「自定义组织」: 先过组织集合守卫(岗位不给选 / 角色集合为空要先去勾组织)
   if (isOrgSelectableTier(scopeLevel) && !(await confirmOrgSelectableTier())) return
   // 最宽档(清单首位=全公司) × 删除/财务类: 高危组合二次确认
   if (scopeLevel === userStore.scopeTiers?.[0]?.value && /delete|finance/.test(target.action)) {
@@ -616,7 +616,11 @@ const orgSetTagOf = (code) => {
   if (assigneeMode.value === 'POSITION') return ['warning', '岗位没有组织集合']
   return ['info', '用本人在用户管理里勾的组织']
 }
-/** 保存「自定义组织」档前的守卫: 岗位没有独立组织集合 → 不给选; 角色集合为空 → 确认后放行(按仅本人生效); 按人 → 集合在用户管理里勾 */
+/** 保存「自定义组织」档前的守卫。
+ *  岗位没有独立组织集合 → 不给选；按人 → 集合在用户管理里勾；
+ *  角色集合为空 → 后端不接受这一档(没有组织绑定的自定义范围是"存得下、不生效"的死配置, RolePermScopeService 保存即拒),
+ *  所以这里不提供"照样保存": 确认框只负责把人引到维护弹窗, 两个按钮都不保存。
+ *  「选了这一档但集合后来被清空」的状态仍然存在, 由集合条上的提醒说明它按仅本人生效。 */
 const confirmOrgSelectableTier = async () => {
   if (assigneeMode.value === 'POSITION') {
     ElMessage.warning('岗位没有独立的组织集合：「自定义组织」请按角色配置，或到用户管理给个人勾组织')
@@ -629,11 +633,12 @@ const confirmOrgSelectableTier = async () => {
   if (!orgSetEmptyForRole.value) return true
   try {
     await ElMessageBox.confirm(
-      `「${currentAssigneeLabel.value}」还没有勾选自定义组织，保存后这一项会按「仅本人」生效。可随后在上方「自定义组织集合 · 维护」里勾组织。`,
-      '还没勾组织', { type: 'warning', confirmButtonText: '继续保存', cancelButtonText: '先去勾组织' }
+      `「${currentAssigneeLabel.value}」还没有勾选自定义组织，需要先勾组织才能保存这一档。`,
+      '还没勾组织', { type: 'warning', confirmButtonText: '去勾组织', cancelButtonText: '取消' }
     )
-    return true
-  } catch { return false }
+    openOrgSet()
+  } catch { /* 取消: 不保存, 这一行留在原档位 */ }
+  return false
 }
 /** 档位文案(摘要/保存提示用): 「自定义组织」在集合为空时带一句"未勾组织", 免得读起来像已经生效 */
 const scopeTextOf = (code) => {
