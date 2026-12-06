@@ -212,7 +212,7 @@ try {
   console.log('PASS: 管理员对别人上传的私人文件：下载 403、列表不出现、删除 403')
 
   // ③ 唯一对外通路=上传者本人主动分享：被分享者可下载，但仍不可删除
-  if ((await api('/api/file/' + privateFileId + '/share', { body: { userIds: [userId] } })).code !== 200) {
+  if ((await api('/api/file/' + privateFileId + '/share', { method: 'POST', body: { userIds: [userId] } })).code !== 200) {
     throw new Error('uploader share own private file expected 200')
   }
   if (![200, 206].includes(await downloadHttp(privateFileId))) throw new Error('sharee download private file expected 200/206')
