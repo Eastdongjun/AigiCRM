@@ -207,11 +207,11 @@ R=$(run)
 if [ "$AS_SUP" = "on" ]; then info "C2d 列表层: auto_share.superior 开着 → 按码 org/ORG 看到 [$R]（待 Owner 裁决）"
 else expect "C2d 列表层: 按码 customer:view=org/ORG(本部门·按组织), 直接下级 u3 在隔壁部门" "$R" "bot,col"; fi
 db "UPDATE sys_user SET manager_id=NULL WHERE id=$U3;" >/dev/null
-# C3 组织管理员通道(UserDetailsServiceImpl.applyOrgAdminUpgrade): 托管组织非空时档位被提升到 org_and_children(本部门及下级 ∪ 托管组织子树)。
-# 这是 11-15 就有的独立通道(不是本次下线的两个开关), 是否只保留"管人"不放大"看数据"待 Owner 裁决——这里只如实记录, 不判 PASS/FAIL。
+# C3 组织管理员通道(PERM-SCOPE-DELTA-20261206 R2): 托管组织只用于管人, 不再提升档位——
+# 角色级 self 的组织管理员, 客户列表里仍然只有自己(此前被提升到 org_and_children: 本部门及下级 ∪ 托管组织子树)。
 clr; setrole self
 db "INSERT INTO sys_org_admin (user_id, org_id) VALUES ($UB,$D_OFF);" >/dev/null
-R=$(run); info "C3 角色级 self + 组织管理员(托管办事处 off) → [$R]（当前实现: 组织管理员通道把档位提升到 org_and_children; 待裁决项）"
+R=$(run); expect "C3 角色级 self + 组织管理员(托管办事处 off, 同办事处还有 col/u3) → 只见本人" "$R" "bot"
 db "DELETE FROM sys_org_admin WHERE user_id=$UB;" >/dev/null
 
 echo "--- D 按码行优先于角色级 ---"

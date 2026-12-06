@@ -51,6 +51,7 @@ cleanup() {
       DELETE FROM biz_customer WHERE customer_name LIKE 'pmx7-c-%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
       DELETE FROM role_perm_scope WHERE assignee_type='USER' AND CAST(assignee_key AS UNSIGNED) IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
+      DELETE FROM sys_org_admin WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
       DELETE FROM sys_user WHERE username LIKE 'pmx7\_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='pmx7_stack');
       DELETE FROM sys_role WHERE role_code='pmx7_stack';
@@ -381,6 +382,11 @@ db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,act
 tier_check "USER 通配 team(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6" "" self
 db "DELETE FROM role_perm_scope WHERE assignee_type='USER' AND assignee_key='$BOT_UID' AND module='*' AND action='*';" >/dev/null
 db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
+# 【PERM-SCOPE-DELTA-20261206 R2】组织管理员通道只留"管人": bot 托管办事处 off 后, self 档的客户列表仍只有自己
+# (此前档位被提升到 org_and_children = 本部门及下级 ∪ 托管组织子树, 会多出 d2/off 等同办事处的人)。
+db "INSERT INTO sys_org_admin (user_id, org_id) VALUES ($BOT_UID,$D_OFF);" >/dev/null
+tier_check "组织管理员 + self 档(托管办事处 off, 仍只看自己)" self "$D_D21" "bot"
+db "DELETE FROM sys_org_admin WHERE user_id=$BOT_UID;" >/dev/null
 # 【PERM-SCOPE-DELTA-20261202 Q2】按码行的"仅本人 + 按组织锚"(存量脏锚点, E2-S3): 角色级兜底是 region,
 # 按码行必须赢且必须按负责人解析——同部门的 d2 不可见
 db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
