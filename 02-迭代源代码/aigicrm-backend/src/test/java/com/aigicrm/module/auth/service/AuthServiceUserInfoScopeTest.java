@@ -123,10 +123,11 @@ class AuthServiceUserInfoScopeTest {
         assertTrue(r.getScopeModelLabels().containsKey(ModuleScopeModels.GRANT));
         assertTrue(r.getScopeModelLabels().containsKey(ModuleScopeModels.FOLDER));
 
-        // 文件授权相对范围: 不限 + 经典 4 档
-        assertEquals(5, r.getFileRelativeLevels().size());
+        // 文件授权相对范围: 不限 + 全部档位里除全公司外的 10 档(PERM-SCOPE-DELTA-20261206 R1; 顺序同枚举, 由宽到窄)
+        assertEquals(11, r.getFileRelativeLevels().size());
         assertEquals(Boolean.TRUE, r.getFileRelativeLevels().get(0).get("unlimited"));
-        assertEquals("本办事处及以下", r.getFileRelativeLevels().get(2).get("label"), "dept/office 文案与 11 档同源");
+        assertEquals("本办事处及以下", r.getFileRelativeLevels().get(4).get("label"), "dept/office 文案与 11 档同源");
+        assertEquals("仅本人", r.getFileRelativeLevels().get(10).get("label"), "末档=仅本人");
         assertEquals(5L, r.getPermEpoch());
     }
 

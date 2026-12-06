@@ -145,12 +145,23 @@ class ModuleScopeModelsTest {
         assertEquals("本部门", ModuleScopeModels.displayLabel("whatever", "x", "本部门"), "未登记模型按档位");
     }
 
-    /** 文件域相对范围 = 经典 4 档 + 不限(首项), 解析与 11 档共用同一解析器, 所以文案直接取枚举标签 */
+    /**
+     * 文件域相对范围 = 不限(首项) + 全部档位里除"全公司"外的 10 档（PERM-SCOPE-DELTA-20261206 R1 放开）。
+     * 词表从枚举派生、由宽到窄——新增档位只改枚举；解析与 11 档共用同一解析器, 所以文案直接取枚举标签。
+     */
     @Test
-    void fileRelativeLevels_areClassicFourPlusUnlimited() {
-        assertEquals(List.of("region", "office", "dept", "self"), ModuleScopeModels.FILE_RELATIVE_LEVELS);
+    void fileRelativeLevels_followActiveTiersPlusUnlimited() {
+        List<String> active = java.util.Arrays.stream(DataScopeType.activeTiers()).map(DataScopeType::getCode).toList();
+        List<String> expected = active.stream()
+                .filter(code -> !ModuleScopeModels.FILE_SCOPE_LEVEL_ALL.equals(code)).toList();
+        assertEquals(expected, ModuleScopeModels.FILE_RELATIVE_LEVELS, "文件域词表 = 枚举活动档去掉全公司(顺序同枚举)");
+        assertEquals(10, ModuleScopeModels.FILE_RELATIVE_LEVELS.size());
+        assertFalse(ModuleScopeModels.FILE_RELATIVE_LEVELS.contains(DataScopeType.ORG_AND_CHILDREN.getCode()),
+                "库存兼容档不进文件域词表");
+        // 存量 4 档仍在(旧表里的 region/office/dept/self 行语义不变)
+        assertTrue(ModuleScopeModels.FILE_RELATIVE_LEVELS.containsAll(List.of("region", "office", "dept", "self")));
         List<Map<String, Object>> opts = ModuleScopeModels.fileRelativeLevelOptions();
-        assertEquals(5, opts.size());
+        assertEquals(ModuleScopeModels.FILE_RELATIVE_LEVELS.size() + 1, opts.size());
         assertEquals(ModuleScopeModels.FILE_SCOPE_LEVEL_ALL, opts.get(0).get("value"));
         assertEquals(DataScopeType.ALL.getLabel(), opts.get(0).get("label"));
         assertEquals(Boolean.TRUE, opts.get(0).get("unlimited"));
@@ -160,9 +171,9 @@ class ModuleScopeModelsTest {
             assertEquals(t.getLabel(), opts.get(i).get("label"));
             assertEquals(Boolean.FALSE, opts.get(i).get("unlimited"));
         }
-        // 文件域词表不放新档位: 列宽 VARCHAR(10) 放不下 region_only(11 字符), 放开前要先加宽列并做文件域回归
+        // 旧表 biz_folder_type_default.scope_level 自 V2026.12.06.2 起是 VARCHAR(20): 档位码必须放得下
         for (String code : ModuleScopeModels.FILE_RELATIVE_LEVELS) {
-            assertTrue(code.length() <= 10, "文件域档位码超列宽: " + code);
+            assertTrue(code.length() <= 20, "文件域档位码超列宽(20): " + code);
         }
     }
 }

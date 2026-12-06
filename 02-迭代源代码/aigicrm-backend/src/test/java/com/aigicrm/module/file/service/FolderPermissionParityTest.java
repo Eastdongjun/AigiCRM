@@ -74,7 +74,7 @@ class FolderPermissionParityTest {
                     
                     CREATE TABLE IF NOT EXISTS sys_dept (id BIGINT AUTO_INCREMENT PRIMARY KEY, dept_name VARCHAR(50), parent_id BIGINT DEFAULT 0, dept_type INT, leader_id BIGINT, status INT DEFAULT 1, deleted INT DEFAULT 0);
                     CREATE TABLE IF NOT EXISTS sys_role (id BIGINT AUTO_INCREMENT PRIMARY KEY, role_name VARCHAR(50), role_code VARCHAR(50), description VARCHAR(200), data_scope VARCHAR(20), status INT DEFAULT 1, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, deleted INT DEFAULT 0);
-                    CREATE TABLE IF NOT EXISTS biz_folder_type_default (id BIGINT AUTO_INCREMENT PRIMARY KEY, folder_type VARCHAR(20), object_type VARCHAR(10) DEFAULT 'FILE', folder_id BIGINT, scope_org_id BIGINT, scope_level VARCHAR(10), subject_type VARCHAR(10) DEFAULT 'ROLE', subject_id BIGINT, perms VARCHAR(500), expires_at DATETIME, created_by BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, tenant_id BIGINT DEFAULT 1);
+                    CREATE TABLE IF NOT EXISTS biz_folder_type_default (id BIGINT AUTO_INCREMENT PRIMARY KEY, folder_type VARCHAR(20), object_type VARCHAR(10) DEFAULT 'FILE', folder_id BIGINT, scope_org_id BIGINT, scope_level VARCHAR(20), subject_type VARCHAR(10) DEFAULT 'ROLE', subject_id BIGINT, perms VARCHAR(500), expires_at DATETIME, created_by BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, tenant_id BIGINT DEFAULT 1);
                     """;
             ResourceDatabasePopulator pop = new ResourceDatabasePopulator();
             pop.addScript(new ByteArrayResource(ddl.getBytes()));
@@ -159,6 +159,7 @@ class FolderPermissionParityTest {
 
     @Autowired FolderPermissionService svc;
     @Autowired FileGrantService engine;
+    @Autowired OrgScopeResolver sr;
     @Autowired JdbcTemplate jdbc;
     @Autowired com.aigicrm.module.file.mapper.BizFileMapper fileMapper;
 
@@ -301,6 +302,47 @@ class FolderPermissionParityTest {
             List<String> perms = svc.permsForBatch(List.of(folder), CUR).get(7L);
             assertTrue(perms.contains("view"), "夹行按钮引擎命中亮: " + perms);
             assertFalse(perms.contains("delete"), "夹行 per-action DENY 压按钮");
+        }
+    }
+
+    /**
+     * 【PERM-SCOPE-DELTA-20261206 R1】文件授权放开到全部档位: 旧表行与新表行走同一处判定(FileScopeLevels)——
+     * 同一档位(本人及直接下级)在只走旧表(legacy)与只走引擎(new)两种模式下结论一致, 且按上传人而不是按部门。
+     * 顺带钉住旧表列宽: region_only(11 字符)放得进(V2026.12.06.2 已加宽到 20; 本类 H2 建表语句同步)。
+     */
+    @Test
+    void t7_newLevels_legacyRowAndEngineRowAgree() {
+        when(sr.resolveScope(any(), org.mockito.ArgumentMatchers.eq("direct")))
+                .thenReturn(java.util.Optional.of(List.of(2L, 9L)));
+        jdbc.update("INSERT INTO biz_file (id, folder_id, file_name, file_scope, uploader_id, org_id) VALUES (10,NULL,'a','public',9,5),(11,NULL,'b','public',3,5)");
+        var bySubordinate = file(10L);
+        bySubordinate.setUploaderId(9L); // 直接下级上传
+        var byColleague = file(11L);     // 同部门同事(3)上传, 不是下级
+
+        // ① 只走旧表: USER 2 对 public 空间的 FILE 有 view, 数据范围=本人及直接下级
+        jdbc.update("INSERT INTO biz_folder_type_default (folder_type, object_type, perms, scope_level, subject_type, subject_id) "
+                + "VALUES ('public','FILE','view','region_only','USER',2)");
+        jdbc.update("UPDATE biz_folder_type_default SET scope_level = 'direct' WHERE subject_id = 2");
+        setMode("legacy");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(cur());
+            Map<Long, List<String>> out = svc.permsForFiles(List.of(bySubordinate, byColleague), CUR);
+            assertTrue(out.get(10L).contains("view"), "旧表行: 直接下级上传的文件可看, " + out.get(10L));
+            assertFalse(out.get(11L).contains("view"), "旧表行: 同部门同事上传的不可看(按人不按部门), " + out.get(11L));
+        }
+
+        // ② 只走引擎: 新表同一档位, 结论必须相同
+        jdbc.update("DELETE FROM biz_folder_type_default");
+        jdbc.update("INSERT INTO biz_file_grant (tenant_id, subject_type, subject_id, object_type, object_id, space_type, action, "
+                + "effect, inherit, scope_mode, scope_level) VALUES (1,'USER',2,'SPACE',NULL,'public','view','ALLOW',0,'RELATIVE','direct')");
+        setMode("new");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(cur());
+            Map<Long, List<String>> out = svc.permsForFiles(List.of(bySubordinate, byColleague), CUR);
+            assertTrue(out.get(10L).contains("view"), "新表行: 直接下级上传的文件可看, " + out.get(10L));
+            assertFalse(out.get(11L).contains("view"), "新表行: 同部门同事上传的不可看, " + out.get(11L));
         }
     }
 }

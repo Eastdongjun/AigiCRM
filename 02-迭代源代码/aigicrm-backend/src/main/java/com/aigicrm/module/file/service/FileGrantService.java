@@ -678,27 +678,14 @@ public class FileGrantService {
     }
 
     /**
-     * RELATIVE 档位判定——与旧 FolderPermissionService.scopeCovers 逐口径一致：
-     * null/blank/all=不限；self=目标上传人/属主是当前用户；
-     * dept/office/region=目标有组织→档位部门集含目标 org；无组织→档位人员集含上传人；解析器缺席 fail-closed。
+     * RELATIVE 档位判定——与旧 FolderPermissionService.scopeCovers 共用
+     * {@link com.aigicrm.common.scope.FileScopeLevels#covers}（PERM-SCOPE-DELTA-20261206 R1 文件授权放开到全部档位后
+     * 新旧两处合成一处）：以人为锚的档按上传人、组织类档按归属组织、自定义组织没勾组织不命中、
+     * 解析器缺席或未知档位码 fail-closed。
      */
     private boolean relativeCovers(String level, Long targetOrgId, Long targetUploaderId) {
-        if (level == null || level.isBlank() || "all".equals(level)) return true;
-        SecurityUser u = SecurityUtils.getCurrentUser();
-        if (u == null) return false;
-        if ("self".equals(level)) {
-            return targetUploaderId != null && targetUploaderId.equals(SecurityUtils.getCurrentUserId());
-        }
-        if (scopeResolver == null) return false;
-        if (targetOrgId != null) {
-            List<Long> depts = scopeResolver.resolveDeptScope(u, level);
-            return depts == null || depts.contains(targetOrgId);
-        }
-        if (targetUploaderId != null) {
-            java.util.Optional<List<Long>> users = scopeResolver.resolveScope(u, level);
-            return users.isEmpty() || users.get().contains(targetUploaderId);
-        }
-        return false;
+        return com.aigicrm.common.scope.FileScopeLevels.covers(scopeResolver, SecurityUtils.getCurrentUser(), level,
+                targetOrgId, targetUploaderId);
     }
 
     private boolean expired(BizFileGrant g) {

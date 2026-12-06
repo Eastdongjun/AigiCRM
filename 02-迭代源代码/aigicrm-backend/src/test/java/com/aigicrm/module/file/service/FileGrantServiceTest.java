@@ -279,6 +279,43 @@ class FileGrantServiceTest {
     }
 
     @Test
+    void scopeModeRelative_newTiers_coverByUploaderAndCustomNeedsOrgSet() {
+        // 【PERM-SCOPE-DELTA-20261206 R1】文件授权放开到全部档位:
+        // ① 以人为锚的档(本人及直接下级)恒按上传人——同部门但不是下级的同事不因"同部门"被命中;
+        // ② 自定义组织没勾组织: 不命中(连本人上传的也不命中, 与旧表判定同口径)。
+        com.aigicrm.common.scope.OrgScopeResolver resolver =
+                mock(com.aigicrm.common.scope.OrgScopeResolver.class);
+        setField("scopeResolver", resolver);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            SecurityUser viewer = user(2L);
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(viewer);
+            when(roleMapper.selectList(any())).thenReturn(List.of());
+            when(resolver.resolveScope(viewer, "direct")).thenReturn(java.util.Optional.of(List.of(2L, 9L)));
+            when(resolver.resolveDeptScope(viewer, "direct")).thenReturn(List.of(5L));
+            when(resolver.resolveDeptScope(viewer, "custom")).thenReturn(List.of());
+
+            BizFileGrant direct = grant("FILE", 10L, "view", "ALLOW", 1, null, null);
+            direct.setScopeMode(FileGrantService.SCOPE_RELATIVE);
+            direct.setScopeLevel("direct");
+            when(mapper.selectList(any())).thenReturn(List.of(direct));
+            assertEquals(FileGrantService.Decision.ALLOW, svc.decideFile(file(10L, 1L, 9L, 5L), "view", 2L),
+                    "直接下级上传的文件: 命中");
+            assertEquals(FileGrantService.Decision.ABSTAIN, svc.decideFile(file(10L, 1L, 3L, 5L), "view", 2L),
+                    "同部门同事(不是下级)上传的文件: 不命中——按人为锚, 不走部门集");
+            assertEquals(FileGrantService.Decision.ALLOW, svc.decideFile(file(10L, 1L, 9L, 8L), "view", 2L),
+                    "直接下级上传、文件归属组织在本人部门之外: 仍命中");
+
+            BizFileGrant custom = grant("FILE", 10L, "view", "ALLOW", 1, null, null);
+            custom.setScopeMode(FileGrantService.SCOPE_RELATIVE);
+            custom.setScopeLevel("custom");
+            when(mapper.selectList(any())).thenReturn(List.of(custom));
+            assertEquals(FileGrantService.Decision.ABSTAIN, svc.decideFile(file(10L, 1L, 2L, 5L), "view", 2L),
+                    "自定义组织没勾组织: 连本人上传的也不命中");
+        }
+    }
+
+    @Test
     void scopeModeExactDoesNotCoverSubtree() {
         // EXACT=绝对组织精确：闭包含 10→11 也不放大（与 SUBTREE 对照）
         org.springframework.jdbc.core.JdbcTemplate jdbc =

@@ -489,24 +489,12 @@ public class FolderPermissionService {
     }
     // 【T2 2026-11-12】原 grantGrantedPublic(根目录页级判定口)随 type-perms 端点退役删除——行级 permsForFiles 取代
 
-    /** 【2026-11-10 用户令"区分数据范围"】授权行范围命中: scope_level 空/all=不限;
-     *  夹内对象→夹.org ∈ 该档部门集; 无夹文件→上传人 ∈ 该档人员集 */
+    /** 【2026-11-10 用户令"区分数据范围"】授权行范围命中: scope_level 空/all=不限; 其余与新表引擎共用
+     *  {@link com.aigicrm.common.scope.FileScopeLevels#covers}（PERM-SCOPE-DELTA-20261206 R1 放开到全部档位后两处合成一处）:
+     *  以人为锚的档按上传人/属主; 组织类档→夹内对象按夹.org ∈ 该档部门集、无夹文件按上传人 ∈ 该档人员集; 自定义组织没勾组织不命中 */
     private boolean scopeCovers(BizFolderTypeDefault g, Long targetOrgId, Long targetUploaderId) {
-        String lv = g.getScopeLevel();
-        if (lv == null || lv.isBlank() || "all".equals(lv)) return true;
-        com.aigicrm.security.SecurityUser u = SecurityUtils.getCurrentUser();
-        if (u == null) return false;
-        if ("self".equals(lv)) return targetUploaderId != null && targetUploaderId.equals(SecurityUtils.getCurrentUserId());
-        if (targetOrgId != null) {
-            List<Long> depts = scopeResolver.resolveDeptScope(u, lv);
-            // 【2026-11-10 C区验收修复】resolver null=不限制, 放行(与授权"不限"语义一致)
-            return depts == null || depts.contains(targetOrgId);
-        }
-        if (targetUploaderId != null) {
-            java.util.Optional<List<Long>> users = scopeResolver.resolveScope(u, lv);
-            return users.isEmpty() || users.get().contains(targetUploaderId);
-        }
-        return false;
+        return com.aigicrm.common.scope.FileScopeLevels.covers(scopeResolver, SecurityUtils.getCurrentUser(), g.getScopeLevel(),
+                targetOrgId, targetUploaderId);
     }
 
 

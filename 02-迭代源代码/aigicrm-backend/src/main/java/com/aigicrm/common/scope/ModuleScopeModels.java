@@ -29,17 +29,23 @@ public final class ModuleScopeModels {
     /** 按文件夹权限（文件可见性由文件夹授权决定，不按组织档位） */
     public static final String FOLDER = "folder";
 
-    /**
-     * 文件授权"相对范围"的档位词表（由宽到窄；PERM-SCOPE-DELTA-20261202 Q3 备注）。
-     *
-     * <p>文件域的类型默认授权/例外授权仍是经典 4 档 + "不限"({@link #FILE_SCOPE_LEVEL_ALL} 或 null)。
-     * 解析与 11 档共用同一个 OrgScopeResolver(同码同义)，所以文案直接取 DataScopeType 的标签(dept=本部门及以下)。
-     * 放开到全部档位要先加宽 biz_folder_type_default.scope_level(VARCHAR(10) 放不下 region_only)并做文件域回归，
-     * 在 Owner 裁决前不要往这里加档位。</p>
-     */
-    public static final List<String> FILE_RELATIVE_LEVELS = List.of("region", "office", "dept", "self");
     /** 文件授权"不限数据范围"的档位码（旧表存 null，新表 RELATIVE 不收它） */
     public static final String FILE_SCOPE_LEVEL_ALL = "all";
+
+    /**
+     * 文件授权"相对范围"的档位词表（由宽到窄）。
+     *
+     * <p>【PERM-SCOPE-DELTA-20261206 R1】文件域的类型默认授权/例外授权放开到与其它模块同一套档位：
+     * 11 档里除"全公司"外的 10 档（"全公司"单独作为 {@link #FILE_SCOPE_LEVEL_ALL}，旧表存 null）。
+     * 清单从 {@code DataScopeType.activeTiers()} 派生——新增档位只改枚举，这里自动跟上；
+     * 解析与 11 档共用同一个 OrgScopeResolver（同码同义），文案直接取枚举标签。存量行只有 region/office/dept/self，语义不变。
+     * 旧表 biz_folder_type_default.scope_level 已由 V2026.12.06.2 加宽到 VARCHAR(20)（原先 10 个字符放不下 region_only）。</p>
+     */
+    public static final List<String> FILE_RELATIVE_LEVELS = java.util.Arrays.stream(
+                    com.aigicrm.common.enums.DataScopeType.activeTiers())
+            .map(com.aigicrm.common.enums.DataScopeType::getCode)
+            .filter(code -> !FILE_SCOPE_LEVEL_ALL.equals(code))
+            .toList();
 
     private static final Map<String, String> MODEL_OF_MODULE = new LinkedHashMap<>();
     private static final Map<String, String> MODEL_OF_SLOT = new LinkedHashMap<>();
