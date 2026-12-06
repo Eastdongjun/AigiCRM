@@ -69,12 +69,19 @@ const PagerStub = {
 const BLANK_STUB = { template: '<div class="el-stub" />' }
 // 下拉的桩把组件上的监听原样接到包住触发元素的那一层（最宽松的情况：只要哪一层拦了冒泡都算过）
 const DROPDOWN_STUB = { inheritAttrs: false, template: '<div class="dd-stub" v-bind="$attrs"><slot /></div>' }
+// 图片的桩渲染 <img> 并声明属性, 好读它绑的取图地址 / 放大列表 / 是否懒加载
+const IMAGE_STUB = {
+  props: { src: String, previewSrcList: Array, lazy: Boolean },
+  template: '<img class="el-stub el-image-stub" :src="src" />',
+}
 const stubs = {
   'el-button': BUTTON_STUB, 'el-option': SLOT_STUB, 'el-input': SLOT_STUB, 'el-select': SLOT_STUB,
-  'el-checkbox': SLOT_STUB, 'el-image': SLOT_STUB, 'el-empty': SLOT_STUB, 'el-icon': SLOT_STUB,
+  'el-checkbox': SLOT_STUB, 'el-image': IMAGE_STUB, 'el-empty': SLOT_STUB, 'el-icon': SLOT_STUB,
   'el-dropdown': DROPDOWN_STUB, 'el-dropdown-menu': SLOT_STUB, 'el-dropdown-item': SLOT_STUB,
   'el-table': BLANK_STUB, 'el-table-column': BLANK_STUB, 'el-pagination': PagerStub,
 }
+const fileUrl = (fileId) => `/api/file/download/${fileId}?token=token-for-test`
+const thumbUrl = (fileId) => `/api/file/download/${fileId}?thumbnail=1&token=token-for-test`
 
 const post = (n, extra) => ({ id: n, userName: '同学', scopeType: 'suishi', content: `内容 ${n}`, likeCount: 1, commentCount: 0, recitationCount: 0, attachments: [], ...extra })
 const book = (n, extra) => ({ id: n, title: `书目 ${n}`, memberCount: 3, postCount: 2, ...extra })
@@ -236,6 +243,24 @@ describe('认知广场按 PC 原型 v8', () => {
     expect(note(post(3, { scopeType: 'songdu', attachments: [{ fileType: 'audio' }] }))).toBe('语音 · 未关联书目')
     expect(note(post(4, { scopeType: 'zaidu', bookId: 1, attachments: [{ fileType: 'image' }, { fileType: 'audio' }] }))).toBe('图片+语音')
     expect(note(post(5, { scopeType: 'songdu' }))).toBe('文字 · 未关联书目')
+  })
+
+  it('信息流里的小图走缩略图接口并懒加载；点开放大用的仍是原图，语音的地址不变', async () => {
+    // 此前 78px 的小方块直接加载原图：生产首屏十来张图就有近 5 MB，而服务器出口不到 1 MB/s
+    // （FABUSHI-FEED-THUMBNAIL-DELTA-20261206）。接口与数据流都没变，只换了小图的取图地址。
+    getFabushiPosts.mockImplementation(() => Promise.resolve({
+      data: { records: [post(21, { attachments: [
+        { id: 1, fileId: 81, fileType: 'image' }, { id: 2, fileId: 82, fileType: 'image' }, { id: 3, fileId: 83, fileType: 'audio' },
+      ] })], total: 1 },
+    }))
+    const wrapper = await mountQuietly()
+    expect(warnings, 'Vue 警告').toEqual([])
+    const pics = wrapper.findAllComponents(IMAGE_STUB)
+    expect(pics).toHaveLength(2)
+    expect(pics.map((pic) => pic.props('src'))).toEqual([thumbUrl(81), thumbUrl(82)])
+    for (const pic of pics) expect(pic.props('previewSrcList')).toEqual([fileUrl(81), fileUrl(82)])
+    expect(pics.map((pic) => pic.props('lazy'))).toEqual([true, true])
+    expect(wrapper.find('.mc-audio audio').attributes('src')).toBe(fileUrl(83))
   })
 
   it('点卡片上的“⋯”只打开操作菜单，不会连带打开详情页；点卡片其它地方才进详情', async () => {

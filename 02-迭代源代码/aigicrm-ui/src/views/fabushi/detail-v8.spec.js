@@ -104,6 +104,7 @@ const detail = (extra) => ({
   post: ownPost(), attachments: [], likeCount: 2, likedByMe: false, recitationCount: 0, recitations: [], ...extra,
 })
 const fileUrl = (fileId) => `/api/file/download/${fileId}?token=token-for-test`
+const thumbUrl = (fileId) => `/api/file/download/${fileId}?thumbnail=1&token=token-for-test`
 
 let warnings
 beforeEach(() => {
@@ -327,7 +328,7 @@ describe('内容详情按 PC 原型 v8：正文卡的上半部分', () => {
     expect(wrapper.find('.art-body').findAll('p').map((p) => p.text())).toEqual(['第一行', '第二行'])
   })
 
-  it('附件：图片是一排缩略图、点击放大；语音 / 视频保留播放器；附件里没有标注信息，就不放“已标注”的章', async () => {
+  it('附件：图片是一排缩略图（取缩略图接口的图）、点击放大用原图；语音 / 视频保留播放器；附件里没有标注信息，就不放“已标注”的章', async () => {
     getFabushiPostDetail.mockResolvedValue({
       data: detail({ attachments: [
         attachment(1, 'image'), attachment(2, 'image'), attachment(3, 'audio'), attachment(4, 'video'), attachment(5, 'file'),
@@ -338,8 +339,9 @@ describe('内容详情按 PC 原型 v8：正文卡的上半部分', () => {
     const thumbs = wrapper.findAll('.art-imgs .art-img')
     expect(thumbs).toHaveLength(2)
     const pics = wrapper.findAllComponents(IMAGE_STUB)
-    expect(pics.map((pic) => pic.props('src'))).toEqual([fileUrl(81), fileUrl(82)])
-    // 点开任意一张，都能在同一组里翻看全部图片
+    // 78px 的方图用缩略图接口出图（此前直接加载原图；FABUSHI-FEED-THUMBNAIL-DELTA-20261206）
+    expect(pics.map((pic) => pic.props('src'))).toEqual([thumbUrl(81), thumbUrl(82)])
+    // 点开任意一张，都能在同一组里翻看全部原图
     for (const pic of pics) expect(pic.props('previewSrcList')).toEqual([fileUrl(81), fileUrl(82)])
     expect(wrapper.find('.art-imgs').text()).toContain('图片 2 张 · 点击放大查看')
     // 语音、视频还是能播的播放器；其它文件只列文件名

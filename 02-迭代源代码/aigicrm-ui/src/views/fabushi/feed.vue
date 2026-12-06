@@ -143,14 +143,16 @@
               <div class="mc-name">{{ post.userName || '法布施' }}<span class="tag" :class="post.scopeType">{{ typeLabel(post.scopeType) }}</span></div>
               <div v-if="post.title" class="mc-text title">{{ post.title }}</div>
               <div class="mc-text">{{ post.content }}</div>
+              <!-- 小方块（78px / 单图 170×120）用缩略图接口出图并懒加载；点开放大才取原图（preview-src-list） -->
               <div v-if="imagesOf(post).length" class="mc-imgs" :class="imagesOf(post).length === 1 ? 'g1' : 'g3'">
                 <el-image
                   v-for="img in imagesOf(post)"
                   :key="img.id"
                   class="mc-img"
                   :class="{ big: imagesOf(post).length === 1 }"
-                  :src="fileUrl(img.fileId)"
+                  :src="thumbUrl(img.fileId)"
                   :preview-src-list="imagesOf(post).map((a) => fileUrl(a.fileId))"
+                  lazy
                   preview-teleported
                   fit="cover"
                   @click.stop
@@ -316,6 +318,10 @@ const canCreate = computed(() => userStore.hasPermission('fabushi:create'))
 const fileToken = ref('')
 const refreshFileToken = async () => { fileToken.value = (await refreshDownloadToken()) || getDownloadToken() || '' }
 const fileUrl = (fileId) => `/api/file/download/${fileId}?token=${encodeURIComponent(fileToken.value)}`
+// 信息流里的小方块用缩略图接口出图（最长边 300px，体积约为原图的 5%）。
+// 【2026-12-06】此前小方块直接加载原图：生产首屏十来张图就有近 5 MB，而服务器出口不到 1 MB/s
+// （FABUSHI-FEED-THUMBNAIL-DELTA-20261206）。点开放大仍然取原图。
+const thumbUrl = (fileId) => `/api/file/download/${fileId}?thumbnail=1&token=${encodeURIComponent(fileToken.value)}`
 const imagesOf = (post) => (post.attachments || []).filter((a) => a.fileType === 'image')
 const audiosOf = (post) => (post.attachments || []).filter((a) => a.fileType === 'audio')
 // 朋友圈卡片里语音条左侧的那一小段波形（固定的装饰，不代表真实波形）

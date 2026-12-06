@@ -34,13 +34,13 @@
           <p v-for="(line, index) in bodyLines" :key="index">{{ line }}</p>
         </div>
 
-        <!-- 附件：图片是一排缩略图（原型 78px 的方图），点开可放大、可在同组里翻看。
+        <!-- 附件：图片是一排缩略图（原型 78px 的方图），取缩略图接口的图；点开可放大（原图）、可在同组里翻看。
              附件数据里没有标注信息（只有 fileId / fileType / fileName / fileSize / durationSeconds），所以不放“已标注”的章 -->
         <div v-if="imageAttachments.length" class="art-imgs">
           <div v-for="item in imageAttachments" :key="item.id" class="art-img" :title="item.fileName || '附件'">
             <el-image
               class="art-img-pic"
-              :src="attachmentUrl(item)"
+              :src="attachmentThumbUrl(item)"
               :preview-src-list="imageUrls"
               preview-teleported
               fit="cover"
@@ -254,6 +254,9 @@ const goBack = () => {
 const openReader = () => router.push(`/fabushi/read/${book.value.id}`)
 const goLibrary = () => router.push('/fabushi/library')
 const attachmentUrl = (item) => `/api/file/download/${item.fileId}?token=${encodeURIComponent(fileToken.value)}`
+// 78px 的方图用缩略图接口出图（最长边 300px）；点开放大用的 imageUrls 仍是原图。
+// 【2026-12-06】此前方图直接加载原图（FABUSHI-FEED-THUMBNAIL-DELTA-20261206）
+const attachmentThumbUrl = (item) => `/api/file/download/${item.fileId}?thumbnail=1&token=${encodeURIComponent(fileToken.value)}`
 
 // ===== 【2026-11-26 按 PC 原型 v8】展示用的小函数：只整理已有数据，不改接口调用与数据流 =====
 // 列表初值是空数组 / 初始 post 里没有的字段：按 any 读，免得类型检查把它们当成“不存在的属性”
