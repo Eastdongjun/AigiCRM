@@ -262,6 +262,9 @@ public class PermCenterService {
         fg.put("subjectName", "USER".equals(g.getSubjectType()) ? target.getRealName() : roleNames.get(g.getSubjectId()));
         fg.put("expiresAt", g.getExpiresAt());
         fg.put("expired", g.getExpiresAt() != null && g.getExpiresAt().isBefore(now));
+        // 【DEC-020 2026-12-06】私人空间仅上传者本人可访问: 这类授权行运行期不生效, 预览如实标出(旧表行的 folder_type
+        // 对「私人类型」与「定向到私人夹」两种行都是 private)
+        fg.put("ineffective", "private".equals(g.getFolderType()));
         return fg;
     }
 

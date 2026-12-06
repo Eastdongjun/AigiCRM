@@ -11,6 +11,9 @@ import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysRoleMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.security.SecurityUtils;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -119,6 +122,94 @@ class FolderTypeDefaultServiceTest {
         verify(legacySync).syncDelete(5L);
         // 【P4.2】仅真实删除推进一次版本（不存在=幂等不推进）
         verify(epoch, times(1)).markChanged();
+    }
+
+    // ====== 【DEC-020 2026-12-06】私人空间仅上传者本人可访问: 这张表不再接受私人空间的授权 ======
+
+    /** 本类的 Lambda 条件构造需要 MP 实体缓存(不依赖同一 JVM 里别的测试类先初始化) */
+    private void initLambdaCache() {
+        MybatisConfiguration cfg = new MybatisConfiguration();
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(cfg, ""), BizFolderTypeDefault.class);
+    }
+
+    private BizFileFolder folder(long id, String type) {
+        BizFileFolder f = new BizFileFolder();
+        f.setId(id);
+        f.setFolderType(type);
+        f.setFolderName("夹" + id);
+        return f;
+    }
+
+    @Test
+    void saveGrant_rejectsPrivateSpace_publicFolderTargetStillSaves() {
+        initLambdaCache();
+        LocalDateTime exp = LocalDateTime.now().plusDays(30);
+        when(roleMapper.selectById(9L)).thenReturn(role(9L, "05", 1));
+        // 三种写法都指向私人空间: 类型默认/整空间(folderType=private)、定向到私人夹 → 报裁决口径
+        BusinessException typeLevel = saveGrantRejected("private", "FILE", null, null, null, "ROLE", 9L, List.of("view"), exp);
+        assertTrue(typeLevel.getMessage().contains("私人空间"), "实际: " + typeLevel.getMessage());
+        when(folderMapper.selectById(30L)).thenReturn(folder(30L, "private"));
+        BusinessException folderLevel = saveGrantRejected("public", "FILE", 30L, null, null, "ROLE", 9L, List.of("view"), exp);
+        assertTrue(folderLevel.getMessage().contains("私人空间"), "实际: " + folderLevel.getMessage());
+        verify(grantMapper, never()).insert(any(BizFolderTypeDefault.class));
+        verify(legacySync, never()).syncUpsert(any());
+        // 定向到公共夹照旧可存(收的是私人, 不是整条授权通道)
+        when(folderMapper.selectById(40L)).thenReturn(folder(40L, "public"));
+        when(grantMapper.selectOne(any())).thenReturn(null);
+        svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FILE", 40L, null, null, "ROLE", 9L, List.of("view"), exp));
+        verify(grantMapper).insert(any(BizFolderTypeDefault.class));
+    }
+
+    @Test
+    void renewGrant_rejectsPrivateRow() {
+        // 【DEC-020】私人空间的旧行运行期已不生效: 不给续期, 只能删除
+        BizFolderTypeDefault g = new BizFolderTypeDefault();
+        g.setId(9L);
+        g.setFolderType("private");
+        g.setPerms("view");
+        when(grantMapper.selectById(9L)).thenReturn(g);
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.renewGrant(9L, LocalDateTime.now().plusDays(1)));
+        assertTrue(ex.getMessage().contains("私人空间"), "实际: " + ex.getMessage());
+        verify(grantMapper, never()).updateById(any(BizFolderTypeDefault.class));
+    }
+
+    @Test
+    void listGrants_flagsPrivateRowsIneffective_publicRowsNot() {
+        // 【DEC-020】私人类型行、以及定向到私人夹的行(即便 folder_type 记成了别的)都标 ineffective=true; 公共行=false
+        initLambdaCache();
+        BizFolderTypeDefault privateType = new BizFolderTypeDefault();
+        privateType.setId(1L);
+        privateType.setFolderType("private");
+        privateType.setObjectType("FILE");
+        privateType.setSubjectType("ROLE");
+        privateType.setSubjectId(9L);
+        privateType.setPerms("view");
+        BizFolderTypeDefault publicType = new BizFolderTypeDefault();
+        publicType.setId(2L);
+        publicType.setFolderType("public");
+        publicType.setObjectType("FILE");
+        publicType.setSubjectType("ROLE");
+        publicType.setSubjectId(9L);
+        publicType.setPerms("view");
+        BizFolderTypeDefault mislabeledFolderRow = new BizFolderTypeDefault();
+        mislabeledFolderRow.setId(3L);
+        mislabeledFolderRow.setFolderType("public");
+        mislabeledFolderRow.setObjectType("FILE");
+        mislabeledFolderRow.setFolderId(30L);
+        mislabeledFolderRow.setSubjectType("ROLE");
+        mislabeledFolderRow.setSubjectId(9L);
+        mislabeledFolderRow.setPerms("view");
+        when(grantMapper.selectList(any())).thenReturn(List.of(privateType, publicType, mislabeledFolderRow));
+        when(folderMapper.selectById(30L)).thenReturn(folder(30L, "private"));
+
+        java.util.Map<Long, Boolean> ineffective = new java.util.HashMap<>();
+        for (java.util.Map<String, Object> row : svc.listGrants()) {
+            ineffective.put((Long) row.get("id"), (Boolean) row.get("ineffective"));
+        }
+        assertEquals(true, ineffective.get(1L), "私人类型行 → 已失效");
+        assertEquals(false, ineffective.get(2L), "公共类型行 → 正常");
+        assertEquals(true, ineffective.get(3L), "定向到私人夹的行 → 已失效");
     }
 
     private BusinessException saveGrantRejected(String folderType, String objectType, Long folderId,

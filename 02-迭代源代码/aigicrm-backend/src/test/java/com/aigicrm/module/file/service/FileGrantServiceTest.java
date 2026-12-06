@@ -464,6 +464,101 @@ class FileGrantServiceTest {
         }
     }
 
+    @Test
+    void saveRejectsAllowOnPrivateSpace_publicTargetsAndDenyStillSave() {
+        // 【DEC-020 2026-12-06】私人空间仅上传者本人可访问: ALLOW 不得指向私人空间/私人夹/私人文件——保存即报错,
+        // 不留「配了不生效」的行。公共对象照旧可存; DENY 只收窄本人动作、不给人访问, 指向私人空间也照旧可存。
+        setField("folderMapper", folderMapper);
+        com.aigicrm.module.file.mapper.BizFileMapper fileMapper =
+                mock(com.aigicrm.module.file.mapper.BizFileMapper.class);
+        setField("fileMapper", fileMapper);
+        BizFileFolder privateFolder = new BizFileFolder();
+        privateFolder.setId(7L);
+        privateFolder.setFolderType("private");
+        BizFileFolder publicFolder = new BizFileFolder();
+        publicFolder.setId(8L);
+        publicFolder.setFolderType("public");
+        when(folderMapper.selectById(7L)).thenReturn(privateFolder);
+        when(folderMapper.selectById(8L)).thenReturn(publicFolder);
+        BizFile privateNoFolder = file(31L, 1L, 3L, 5L);
+        privateNoFolder.setFileScope("private");
+        privateNoFolder.setFolderId(null);
+        BizFile publicScopedInPrivateFolder = file(32L, 7L, 3L, 5L); // fileScope 不是 private, 但在私人夹里 → 按私人处理
+        BizFile publicFile = file(33L, 8L, 3L, 5L);
+        when(fileMapper.selectById(31L)).thenReturn(privateNoFolder);
+        when(fileMapper.selectById(32L)).thenReturn(publicScopedInPrivateFolder);
+        when(fileMapper.selectById(33L)).thenReturn(publicFile);
+
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(user(1L));
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            String message = "私人空间";
+            saveRejected(new FileGrantService.Command(
+                    null, "USER", 2L, "SPACE", null, "private", "view", "ALLOW", 1, null, null, "ANY", null), message);
+            saveRejected(new FileGrantService.Command(
+                    null, "USER", 2L, "FOLDER", 7L, null, "view", "ALLOW", 1, null, null, "ANY", null), message);
+            saveRejected(new FileGrantService.Command(
+                    null, "USER", 2L, "FILE", 31L, null, "view", "ALLOW", 1, null, null, "ANY", null), message);
+            saveRejected(new FileGrantService.Command(
+                    null, "USER", 2L, "FILE", 32L, null, "view", "ALLOW", 1, null, null, "ANY", null), message);
+            assertEquals(400, saveRejected(new FileGrantService.Command(
+                    null, "USER", 2L, "SPACE", null, "private", "view", "ALLOW", 1, null, null, "ANY", null)).getCode());
+            verify(mapper, never()).insert(any(BizFileGrant.class));
+
+            svc.save(new FileGrantService.Command(
+                    null, "USER", 2L, "SPACE", null, "public", "view", "ALLOW", 1, null, null, "ANY", null));
+            svc.save(new FileGrantService.Command(
+                    null, "USER", 2L, "FOLDER", 8L, null, "view", "ALLOW", 1, null, null, "ANY", null));
+            svc.save(new FileGrantService.Command(
+                    null, "USER", 2L, "FILE", 33L, null, "view", "ALLOW", 1, null, null, "ANY", null));
+            svc.save(new FileGrantService.Command(
+                    null, "USER", 2L, "SPACE", null, "private", "view", "DENY", 1, null, null, "ANY", null));
+            verify(mapper, times(4)).insert(any(BizFileGrant.class));
+        }
+    }
+
+    @Test
+    void list_flagsAllowRowsOnPrivateSpaceAsIneffective() {
+        // 【DEC-020】发布前已有的「私人空间 ALLOW」行运行期不生效: 列表如实标出 ineffective=true;
+        // 公共行与 DENY 行不受影响; 同一个目标夹在整份列表里只查一次。
+        setField("folderMapper", folderMapper);
+        BizFileFolder privateFolder = new BizFileFolder();
+        privateFolder.setId(7L);
+        privateFolder.setFolderType("private");
+        when(folderMapper.selectById(7L)).thenReturn(privateFolder);
+        BizFileGrant spacePrivate = grant("SPACE", null, "view", "ALLOW", 1, null, null);
+        spacePrivate.setId(1L);
+        spacePrivate.setSpaceType("private");
+        BizFileGrant spacePublic = grant("SPACE", null, "view", "ALLOW", 1, null, null);
+        spacePublic.setId(2L);
+        spacePublic.setSpaceType("public");
+        BizFileGrant folderPrivate = grant("FOLDER", 7L, "view", "ALLOW", 1, null, null);
+        folderPrivate.setId(3L);
+        BizFileGrant folderPrivateAgain = grant("FOLDER", 7L, "download", "ALLOW", 1, null, null);
+        folderPrivateAgain.setId(4L);
+        BizFileGrant denyPrivate = grant("SPACE", null, "view", "DENY", 1, null, null);
+        denyPrivate.setId(5L);
+        denyPrivate.setSpaceType("private");
+        when(mapper.selectList(any())).thenReturn(List.of(
+                spacePrivate, spacePublic, folderPrivate, folderPrivateAgain, denyPrivate));
+
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(user(1L));
+            java.util.Map<Long, Boolean> ineffective = new java.util.HashMap<>();
+            for (java.util.Map<String, Object> row : svc.list(null, null)) {
+                ineffective.put((Long) row.get("id"), (Boolean) row.get("ineffective"));
+            }
+            assertEquals(true, ineffective.get(1L), "私人空间 ALLOW → 已失效");
+            assertEquals(false, ineffective.get(2L), "公共空间 ALLOW → 正常");
+            assertEquals(true, ineffective.get(3L), "定向私人夹 ALLOW → 已失效");
+            assertEquals(true, ineffective.get(4L), "定向私人夹 ALLOW → 已失效");
+            assertEquals(false, ineffective.get(5L), "私人空间 DENY → 正常(只收窄本人动作)");
+            verify(folderMapper, times(1)).selectById(7L);
+        }
+    }
+
     private BusinessException saveRejected(FileGrantService.Command cmd) {
         return assertThrows(BusinessException.class, () -> svc.save(cmd));
     }

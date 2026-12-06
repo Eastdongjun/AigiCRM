@@ -45,6 +45,10 @@ import java.util.Set;
  *
  * <p>【A2】SPACE 匹配改读 space_type（旧 scope_level 只是相对数据范围，不得参与空间匹配）；
  * scope_mode 四态：ANY 不限 / RELATIVE 按查看人（同旧 scopeCovers 口径）/ EXACT 精确 / SUBTREE 闭包子树。</p>
+ *
+ * <p>【DEC-020 2026-12-06】私人空间仅上传者本人可访问：ALLOW 行不得指向私人空间（空间/私人夹/私人文件），
+ * 保存直接报错；发布前已有的这类行运行期不生效（FolderPermissionService 先判私人），列表里标
+ * {@code ineffective=true} 只留删除入口。DENY 只收窄动作、不给人访问，照旧允许。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +56,7 @@ public class FileGrantService {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_ALLOW = "ALLOW";
     private static final String LIT_POSITION = "POSITION";
+    private static final String LIT_PRIVATE = "private";
 
 
     public enum Decision { ALLOW, DENY, ABSTAIN }
@@ -69,7 +74,7 @@ public class FileGrantService {
     public static final String SCOPE_SUBTREE = "SUBTREE";
     /** SPACE 空间类型词表（§2.7；space_type=NULL=任意空间，仅存量迁移行） */
     public static final java.util.Set<String> SPACE_TYPES =
-            java.util.Set.of("public", "private", "incentive", "fabushi");
+            java.util.Set.of("public", LIT_PRIVATE, "incentive", "fabushi");
     /** RELATIVE 档位词表（旧表 scope_level 数据范围）——单一源在 ModuleScopeModels.FILE_RELATIVE_LEVELS(与类型默认授权同词表) */
     public static final java.util.Set<String> RELATIVE_LEVELS =
             java.util.Set.copyOf(com.aigicrm.common.scope.ModuleScopeModels.FILE_RELATIVE_LEVELS);
@@ -379,13 +384,16 @@ public class FileGrantService {
 
     public List<Map<String, Object>> list(String objectType, Long objectId) {
         requireAdmin();
-        return grantMapper.selectList(new LambdaQueryWrapper<BizFileGrant>()
+        List<BizFileGrant> rows = grantMapper.selectList(new LambdaQueryWrapper<BizFileGrant>()
                         .eq(BizFileGrant::getTenantId, tenantId())
                         .eq(objectType != null && !objectType.isBlank(), BizFileGrant::getObjectType,
                                 objectType == null ? null : objectType.toUpperCase(Locale.ROOT))
                         .eq(objectId != null, BizFileGrant::getObjectId, objectId)
-                        .orderByDesc(BizFileGrant::getId))
-                .stream().map(this::view).toList();
+                        .orderByDesc(BizFileGrant::getId));
+        // 【DEC-020】指向私人空间的 ALLOW 行运行期不生效: 列表如实标出(目标按 id 缓存, 每个夹/文件只查一次)
+        Map<Long, BizFileFolder> folderCache = new HashMap<>();
+        Map<Long, BizFile> fileCache = new HashMap<>();
+        return rows.stream().map(g -> view(g, targetsPrivateSpace(g, folderCache, fileCache))).toList();
     }
 
     public Map<String, Object> save(Command c) {
@@ -398,7 +406,7 @@ public class FileGrantService {
         persistGrant(g);
         audit("file_grant_save", g);
         markPermissionChanged();
-        return view(g);
+        return view(g, false); // 刚保存的 ALLOW 行必不指向私人空间(否则上面已报错)
     }
 
     private BizFileGrant buildGrant(Command c) {
@@ -531,7 +539,7 @@ public class FileGrantService {
         }
     }
 
-    private Map<String, Object> view(BizFileGrant g) {
+    private Map<String, Object> view(BizFileGrant g, boolean ineffective) {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("id", g.getId());
         m.put("subjectType", g.getSubjectType());
@@ -541,6 +549,7 @@ public class FileGrantService {
         m.put("spaceType", g.getSpaceType());
         m.put("action", g.getAction());
         m.put("effect", g.getEffect());
+        m.put("ineffective", ineffective);
         m.put("inherit", g.getInherit());
         m.put("scopeOrgId", g.getScopeOrgId());
         m.put("scopeLevel", g.getScopeLevel());
@@ -577,7 +586,8 @@ public class FileGrantService {
     }
 
     /** 目标对象必须真实存在，避免对任意 ID 建授权（P0 纵深防御）。
-     *  【A2】SPACE 分支的词表校验已前移 save()（spaceType 必填）；scopeLevel 仅 RELATIVE 数据范围，不再当空间类型校验。 */
+     *  【A2】SPACE 分支的词表校验已前移 save()（spaceType 必填）；scopeLevel 仅 RELATIVE 数据范围，不再当空间类型校验。
+     *  【DEC-020】ALLOW 不得指向私人空间（私人空间/私人夹/私人文件）——保存即报错, 不留「配了不生效」的行。 */
     private void validateTarget(BizFileGrant g) {
         if (OBJ_FILE.equals(g.getObjectType())) {
             if (fileMapper == null || fileMapper.selectById(g.getObjectId()) == null) {
@@ -588,6 +598,36 @@ public class FileGrantService {
                 throw new BusinessException("目标文件夹不存在");
             }
         }
+        if (LIT_ALLOW.equalsIgnoreCase(g.getEffect()) && targetsPrivateSpace(g, new HashMap<>(), new HashMap<>())) {
+            throw new BusinessException("私人空间仅上传者本人可访问，不支持配置授权");
+        }
+    }
+
+    /**
+     * 【DEC-020】该行是否指向私人空间: SPACE/private、私人夹、私人文件(fileScope=private 或所在夹为私人夹)。
+     * 单测上下文里夹/文件 mapper 可缺省——缺省时无法证明目标是私人, 按非私人处理(与「目标必须存在」的既有口径一致)。
+     */
+    private boolean targetsPrivateSpace(BizFileGrant g, Map<Long, BizFileFolder> folderCache, Map<Long, BizFile> fileCache) {
+        String type = g.getObjectType() == null ? "" : g.getObjectType().toUpperCase(Locale.ROOT);
+        if (!LIT_ALLOW.equalsIgnoreCase(g.getEffect())) return false;
+        if (OBJ_SPACE.equals(type)) {
+            return LIT_PRIVATE.equalsIgnoreCase(g.getSpaceType());
+        }
+        if (g.getObjectId() == null) return false;
+        if (OBJ_FOLDER.equals(type)) return FolderPermissionService.isPrivateFolder(cachedFolder(g.getObjectId(), folderCache));
+        if (!OBJ_FILE.equals(type)) return false;
+        BizFile file = fileMapper == null ? null
+                : fileCache.computeIfAbsent(g.getObjectId(), id -> fileMapper.selectById(id));
+        BizFileFolder ref = file == null || file.getFolderId() == null ? null
+                : cachedFolder(file.getFolderId(), folderCache);
+        return FolderPermissionService.isPrivateFile(file, ref);
+    }
+
+    private BizFileFolder cachedFolder(Long folderId, Map<Long, BizFileFolder> folderCache) {
+        if (folderCache.containsKey(folderId)) return folderCache.get(folderId);
+        BizFileFolder loaded = folderMapper == null ? null : folderMapper.selectById(folderId);
+        folderCache.put(folderId, loaded);
+        return loaded;
     }
 
     private void audit(String action, BizFileGrant g) {

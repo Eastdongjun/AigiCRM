@@ -23,9 +23,13 @@ import java.util.Set;
 
 /**
  * 【2026-11-10 文件权限终版】例外授权(唯一加授通道, 授权必须过期):
- * 谁(人|角色) × 空间(公共/私人) × 对象组(FOLDER: create/rename/delete | FILE: view/upload/download/rename/replace/share/delete)
+ * 谁(人|角色) × 空间(公共/四项激励) × 对象组(FOLDER: create/rename/delete | FILE: view/upload/download/rename/replace/share/delete)
  * × 逐夹定向(可选) × 组织范围(可选) × 期限(expires_at 必填, 到期自动收回)。
  * 组织矩阵是底座(零配置), 本表只做跨范围特批; 逐夹 ACL 已退役(V2026.11.10.1 转换为 folder_id 定向行)。
+ *
+ * <p>【DEC-020 2026-12-06】私人空间仅上传者本人可访问, 不再接受针对私人空间(类型默认/整空间/私人夹)的授权:
+ * 保存与续期直接报错, 不留「配了不生效」的行; 发布前已有的私人空间行在运行期不生效
+ * (FolderPermissionService 先判私人), 列表里标 {@code ineffective=true} 只留删除入口。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -43,7 +47,10 @@ public class FolderTypeDefaultService {
             FolderPermissionService.P_DELETE, FolderPermissionService.P_SHARE,
             FolderPermissionService.P_DOWNLOAD);
     private static final String TYPE_INCENTIVE = "incentive";
-    private static final Set<String> TYPES = Set.of("public", "private", TYPE_INCENTIVE);
+    private static final String TYPE_PRIVATE = "private";
+    /** 【DEC-020】私人空间不可配置授权时统一用这句话报错(保存/续期) */
+    private static final String MSG_PRIVATE_NOT_GRANTABLE = "私人空间仅上传者本人可访问，不支持配置授权";
+    private static final Set<String> TYPES = Set.of("public", TYPE_PRIVATE, TYPE_INCENTIVE);
     /** 可选的数据范围 = "不限" + 文件域相对范围档位(词表单一源在 ModuleScopeModels, 与例外授权同词表) */
     private static final Set<String> SCOPES;
     static {
@@ -82,10 +89,13 @@ public class FolderTypeDefaultService {
             row.put("folderType", g.getFolderType());
             row.put("objectType", g.getObjectType());
             row.put("folderId", g.getFolderId());
+            BizFileFolder target = null;
             if (g.getFolderId() != null) {
-                BizFileFolder f = folderMapper.selectById(g.getFolderId());
-                row.put("folderName", f != null ? f.getFolderName() : "未知文件夹");
+                target = folderMapper.selectById(g.getFolderId());
+                row.put("folderName", target != null ? target.getFolderName() : "未知文件夹");
             }
+            // 【DEC-020】私人空间的行运行期不生效: 列表如实标出, 界面只留删除入口
+            row.put("ineffective", targetsPrivateSpace(g, target));
             row.put("scopeOrgId", g.getScopeOrgId());
             row.put("scopeLevel", g.getScopeLevel());
             row.put("subjectType", g.getSubjectType());
@@ -177,6 +187,8 @@ public class FolderTypeDefaultService {
 
     private void validateGrantShape(String folderType, String objectType, Long folderId,
                                     String scopeLevel, Long subjectId, LocalDateTime expiresAt) {
+        // 【DEC-020】私人空间不可授权: 判在词表校验之前, 报的是裁决口径而不是「不支持的类型」
+        if (TYPE_PRIVATE.equals(folderType)) throw new BusinessException(MSG_PRIVATE_NOT_GRANTABLE);
         if (!TYPES.contains(folderType)) throw new BusinessException("不支持的文件夹类型");
         if (!FolderPermissionService.OBJ_FOLDER.equals(objectType) && !FolderPermissionService.OBJ_FILE.equals(objectType)) {
             throw new BusinessException("动作对象必须是 FOLDER 或 FILE");
@@ -186,10 +198,20 @@ public class FolderTypeDefaultService {
             throw new BusinessException("四项激励类型只有文件动作");
         }
         if (scopeLevel != null && !SCOPES.contains(scopeLevel)) throw new BusinessException("非法数据范围: " + scopeLevel);
-        if (folderId != null && folderMapper.selectById(folderId) == null) throw new BusinessException("定向文件夹不存在");
+        if (folderId != null) {
+            BizFileFolder target = folderMapper.selectById(folderId);
+            if (target == null) throw new BusinessException("定向文件夹不存在");
+            if (FolderPermissionService.isPrivateFolder(target)) throw new BusinessException(MSG_PRIVATE_NOT_GRANTABLE);
+        }
         if (subjectId == null) throw new BusinessException("授权主体不能为空");
         // 【2026-11-10 用户令】到期可选: NULL=永久(勾选即生效); 填了才校验须晚于当前
         if (expiresAt != null && !expiresAt.isAfter(LocalDateTime.now())) throw new BusinessException("到期时间必须晚于当前时间");
+    }
+
+    /** 【DEC-020】该行是否针对私人空间(私人类型, 或定向到私人夹)——这类行运行期不生效。target=已查到的定向夹, 可空 */
+    private static boolean targetsPrivateSpace(BizFolderTypeDefault g, BizFileFolder target) {
+        return TYPE_PRIVATE.equals(g.getFolderType())
+                || (g.getFolderId() != null && FolderPermissionService.isPrivateFolder(target));
     }
 
     private void validatePerms(String objectType, List<String> perms) {
@@ -242,6 +264,10 @@ public class FolderTypeDefaultService {
         if (expiresAt == null || !expiresAt.isAfter(LocalDateTime.now())) throw new BusinessException("续期时间必须晚于当前时间");
         BizFolderTypeDefault g = grantMapper.selectById(id);
         if (g == null) throw new BusinessException("授权不存在");
+        // 【DEC-020】私人空间的旧行已不生效, 不给续期(只能删除)
+        if (targetsPrivateSpace(g, g.getFolderId() == null ? null : folderMapper.selectById(g.getFolderId()))) {
+            throw new BusinessException(MSG_PRIVATE_NOT_GRANTABLE);
+        }
         g.setExpiresAt(expiresAt);
         grantMapper.updateById(g);
         legacySync.syncUpsert(g);
