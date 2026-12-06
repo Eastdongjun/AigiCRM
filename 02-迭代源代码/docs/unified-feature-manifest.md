@@ -66,7 +66,7 @@
 | `incentive.upload` | 激励 | `/incentive` 上传弹窗 | `pages/incentive/upload/index` 佐证上传 | `incentive:add` | 当前用户/客户范围 | 创建/上传 | 已实现 |
 | `incentive.recordEdit` | 激励 | 记录表格追加编辑 | `pages/incentive/detail/index`(含编辑/追加文件入口;customer-detail 载体 2026-11-09 退役) | 本人或授权 `canEdit` | 激励授权范围 | 更新 | 已实现 |
 | `incentive.recordDelete` | 激励 | 记录表格删除 | `pages/incentive/index` 最新记录操作与 `pages/incentive/detail/index` 删除(customer-detail 载体 2026-11-09 退役) | 本人或授权 `canDelete` | 激励授权范围 | 删除 | 已实现 |
-| `incentive.stats` | 激励 | `/incentive/stats`(激励统计表/客户排行 Tab) | `pages/statistics/index` 与 `pages/ranking/index` | `incentive:view` | 激励授权/数据范围 | 统计 | 已实现 |
+| `incentive.stats` | 激励 | `/incentive/stats`(激励统计表/客户排行 Tab;统计表下钻的激励明细页 `/incentive/stats/detail/:childId` 自 2026-12-06 起分页 20 条/页 + 关键词筛选,此前整表铺开) | `pages/statistics/index` 与 `pages/ranking/index` | `incentive:view` | 激励授权/数据范围 | 统计 | 已实现 |
 | `incentive.personRank` | 激励 | `/incentive/stats` 个人排行 Tab;导出按钮 | `pages/ranking/index` 排行中心·激励个人排行区块 | 数据 `incentive:view`(公司级聚合,含未分享);导出 `incentive:person-rank:export`(默认仅 admin,可勾选) | 公司级(按人聚合总积分降序) | 统计/导出 | 已实现 ⟦补录 09-24:09-23 上线,英文版缺失⟧ |
 | `reminder.list` | 提醒 | `/reminder` | `pages/reminder/index` | `reminder:view` | 当前用户提醒 | 读取 | 已实现 |
 | `reminder.notification` | 提醒/通知 | 提醒通知中心/详情 | `pages/reminder/index` ⟦更正 10-07:notification 两页随 1b3c865b 死页面清理删除,提醒由 reminder 模块+tabBar 角标承载⟧ | `reminder:view` | 当前用户提醒/客户可见范围 | 读取/处理通知 | 已实现 |
@@ -109,7 +109,7 @@
 | `fabushi.contentManage` | 法布施 | `/fabushi/content`(下架/恢复留痕) | `PC-only` | `fabushi:content:manage` | — | 内容下架/恢复/治理 | `PC-only` ⟦一期 2026-11-15; 恢复 2026-11-16⟧ |
 | `fabushi.stats` | 法布施 | `/fabushi/stats`(渐变 hero+图标 KPI+成员榜奖牌+部门进度+月度报告+类别热度+趋势) | `pages/fabushi/index`(工作台统计页签: 个人/团队/部门进度/月度简报) | `fabushi:stats:view`(独立数据范围档 fabushi/stats_view, 照激励拍板B模式; 月度导出 `fabushi:stats:export`) | 团队统计可见集(独立档) | 读取/统计 | 已实现 ⟦一期 2026-11-15; 看板聚合+CSV 导出 2026-11-16; 部门进度+月度报告 2026-11-16 P3; D28 视觉升级 2026-11-23 切片7（口径与接口零改动）⟧ |
 | `fabushi.activity` | 法布施 | ~~`/fabushi/shelf`(共读活动页签)~~ | — | `fabushi:view`(+`fabushi:activity:manage` 发起/结束) | 社区全员可见 | **已下线（2026-11-22 裁决 D22）**：双端入口隐藏；接口冻结保留（`FabushiActivityController` 标注 `@Deprecated`），存量活动数据可查；权限码 `fabushi:activity:manage` 保留不回收 | 已移除 ⟦2026-11-22 D22⟧ |
-| `fabushi.feed` | 法布施 | `/fabushi/feed`(认知广场) | `pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index` | `fabushi:view`/`fabushi:create` | 社区全员可见 | 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create；**复诵可由发起人本人移除（S5，行级软删+音频软删进回收站）**；**单段语音/复诵音频上限 5 分钟（S1，旧 60s）** | 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5; FABUSHI-DELTA-20261128 S1/S5/S4「打开这本书」2026-11-28⟧ |
+| `fabushi.feed` | 法布施 | `/fabushi/feed`(认知广场) | `pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index` | `fabushi:view`/`fabushi:create` | 社区全员可见 | 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create；**复诵可由发起人本人移除（S5，行级软删+音频软删进回收站）**；**单段语音/复诵音频上限 5 分钟（S1，旧 60s）**；**双端信息流/详情/发布页的小图取缩略图、点开放大才取原图（2026-12-06；此前小图直接取原图，生产首屏 16 张图 4.9 MB）** | 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5; FABUSHI-DELTA-20261128 S1/S5/S4「打开这本书」2026-11-28; FABUSHI-FEED-THUMBNAIL-DELTA-20261206 小图走缩略图 2026-12-06⟧ |
 | `profile.diagnostic` | 我的 | — | `pages/profile/diagnostic/index` | `authenticated` | 仅本人 | 权限诊断(用户/范围/epoch/权限码只读展示) | 已实现 ⟦2026-11-15⟧ |
 
 ## 3. 工程使用规则
