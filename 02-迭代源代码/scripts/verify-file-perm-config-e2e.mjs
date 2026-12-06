@@ -108,7 +108,8 @@ try {
     walkMenus(n.children)
   })
   walkMenus(menuTree)
-  const menuIds = ['file:view', 'file:edit', 'file:delete', 'file:upload', 'file:share', 'file:download', 'incentive:view']
+  // file:folder:manage: 新档位链里同部门同事 / 直接下级 / 下级的同事要各自往公共空间根目录上传一个文件(公共根上传要这个码)
+  const menuIds = ['file:view', 'file:edit', 'file:delete', 'file:upload', 'file:share', 'file:download', 'file:folder:manage', 'incentive:view']
     .map(code => menuIdByCode[code]).filter(Boolean)
   must(await api('/api/system/roles', {
     method: 'POST',
@@ -228,11 +229,11 @@ try {
 
   // —— 文件授权「数据范围」新档位（PERM-SCOPE-DELTA-20261206 R1）——
   // 夹具：父部门（上面的临时用户 V 与 V 的同部门同事 W 在这里）/ 子部门（V 的直接下级 S、S 的同部门同事 C 在这里）。
-  // V 的角色兜底是「仅本人」：能下载谁的文件全看那条带档位的授权——S 的文件除外，上级链本来就放行，只拿来做夹具自检。
-  // 文件的归属组织 = 上传人当时的办事处/部门快照。
-  //   本人及直接下级(direct)：以人为锚、按上传人判定 → W、C 都不命中（旧写法先走部门集，会把两人都放进来）
-  //   本部门(org)：           不含子部门 → W 命中、C 不命中
-  //   本部门及以下(dept)：     含子部门   → C 也命中
+  // V 的角色兜底是「仅本人」：能对谁的文件做动作全看那条带档位的授权。文件的归属组织 = 上传人当时的办事处/部门快照。
+  // 观察点 = V 能不能给文件改名（走授权引擎的档位判定；下载与列表在无夹公共文件上分辨不出档位，见下）。
+  //   本人及直接下级(direct)：以人为锚、按上传人判定 → W、C 都不出现（旧写法先走部门集，会把两人都放进来）
+  //   本部门(org)：           不含子部门 → W 出现、C 不出现
+  //   本部门及以下(dept)：     含子部门   → C 也出现
   if (!childDept) throw new Error('no parent/child dept pair for tier fixture')
   const mkUser = async (tag, phonePrefix, deptId, managerId) => {
     const uname = 'p4' + tag + '_' + ts
@@ -266,15 +267,30 @@ try {
     fileOf[key] = await uploadAs(u.token, 'p4-tier-' + key + '.txt', 'public')
     tierFiles.push(fileOf[key])
   }
+  // 观察点 = V 对文件做「改名」的判定（走 checkFile → 授权引擎的档位判定，无夹文件也认整空间授权）。
+  // 公共空间无夹文件的另外两个观察点都分辨不出档位（2026-12-06 测试服实测，r12 起就是如此）：
+  //   下载走 canDownloadFile 的快速通道——持 file:download 即可按号下载，不进范围判定；
+  //   列表只认本人上传与「功能与范围」矩阵，整空间授权只覆盖文件夹、不覆盖根目录下的无夹文件。
+  // 这两项只记录不断言。
   const canDownload = async (id) => [200, 206].includes(await downloadHttpAs(userToken, id))
-  const listed = async (id) => (must(await api('/api/file/list?current=1&size=200&scope=public', { token: userToken }), 'public list')
-    .records || []).some(f => f.id === id)
+  const publicList = async () => (must(await api('/api/file/list?current=1&size=200&scope=public', { token: userToken }), 'public list').records || [])
+  const renameOk = async (id) => (await api('/api/file/' + id + '/rename', {
+    method: 'PUT', token: userToken, body: { fileName: 'p4-tier-' + id + '.txt' }
+  })).code === 200
+  const report = async (label) => {
+    const ids = new Set((await publicList()).map(f => f.id))
+    const st = {}
+    for (const key of ['colleague', 'subordinate', 'mate']) {
+      st[key] = { rename: await renameOk(fileOf[key]), list: ids.has(fileOf[key]), download: await canDownload(fileOf[key]) }
+    }
+    console.log('INFO: ' + label + ' → 同部门同事 W / 直接下级 S / 下级的同事 C 的 [可改名, 列表可见, 可下载]: ' + JSON.stringify(st))
+  }
   const saveTierGrant = async (level) => {
     must(await api('/api/file/folders/type-defaults', {
       method: 'POST',
       body: {
         folderType: 'public', objectType: 'FILE', subjectType: 'USER', subjectId: userId,
-        perms: ['view', 'download'], scopeLevel: level
+        perms: ['view', 'download', 'rename'], scopeLevel: level
       }
     }), 'save tier grant ' + level)
     const row = must(await api('/api/file/folders/type-defaults'), 'tier grants')
@@ -283,34 +299,34 @@ try {
     if (row.scopeLevel !== level) throw new Error('tier grant readback expected ' + level + ' got ' + row.scopeLevel)
     tierGrantId = row.id
   }
-  /** 三个文件对 V 的可见性（下载 + 列表同口径）；want 形如 { colleague: false, subordinate: true, mate: false } */
-  const expectAccess = async (label, want) => {
+  /** W、C 两个文件 V 能不能改名（want 形如 { colleague: false, mate: false }）。
+   *  S 的文件另有上级链放行，分辨不出档位，不参与断言。 */
+  const expectDecision = async (label, want) => {
     for (const key of Object.keys(want)) {
-      if ((await canDownload(fileOf[key])) !== want[key]) {
-        throw new Error(label + ': ' + key + ' download expected ' + want[key])
-      }
-      if ((await listed(fileOf[key])) !== want[key]) {
-        throw new Error(label + ': ' + key + ' list expected ' + want[key])
+      if ((await renameOk(fileOf[key])) !== want[key]) {
+        throw new Error(label + ': ' + key + ' rename expected ' + want[key])
       }
     }
   }
-  const nobody = { colleague: false, subordinate: true, mate: false }
-  await expectAccess('未配置（夹具自检：上级链放行直接下级）', nobody)
+  const none = { colleague: false, mate: false }
+  await expectDecision('未配置', none)
+  await report('未配置')
   await saveTierGrant('direct')
-  await expectAccess('本人及直接下级', nobody)
-  console.log('PASS: 「本人及直接下级」按上传人判定——同部门的同事、下级的同部门同事都不命中')
+  await expectDecision('本人及直接下级', none)
+  console.log('PASS: 「本人及直接下级」按上传人判定——同部门的同事、下级的同部门同事的文件都不能动（旧写法先走部门集，会把两人都放进来）')
   await saveTierGrant('org')
-  await expectAccess('本部门', { colleague: true, subordinate: true, mate: false })
-  console.log('PASS: 「本部门」不含子部门')
+  await expectDecision('本部门', { colleague: true, mate: false })
+  console.log('PASS: 「本部门」不含子部门——同部门同事的可以动，子部门的不行')
   await saveTierGrant('dept')
-  await expectAccess('本部门及以下', { colleague: true, subordinate: true, mate: true })
-  console.log('PASS: 「本部门及以下」含子部门')
+  await expectDecision('本部门及以下', { colleague: true, mate: true })
+  console.log('PASS: 「本部门及以下」含子部门——子部门的也可以动')
   await saveTierGrant('region_only')
   console.log('PASS: 11 个字符的档位码 region_only 可存可读（biz_folder_type_default.scope_level 已加宽到 20）')
   must(await api('/api/file/folders/type-defaults/' + tierGrantId, { method: 'DELETE' }), 'revoke tier grant')
   tierGrantId = null
-  await expectAccess('撤销后', nobody)
+  await expectDecision('撤销后', none)
   console.log('PASS: 撤销带档位的授权后立即回到未配置状态')
+  await report('撤销后')
 
   fileId = await upload('p4-incentive.txt', 'incentive')
   fileId2 = await upload('p4-incentive-2.txt', 'incentive')
