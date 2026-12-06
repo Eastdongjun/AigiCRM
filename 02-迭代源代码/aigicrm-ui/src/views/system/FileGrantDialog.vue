@@ -1,7 +1,7 @@
 <template>
   <el-dialog v-model="visible" title="文件统一授权（biz_file_grant）" width="900px" destroy-on-close>
     <el-alert type="info" :closable="false" show-icon style="margin-bottom:10px"
-      title="DENY 优先于 ALLOW 和上传者本人；文件夹授权默认继承到夹内文件；过期行自动失效。" />
+      title="DENY 优先于 ALLOW 和上传者本人；文件夹授权默认继承到夹内文件；过期行自动失效；私人空间仅上传者本人可见，不可授权。" />
     <div style="margin-bottom:8px">
       <el-button v-if="canEdit" type="primary" size="small" @click="openAdd">新增授权</el-button>
       <el-button size="small" @click="load">刷新</el-button>
@@ -14,8 +14,12 @@
         <template #default="{ row }">{{ row.objectType }}{{ row.objectId ? ' #' + row.objectId : '' }}</template>
       </el-table-column>
       <el-table-column prop="action" label="动作" width="90" />
-      <el-table-column label="效果" width="80">
-        <template #default="{ row }"><el-tag size="small" :type="row.effect === 'DENY' ? 'danger' : 'success'">{{ row.effect }}</el-tag></template>
+      <!-- 【DEC-020 2026-12-06】指向私人空间的 ALLOW 行运行期不生效(后端 ineffective=true): 如实显示已失效, 只留删除 -->
+      <el-table-column label="效果" width="90">
+        <template #default="{ row }">
+          <el-tag v-if="row.ineffective" size="small" type="info">已失效</el-tag>
+          <el-tag v-else size="small" :type="row.effect === 'DENY' ? 'danger' : 'success'">{{ row.effect }}</el-tag>
+        </template>
       </el-table-column>
       <el-table-column label="继承" width="60">
         <template #default="{ row }">{{ row.inherit ? '是' : '否' }}</template>
@@ -65,9 +69,10 @@
         </el-form-item>
         <el-form-item v-else label="空间类型" required>
           <!-- 【A2 §2.6/§2.7】SPACE 必填 spaceType（新保存禁止空值；NULL=任意空间仅存量迁移行） -->
-          <el-select v-model="form.spaceType" placeholder="public/private/incentive/fabushi" style="width:100%">
+          <!-- 【DEC-020】私人空间仅上传者本人可访问: ALLOW 不可指向私人空间(后端同口径拒绝), 只有 DENY(收窄本人动作)还能选 -->
+          <el-select v-model="form.spaceType" placeholder="public/incentive/fabushi" style="width:100%">
             <el-option label="公共 public" value="public" />
-            <el-option label="私人 private" value="private" />
+            <el-option label="私人 private（仅本人可见，不可授权）" value="private" :disabled="form.effect !== 'DENY'" />
             <el-option label="激励 incentive" value="incentive" />
             <el-option label="法布施 fabushi" value="fabushi" />
           </el-select>
@@ -139,6 +144,10 @@ const save = async () => {
   if (!form.subjectId || !form.action) return ElMessage.warning('请选择主体与动作')
   // 【A2 §2.6】SPACE 必填 spaceType（后端同口径校验，前端先行提示）
   if (form.objectType === 'SPACE' && !form.spaceType) return ElMessage.warning('空间授权必须选择空间类型')
+  // 【DEC-020】私人空间不可授权: 选了 DENY+私人后又把效果切回 ALLOW 时, 下拉里的私人项已禁用但值还在, 这里拦住
+  if (form.objectType === 'SPACE' && form.spaceType === 'private' && form.effect !== 'DENY') {
+    return ElMessage.warning('私人空间仅上传者本人可见，不支持配置授权')
+  }
   saving.value = true
   try {
     await request.post('/file/grants', form)

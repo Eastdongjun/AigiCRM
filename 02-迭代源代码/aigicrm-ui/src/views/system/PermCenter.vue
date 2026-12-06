@@ -200,13 +200,14 @@
               <el-tag :type="preview.incentive.canEdit ? 'warning' : 'info'" size="small" class="pc-pill">编辑他人: {{ preview.incentive.canEdit ? '开' : '关' }}</el-tag>
               <el-tag :type="preview.incentive.canDelete ? 'danger' : 'info'" size="small" class="pc-pill">删除他人: {{ preview.incentive.canDelete ? '开' : '关' }}</el-tag>
             </div>
-            <!-- 【T8 2026-11-12】预览补齐: 文件授权/菜单可见性/规则指纹(数据缺失容错=旧后端) -->
+            <!-- 【T8 2026-11-12】预览补齐: 文件授权/菜单可见性/规则指纹(数据缺失容错=旧后端)
+                 【DEC-020 2026-12-06】私人空间的授权行运行期不生效(后端 ineffective=true): 预览如实显示已失效 -->
             <div class="pc-mini-sec">文件授权（类型/夹例外）</div>
             <div class="pc-chips">
               <template v-if="preview.fileGrants?.length">
                 <el-tag v-for="g in preview.fileGrants" :key="g.objectType + (g.folderId ?? g.folderType) + g.subjectName"
-                        :type="g.expired ? 'danger' : 'warning'" size="small" class="pc-pill">
-                  {{ g.expired ? '⛔已过期 ' : '' }}{{ g.subjectName }}·{{ g.objectType === 'FOLDER' ? '文件夹' : (g.folderId ? '夹级' : g.folderType + '空间') }}·{{ g.perms }}{{ g.expiresAt ? '·至' + String(g.expiresAt).slice(0, 10) : '' }}
+                        :type="g.ineffective ? 'info' : (g.expired ? 'danger' : 'warning')" size="small" class="pc-pill">
+                  {{ g.ineffective ? '⛔已失效 ' : (g.expired ? '⛔已过期 ' : '') }}{{ g.subjectName }}·{{ g.objectType === 'FOLDER' ? '文件夹' : (g.folderId ? '夹级' : g.folderType + '空间') }}·{{ g.perms }}{{ g.expiresAt ? '·至' + String(g.expiresAt).slice(0, 10) : '' }}
                 </el-tag>
               </template>
               <span v-else class="pc-muted">无文件类型/夹例外授权</span>
