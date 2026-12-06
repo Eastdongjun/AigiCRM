@@ -12,9 +12,9 @@
 | [approval.md](approval.md) | 审批工作流:类型/节点/执行动作 | ApprovalService、ApprovalConfigService |
 | [incentive.md](incentive.md) | 激励与分享制:可见性/分值/排行 | IncentiveService |
 | [reminder.md](reminder.md) | 提醒体系:六类提醒/物化/跟进 | ReminderService、CustomerExpireTask |
-| [visibility.md](visibility.md) | 数据范围与集团归属:五档范围/分享制边界 | OrgScopeResolver、GroupScopeUtil、ScopeService |
+| [visibility.md](visibility.md) | 数据范围与集团归属:十一档范围/收口口径/分享制边界 | OrgScopeResolver、DataScopeType、ModuleScopeModels、GroupScopeUtil |
 | [security-auth.md](security-auth.md) | 认证与会话:登录限流/JWT/集团切换/找回密码 | AuthService、SecurityConfig |
-| [file-center.md](file-center.md) | 文件中心:ACL/配额/分享/公开下载 | FileController、BizFolderAcl |
+| [file-center.md](file-center.md) | 文件中心:文件夹权限/私人空间/配额/分享/公开下载 | FolderPermissionService、FileQueryService、BizFileGrant |
 | [score.md](score.md) | 积分模块:积分项/录入/排行(与激励分是两套体系) | ScoreController、ScoreService |
 | [task.md](task.md) | 待办任务:可见性 IDOR 收口/状态机/工作台联动 | TaskController、TaskService |
 | [finance.md](finance.md) | 财务记录:开票/回款与保护期联动 | BizInvoice/BizPayment、CustomerController |
@@ -38,6 +38,10 @@
 | 部门动作码细分 | dept:add / dept:delete | 【P4 2026-11-27】POST/DELETE `/api/system/depts*` 由 `hasAuthority('system:dept:edit')` 细分为 `hasAnyAuthority(edit, add/delete)`;持旧 edit 码的存量角色不受影响 |
 | 角色自锁防护 | 禁移除自持码 | 【权限审计 2026-11-30】非超管编辑自身所属角色时,禁止移除调用者当前持有的码(`SysRoleService.assertNoSelfPrivilegeRemoval`);超管 `system:role:grant` 不受限 |
 | 角色级 */* 数据范围 | 允许管理员改 | 【2026-12-01】ROLE 级 `*/*` 行是角色全局默认范围而非死配置;`RolePermScopeService` 放行该轴编辑(行政 office→region 场景) |
+| 数据范围档位 | 11 档 | 【2026-12-06 PERM-SCOPE-DELTA-20261206】`DataScopeType.activeTiers()`;托管档 `org_and_children` 退役;详见 [visibility.md](visibility.md) §1 |
+| `customer.auto_share` | 已下线(配置项留痕,不再读取) | 【2026-12-06】「新客户默认共享规则」整张卡片下线,客户可见范围只由档位决定;`CustomerScopeService` 不再读它 |
+| 组织管理员的数据范围 | 不放大 | 【2026-12-06】`sys_org_admin` 只决定能管哪些用户;INV-09 |
+| 私人空间文件 | 仅上传者本人可见 | 【DEC-020,裁决 2026-11-27,落地 2026-12-06】admin/上级/授权都不参与;唯一对外通路=上传者主动分享;INV-08 |
 
 ## 已裁决口径(2026-09-24 批)
 

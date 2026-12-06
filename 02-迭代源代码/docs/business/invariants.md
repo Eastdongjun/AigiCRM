@@ -44,6 +44,16 @@
 **来源**: 2026-09-23 迁移错删事故(V2026.09.23.1 根修)。
 **验证**: 迁移契约脚本群 + MIG 检查。
 
+### INV-08 私人空间只属于本人 ⭐
+**表述**: 私人空间(`file_scope=private`,含私人夹内的文件与私人夹本身)只有**上传者本人**(文件)与**夹主**(夹及其中文件)可见可管。admin、上级链、组织档位、权限中心配的授权(旧表 `biz_folder_type_default` 与统一授权引擎 `biz_file_grant`)在私人空间上一律不参与;私人列表不得并入下属集;权限中心不接受私人空间授权。唯一对外通路=上传者本人主动分享(`biz_file_share`:被分享者可看可下,不可删)。
+**来源**: 用户裁决 2026-11-27(PERMISSION-DECISIONS-20261127 §2:private 个人空间仅个人、admin 不看他人 private、上级链不可读),取代 2026-11-14 拍板 A「本人∪上级链∪例外授权」;对齐台账 DEC-020、审计 AIGICRM-BCS-20261201-001。
+**验证**: `FolderPrivateScopeTest`(8 例)+`FileServicePermissionTest` 私人列表 SQL/下载用例+`FolderTypeDefaultServiceTest`/`FileGrantServiceTest` 拒绝私人授权用例;契约 `scripts/check-private-space-ownership.py`(带负例自证,随门禁跑);测试服 `verify-file-perm-config-e2e.mjs`。
+
+### INV-09 可见范围只来自显式档位
+**表述**: 「仅本人」就是当前个人。客户可见范围**只**由数据范围档位决定,不得被任何隐式通道放大:「新客户默认共享规则」(`customer.auto_share`)已下线,组织管理员通道(`sys_org_admin`)只用于管人、不放大数据范围。无登录态或范围为空时 fail-closed(返回空,不是全部)。
+**来源**: 用户裁决 2026-12-06(PERM-SCOPE-DELTA-20261206:共享规则下线、组织管理员通道只留管人)与 2026-11-27「仅本人=严格本人」。
+**验证**: `CustomerServiceTest.customerList_selfScopeWithSubordinates_staysSelfOnly`/`customerList_emptyScope_failsClosed`/`countByScopeFor_usesSameChainAsList`;`UserDetailsServiceImplTest.orgAdmin_keepsDataScopeAndStillGetsManagedOrgs`;测试服 `verify-perm-scope-delta.sh`/`verify-perm-matrix.sh`。
+
 ## B. 交互与文案不变量(违者=用户无路可走)
 
 ### INV-10 指引可达性 ⭐
@@ -89,5 +99,5 @@
 | 类型 | 载体 | 触发 |
 |---|---|---|
 | 自动钉 | 后端/前端测试类 | gate.sh [1][2] |
-| 契约脚本 | scripts/check-invariants-contract.sh 等 | gate.sh [5] |
+| 契约脚本 | scripts/check-invariants-contract.sh、scripts/check-private-space-ownership.py(INV-08)等 | gate.sh [5] |
 | 人工清单 | INV-20/21/22/23 | 评审 checklist(本文件 C 组) |
