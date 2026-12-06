@@ -141,33 +141,6 @@ class CustomerServiceTest {
                 mock(com.aigicrm.module.customer.service.CustomerEventService.class));
     }
 
-    /** P0-5：数据范围+auto_share 合并路径测试用（可注入 RolePermScopeService/用户映射）。 */
-    private CustomerService newScopeService(SysConfigService configService, OrgScopeResolver resolver,
-                                            com.aigicrm.module.system.service.RolePermScopeService rolePerm,
-                                            SysUserMapper userMapper) {
-        return com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
-                mock(BizCustomerMapper.class),
-                null,
-                mock(BizCustomerLogMapper.class),
-                mock(BizInvoiceMapper.class),
-                mock(BizCustomerShareMapper.class),
-                mock(BizCustomerIndicatorMapper.class),
-                mock(BizContactMapper.class),
-                mock(BizPaymentMapper.class),
-                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
-                userMapper,
-                mock(SysDeptMapper.class),
-                mock(BizReminderMapper.class),
-                mock(JdbcTemplate.class),
-                configService,
-                resolver,
-                mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                rolePerm,
-                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
-                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
-    }
-
     /** 裁决 2026-09-24: 财务删除留痕钉用——可注入 SysLogMapper 以断言审计快照 */
     private CustomerService newServiceWithAudit(BizInvoiceMapper invoiceMapper, BizPaymentMapper paymentMapper,
                                                 BizCustomerMapper customerMapper, OrgScopeResolver resolver,
@@ -2139,307 +2112,160 @@ class CustomerServiceTest {
         assertTrue(customer.getExpireDate().isAfter(java.time.LocalDate.now()), "捞取后保护期必须在未来");
     }
 
-    // ===== 【测试H1修复 2026-10-13】auto_share users 元素类型归一(字符串数字/非法值不再 500) =====
+    // ===== 【PERM-SCOPE-DELTA-20261206 R4】客户默认共享规则(customer.auto_share)已下线: 列表范围 = 权限中心档位 =====
 
-    private CustomerService newAutoShareService(SysConfigService configService) {
-        return com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
-                mock(BizCustomerMapper.class),
-                null,
-                mock(BizCustomerLogMapper.class),
-                mock(BizInvoiceMapper.class),
-                mock(BizCustomerShareMapper.class),
-                mock(BizCustomerIndicatorMapper.class),
-                mock(BizContactMapper.class),
-                mock(BizPaymentMapper.class),
-                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
-                mock(SysUserMapper.class),
-                mock(SysDeptMapper.class),
-                mock(BizReminderMapper.class),
-                mock(JdbcTemplate.class),
-                configService,
-                mock(OrgScopeResolver.class),
-                mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                mock(com.aigicrm.module.system.service.RolePermScopeService.class),
-                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
-                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
-    }
-
-    @Test
-    void autoShareUsers_stringNumericElement_normalizedAndNotCrash() {
-        // 生产踩雷形态: users 混入字符串数字 ["136"] → 旧实现 ClassCastException, 全体非admin列表500
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[],\"users\":[\"136\", 11, \"abc\"]}");
-        CustomerService service = newAutoShareService(configService);
+    /** 以指定登录人跑一段代码(SecurityUtils 静态打桩)。 */
+    private static void runAs(SecurityUser user, Runnable body) {
         try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            List<Long> ids = assertDoesNotThrow(() ->
-                    ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "getAutoShareOwnerIds"));
-            // 本人(11)命中豁免列表 → 空=不过滤
-            assertTrue(ids == null || ids.isEmpty(), "本人命中 users 豁免应返回空(不加过滤), 实际: " + ids);
+            sec.when(SecurityUtils::getCurrentUser).thenReturn(user);
+            body.run();
         }
     }
 
-    @Test
-    void autoShareUsers_stringElementOfOthers_ignoredWithoutCrash() {
-        // 字符串形态但非本人: 不炸、不豁免, 回落到默认 ownerIds(仅本人)
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[],\"users\":[\"136\", \"abc\"]}");
-        CustomerService service = newAutoShareService(configService);
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            List<Long> ids = assertDoesNotThrow(() ->
-                    ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "getAutoShareOwnerIds"));
-            assertNotNull(ids);
-            assertEquals(List.of(11L), ids, "非豁免用户应回落到仅本人, 字符串元素被归一忽略而非抛 ClassCastException");
-        }
-    }
-
-    @Test
-    void autoShare_rolesHitButDataScopeAll_notNarrowed() {
-        // 【F18 2026-10-13】dataScope=all(销售总监形态): roles 规则命中也不得把列表从全量收窄到组织——
-        // 交付前审查实测 NO001 列表仅 16 条而工作台全量 285, 列表与统计口径自相矛盾。
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[\"0\"],\"users\":[]}");
-        SysUserMapper userMapper = mock(SysUserMapper.class);
-        com.aigicrm.module.system.entity.SysUser orgMate = new com.aigicrm.module.system.entity.SysUser();
-        orgMate.setId(1L);
-        when(userMapper.selectList(any())).thenReturn(List.of(orgMate));
-        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
-        when(resolver.resolveScope(any())).thenReturn(com.aigicrm.common.scope.ScopeDecision.all());
-        CustomerService service = com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
-                mock(BizCustomerMapper.class),
-                null,
-                mock(BizCustomerLogMapper.class),
-                mock(BizInvoiceMapper.class),
-                mock(BizCustomerShareMapper.class),
-                mock(BizCustomerIndicatorMapper.class),
-                mock(BizContactMapper.class),
-                mock(BizPaymentMapper.class),
-                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
-                userMapper,
-                mock(SysDeptMapper.class),
-                mock(BizReminderMapper.class),
-                mock(JdbcTemplate.class),
-                configService,
-                resolver,
-                mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                mock(com.aigicrm.module.system.service.RolePermScopeService.class),
-                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
-                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of("0"));
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
-            assertFalse(cols.containsKey("owner_id"),
-                    "dataScope=all 用户不应被 auto_share roles 收窄到组织, 实际: " + cols);
-        }
-    }
-
-    @Test
-    void autoShare_rolesHitAndScopeNotAll_stillNarrowed() {
-        // 【F18 复审钉 2026-10-13】不豁免侧: dataScope 非 all 且 roles 命中 → 仍收窄到组织成员。
-        // isDataScopeAll 若被误改宽(非 all 用户也被豁免), auto_share 的"同组织互看"会静默失效。
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[\"0\"],\"users\":[]}");
-        SysUserMapper userMapper = mock(SysUserMapper.class);
-        com.aigicrm.module.system.entity.SysUser orgMate = new com.aigicrm.module.system.entity.SysUser();
-        orgMate.setId(1L);
-        when(userMapper.selectList(any())).thenReturn(List.of(orgMate));
-        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
-        com.aigicrm.common.scope.ScopeDecision notAll = new com.aigicrm.common.scope.ScopeDecision();
-        notAll.setVisibleUserIds(List.of(11L)); // OWNER 锚点可见集合=仅本人 → 非 all
-        when(resolver.resolveScope(any())).thenReturn(notAll);
-        CustomerService service = com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
-                mock(BizCustomerMapper.class),
-                null,
-                mock(BizCustomerLogMapper.class),
-                mock(BizInvoiceMapper.class),
-                mock(BizCustomerShareMapper.class),
-                mock(BizCustomerIndicatorMapper.class),
-                mock(BizContactMapper.class),
-                mock(BizPaymentMapper.class),
-                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
-                userMapper,
-                mock(SysDeptMapper.class),
-                mock(BizReminderMapper.class),
-                mock(JdbcTemplate.class),
-                configService,
-                resolver,
-                mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                mock(com.aigicrm.module.system.service.RolePermScopeService.class),
-                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
-                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of("0"));
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
-            assertEquals(List.of(11L, 1L), cols.get("owner_id"),
-                    "非 all 用户 roles 命中应收窄到组织成员(本人+同组织用户), 实际: " + cols);
-        }
-    }
-
-    @Test
-    void autoShare_officeScope_notNarrowed() {
-        // 【B1-A 2026-11-18】office=全办事处, auto_share 只扩不缩: superior/roles 命中也不得把
-        // TY005 的 121 收窄到 17。DEF-1 回归钉。
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[\"0\"],\"users\":[]}");
-        SysUserMapper userMapper = mock(SysUserMapper.class);
-        com.aigicrm.module.system.entity.SysUser orgMate = new com.aigicrm.module.system.entity.SysUser();
-        orgMate.setId(1L);
-        when(userMapper.selectList(any())).thenReturn(List.of(orgMate));
-        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
-        com.aigicrm.common.scope.ScopeDecision notAll = new com.aigicrm.common.scope.ScopeDecision();
-        notAll.setVisibleUserIds(List.of(11L));
-        when(resolver.resolveScope(any())).thenReturn(notAll);
-        com.aigicrm.module.system.service.RolePermScopeService rolePermScopeService =
-                mock(com.aigicrm.module.system.service.RolePermScopeService.class);
-        when(rolePermScopeService.effectiveScopeCode(any(), any(), any())).thenReturn("office");
-        CustomerService service = com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
-                mock(BizCustomerMapper.class),
-                null,
-                mock(BizCustomerLogMapper.class),
-                mock(BizInvoiceMapper.class),
-                mock(BizCustomerShareMapper.class),
-                mock(BizCustomerIndicatorMapper.class),
-                mock(BizContactMapper.class),
-                mock(BizPaymentMapper.class),
-                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
-                userMapper,
-                mock(SysDeptMapper.class),
-                mock(BizReminderMapper.class),
-                mock(JdbcTemplate.class),
-                configService,
-                resolver,
-                mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                rolePermScopeService,
-                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
-                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of("0"));
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
-            assertEquals(List.of(11L), cols.get("owner_id"),
-                    "office 档应保留基础范围 11，不被 auto_share 扩/缩, 实际: " + cols);
-        }
-    }
-
-    @Test
-    void autoShare_orgScope_extraUsesOrUnion() {
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":true,\"admin\":false,\"roles\":[],\"users\":[]}");
-        SysUserMapper userMapper = mock(SysUserMapper.class);
+    /** 范围装配: 用户映射里给一个直接下级(1 号), 用来证明列表范围不再因为"有下级"而被放宽。 */
+    private CustomerService newScopedService(BizCustomerMapper customerMapper, SysConfigService configService,
+                                             OrgScopeResolver resolver,
+                                             com.aigicrm.module.system.service.RolePermScopeService rolePerm,
+                                             SysUserMapper userMapper) {
         com.aigicrm.module.system.entity.SysUser sub = new com.aigicrm.module.system.entity.SysUser();
         sub.setId(1L);
         when(userMapper.selectList(any())).thenReturn(List.of(sub));
-        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
-        com.aigicrm.common.scope.ScopeDecision d = new com.aigicrm.common.scope.ScopeDecision();
-        d.setVisibleDeptIds(List.of(10L));
-        d.setVisibleUserIds(List.of(11L));
-        when(resolver.resolveScope(any())).thenReturn(d);
-        com.aigicrm.module.system.service.RolePermScopeService rolePerm =
-                mock(com.aigicrm.module.system.service.RolePermScopeService.class);
-        when(rolePerm.anchorOf(any(), any(), any())).thenReturn(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG);
-        when(rolePerm.effectiveScopeCode(any(), any(), any())).thenReturn("dept");
-        CustomerService service = newScopeService(configService, resolver, rolePerm, userMapper);
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of());
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
-            assertEquals(List.of(10L), cols.get("dept_id"), "ORG 基础范围应保留, 实际: " + cols);
-            assertEquals(List.of(1L), cols.get("owner_id"), "auto_share 扩展 owner 应以 OR 追加, 实际: " + cols);
-        }
+        return com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
+                customerMapper,
+                null,
+                mock(BizCustomerLogMapper.class),
+                mock(BizInvoiceMapper.class),
+                mock(BizCustomerShareMapper.class),
+                mock(BizCustomerIndicatorMapper.class),
+                mock(BizContactMapper.class),
+                mock(BizPaymentMapper.class),
+                mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
+                userMapper,
+                mock(SysDeptMapper.class),
+                mock(BizReminderMapper.class),
+                mock(JdbcTemplate.class),
+                configService,
+                resolver,
+                mock(com.aigicrm.common.engine.CustomerAccessService.class),
+                rolePerm,
+                mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
+                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
     }
 
-    @Test
-    void autoShare_orgScope_noExtra_usesDeptOnly() {
+    private static SysConfigService legacyAutoShareConfig() {
         SysConfigService configService = mock(SysConfigService.class);
         when(configService.getValue("customer.auto_share")).thenReturn(
-                "{\"superior\":false,\"admin\":false,\"roles\":[],\"users\":[]}");
-        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
+                "{\"superior\":true,\"admin\":true,\"roles\":[\"0\"],\"users\":[]}");
+        return configService;
+    }
+
+    private static com.aigicrm.common.scope.ScopeDecision decision(List<Long> deptIds, List<Long> userIds) {
         com.aigicrm.common.scope.ScopeDecision d = new com.aigicrm.common.scope.ScopeDecision();
-        d.setVisibleDeptIds(List.of(10L));
-        d.setVisibleUserIds(List.of(11L));
-        when(resolver.resolveScope(any())).thenReturn(d);
+        d.setVisibleDeptIds(deptIds);
+        d.setVisibleUserIds(userIds);
+        return d;
+    }
+
+    /** 以当前登录人给一个空条件加上列表范围条件, 返回 列 → 条件值。 */
+    private Map<String, List<Long>> applyScope(CustomerService service) {
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+        ReflectionTestUtils.invokeMethod(
+                com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScope", w);
+        return columnValues(w);
+    }
+
+    /** 上级 + 仅本人: 库里留着 superior=true 的旧配置、也确有直接下级, 列表条件仍只有本人——共享规则不再被读取。 */
+    @Test
+    void customerList_selfScopeWithSubordinates_staysSelfOnly() {
+        SysConfigService configService = legacyAutoShareConfig();
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
+        when(resolver.resolveScope(any())).thenReturn(decision(null, List.of(11L)));
+        CustomerService service = newScopedService(mock(BizCustomerMapper.class), configService, resolver,
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class), userMapper);
+        runAs(mock(SecurityUser.class), () -> {
+            Map<String, List<Long>> cols = applyScope(service);
+            assertEquals(List.of(11L), cols.get("owner_id"), "仅本人档的列表条件只能是本人, 实际: " + cols);
+        });
+        org.mockito.Mockito.verify(configService, never()).getValue("customer.auto_share");
+        org.mockito.Mockito.verify(userMapper, never()).selectList(any());
+    }
+
+    /** 权限中心的"预览数字"与列表走同一条链: 目标用户仅本人 + superior=true 的旧配置 + 有下级 → 条件仍只有本人。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void countByScopeFor_usesSameChainAsList() {
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
+        when(resolver.resolveScope(any())).thenReturn(decision(null, List.of(11L)));
+        CustomerService service = newScopedService(customerMapper, legacyAutoShareConfig(), resolver,
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class), userMapper);
+        ArgumentCaptor<LambdaQueryWrapper<BizCustomer>> cap = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+
+        service.countByScopeFor(mock(SecurityUser.class));
+
+        org.mockito.Mockito.verify(customerMapper).selectCount(cap.capture());
+        Map<String, List<Long>> cols = columnValues(cap.getValue());
+        assertEquals(List.of(11L), cols.get("owner_id"), "预览计数的范围条件应与列表一致(只有本人), 实际: " + cols);
+        org.mockito.Mockito.verify(userMapper, never()).selectList(any());
+    }
+
+    /** 按组织锚的本部门及以下: 只有部门条件(旧共享规则的 owner 扩展不再追加)。 */
+    @Test
+    void customerList_orgAnchorDeptScope_usesDeptOnly() {
+        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
+        when(resolver.resolveScope(any())).thenReturn(decision(List.of(10L), List.of(11L)));
         com.aigicrm.module.system.service.RolePermScopeService rolePerm =
                 mock(com.aigicrm.module.system.service.RolePermScopeService.class);
         when(rolePerm.anchorOf(any(), any(), any())).thenReturn(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG);
-        when(rolePerm.effectiveScopeCode(any(), any(), any())).thenReturn("dept");
-        CustomerService service = newScopeService(configService, resolver, rolePerm, mock(SysUserMapper.class));
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of());
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
+        CustomerService service = newScopedService(mock(BizCustomerMapper.class), legacyAutoShareConfig(), resolver,
+                rolePerm, mock(SysUserMapper.class));
+        runAs(mock(SecurityUser.class), () -> {
+            Map<String, List<Long>> cols = applyScope(service);
             assertEquals(List.of(10L), cols.get("dept_id"), "ORG 基础范围应保留, 实际: " + cols);
-            assertFalse(cols.containsKey("owner_id"), "无扩展时不得追加 owner 条件, 实际: " + cols);
-        }
+            assertFalse(cols.containsKey("owner_id"), "不得追加 owner 条件, 实际: " + cols);
+        });
     }
 
+    /** all 档: 不加任何范围条件。 */
     @Test
-    void autoShare_emptyBaseFailsClosed() {
-        SysConfigService configService = mock(SysConfigService.class);
-        when(configService.getValue("customer.auto_share")).thenReturn("{}");
+    void customerList_allScope_addsNoScopeFilter() {
         OrgScopeResolver resolver = mock(OrgScopeResolver.class);
-        com.aigicrm.common.scope.ScopeDecision d = new com.aigicrm.common.scope.ScopeDecision();
-        d.setVisibleDeptIds(List.of());
-        d.setVisibleUserIds(List.of());
-        when(resolver.resolveScope(any())).thenReturn(d);
+        when(resolver.resolveScope(any())).thenReturn(com.aigicrm.common.scope.ScopeDecision.all());
+        CustomerService service = newScopedService(mock(BizCustomerMapper.class), legacyAutoShareConfig(), resolver,
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class), mock(SysUserMapper.class));
+        runAs(mock(SecurityUser.class), () -> {
+            Map<String, List<Long>> cols = applyScope(service);
+            assertTrue(cols.isEmpty(), "all 档不应有任何范围条件, 实际: " + cols);
+        });
+    }
+
+    /** 空范围 fail-closed: 按人锚 → owner=-1; 按组织锚 → dept=-1; 解析不出范围(null) → owner=-1。 */
+    @Test
+    void customerList_emptyScope_failsClosed() {
+        OrgScopeResolver resolver = mock(OrgScopeResolver.class);
+        when(resolver.resolveScope(any())).thenReturn(decision(List.of(), List.of()));
         com.aigicrm.module.system.service.RolePermScopeService rolePerm =
                 mock(com.aigicrm.module.system.service.RolePermScopeService.class);
-        when(rolePerm.effectiveScopeCode(any(), any(), any())).thenReturn("self");
-        CustomerService service = newScopeService(configService, resolver, rolePerm, mock(SysUserMapper.class));
-        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
-            sec.when(SecurityUtils::isAdmin).thenReturn(false);
-            sec.when(SecurityUtils::getCurrentUserId).thenReturn(11L);
-            sec.when(SecurityUtils::getCurrentUser).thenReturn(mock(SecurityUser.class));
-            sec.when(SecurityUtils::getCurrentRoleCodes).thenReturn(List.of());
-            sec.when(SecurityUtils::getCurrentOrgId).thenReturn(1L);
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<BizCustomer> w =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            ReflectionTestUtils.invokeMethod(com.aigicrm.module.customer.service.support.CustomerServiceFixture.scopeOf(service), "applyDataScopeAndAutoShare", w);
-            Map<String, List<Long>> cols = columnValues(w);
-            assertEquals(List.of(-1L), cols.get("owner_id"), "空基础范围应 fail-closed, 实际: " + cols);
-        }
+        CustomerService ownerAnchored = newScopedService(mock(BizCustomerMapper.class), legacyAutoShareConfig(), resolver,
+                rolePerm, mock(SysUserMapper.class));
+        runAs(mock(SecurityUser.class), () -> assertEquals(List.of(-1L), applyScope(ownerAnchored).get("owner_id"),
+                "按人锚的空范围应 fail-closed, 实际: " + applyScope(ownerAnchored)));
+
+        when(rolePerm.anchorOf(any(), any(), any())).thenReturn(com.aigicrm.common.scope.ScopeRequest.AnchorType.ORG);
+        CustomerService orgAnchored = newScopedService(mock(BizCustomerMapper.class), legacyAutoShareConfig(), resolver,
+                rolePerm, mock(SysUserMapper.class));
+        runAs(mock(SecurityUser.class), () -> assertEquals(List.of(-1L), applyScope(orgAnchored).get("dept_id"),
+                "按组织锚的空范围应 fail-closed, 实际: " + applyScope(orgAnchored)));
+
+        OrgScopeResolver nullResolver = mock(OrgScopeResolver.class);
+        CustomerService noDecision = newScopedService(mock(BizCustomerMapper.class), legacyAutoShareConfig(), nullResolver,
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class), mock(SysUserMapper.class));
+        runAs(mock(SecurityUser.class), () -> assertEquals(List.of(-1L), applyScope(noDecision).get("owner_id"),
+                "解析不出范围时应 fail-closed, 实际: " + applyScope(noDecision)));
     }
 
     // ===== 【L2 2026-10-12 测试报告】五项指标分值域 0-3 服务端校验 =====

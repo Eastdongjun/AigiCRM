@@ -69,8 +69,8 @@ public final class CustomerServiceFixture {
             CustomerEventService customerEventService) {
         CustomerContactShareService contactShareService = new CustomerContactShareService(customerMapper,
                 shareMapper, reminderMapper, contactMapper, userMapper, jdbc);
-        CustomerScopeService scopeService = new CustomerScopeService(configService, rolePermScopeService,
-                scopeResolver, userMapper, deptMapper, customerVisibilityService);
+        CustomerScopeService scopeService = new CustomerScopeService(rolePermScopeService,
+                scopeResolver, deptMapper, customerVisibilityService);
         CustomerQueryService queryService = new CustomerQueryService(customerMapper, shareMapper, userMapper,
                 deptMapper, scopeService, jdbc);
         CustomerIndicatorService indicatorService = new CustomerIndicatorService(indicatorMapper,
@@ -89,7 +89,7 @@ public final class CustomerServiceFixture {
                 lifecycleService, financeService, auditService, writeService);
     }
 
-    /** 测试需要反射 auto_share 私有方法时，拿到真实的数据范围 bean。 */
+    /** 测试需要反射数据范围方法时，拿到真实的数据范围 bean。 */
     public static CustomerScopeService scopeOf(CustomerService service) {
         return (CustomerScopeService) org.springframework.test.util.ReflectionTestUtils
                 .getField(service, "customerScopeService");

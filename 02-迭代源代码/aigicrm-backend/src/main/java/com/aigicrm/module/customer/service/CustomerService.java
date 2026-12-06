@@ -216,11 +216,11 @@ public class CustomerService {
         customerWriteService.restore(id);
     }
 
-    // ====== 自动共享规则（S5.3 语义已移到 CustomerScopeService） ======
+    // ====== 数据范围（S5.3 语义在 CustomerScopeService） ======
 
-    private void applyDataScopeAndAutoShareFor(LambdaQueryWrapper<BizCustomer> wrapper,
-                                               com.aigicrm.security.SecurityUser scopeUser) {
-        customerScopeService.applyDataScopeAndAutoShareFor(wrapper, scopeUser);
+    private void applyDataScopeFor(LambdaQueryWrapper<BizCustomer> wrapper,
+                                   com.aigicrm.security.SecurityUser scopeUser) {
+        customerScopeService.applyDataScopeFor(wrapper, scopeUser);
     }
 
     public List<BizCustomerLog> getLogs(Long customerId) {
@@ -255,12 +255,12 @@ public class CustomerService {
      */
     public long countByScopeFor(com.aigicrm.security.SecurityUser target) {
         if (target == null) return 0;
-        // 【D2 修复 2026-11-16】旧实现自己拼 ScopeRequest，与列表路径(applyDataScope+autoShare+规则引擎)
+        // 【D2 修复 2026-11-16】旧实现自己拼 ScopeRequest，与列表路径(applyDataScope+规则引擎)
         // 是两套口径：TY005(data_scope_override=office) 预览 121 vs 列表 17。现改为复用执行侧同一方法，
         // 预览数字=列表真实可见数（执行侧为准）。
         LambdaQueryWrapper<BizCustomer> w = new LambdaQueryWrapper<>();
         w.eq(BizCustomer::getDeleted, 0).notIn(BizCustomer::getStatus, "sea", LIT_ARCHIVED);
-        applyDataScopeAndAutoShareFor(w, target);
+        applyDataScopeFor(w, target);
         return customerMapper.selectCount(w);
     }
 

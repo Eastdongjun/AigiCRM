@@ -27,7 +27,7 @@ import java.util.Set;
 /**
  * 客户查询面：分页/类型页签计数/导出、筛选条件拼装、名称回填、范围计数、集团候选。
  *
- * <p>S5.3 从 {@link CustomerService} 抽出。数据范围/auto_share 复用
+ * <p>S5.3 从 {@link CustomerService} 抽出。数据范围复用
  * {@link CustomerScopeService}，本类不重写权限口径。</p>
  */
 @Service
@@ -43,10 +43,6 @@ public class CustomerQueryService {
     private final SysDeptMapper deptMapper;
     private final CustomerScopeService customerScopeService;
     private final JdbcTemplate jdbc;
-
-    private void applyDataScopeAndAutoShare(LambdaQueryWrapper<BizCustomer> wrapper) {
-        customerScopeService.applyDataScopeAndAutoShare(wrapper);
-    }
 
     private void applyDataScope(LambdaQueryWrapper<BizCustomer> wrapper) {
         customerScopeService.applyDataScope(wrapper);
@@ -126,7 +122,8 @@ public class CustomerQueryService {
         } else if ("mine".equals(f.scope())) {
             wrapper.eq(BizCustomer::getOwnerId, SecurityUtils.getCurrentUserId());
         } else {
-            applyDataScopeAndAutoShare(wrapper);
+            // 【PERM-SCOPE-DELTA-20261206 R4】客户默认共享规则已下线: 列表范围 = 权限中心档位(与详情判定同一条解析链)
+            applyDataScope(wrapper);
         }
         applyFilterConditions(wrapper, f, devTypeOverride, statusOverride);
         return wrapper;
