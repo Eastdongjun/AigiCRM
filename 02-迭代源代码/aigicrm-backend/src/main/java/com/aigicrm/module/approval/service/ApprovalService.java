@@ -853,23 +853,7 @@ public class ApprovalService {
                 .in(BizApproval::getStatus, LIT_REVIEWING, LIT_PENDING));
         if (won == 1) {
             approval.setStatus(LIT_REJECTED);
-
-            // 捞取被拒绝时，释放公海锁定，其他人可以再捞取
-            if (LIT_CLAIM.equals(approval.getApprovalType()) && approval.getCustomerId() != null) {
-                BizSeaPool pool = seaPoolMapper.selectOne(
-                        new LambdaQueryWrapper<BizSeaPool>()
-                                .eq(BizSeaPool::getCustomerId, approval.getCustomerId())
-                                .eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL)
-                );
-                if (pool != null) {
-                    // 【BUG-20261205-029】认领字段要显式 SET NULL(updateById 跳过 null), 释放口径收敛到 SeaService
-                    int released = seaService.releaseClaimLock(pool.getId());
-                    if (released != 1) {
-                        org.slf4j.LoggerFactory.getLogger(ApprovalService.class).warn(
-                                "捞取审批 {} 驳回，但池行 {} 已不在审批中，未释放认领字段", approvalId, pool.getId());
-                    }
-                }
-            }
+            releaseSeaClaimLock(approval, approvalId);
         }
 
         // 【P0 审批状态机】级联作废其他待审批节点，防终态后残留 pending 脏数据;
@@ -884,6 +868,25 @@ public class ApprovalService {
             s.setComment("审批已驳回，本节点自动作废");
             s.setOperatedAt(LocalDateTime.now());
             approvalNodeMapper.updateById(s);
+        }
+    }
+
+    /** 捞取被拒绝时，释放公海锁定，其他人可以再捞取（整单驳回胜出的事务里调用，与 approve 的业务回写同样只做一次） */
+    private void releaseSeaClaimLock(BizApproval approval, Long approvalId) {
+        if (LIT_CLAIM.equals(approval.getApprovalType()) && approval.getCustomerId() != null) {
+            BizSeaPool pool = seaPoolMapper.selectOne(
+                    new LambdaQueryWrapper<BizSeaPool>()
+                            .eq(BizSeaPool::getCustomerId, approval.getCustomerId())
+                            .eq(BizSeaPool::getStatus, LIT_PENDING_APPROVAL)
+            );
+            if (pool != null) {
+                // 【BUG-20261205-029】认领字段要显式 SET NULL(updateById 跳过 null), 释放口径收敛到 SeaService
+                int released = seaService.releaseClaimLock(pool.getId());
+                if (released != 1) {
+                    org.slf4j.LoggerFactory.getLogger(ApprovalService.class).warn(
+                            "捞取审批 {} 驳回，但池行 {} 已不在审批中，未释放认领字段", approvalId, pool.getId());
+                }
+            }
         }
     }
 
