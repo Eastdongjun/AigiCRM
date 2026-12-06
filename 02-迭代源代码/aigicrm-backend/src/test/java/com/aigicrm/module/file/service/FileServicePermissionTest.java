@@ -404,8 +404,9 @@ class FileServicePermissionTest {
     }
 
     @Test
-    void upload_aclGranted_uploadSucceeds() throws Exception {
+    void upload_folderPermissionPassed_uploadSucceeds() throws Exception {
         // 【2026-10-09 配额原子化】上传配额改条件扣减(WHERE used+size<=quota), 桩随新交互
+        // 【DEC-020】场景=夹主往自己的私人夹里传(夹权限判定在 FolderPermissionService 另测, 这里桩成通过)
         when(userMapper.tryConsumeQuota(eq(1L), anyLong())).thenReturn(1);
         MultipartFile mf = new MockMultipartFile("file", "test.txt", "text/plain",
                 new ByteArrayInputStream(new byte[0]));
@@ -473,8 +474,10 @@ class FileServicePermissionTest {
     }
 
     @Test
-    void download_managerOfOwner_allowedWhenSwitchOn() {
-        // 上级链用户：canAccessFile 不通过（非上传者/非被分享），checkFile 走文件夹权限放行
+    void download_othersPrivateFolderFile_withoutShare_403() {
+        // 【DEC-020】别人的私人夹内文件: 非上传者、非被分享者 → 403。上级链/admin 的放行在
+        // FolderPermissionService 入口已拒(FolderPrivateScopeTest 钉真实判定), 这里 mock 的 checkFile
+        // 如实返回 false; 本用例钉的是 FileQueryService 自己没有第二通路, 且确实走到了文件夹权限判定。
         BizFile file = new BizFile();
         file.setId(9L);
         file.setFolderId(100L);
@@ -488,38 +491,86 @@ class FileServicePermissionTest {
         when(fileMapper.selectById(9L)).thenReturn(file);
         when(folderMapper.selectById(100L)).thenReturn(folder);
         when(fileShareMapper.selectCount(any())).thenReturn(0L);
-        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             svc.downloadById(9L, null, false, response);
-            verify(response).setStatus(404);
-            verify(response, never()).setStatus(403);
+            verify(response).setStatus(403);
+            verify(response, never()).setStatus(404);
+            verify(folderPermissionService).checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L);
+        }
+    }
+
+    @Test
+    void download_othersPrivateFolderFile_adminHasNoBypass_403() {
+        // 【DEC-020】admin 不看他人 private: FileQueryService 里没有管理员旁路, 结果同样取决于文件夹权限判定
+        BizFile file = new BizFile();
+        file.setId(9L);
+        file.setFolderId(100L);
+        file.setUploaderId(1L);
+        file.setFileScope("private");
+        file.setOssKey("private/1/x.txt");
+        BizFileFolder folder = new BizFileFolder();
+        folder.setId(100L);
+        folder.setDownloadable(1);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(fileMapper.selectById(9L)).thenReturn(file);
+        when(folderMapper.selectById(100L)).thenReturn(folder);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            svc.downloadById(9L, null, false, response);
+            verify(response).setStatus(403);
+            verify(response, never()).setStatus(404);
         }
     }
 
     // ====== 修复轮（I-2/I-5/I-7）：列表可见性过滤 ======
 
     @Test
-    void pageFiles_privateFolder_visibleToManager_returnsFiles() {
-        // I-2：上级打开下级私有文件夹，列表不再强制 uploaderId=本人
+    void pageFiles_privateFolder_ofSomeoneElse_notVisibleToManager_returnsEmptyPage() {
+        // 【DEC-020】上级打开下级的私人夹: 空页、不查文件, 也不进上级链/授权判定
+        // (「是不是别人的私人夹」的单一判定在 FolderPermissionService, 真实用例见 FolderPrivateScopeTest; 这里把它桩成真)
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
         folder.setOwnerId(9L);
+        folder.setFolderType("private");
         when(folderMapper.selectList(any())).thenReturn(List.of(folder));
-        when(folderPermissionService.isManagerChain(2L, 9L)).thenReturn(true);
-        BizFile f = new BizFile();
-        f.setId(1L);
-        f.setFolderId(100L);
-        f.setFileScope("private");
-        f.setUploaderId(9L);
-        Page<BizFile> p = new Page<>(1, 10, 1);
-        p.setRecords(List.of(f));
-        when(fileMapper.selectPage(any(), any())).thenReturn(p);
+        when(folderPermissionService.isOthersPrivateFolder(folder, 2L)).thenReturn(true);
         IPage<BizFile> result = svc.pageFiles(1, 10, 100L, "private", null, 2L);
-        assertEquals(1, result.getTotal());
-        assertEquals(9L, result.getRecords().get(0).getUploaderId());
-        verify(fileMapper).selectPage(any(), any());
+        assertEquals(0, result.getTotal());
+        verify(fileMapper, never()).selectPage(any(), any());
+        verify(folderPermissionService, never()).isManagerChain(any(), any());
+        verify(folderPermissionService, never()).permsFor(any(), any());
+    }
+
+    @Test
+    void pageFiles_privateScope_sql_onlyOwnUploadsAndOwnFolders() {
+        // 【DEC-020】私人空间根列表 = 本人上传的无夹文件 ∪ 本人私人夹里的文件。
+        // 旧的「本人 ∪ 下属」(uploader_id IN) 与「授权覆盖夹」两条并集已随裁决回收, 不得再出现在 SQL 里。
+        BizFileFolder mine = new BizFileFolder();
+        mine.setId(100L);
+        mine.setOwnerId(2L);
+        mine.setFolderType("private");
+        BizFileFolder others = new BizFileFolder();
+        others.setId(101L);
+        others.setOwnerId(9L);
+        others.setFolderType("private");
+        when(folderMapper.selectList(any())).thenReturn(List.of(mine, others));
+        when(folderPermissionService.isOthersPrivateFolder(others, 2L)).thenReturn(true);
+        Page<BizFile> p = new Page<>(1, 10, 0);
+        when(fileMapper.selectPage(any(), any())).thenReturn(p);
+        svc.pageFiles(1, 10, null, "private", null, 2L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Wrapper<BizFile>> cap = ArgumentCaptor.forClass(Wrapper.class);
+        verify(fileMapper).selectPage(any(), cap.capture());
+        String segment = cap.getValue().getSqlSegment();
+        assertTrue(segment.contains("folder_id IS NULL"), "无夹私人文件仍在条件里: " + segment);
+        assertTrue(segment.contains("uploader_id ="), "无夹私人文件只认本人上传: " + segment);
+        assertTrue(segment.contains("folder_id IN"), "本人私人夹里的文件可见: " + segment);
+        assertFalse(segment.contains("uploader_id IN"), "私人列表不得再并入下属集: " + segment);
+        verify(folderPermissionService, never()).grantCoversFolderFiles(any(), any(), any(), any());
     }
 
     @Test
@@ -629,18 +680,18 @@ class FileServicePermissionTest {
     }
 
     @Test
-    void canDownloadFile_managerChainViaCheckFile() {
-        // 上级链用户：canAccessFile 不通过，checkFile 走文件夹权限放行（开关开）
+    void canDownloadFile_othersPrivateFolderFile_notShared_denied() {
+        // 【DEC-020】非上传者、非被分享者: 结果取决于文件夹权限判定(其真实结果恒为拒绝), 没有在它之前的第二通路
         BizFile file = aFolderFile(9L, 100L, 1L);
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
         folder.setDownloadable(1);
         when(folderMapper.selectById(100L)).thenReturn(folder);
         when(fileShareMapper.selectCount(any())).thenReturn(0L);
-        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
-            assertTrue(svc.canDownloadFile(file, 2L));
+            assertFalse(svc.canDownloadFile(file, 2L));
+            verify(folderPermissionService).checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L);
         }
     }
 
@@ -751,9 +802,10 @@ class FileServicePermissionTest {
     void renameFolder_aclGranted_succeeds() {
         // I-1：ACL 授权角色重命名成功——【文件权限 v2】check(P_RENAME)=true 即放行，
         // 不再被遗留 checkFolderManagePermission（"只能管理自己的文件夹"）拦截
+        // 【DEC-020】对象换成公共夹: 授权只对公共空间生效, 私人夹只有夹主能动(FolderPrivateScopeTest)
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
-        folder.setFolderType("private");
+        folder.setFolderType("public");
         folder.setOwnerId(99L);
         when(folderMapper.selectById(100L)).thenReturn(folder);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
@@ -775,7 +827,7 @@ class FileServicePermissionTest {
         // 见 RecycleService.hardDeleteFolder), 此处钉"软删 + ACL 不被清"。
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
-        folder.setFolderType("private");
+        folder.setFolderType("public"); // 【DEC-020】授权删除的是别人的公共夹; 私人夹只有夹主能动
         folder.setOwnerId(99L);
         when(folderMapper.selectById(100L)).thenReturn(folder);
         when(fileMapper.selectCount(any())).thenReturn(0L);
@@ -790,11 +842,12 @@ class FileServicePermissionTest {
     }
 
     @Test
-    void deleteFolder_managerChainUser_deletesDownstreamPrivateFolder() {
-        // I-1：上级链用户删除下级私有文件夹成功（check 由 isManagerChain 放行，模拟上级对下级的判定）
+    void deleteFolder_checkPassed_deletesFolder() {
+        // I-1：文件夹权限判定通过即删除(判定本身在 FolderPermissionService 另测)。
+        // 【DEC-020】原用例是「上级链用户删除下级私人夹」——这条通路已随裁决关闭, 对象改为公共夹。
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
-        folder.setFolderType("private");
+        folder.setFolderType("public");
         folder.setOwnerId(9L);
         when(folderMapper.selectById(100L)).thenReturn(folder);
         when(fileMapper.selectCount(any())).thenReturn(0L);

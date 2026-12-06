@@ -27,6 +27,9 @@ import java.util.*;
  * 【2026-11-10 文件权限终版：组织底座】用户令"开干全部都要做"。
  * 模型一句话: 文件跟着人走, 人跟着组织走, 组织决定看得见什么; 动作跟矩阵走, 例外跟授权走, 授权必须过期。
  *
+ * 【DEC-020 2026-12-06 用户裁决 2026-11-27】私人空间(private)只属于本人: 别人的私人夹/私人文件对任何人
+ *   都不可见不可管——admin、上级链、组织档位、权限中心配的授权(旧表与统一授权引擎)在 private 上一律不参与;
+ *   唯一通路是上传者本人主动分享(biz_file_share, 见 FileQueryService.canAccessFile)。本条先于下面两条判定链。
  * 判定链(文件夹): admin > 创建人 > 创建人上级链 > 例外授权(未过期) > 组织矩阵(file,manage)
  * 判定链(文件):   admin > 上传者本人恒可管 > 上传者上级链 > 例外授权(未过期) > 组织矩阵(动作分view/manage/delete)
  *   - 矩阵动作映射: view/download→(file,view); upload/rename/replace/share→(file,manage); delete→(file,delete)
@@ -142,11 +145,48 @@ public class FolderPermissionService {
         };
     }
 
+    /**
+     * 【DEC-020 2026-12-06】是否「别人的私人夹」: private 且当前人不是夹主。
+     * 私人空间只属于本人——admin、上级链、组织档位、权限中心配的授权都不参与；本判定先于判定链的每一环。
+     */
+    public boolean isOthersPrivateFolder(BizFileFolder folder, Long userId) {
+        return isPrivateFolder(folder) && (userId == null || !Objects.equals(folder.getOwnerId(), userId));
+    }
+
+    /** 【DEC-020】是否私人夹(授权配置侧也用它拦「给私人空间配授权」)。 */
+    public static boolean isPrivateFolder(BizFileFolder folder) {
+        return folder != null && LIT_PRIVATE.equals(folder.getFolderType());
+    }
+
+    /**
+     * 【DEC-020】是否「别人的私人文件」: private 空间(有夹跟夹、无夹按 fileScope)且当前人既不是上传者、
+     * 也不是所在私人夹的夹主(夹主的夹=本人的空间, 含历史上由他人传进来的文件)。
+     */
+    public boolean isOthersPrivateFile(BizFile file, Long userId) {
+        if (file == null) return false;
+        BizFileFolder ref = file.getFolderId() != null ? folderMapper.selectById(file.getFolderId()) : null;
+        return isOthersPrivateFile(file, userId, ref);
+    }
+
+    /** 【DEC-020】是否私人文件: fileScope=private 或所在夹是私人夹(任一成立即按私人处理, fail-closed)。 */
+    public static boolean isPrivateFile(BizFile file, BizFileFolder ref) {
+        return file != null && (LIT_PRIVATE.equals(file.getFileScope()) || isPrivateFolder(ref));
+    }
+
+    /** 同上; 调用方已查过所在夹时复用, 免得每个判定点各查一次。 */
+    private static boolean isOthersPrivateFile(BizFile file, Long userId, BizFileFolder ref) {
+        if (file == null || userId == null || Objects.equals(file.getUploaderId(), userId)) return false;
+        if (isPrivateFolder(ref) && Objects.equals(ref.getOwnerId(), userId)) return false;
+        return isPrivateFile(file, ref);
+    }
+
     public boolean check(Long folderId, String action, Long userId) {
         if (folderId == null || userId == null) return false;
-        if (SecurityUtils.isAdmin()) return adminActionAllowed(action);
         BizFileFolder folder = folderMapper.selectById(folderId);
         if (folder == null) return false;
+        // 【DEC-020】别人的私人夹先拒: admin / 上级链 / 授权 / 矩阵都排在这之后
+        if (isOthersPrivateFolder(folder, userId)) return false;
+        if (SecurityUtils.isAdmin()) return adminActionAllowed(action);
         // 【2026-11-17 阶段二】统一授权 DENY 优先于本人/矩阵；ALLOW 作为例外通道。
         if (fileGrantService != null) {
             FileGrantService.Decision d = fileGrantService.decideFolder(folder, action, userId);
@@ -160,10 +200,9 @@ public class FolderPermissionService {
         if ("public".equals(folder.getFolderType()) && isPublicReadAction(action)) {
             return deptVisible(folder.getOrgId(), userId, matrixActionOf(action));
         }
-        // 【拍板 A 2026-11-14 私人空间收口】私人夹不走组织矩阵——仅本人/上级链/例外授权
-        // (ACL+类型授权, 均在其前 return true)。同部门普通同事不得因 dept 档看到他人私人夹
-        // (FILE-08 P1 用户拍板: "普通同事不应该看到别人私人夹的文件")。
-        if (LIT_PRIVATE.equals(folder.getFolderType())) return false;
+        // 【拍板 A 2026-11-14 → DEC-020 2026-12-06】私人夹不走组织矩阵。非夹主(含 admin/上级链/授权)
+        // 已在入口拒绝, 这里只是同一口径的二次防线: 同部门普通同事不得因 dept 档看到他人私人夹。
+        if (isPrivateFolder(folder)) return false;
         // 【拍板②】矩阵通道锚定夹归属组织(夹.org ∈ 我的可见部门集), 不再按创建人
         return deptVisible(folder.getOrgId(), userId, matrixActionOf(action));
     }
@@ -184,41 +223,46 @@ public class FolderPermissionService {
 
     public boolean checkFile(Long fileId, String action, Long userId) {
         if (fileId == null || userId == null) return false;
-        if (SecurityUtils.isAdmin()) return adminActionAllowed(action);
         BizFile file = fileMapper.selectById(fileId);
         if (file == null) return false;
-        ShortCircuit shortCircuit = shortCircuitAllows(file, action, userId);
+        BizFileFolder ref = file.getFolderId() != null ? folderMapper.selectById(file.getFolderId()) : null;
+        // 【DEC-020】别人的私人文件先拒: admin / 上级链 / 两套授权 / 矩阵都排在这之后
+        if (isOthersPrivateFile(file, userId, ref)) return false;
+        if (SecurityUtils.isAdmin()) return adminActionAllowed(action);
+        ShortCircuit shortCircuit = shortCircuitAllows(file, ref, action, userId);
         if (shortCircuit != ShortCircuit.UNDECIDED) return shortCircuit == ShortCircuit.ALLOW;
-        return fallbackMatrix(file, action, userId);
+        return fallbackMatrix(file, ref, action, userId);
     }
 
-    /** 授权例外/上传者本人/上级链短路；UNDECIDED 表示继续走矩阵回退。 */
-    private ShortCircuit shortCircuitAllows(BizFile file, String action, Long userId) {
+    /** 授权例外/上传者本人/私人夹主/上级链短路；UNDECIDED 表示继续走矩阵回退。
+     *  【DEC-020】走到这里的一定不是「别人的私人文件」(入口已拒), 所以上级链/授权只对非私人对象生效。 */
+    private ShortCircuit shortCircuitAllows(BizFile file, BizFileFolder ref, String action, Long userId) {
         // 【2026-11-17 阶段二】统一授权 DENY 优先于“上传者本人恒管”；ALLOW 作为例外通道。
         ShortCircuit grantDecision = applyFileGrantDecision(file, action, userId);
         if (grantDecision != ShortCircuit.UNDECIDED) return grantDecision;
         // 【2026-11-10 用户令"A"】上传者本人恒可管理自己上传的文件(改名/替换/删除/分享/下载), 无论在哪个夹
         if (Objects.equals(file.getUploaderId(), userId)) return ShortCircuit.ALLOW;
+        // 【DEC-020】私人夹主对自己夹里的文件=全动作(夹主的夹就是本人的空间, 含历史上由他人传进来的文件)
+        if (isPrivateFolder(ref) && userId.equals(ref.getOwnerId())) return ShortCircuit.ALLOW;
         if (isManagerChain(userId, file.getUploaderId())) return ShortCircuit.ALLOW;
         return ShortCircuit.UNDECIDED;
     }
 
-    private boolean fallbackMatrix(BizFile file, String action, Long userId) {
-        FolderRef ref = resolveFolderRef(file);
-        if (grantGranted(OBJ_FILE, ref.folderType(), file.getFolderId(), file.getOrgId(), file.getUploaderId(), action, userId)) return true;
+    private boolean fallbackMatrix(BizFile file, BizFileFolder ref, String action, Long userId) {
+        FolderRef folderRef = toFolderRef(file, ref);
+        if (grantGranted(OBJ_FILE, folderRef.folderType(), file.getFolderId(), file.getOrgId(), file.getUploaderId(), action, userId)) return true;
         // 【2026-11-14 用户令】公共夹文件的查看/下载按 data_scope；不再“公共夹全员默认”。
-        if ("public".equals(ref.folderType()) && isPublicReadAction(action)) {
-            Long org = ref.ref() != null ? ref.ref().getOrgId() : file.getOrgId();
+        if ("public".equals(folderRef.folderType()) && isPublicReadAction(action)) {
+            Long org = folderRef.ref() != null ? folderRef.ref().getOrgId() : file.getOrgId();
             return deptVisible(org, userId, matrixActionOf(action));
         }
-        // 【拍板 A 2026-11-14 私人空间收口】私人文件不走组织矩阵——仅本人/上级链/例外授权(已在前)。
-        // 有夹跟夹(夹=private); 无夹跟空间锚(fileScope=private)。同部门普通同事不得因 dept 档
-        // 看到他人私人夹内文件/他人无夹私人文件。
-        if (ref.ref() != null && LIT_PRIVATE.equals(ref.ref().getFolderType())) return false;
+        // 【拍板 A 2026-11-14 → DEC-020 2026-12-06】私人文件不走组织矩阵。非本人已在入口拒绝,
+        // 这里是同一口径的二次防线: 有夹跟夹(夹=private); 无夹跟空间锚(fileScope=private)。
+        if (folderRef.ref() != null && LIT_PRIVATE.equals(folderRef.ref().getFolderType())) return false;
         // 【2026-11-10 三层定型】无夹文件按 fileScope 定型(激励附件只吃 incentive 类型授权, 公共/私人授权不再误盖)
-        if (ref.ref() == null && LIT_PRIVATE.equals(file.getFileScope())) return false;
+        if (folderRef.ref() == null && LIT_PRIVATE.equals(file.getFileScope())) return false;
         // 【拍板②】夹内文件跟夹走(夹.org ∈ 可见部门集); 无夹文件(激励附件/公共无夹)跟上传人(OWNER 锚)
-        if (ref.ref() != null) return deptVisible(ref.ref().getOrgId(), userId, matrixActionOf(action));
+        if (folderRef.ref() != null) return deptVisible(folderRef.ref().getOrgId(), userId, matrixActionOf(action));
         Long uploader = file.getUploaderId();
         return uploader != null && matrixVisible(uploader, userId, matrixActionOf(action));
     }
@@ -233,9 +277,8 @@ public class FolderPermissionService {
 
     private record FolderRef(BizFileFolder ref, String folderType) {}
 
-    private FolderRef resolveFolderRef(BizFile file) {
-        Long folderRef = file.getFolderId();
-        BizFileFolder ref = folderRef != null ? folderMapper.selectById(folderRef) : null;
+    /** 所在夹已由 checkFile 入口查好(DEC-020 的私人判定要用), 这里只做「有夹跟夹、无夹按 fileScope」定型。 */
+    private FolderRef toFolderRef(BizFile file, BizFileFolder ref) {
         String folderType = ref != null ? ref.getFolderType() : null;
         // 【安全修复 2026-11-12 根因4】无夹文件(激励附件/无夹上传/夹已删孤儿)以 fileScope 为类型锚:
         // 原 null 锚使 grantHitIn 的 "folderType != null 才校验" 约束被跳过, 公共/私人空间的
@@ -254,28 +297,6 @@ public class FolderPermissionService {
         if (LIT_PRIVATE.equals(folderType)) return true;
         if (grantGranted(OBJ_FOLDER, folderType, null, null, null, P_CREATE, userId)) return true;
         return userId != null && leaderOrgId(userId) != null;
-    }
-
-    /**
-     * 【拍板 A 2026-11-14 私人空间收口】manager 链正查: userId 的全部下属(逐层 BFS, MAX_HOP 层封顶)。
-     * 私人无夹文件列表用——私人=仅本人/上级链/例外授权, 上级查列表需要"哪些下属的私人文件对我可见"。
-     * isManagerChain 是逐用户反向爬链(判定"我是否他的上级"), 本方法是给定上级一次取全量下属(列表 SQL IN 用)。
-     */
-    public Set<Long> subordinateUserIds(Long userId) {
-        if (userId == null) return Set.of();
-        Set<Long> out = new HashSet<>();
-        List<Long> current = List.of(userId);
-        for (int depth = 0; depth < MAX_HOP && !current.isEmpty(); depth++) {
-            List<SysUser> subs = userMapper.selectList(
-                    new LambdaQueryWrapper<SysUser>().in(SysUser::getManagerId, current));
-            if (subs == null || subs.isEmpty()) break;
-            List<Long> next = new ArrayList<>();
-            for (SysUser s : subs) {
-                if (s.getId() != null && out.add(s.getId())) next.add(s.getId());
-            }
-            current = next;
-        }
-        return out;
     }
 
     /** 用户担任负责人的最高组织节点 id(公共夹 org 快照用; 未任负责人=null) */
@@ -375,6 +396,7 @@ public class FolderPermissionService {
      */
     public boolean canViewFabushiFile(BizFile file, Long userId) {
         if (file == null || !SecurityUtils.hasAuthority(LIT_FABUSHI_VIEW)) return false;
+        if (isOthersPrivateFile(file, userId)) return false; // 【DEC-020】私人空间不因社区码放行
         if (SecurityUtils.isAdmin()) return true;
         if (fileGrantService != null) {
             FileGrantService.Decision d = fileGrantService.decideFile(file, P_VIEW, userId);
@@ -426,6 +448,7 @@ public class FolderPermissionService {
      */
     public boolean canDeleteFabushiFile(BizFile file, Long userId) {
         if (file == null || !SecurityUtils.hasAuthority("fabushi:file:delete")) return false;
+        if (isOthersPrivateFile(file, userId)) return false; // 【DEC-020】私人空间不因社区删除码放行
         if (SecurityUtils.isAdmin()) return true;
         if (fileGrantService != null) {
             FileGrantService.Decision d = fileGrantService.decideFile(file, P_DELETE, userId);
@@ -438,6 +461,7 @@ public class FolderPermissionService {
     /** 文件版本回滚：独立码 + file|version_rollback 范围；未持新码时保留旧 file:edit(replace) 兼容。 */
     public boolean canRollbackVersion(BizFile file, Long userId) {
         if (file == null) return false;
+        if (isOthersPrivateFile(file, userId)) return false; // 【DEC-020】别人的私人文件不可回滚
         if (SecurityUtils.hasAuthority("file:version:rollback")) {
             if (SecurityUtils.isAdmin()) return true;
             if (fileGrantService != null) {
@@ -480,8 +504,9 @@ public class FolderPermissionService {
     /**
      * 【A2 §2.8 2026-11-18】旧表 biz_folder_type_default 读取统一入口：
      * mode=new 时不再回落旧表（空集=永不命中）；legacy/dual 照旧全表读。
-     * owner/manager 恒管、公共夹 data_scope、私人空间仅本人/上级链等基础规则**不受影响**——
+     * owner/manager 恒管、公共夹 data_scope 等基础规则**不受影响**——
      * mode=new 只切断 biz_folder_type_default 这一条例外授权通道（§2.8「不是无 grant 即拒绝」）。
+     * 私人空间自 DEC-020 起只属于本人, 这条通道本来就不参与。
      */
     private List<BizFolderTypeDefault> legacyGrants() {
         if (fileGrantService != null && !fileGrantService.legacyFallback()) return List.of();
@@ -508,10 +533,12 @@ public class FolderPermissionService {
     // ==================== 按钮权限视图(双词表输出, 兼容 MP includes('edit')) ====================
 
     public List<String> permsFor(Long folderId, Long userId) {
-        if (folderId == null) return List.of();
-        if (SecurityUtils.isAdmin()) return adminFolderPerms();
+        if (folderId == null || userId == null) return List.of();
         BizFileFolder folder = folderMapper.selectById(folderId);
         if (folder == null) return List.of();
+        // 【DEC-020】别人的私人夹: 任何人都拿不到动作(admin 也不例外)
+        if (isOthersPrivateFolder(folder, userId)) return List.of();
+        if (SecurityUtils.isAdmin()) return adminFolderPerms();
         if (Objects.equals(folder.getOwnerId(), userId) || isManagerChain(userId, folder.getOwnerId())) {
             return ALL_PERMS;
         }
@@ -538,6 +565,11 @@ public class FolderPermissionService {
                         : fileGrantService.decideFoldersMulti(folders, List.of(P_RENAME, P_DELETE), userId);
         for (BizFileFolder folder : folders) {
             List<String> actions = new ArrayList<>();
+            // 【DEC-020】别人的私人夹: 夹行动作为空, 引擎 ALLOW 也不点亮(admin 也不例外)
+            if (isOthersPrivateFolder(folder, userId)) {
+                result.put(folder.getId(), actions);
+                continue;
+            }
             if (check(folder.getId(), P_RENAME, userId)) mergePerms(actions, P_RENAME);
             if (check(folder.getId(), P_DELETE, userId)) mergePerms(actions, P_DELETE);
             // 引擎 ALLOW 补亮（engine DENY 时 check 已拒——check 先引擎 DENY 短路）
@@ -561,24 +593,36 @@ public class FolderPermissionService {
     public Map<Long, List<String>> permsForFiles(Collection<BizFile> files, Long userId) {
         Map<Long, List<String>> result = new HashMap<>();
         if (files == null || files.isEmpty()) return result;
+        Map<Long, BizFileFolder> refCache = loadFolderRefs(files);
+        List<BizFile> visible = new ArrayList<>();
+        // 【DEC-020】别人的私人文件: 行级动作一律为空(admin 也不例外)
+        for (BizFile f : files) {
+            if (isOthersPrivateFile(f, userId, folderRefOf(f, refCache))) result.put(f.getId(), List.of());
+            else visible.add(f);
+        }
+        if (visible.isEmpty()) return result;
         if (SecurityUtils.isAdmin()) {
             List<String> adminPerms = adminFileRowPerms();
-            for (BizFile f : files) {
+            for (BizFile f : visible) {
                 result.put(f.getId(), LIT_FABUSHI.equals(f.getFileScope()) ? fabushiRowPerms(f) : adminPerms);
             }
             return result;
         }
-        PermsContext ctx = loadFilePermContext(files, userId);
-        for (BizFile file : files) {
+        PermsContext ctx = loadFilePermContext(visible, userId, refCache);
+        for (BizFile file : visible) {
             result.put(file.getId(), fileRowPerms(file, userId, ctx));
         }
         return result;
     }
 
-    /** 单文件行级按钮：DENY 空集 / 法布施只读 / 本人·上级链全动作 / 其余 per-action 并入。 */
+    /** 单文件行级按钮：别人的私人文件空集 / DENY 空集 / 法布施只读 / 本人·私人夹主·上级链全动作 / 其余 per-action 并入。 */
     private List<String> fileRowPerms(BizFile file, Long userId, PermsContext ctx) {
-        BizFileFolder ref = file.getFolderId() != null ? ctx.refCache().get(file.getFolderId()) : null;
+        BizFileFolder ref = folderRefOf(file, ctx.refCache());
         String anchorType = ref != null ? ref.getFolderType() : file.getFileScope(); // 无夹=空间锚(修4 同口径)
+        // 【DEC-020】别人的私人文件(列表层已过滤, 这里是防御): 行级动作为空
+        if (isOthersPrivateFile(file, userId, ref)) {
+            return List.of();
+        }
         // 【2026-11-17 阶段二】统一授权 DENY 隐藏行按钮（后端 checkFile 已同步拒绝）。
         if (ctx.grantDecisions().get(file.getId()) == FileGrantService.Decision.DENY) {
             return List.of();
@@ -591,6 +635,10 @@ public class FolderPermissionService {
         if (uploader != null && (uploader.equals(userId)
                 || ctx.chainCache().computeIfAbsent(uploader, uid -> isManagerChain(userId, uid)))) {
             return FILE_ROW_ACTIONS; // 本人恒管/上级链=全动作
+        }
+        // 【DEC-020】私人夹主对自己夹内的文件=全动作(含历史上由他人传进自己私人夹的文件)
+        if (ref != null && LIT_PRIVATE.equals(anchorType) && userId.equals(ref.getOwnerId())) {
+            return FILE_ROW_ACTIONS;
         }
         List<String> perms = new ArrayList<>();
         Map<String, FileGrantService.Decision> enginePerFile =
@@ -615,7 +663,8 @@ public class FolderPermissionService {
         // 矩阵档位集按动作缓存一次(部门集=有夹 org 锚 / 人员集=无夹 uploader 锚, 分键)
         boolean hit = ed == FileGrantService.Decision.ALLOW; // 引擎 ALLOW 直接亮
         if (LIT_PRIVATE.equals(anchorType)) {
-            // 【拍板 A 2026-11-14】私人文件按钮=仅本人/上级链(上方已全动作)+例外授权行, 部门/用户矩阵不参与
+            // 【拍板 A 2026-11-14 → DEC-020 2026-12-06】私人文件的行级按钮: 本人/私人夹主已在上方全动作返回,
+            // 非本人已在入口返回空集——正常上下文走不到这里, 留作防线: 只认引擎授权行, 部门/用户矩阵不参与。
             return hit || grantHitIn(ctx.grants(), OBJ_FILE, anchorType, ref != null ? ref.getId() : null,
                     ref != null ? ref.getOrgId() : file.getOrgId(), file.getUploaderId(), p, userId);
         }
@@ -631,9 +680,8 @@ public class FolderPermissionService {
                 || users == null || (file.getUploaderId() != null && users.contains(file.getUploaderId()));
     }
 
-    /** 【A1 批量预载】一次查 grants + org/folder 缓存，避免逐文件 N×查询。 */
-    private PermsContext loadFilePermContext(Collection<BizFile> files, Long userId) {
-        List<BizFolderTypeDefault> grants = legacyGrants();
+    /** 【A1 批量预载】所在夹一次查齐(DEC-020 的私人判定与行级按钮共用), 避免逐文件 N×查询。 */
+    private Map<Long, BizFileFolder> loadFolderRefs(Collection<BizFile> files) {
         Map<Long, BizFileFolder> refCache = new HashMap<>();
         Set<Long> folderIds = new HashSet<>();
         for (BizFile f : files) {
@@ -642,6 +690,16 @@ public class FolderPermissionService {
         if (!folderIds.isEmpty()) {
             for (BizFileFolder ref : folderMapper.selectByIds(folderIds)) refCache.put(ref.getId(), ref);
         }
+        return refCache;
+    }
+
+    private static BizFileFolder folderRefOf(BizFile f, Map<Long, BizFileFolder> refCache) {
+        return f.getFolderId() != null ? refCache.get(f.getFolderId()) : null;
+    }
+
+    /** 【A1 批量预载】一次查 grants + 引擎多动作, 避免逐文件 N×查询；所在夹由调用方预载传入。 */
+    private PermsContext loadFilePermContext(Collection<BizFile> files, Long userId, Map<Long, BizFileFolder> refCache) {
+        List<BizFolderTypeDefault> grants = legacyGrants();
         // 【Batch-4 #1 按钮视图收口】引擎多动作批量并入：任一模式（legacy 除外）下,
         // 引擎 ALLOW 的动作亮按钮、引擎 DENY 的动作压按钮——与 checkFile 判定 parity。
         Map<Long, FileGrantService.Decision> grantDecisions = fileGrantService == null
@@ -660,9 +718,16 @@ public class FolderPermissionService {
     public Map<Long, List<String>> permsForBatch(Collection<BizFileFolder> folders, Long userId) {
         Map<Long, List<String>> result = new HashMap<>();
         if (folders == null || folders.isEmpty()) return result;
+        // 【DEC-020】别人的私人夹: 动作为空(admin 也不例外)
+        List<BizFileFolder> visible = new ArrayList<>();
+        for (BizFileFolder f : folders) {
+            if (isOthersPrivateFolder(f, userId)) result.put(f.getId(), List.of());
+            else visible.add(f);
+        }
+        if (visible.isEmpty()) return result;
         if (SecurityUtils.isAdmin()) {
             List<String> adminPerms = adminFolderPerms();
-            for (BizFileFolder f : folders) result.put(f.getId(), adminPerms);
+            for (BizFileFolder f : visible) result.put(f.getId(), adminPerms);
             return result;
         }
         Map<String, Set<Long>> matrixCache = new HashMap<>();
@@ -673,7 +738,7 @@ public class FolderPermissionService {
                 fileGrantService == null ? Map.of()
                         : fileGrantService.decideFoldersMulti(folders,
                                 List.of(P_VIEW, P_UPLOAD, P_DOWNLOAD, P_RENAME, P_REPLACE, P_SHARE, P_DELETE), userId);
-        for (BizFileFolder folder : folders) {
+        for (BizFileFolder folder : visible) {
             Map<String, FileGrantService.Decision> enginePerFolder =
                     engineFolders.getOrDefault(folder.getId(), Map.of());
             result.put(folder.getId(), folderRowPerms(folder, userId, grants, matrixCache, chainCache, enginePerFolder));

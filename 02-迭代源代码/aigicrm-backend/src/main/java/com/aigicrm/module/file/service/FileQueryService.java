@@ -67,8 +67,8 @@ public class FileQueryService {
         if (LIT_PUBLIC.equals(scope)) {
             wrapper.eq(BizFileFolder::getFolderType, LIT_PUBLIC);
         } else if (LIT_PRIVATE.equals(scope)) {
-            // 【文件权限体系】私有树候选集扩展为全部私有文件夹，
-            // 可见性（本人创建/上级链/ACL view）在下方内存过滤，支持上级与 ACL 授权用户查看他人私有树。
+            // 【文件权限体系】私有树候选集=全部私有文件夹；可见性在下方内存过滤。
+            // 【DEC-020 2026-12-06】私人夹只对夹主可见（admin/上级链/授权都不算, 见 visibleFolderIds）。
             wrapper.eq(BizFileFolder::getFolderType, LIT_PRIVATE);
         } else if (com.aigicrm.module.file.service.FabushiFolderService.FOLDER_TYPE.equals(scope)) {
             // 【FILE-FABU-FOLDER-001】法布施树=固定两个系统夹(书籍 sort1/分享心得 sort2), 全员可见
@@ -219,8 +219,7 @@ public class FileQueryService {
     private boolean applyFolderVisibility(LambdaQueryWrapper<BizFile> wrapper, String scope,
                                           Long folderId, Long userId) {
         // 【文件权限体系】统一文件夹可见性过滤（除 incentive 外的所有 scope 生效）：
-        // 夹内文件仅返回用户可见文件夹中的（本人创建/上级链/ACL view/public），上级可查看下级私有文件夹内文件；
-        // private scope 的无文件夹文件仍需本人上传；未知/空 scope 候选集为空 → 夹内文件一律不可见
+        // 夹内文件仅返回用户可见文件夹中的；未知/空 scope 候选集为空 → 夹内文件一律不可见
         // （与 getFolderTree 的 scope 默认拒绝对称，封堵"任意 file:view 用户枚举任意文件夹文件"）。
         // incentive scope 已有文件级归属约束（本人上传/被分享），不在此过滤；
         // fabushi 已在上面按 fabushi|file_view 过滤，且无文件夹，同样跳过夹树逻辑。
@@ -241,35 +240,26 @@ public class FileQueryService {
         }
         // 【2026-11-10 终版二段·拍板①②】逐文件过滤(夹可见≠夹内全部文件可见):
         // 夹内文件跟夹走(夹.org ∈ view 可见部门集) ∨ 无夹文件跟上传人(view 可见用户集) ∨ 本人 ∨ FILE view 定向授权(整夹覆盖)
-        // 【拍板 A 2026-11-14 私人空间收口】private scope 不再走部门/用户矩阵——
-        // 夹内文件=夹 ∈ visibleIds(本人/上级链/ACL) ∨ FILE view 授权整夹; 无夹=上传人 ∈ 本人∪下属。
-        // 原逻辑把"夹.org ∈ deptSet"的同部门他人私人夹文件捞进列表(与树口径打架), 本批拔除。
+        // 【拍板 A 2026-11-14 → DEC-020 2026-12-06】private scope 不走部门/用户矩阵/授权:
+        // 私人文件=本人上传 ∪ 位于本人的私人夹; admin、上级链、权限中心配的授权都看不到别人的私人文件。
         applyFileLevelFilter(wrapper, folders, visibleIds, scope, userId);
         return true;
     }
 
-    /** 无任何可见文件夹时的分支：private 退化为 本人 ∪ 下属 的无夹文件，其余 scope 仅无夹文件。 */
+    /** 无任何可见文件夹时的分支：private 只剩本人上传的无夹文件，其余 scope 为无夹文件。 */
     private void applyNoVisibleFolderBranch(LambdaQueryWrapper<BizFile> wrapper, String scope, Long userId) {
         if (LIT_PRIVATE.equals(scope)) {
-            // 【拍板 A 2026-11-14】私人无夹文件=本人 ∪ manager 链下属(上级可见下属, 链上其余人不可见)
-            java.util.Set<Long> subs = folderPermissionService.subordinateUserIds(userId);
-            java.util.List<Long> owners = new java.util.ArrayList<>(subs);
-            owners.add(userId);
-            wrapper.and(w -> w.isNull(BizFile::getFolderId)
-                    .and(w2 -> w2.in(BizFile::getUploaderId, owners)));
+            // 【DEC-020】私人无夹文件=仅本人上传（原「本人 ∪ manager 链下属」已随裁决回收）
+            wrapper.isNull(BizFile::getFolderId).eq(BizFile::getUploaderId, userId);
         } else {
             wrapper.isNull(BizFile::getFolderId);
         }
     }
 
-    /** private scope 且有可见夹：无夹文件按 本人∪下属，夹内文件按 visibleIds。 */
+    /** private scope 且有可见夹（都是本人的私人夹）：本人上传的无夹文件 ∪ 这些夹里的文件。 */
     private void applyPrivateMixedBranch(LambdaQueryWrapper<BizFile> wrapper, Long userId, Set<Long> visibleIds) {
-        // 【拍板 A 2026-11-14】私人无夹文件=本人 ∪ 下属(原仅本人); 私人夹内文件=夹 ∈ visibleIds(本人/上级链/ACL)
-        java.util.Set<Long> subs = folderPermissionService.subordinateUserIds(userId);
-        java.util.List<Long> owners = new java.util.ArrayList<>(subs);
-        owners.add(userId);
-        wrapper.and(w -> w.isNull(BizFile::getFolderId)
-                .and(w2 -> w2.in(BizFile::getUploaderId, owners))
+        // 【DEC-020】原无夹分支的「∪ 下属」已回收; visibleIds 自 DEC-020 起只含本人的私人夹
+        wrapper.and(w -> w.isNull(BizFile::getFolderId).eq(BizFile::getUploaderId, userId)
                 .or().in(BizFile::getFolderId, visibleIds));
     }
 
@@ -279,30 +269,24 @@ public class FileQueryService {
                 .or().in(BizFile::getFolderId, visibleIds));
     }
 
-    /** 逐文件过滤：private 走 本人∪下属∪授权覆盖夹∪visibleIds；其余 scope 走 本人∪部门夹∪用户矩阵∪授权覆盖夹。 */
+    /** 逐文件过滤：private 只认本人上传 ∪ 本人的私人夹；其余 scope 走 本人∪部门夹∪用户矩阵∪授权覆盖夹。 */
     private void applyFileLevelFilter(LambdaQueryWrapper<BizFile> wrapper, List<BizFileFolder> folders,
                                       Set<Long> visibleIds, String scope, Long userId) {
         if (LIT_PRIVATE.equals(scope)) {
-            applyPrivateFileLevelFilter(wrapper, folders, visibleIds, userId);
+            applyPrivateFileLevelFilter(wrapper, visibleIds, userId);
         } else {
             applyScopedFileLevelFilter(wrapper, folders, userId);
         }
     }
 
-    private void applyPrivateFileLevelFilter(LambdaQueryWrapper<BizFile> wrapper, List<BizFileFolder> folders,
-                                             Set<Long> visibleIds, Long userId) {
-        java.util.Set<Long> subs = folderPermissionService.subordinateUserIds(userId);
-        java.util.List<Long> owners = new java.util.ArrayList<>(subs);
-        owners.add(userId);
-        java.util.Set<Long> grantCovered = grantCoveredFolderIds(folders, userId);
-        wrapper.and(w -> applyPrivateLevelAnd(w, owners, grantCovered, visibleIds));
+    private void applyPrivateFileLevelFilter(LambdaQueryWrapper<BizFile> wrapper, Set<Long> visibleIds, Long userId) {
+        // 【DEC-020】私人列表=本人上传 ∪ 本人私人夹里的文件; 下属集与「授权覆盖夹」两条并集已随裁决回收
+        wrapper.and(w -> applyPrivateLevelAnd(w, userId, visibleIds));
     }
 
     /** private 逐文件过滤的 AND 子树（拆出 lambda 以免复杂度计入外层方法）。 */
-    private void applyPrivateLevelAnd(LambdaQueryWrapper<BizFile> w, java.util.List<Long> owners,
-                                      java.util.Set<Long> grantCovered, Set<Long> visibleIds) {
-        w.in(BizFile::getUploaderId, owners);
-        if (!grantCovered.isEmpty()) w.or().in(BizFile::getFolderId, grantCovered);
+    private void applyPrivateLevelAnd(LambdaQueryWrapper<BizFile> w, Long userId, Set<Long> visibleIds) {
+        w.eq(BizFile::getUploaderId, userId);
         if (!visibleIds.isEmpty()) w.or().in(BizFile::getFolderId, visibleIds);
     }
 
@@ -330,16 +314,6 @@ public class FileQueryService {
         if (!orgAllowed.isEmpty()) w.or().in(BizFile::getFolderId, orgAllowed);
         if (upSet != null && !upSet.isEmpty()) w.or().in(BizFile::getUploaderId, upSet);
         if (!grantCovered.isEmpty()) w.or().in(BizFile::getFolderId, grantCovered);
-    }
-
-    private java.util.Set<Long> grantCoveredFolderIds(List<BizFileFolder> folders, Long userId) {
-        java.util.Set<Long> grantCovered = new java.util.HashSet<>();
-        for (BizFileFolder f : folders) {
-            if (folderPermissionService.grantCoversFolderFiles(f.getFolderType(), f.getId(), f.getOrgId(), userId)) {
-                grantCovered.add(f.getId());
-            }
-        }
-        return grantCovered;
     }
 
     /** 行级按钮权限 + 上传人姓名回填。 */
@@ -398,9 +372,12 @@ public class FileQueryService {
     }
 
     /**
-     * 【文件权限体系】批量计算用户可见文件夹集合：本人创建 / 上级链可见 / ACL 含 view / public（管理员全部可见）。
+     * 【文件权限体系】批量计算用户可见文件夹集合：本人创建 / 上级链可见 / 含 view 的授权 / public。
      * 先按 ownerId 缓存上级链结果避免重复查询，剩余文件夹复用 FolderPermissionService.permsFor 判定
-     * （ACL 逻辑单一来源），供树/列表一次性过滤，避免在文件循环内逐文件 checkFile 的 N+1。
+     * （授权逻辑单一来源），供树/列表一次性过滤，避免在文件循环内逐文件 checkFile 的 N+1。
+     *
+     * <p>【DEC-020 2026-12-06】私人夹只对夹主可见：上级链、授权、admin 都不算（单一判定在
+     * {@link FolderPermissionService#isOthersPrivateFolder}）。下面的上级链与授权两条通道只对非私人夹生效。</p>
      */
     private Set<Long> visibleFolderIds(List<BizFileFolder> folders, Long userId) {
         if (folders.isEmpty()) return Collections.emptySet();
@@ -412,6 +389,8 @@ public class FileQueryService {
                 visible.add(f.getId());
                 continue;
             }
+            // 【DEC-020】别人的私人夹: 任何人都看不到, 不进上级链/授权判定
+            if (folderPermissionService.isOthersPrivateFolder(f, userId)) continue;
             Boolean managerVisible = ownerVisibleCache.computeIfAbsent(f.getOwnerId(),
                     oid -> oid != null && folderPermissionService.isManagerChain(userId, oid));
             if (Boolean.TRUE.equals(managerVisible)) {
@@ -440,7 +419,11 @@ public class FileQueryService {
         return children;
     }
 
-    /** 文件访问权限校验：上传者 / 被分享者 / 管理员 / 公共文件（/download/{id} 与 /download/{key} 同权） */
+    /**
+     * 文件访问权限校验（预览/下载共用的快速通道）：公共文件 / 上传者本人 / 被分享者。
+     * 没有管理员旁路——【DEC-020 2026-12-06】私人文件对「非上传者」的唯一通路就是上传者本人主动分享
+     * （biz_file_share 的被分享者分支）；admin、上级链、权限中心配的授权都不在此列， 也不在 checkFile 里。
+     */
     public boolean canAccessFile(BizFile file, Long userId) {
         // 【2026-11-17 P1-1】DENY 必须压过 owner/公开/分享快速放行。
         if (folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_VIEW, userId)) return false;
@@ -460,11 +443,13 @@ public class FileQueryService {
 
     /**
      * 【文件权限体系】下载权限判定（downloadById 与 ossKey 下载路由 /download/** 同权）：
-     * canAccessFile（上传者/被分享者/管理员/公共文件）通过即可下载；
-     * 夹内文件其余用户按文件夹权限判定（上级链/ACL download，公共文件夹兜底可下载）；
+     * canAccessFile（上传者/被分享者/公共文件）通过即可下载；
+     * 夹内文件其余用户按文件夹权限判定（授权/公共文件夹兜底可下载）；
+     * 【DEC-020 2026-12-06】别人的私人文件没有第二条路: checkFile 对非本人一律拒绝, admin 与上级链也不例外,
+     * 只有上传者本人主动分享过的被分享者能从 canAccessFile 通过；
      * 激励文件（fileScope=incentive）额外按"列表可见即可下载"判定——shared=1 且非本人名下的
      * 激励记录中的文件，全员可下载（与 pageFiles incentive 分支同规则，销售总监可下载下属激励材料）；
-     * 非管理员还受夹内文件下载开关约束（1=允许下载，0/空=仅预览，管理员全权；激励文件 folderId=null 不受开关约束）。
+     * 非管理员还受夹内文件下载开关约束（1=允许下载，0/空=仅预览，管理员同样受开关约束；激励文件 folderId=null 不受开关约束）。
      */
     /** 激励"查看全部"资格: admin 或 biz_incentive_grant.can_view_all=1(与 IncentiveService.canViewAll 同语义;
      *  经 jdbc 轻查避免跨模块注入服务/加构造参——文件侧列表与下载双分支共用) */

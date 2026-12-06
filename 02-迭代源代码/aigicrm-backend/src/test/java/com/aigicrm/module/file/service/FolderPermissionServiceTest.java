@@ -159,8 +159,9 @@ class FolderPermissionServiceTest {
 
     @Test
     void grant_hitNotExpired_expiredRejected_folderScoped() {
+        // 夹类型=public: 定向授权对公共夹生效。私人夹自 DEC-020 起不认授权(见 FolderPrivateScopeTest)
         when(fileMapper.selectById(10L)).thenReturn(file(10L, 100L, 99L));
-        when(folderMapper.selectById(100L)).thenReturn(folder(100L, null, "private"));
+        when(folderMapper.selectById(100L)).thenReturn(folder(100L, null, "public"));
         SecurityUser u = mock(SecurityUser.class);
         when(scopeResolver.resolveModuleUsers(any(), eq("file"), any())).thenReturn(List.of(42L)); // OWNER 矩阵仅本人
         when(scopeResolver.resolveScope(any())).thenReturn(deptDecision(List.of())); // ORG 矩阵空
