@@ -126,35 +126,19 @@
       <!-- ⑤ 客户规则与数据范围 -->
       <section class="bs-card bs-card-wide">
         <h4 class="bs-card-title">客户规则与数据范围</h4>
-        <p class="bs-card-desc">客户编号规则 · 新客户默认共享对象 · 系统级数据范围推导（上级/组织负责人）</p>
+        <p class="bs-card-desc">客户编号规则 · 数据范围说明（可见范围只在权限中心配置）</p>
         <el-form-item label="编号规则">
           <el-select v-model="configMap['customer.code.rule']" style="width: 340px">
             <el-option label="大区首字母-年月-顺序号 (如 NM-202606-001)" value="region_date_seq" />
             <el-option label="大区首字母-顺序号 (如 NM-001)" value="region_seq" />
           </el-select>
         </el-form-item>
-        <div class="bs-mini-caption">新客户默认共享规则</div>
-        <div class="bs-switch-row">
-          <span class="bs-switch-label">直接上级</span>
-          <el-switch v-model="autoShare.superior" active-text="上级可见下级客户" />
-        </div>
-        <div class="bs-switch-row">
-          <span class="bs-switch-label">管理员</span>
-          <el-switch v-model="autoShare.admin" active-text="管理员可见全部客户" />
-        </div>
-        <el-form-item label="指定角色">
-          <el-select v-model="autoShare.roles" multiple placeholder="选择角色（可多选）" style="width: 100%">
-            <el-option v-for="r in allRoles" :key="r.roleCode" :label="r.roleName" :value="r.roleCode" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="指定人员">
-          <el-select v-model="autoShare.users" multiple filterable placeholder="选择人员（可多选）" style="width: 100%">
-            <el-option v-for="u in allUsers" :key="u.id" :label="u.realName" :value="u.id" />
-          </el-select>
-        </el-form-item>
+        <!-- 【PERM-SCOPE-DELTA-20261206 R4】"新客户默认共享规则"(customer.auto_share) 已下线: 后端不再读取,
+             这里不再展示、不保存——它会把直接下级并进任何档位(含"仅本人"), 且只改列表不改详情。 -->
         <div class="bs-mini-caption">
           数据范围说明：每个人能看到谁的数据，由「权限中心 → 功能与范围」按权限码显式配置
-          （想让他看下属就配「本人及下级」，想看整个部门就配「本部门及以下」）；不再有全局默认放宽开关。
+          （想让他看下属就配「本人及直接下级」或「本人及下级」，想看整个部门就配「本部门及以下」）；
+          不再有全局默认放宽，原「新客户默认共享规则」（上级可见下级客户等）已下线。
         </div>
       </section>
     </div>
@@ -172,7 +156,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getConfigList, updateConfigs, getRoleList } from '@/api/system'
+import { getConfigList, updateConfigs } from '@/api/system'
 import { useUserStore } from '@/store/user'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { getToken } from '@/utils/token'
@@ -196,15 +180,15 @@ const canEditConfig = computed(() => userStore.hasPermission('system:config:edit
 // 原裸读 localStorage.getItem('token') 是 setup 时一次性快照(令牌刷新后一直发旧值)且硬编码存储键;
 // 函数式绑定在每次重渲染时重取——el-upload 无行动期读取钩子, 这是绑定态下的最活口径
 const uploadHeaders = () => ({ Authorization: 'Bearer ' + (getToken() || '') })
-// 指定角色/指定人员下拉复用权限矩阵共享数据源（C4: 共享 composable）
-const { allRoles, allUsers, loadAllUsers } = usePermissionData()
+// 人员下拉复用权限矩阵共享数据源（C4: 共享 composable）
+const { allUsers, loadAllUsers } = usePermissionData()
 
 const configs = ref([])
 // 【PERM-SCOPE-DELTA-20261202 Q1】已下线的系统级数据范围开关(与后端 OrgScopeResolver 的 @Deprecated 常量同契约):
 // 界面不展示、不保存; 库里残留的行由迁移 V2026.12.02.1 钉为 false。
-const RETIRED_SCOPE_SWITCHES = ['perm.superior.see.subordinate', 'perm.org.leader.see.org']
+// 【PERM-SCOPE-DELTA-20261206 R4】"客户默认共享规则"customer.auto_share 同样下线: 界面不展示、不保存, 后端不再读取。
+const RETIRED_SCOPE_SWITCHES = ['perm.superior.see.subordinate', 'perm.org.leader.see.org', 'customer.auto_share']
 const configMap = reactive({})
-const autoShare = reactive({ superior: true, admin: true, roles: [], users: [] })
 
 // 文件回收站保留天数：后端按字符串存储；UI 用 el-input-number 编辑（整数 0–3650）。
 // 0 明确表示“不自动清理”，读取历史值/脏值时收敛为合法整数后再展示。
@@ -284,17 +268,6 @@ const loadConfigs = async () => {
     // 【PERM-SCOPE-DELTA-20261202 Q1】"上级看下属/组织负责人看本组织"两个系统级开关已下线:
     // 解析器不再读取、界面不再展示; 从表单模型里剔除, 保存时也不会被原样写回。
     RETIRED_SCOPE_SWITCHES.forEach(k => { delete configMap[k] })
-    // 客户默认共享规则:从 customer.auto_share(JSON 字符串)回填到 autoShare
-    const asRaw = configMap['customer.auto_share']
-    if (asRaw) {
-      try {
-        const parsed = JSON.parse(asRaw)
-        autoShare.superior = !!parsed.superior
-        autoShare.admin = !!parsed.admin
-        autoShare.roles = parsed.roles || []
-        autoShare.users = parsed.users || []
-      } catch (e) { /* 历史脏值忽略,使用默认 */ }
-    }
     // 存储扩容申请：缺省/脏值归一后再回填，保存时按同一口径序列化
     configMap[STORAGE_APPLY_ENABLED_KEY] = normalizeSwitchValue(configMap[STORAGE_APPLY_ENABLED_KEY], 'true')
     storageApplyUsers.value = normalizeStorageApplyUsers(configMap[STORAGE_APPLY_USERS_KEY])
@@ -398,13 +371,6 @@ const handleSave = async () => {
     return String(old?.configValue ?? '') !== String(configMap[k] ?? '')
   })
   try {
-    // 客户默认共享规则:把 autoShare 序列化写回 configMap,随保存一并提交(否则该配置永不更新)
-    configMap['customer.auto_share'] = JSON.stringify({
-      superior: autoShare.superior,
-      admin: autoShare.admin,
-      roles: autoShare.roles || [],
-      users: autoShare.users || []
-    })
     // 以 configMap 为准提交所有键(含 DB 中尚不存在的键),后端按 configKey upsert
     const metaByKey = {}
     configs.value.forEach(c => { metaByKey[c.configKey] = c })
@@ -430,10 +396,6 @@ const handleSave = async () => {
 onMounted(() => {
   loadConfigs()
   loadAllUsers()
-  // 【修复 20260805】"指定角色"下拉依赖 allRoles;挂载即加载(与权限矩阵共用数据源)
-  getRoleList()
-    .then(res => { allRoles.value = res.data || [] })
-    .catch(e => { ElMessage.error(e.message || '角色列表加载失败') })
 })
 </script>
 
@@ -463,8 +425,6 @@ onMounted(() => {
 .bs-card-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #1f2d3d }
 .bs-card-desc { margin: 0 0 12px; font-size: 12px; color: var(--el-color-info) }
 .bs-mini-caption { font-size: 12px; font-weight: 600; color: #4e5969; margin: 6px 0 8px; padding-left: 8px; border-left: 3px solid var(--el-color-primary-light-5) }
-.bs-switch-row { display: flex; align-items: center; gap: 12px; margin: 0 0 10px }
-.bs-switch-label { width: 72px; font-size: 13px; color: #4e5969; flex-shrink: 0 }
 .bs-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 14px; padding: 12px 16px; background: #fff; border-top: 1px solid #ebeef5; border-radius: 0 0 var(--radius-md, 10px) }
 /* label-position=top 后表单项纵向更紧凑 */
 .bs-card :deep(.el-form-item) { margin-bottom: 14px }
