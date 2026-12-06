@@ -135,30 +135,43 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     expect(createRoleMock).toHaveBeenCalledTimes(1)
     const payload = createRoleMock.mock.calls[0][0]
     expect(payload.dataScope).toBeNull()
-    expect(payload.orgIds).toEqual([])
+    // 【PERM-SCOPE-DELTA-20261206 R3】请求体不再携带 orgIds: 自定义组织集合只在权限中心维护
+    expect(payload.orgIds).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('兜底档位为"自定义组织"的旧角色: 保留组织矩阵可写并回显, 保存原样带回档位码', async () => {
+  it('已有角色的自定义组织集合只读回显: 弹窗里没有可写勾选, 保存不带 orgIds', async () => {
     const wrapper = await mountView()
     const vm = /** @type {any} */ (wrapper.vm)
+    const src = readFileSync('src/views/system/role.vue', 'utf-8')
     vm.openDialog({ id: 2, roleCode: 'xteam', roleName: '自定义小组', dataScope: 'custom', status: 1, sortOrder: 2 })
     await flush()
     expect(getRoleOrgsMock).toHaveBeenCalledWith(2)
-    expect(wrapper.find('.dialog').text()).toContain('自定义组织的组织集合')
-    expect(vm.editForm.dataScope).toBe('custom')
+    const dialog = wrapper.find('.dialog')
+    expect(dialog.text()).toContain('自定义组织')
+    expect(dialog.text()).toContain('2 个组织')
+    expect(dialog.text()).toContain('去权限中心维护')
+    // 源码契约: 可写的组织勾选已迁到权限中心(OrgSetPicker), 角色弹窗不再有 toggleOrg/orgMatrix;
+    // 保存的请求体是表单本身, 不再拼 orgIds
+    expect(src).not.toContain('toggleOrg')
+    expect(src).not.toContain('orgMatrix')
+    expect(src).toMatch(/const payload = \{ \.\.\.editForm \}/)
     await vm.handleSave()
-    expect(updateRoleMock).toHaveBeenCalledWith(2, expect.objectContaining({ dataScope: 'custom', orgIds: [11, 12] }))
+    expect(updateRoleMock).toHaveBeenCalledWith(2, expect.objectContaining({ dataScope: 'custom' }))
+    expect(updateRoleMock.mock.calls[0][1].orgIds).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('非自定义组织角色不显示组织矩阵', async () => {
+  it('任何角色都可能带自定义组织集合: 兜底档位不是自定义组织的角色也回显集合, 空则提示未勾选', async () => {
     const wrapper = await mountView()
     const vm = /** @type {any} */ (wrapper.vm)
+    getRoleOrgsMock.mockResolvedValueOnce({ data: [] })
     vm.openDialog({ id: 1, roleCode: 'sales', roleName: '销售员', dataScope: 'self', status: 1, sortOrder: 1 })
     await flush()
-    expect(wrapper.find('.dialog').text()).not.toContain('自定义组织的组织集合')
-    expect(getRoleOrgsMock).not.toHaveBeenCalled()
+    expect(getRoleOrgsMock).toHaveBeenCalledWith(1)
+    const dialog = wrapper.find('.dialog')
+    expect(dialog.text()).toContain('未勾选组织')
+    expect(dialog.text()).toContain('按「仅本人」生效')
     wrapper.unmount()
   })
 

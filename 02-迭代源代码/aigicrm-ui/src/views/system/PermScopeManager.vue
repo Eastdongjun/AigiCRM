@@ -71,7 +71,7 @@
             <div class="psm-row-ctrl">
               <el-select :model-value="defaultScopeOf()" size="small" class="psm-scope"
                          :disabled="!canEditScope" @change="(s) => saveDefaultScope(s)">
-                <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
+                <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" :disabled="o.disabled" />
               </el-select>
               <el-select v-if="anchorOptional(defaultScopeOf())" :model-value="defaultAnchorOf()" size="small" class="psm-anchor"
                          :disabled="!canEditScope" @change="(a) => saveDefaultScope(defaultScopeOf(), a)">
@@ -86,6 +86,24 @@
             <span v-if="!defaultEntry" class="psm-default-inherit">未单独设置，沿用角色旧默认</span>
             <span v-else-if="defaultScopeOf() !== roleDefaultTier" class="psm-default-inherit">
               角色旧默认：{{ scopeLabelOf(roleDefaultTier) }}
+            </span>
+          </div>
+        </div>
+
+        <!-- 【PERM-SCOPE-DELTA-20261206 R3】自定义组织集合: 这个角色的组织集合(勾选即含下级), 任一权限码选「自定义组织」时按它解析。
+             可写入口从角色管理弹窗迁到这里: 12-02 下线"整角色一档"后, 新建角色在弹窗里选不到自定义组织档, 集合没地方维护。 -->
+        <div v-if="isRoleMode && currentRole" class="psm-orgset-row">
+          <div class="psm-default-info">
+            <span class="psm-default-name">自定义组织集合</span>
+            <span class="psm-default-desc">任一权限码选「自定义组织」时，按这里勾选的组织（含下级）生效</span>
+          </div>
+          <div class="psm-orgset-state">
+            <el-tag v-if="orgSetLoaded" :type="orgSet.length ? 'success' : 'info'" size="small">
+              {{ orgSet.length ? `${orgSet.length} 个组织` : '未勾选组织' }}
+            </el-tag>
+            <el-button link type="primary" size="small" @click="openOrgSet">{{ canEditOrgSet ? '维护' : '查看' }}</el-button>
+            <span v-if="orgSetEmptyForRole && usesOrgSelectableTier" class="psm-orgset-warn">
+              有权限码选了「自定义组织」但还没勾组织，这些码当前按「仅本人」生效
             </span>
           </div>
         </div>
@@ -108,8 +126,12 @@
               <template v-if="isScopeDriven(item)">
                 <el-select :model-value="scopeOf(item)" size="small" class="psm-scope"
                            :disabled="!canEditScope" @change="(s) => saveScope(item, s)">
-                  <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" />
+                  <el-option v-for="o in scopeOptions" :key="o.value" :label="o.label" :value="o.value" :disabled="o.disabled" />
                 </el-select>
+                <!-- 【PERM-SCOPE-DELTA-20261206 R3】选了「自定义组织」的行标出组织集合状态(没勾组织时该档按仅本人生效, 不让它静默) -->
+                <el-tag v-if="orgSetTagOf(scopeOf(item))" size="small" :type="orgSetTagOf(scopeOf(item))[0]" class="psm-orgset-tag">
+                  {{ orgSetTagOf(scopeOf(item))[1] }}
+                </el-tag>
                 <!-- 【PERM-SCOPE-DELTA-20261202 Q2】仅本人/本人及直接下级/本人及下级 固定按负责人, 不提供锚点选择 -->
                 <el-select v-if="anchorOptional(scopeOf(item))" :model-value="anchorOf(item)" size="small" class="psm-anchor"
                            :disabled="!canEditScope" @change="(a) => saveScope(item, scopeOf(item), a)">
@@ -150,6 +172,15 @@
       </section>
     </div>
     <el-empty v-else :description="assigneeMode === 'ROLE' ? '暂无角色可配置' : '请先选择岗位 / 用户'" />
+
+    <!-- 自定义组织集合维护弹窗: 组织树勾选(勾选即含下级), 保存 = 整体替换该角色的集合, 保存即生效 -->
+    <el-dialog v-model="orgSetVisible" :title="orgSetTitle" width="600px">
+      <OrgSetPicker v-if="orgSetVisible" v-model="orgSetDraft" />
+      <template #footer>
+        <el-button @click="orgSetVisible = false">{{ canEditOrgSet ? '取消' : '关闭' }}</el-button>
+        <el-button v-if="canEditOrgSet" type="primary" :loading="orgSetSaving" @click="saveOrgSet">保存并生效</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -158,10 +189,11 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { useUserStore } from '@/store/user'
+import OrgSetPicker from '@/components/OrgSetPicker.vue'
 import {
   getRolePermScopes, updateRolePermScopes,
   getAssigneePermScopes, updateAssigneePermScopes,
-  getPositionList, getUserList, updateRole,
+  getPositionList, getUserList, updateRole, getRoleOrgs, updateRoleOrgs,
 } from '@/api/system'
 import request from '@/utils/request'
 import './perm-common.css'
@@ -178,9 +210,15 @@ const curModule = computed(() => modules.value.find(m => m.name === current.valu
 // 当前 11 档——全公司(本集团)/本大区/本大区及以下/本办事处/本办事处及以下/本部门/本部门及以下/
 // 本人及直接下级/本人及下级/仅本人/自定义组织; 新增档位只改后端枚举, 三端自动对齐。
 const userStore = useUserStore()
+/** 档位下拉清单。岗位没有独立的组织集合, 所以按岗位配置时「自定义组织」不给选(禁用而非删掉: 存量已选的行还要能回显档位名) */
 const scopeOptions = computed(() =>
-  (userStore.scopeTiers || []).map(t => ({ value: t.value, label: t.label })))
+  (userStore.scopeTiers || []).map(t => ({
+    value: t.value, label: t.label,
+    disabled: assigneeMode.value === 'POSITION' && t.orgSelectable === true,
+  })))
 const scopeLabelOf = (v) => (userStore.scopeTiers || []).find(o => o.value === v)?.label || v
+/** 该档位是否要勾选组织(自定义组织)——取后端档位元数据, 前端不认档位码 */
+const isOrgSelectableTier = (code) => userStore.scopeTierOf(code)?.orgSelectable === true
 /** 档位是否允许选"按客户归属组织"(以人为锚的档位固定按负责人; 未下发的档位按允许处理) */
 const anchorOptional = (code) => {
   const tier = (userStore.scopeTiers || []).find(o => o.value === code)
@@ -483,6 +521,8 @@ const saveDefaultScope = async (scopeLevel, anchor) => {
 }
 
 const persistScope = async ({ target, key, entryKey, finalAnchor, type, assigneeKey, prev, item }, scopeLevel) => {
+  // 【PERM-SCOPE-DELTA-20261206 R3】选「自定义组织」: 先过组织集合守卫(岗位不给选 / 角色集合为空要确认)
+  if (isOrgSelectableTier(scopeLevel) && !(await confirmOrgSelectableTier())) return
   // 最宽档(清单首位=全公司) × 删除/财务类: 高危组合二次确认
   if (scopeLevel === userStore.scopeTiers?.[0]?.value && /delete|finance/.test(target.action)) {
     if (!(await confirmHighRisk(item, scopeLevel))) return
@@ -495,7 +535,7 @@ const persistScope = async ({ target, key, entryKey, finalAnchor, type, assignee
     const cfg = [{ module: target.module, action: target.action, scopeLevel, anchor: effectiveAnchor }]
     if (type === 'ROLE') await updateRolePermScopes(assigneeKey, cfg)
     else await updateAssigneePermScopes(type, assigneeKey, cfg)
-    ElMessage.success(`${item.label} → ${scopeLabelOf(scopeLevel)}（${effectiveAnchor === 'ORG' ? '按客户归属组织' : '按负责人'}）`)
+    ElMessage.success(`${item.label} → ${scopeTextOf(scopeLevel)}（${effectiveAnchor === 'ORG' ? '按客户归属组织' : '按负责人'}）`)
   } catch (e) {
     scopeMap.value[key] = { ...(scopeMap.value[key] || {}), [entryKey]: prev }
     ElMessage.error(e?.response?.data?.message || '范围保存失败')
@@ -519,6 +559,88 @@ const resetCurrent = async () => {
   }
 }
 
+// ---- 自定义组织集合(角色)【PERM-SCOPE-DELTA-20261206 R3】----
+// 组织集合 = 这个角色在任一权限码选「自定义组织」时用的组织(勾选即含下级)。与角色的兜底档位无关, 任何角色都可以有。
+// 可写入口在这里(角色管理弹窗只读回显); 读走 GET /system/roles/{id}/orgs, 写走 PUT(整体替换, 后端自带缓存失效与版本递增)。
+const orgSet = ref([])
+const orgSetLoaded = ref(false)
+const orgSetVisible = ref(false)
+const orgSetDraft = ref([])
+const orgSetSaving = ref(false)
+/** 维护集合走 PUT /system/roles/{id}/orgs, 需要 system:role:edit; 没有就只能查看 */
+const canEditOrgSet = computed(() => userStore.hasPermission('system:role:edit'))
+const orgSetTitle = computed(() => `${currentRole.value?.roleName || ''} · 自定义组织集合`)
+const orgSetEmptyForRole = computed(() => isRoleMode.value && orgSetLoaded.value && !orgSet.value.length)
+/** 当前主体有没有权限码(含默认范围行)选了「自定义组织」——用于"选了档却没勾组织"的提醒 */
+const usesOrgSelectableTier = computed(() => {
+  const map = scopeMap.value[assigneeScopeKey.value] || {}
+  return Object.values(map).some(e => isOrgSelectableTier(e?.scope))
+})
+const loadOrgSet = async (role) => {
+  orgSet.value = []
+  orgSetLoaded.value = false
+  if (!role) return
+  try {
+    const res = await getRoleOrgs(role.id)
+    orgSet.value = (res.data || []).map(Number)
+    orgSetLoaded.value = true
+  } catch { /* 读失败按"未加载"展示, 不拿上一个角色的集合充数 */ }
+}
+const openOrgSet = () => {
+  if (!currentRole.value) return
+  orgSetDraft.value = [...orgSet.value]
+  orgSetVisible.value = true
+}
+const saveOrgSet = async () => {
+  if (!currentRole.value || !canEditOrgSet.value) return
+  orgSetSaving.value = true
+  try {
+    await updateRoleOrgs(currentRole.value.id, [...orgSetDraft.value])
+    orgSet.value = [...orgSetDraft.value]
+    orgSetLoaded.value = true
+    orgSetVisible.value = false
+    ElMessage.success(`${currentRole.value.roleName} 的自定义组织集合已保存并生效（${orgSet.value.length} 个组织）`)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '自定义组织集合保存失败')
+  } finally {
+    orgSetSaving.value = false
+  }
+}
+/** 行上「自定义组织」档的集合状态标签 [type, 文案]; 档位不是自定义组织返回 null */
+const orgSetTagOf = (code) => {
+  if (!isOrgSelectableTier(code)) return null
+  if (isRoleMode.value) {
+    if (!orgSetLoaded.value) return ['info', '组织集合待加载']
+    return orgSet.value.length ? ['success', `${orgSet.value.length} 个组织`] : ['warning', '未勾组织，按仅本人']
+  }
+  if (assigneeMode.value === 'POSITION') return ['warning', '岗位没有组织集合']
+  return ['info', '用本人在用户管理里勾的组织']
+}
+/** 保存「自定义组织」档前的守卫: 岗位没有独立组织集合 → 不给选; 角色集合为空 → 确认后放行(按仅本人生效); 按人 → 集合在用户管理里勾 */
+const confirmOrgSelectableTier = async () => {
+  if (assigneeMode.value === 'POSITION') {
+    ElMessage.warning('岗位没有独立的组织集合：「自定义组织」请按角色配置，或到用户管理给个人勾组织')
+    return false
+  }
+  if (assigneeMode.value === 'USER') {
+    ElMessage.info('按人的「自定义组织」按这个人在「用户管理 → 编辑用户」里勾选的组织生效')
+    return true
+  }
+  if (!orgSetEmptyForRole.value) return true
+  try {
+    await ElMessageBox.confirm(
+      `「${currentAssigneeLabel.value}」还没有勾选自定义组织，保存后这一项会按「仅本人」生效。可随后在上方「自定义组织集合 · 维护」里勾组织。`,
+      '还没勾组织', { type: 'warning', confirmButtonText: '继续保存', cancelButtonText: '先去勾组织' }
+    )
+    return true
+  } catch { return false }
+}
+/** 档位文案(摘要/保存提示用): 「自定义组织」在集合为空时带一句"未勾组织", 免得读起来像已经生效 */
+const scopeTextOf = (code) => {
+  const label = scopeLabelOf(code)
+  return isOrgSelectableTier(code) && orgSetEmptyForRole.value ? `${label}（未勾组织，按仅本人）` : label
+}
+
 // ---- 人话摘要 ----
 const summaryLines = computed(() => {
   if (!curModule.value) return []
@@ -526,7 +648,7 @@ const summaryLines = computed(() => {
   for (const item of curModule.value.items) {
     if (!isEnabled(item)) continue
     if (isScopeDriven(item)) {
-      lines.push(`${item.label} = ${scopeLabelOf(scopeOf(item))}·${anchorOf(item) === 'ORG' ? '按客户归属组织' : '按负责人'}`)
+      lines.push(`${item.label} = ${scopeTextOf(scopeOf(item))}·${anchorOf(item) === 'ORG' ? '按客户归属组织' : '按负责人'}`)
     } else {
       lines.push(`${item.label} = 开`)
     }
@@ -535,9 +657,15 @@ const summaryLines = computed(() => {
 })
 
 // ---- 装载 ----
+/** 角色的范围配置 + 自定义组织集合一起装载(切角色、刷新都走这里, 不会只刷新一半) */
+const loadRoleContext = async (role) => {
+  await loadScopesFor('ROLE', role.roleCode)
+  await loadOrgSet(role)
+}
+
 const switchRole = async (role) => {
   currentRoleId.value = role.id
-  await loadScopesFor('ROLE', role.roleCode)
+  await loadRoleContext(role)
   if (!curModule.value && modules.value.length) current.value = modules.value[0].name
 }
 
@@ -549,7 +677,10 @@ const loadScopesForSelected = async () => {
 async function ensureRoleMode() {
   if (!allRoles.value.length) await loadPermData()
   if (allRoles.value.length && !currentRoleId.value) await switchRole(allRoles.value[0])
-  else if (currentRoleId.value) await loadScopesFor('ROLE', currentRole.value?.roleCode)
+  else if (currentRoleId.value) {
+    await loadScopesFor('ROLE', currentRole.value?.roleCode)
+    await loadOrgSet(currentRole.value)
+  }
 }
 
 async function ensureAssigneeMode() {
@@ -594,7 +725,7 @@ const loadAll = async () => {
     if (!currentRoleId.value || !allRoles.value.some(r => r.id === currentRoleId.value)) {
       await switchRole(allRoles.value[0])
     } else {
-      await loadScopesFor('ROLE', currentRole.value.roleCode)
+      await loadRoleContext(currentRole.value)
     }
   }
   if (selectedKey.value) await loadScopesForSelected()
@@ -655,6 +786,12 @@ onMounted(loadAll)
 .psm-default-note { display: flex; gap: 12px; padding-left: 294px; font-size: 11px; color: var(--el-color-info); white-space: nowrap; }
 .psm-default-inherit { color: var(--el-color-info); }
 .psm-default-row .psm-scope, .psm-default-row .psm-anchor, .psm-default-row .psm-anchor-fixed { flex-shrink: 0; }
+/* 自定义组织集合行: 与默认范围行同列(名称列 294px 对齐), 浅底色; 有权限码选了「自定义组织」却没勾组织时右侧给出提醒 */
+.psm-orgset-row { display: flex; align-items: center; gap: 12px; padding: 8px 26px 8px 20px;
+  background: var(--el-fill-color-lighter); border-bottom: 1px solid #f0f2f5; }
+.psm-orgset-state { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.psm-orgset-warn { font-size: 12px; color: var(--el-color-warning); }
+.psm-orgset-tag { flex-shrink: 0; }
 .psm-rows { flex: 1; overflow-y: auto; padding: 6px 10px; }
 .psm-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; }
 .psm-row:hover { background: #f7f8fa; }

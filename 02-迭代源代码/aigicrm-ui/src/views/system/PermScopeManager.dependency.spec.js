@@ -70,6 +70,10 @@ vi.mock('@/api/system', () => ({
   getPositionList: vi.fn(async () => ({ data: [] })),
   getUserList: vi.fn(async () => ({ data: { records: [] } })),
   updateRole: vi.fn(async () => ({ data: [] })),
+  // 【PERM-SCOPE-DELTA-20261206 R3】自定义组织集合的读写入口(组件挂载即读当前角色的集合)
+  getRoleOrgs: vi.fn(async () => ({ data: [] })),
+  updateRoleOrgs: vi.fn(async () => ({ data: [] })),
+  getDeptTree: vi.fn(async () => ({ data: [] })),
 }))
 
 vi.mock('element-plus', () => ({

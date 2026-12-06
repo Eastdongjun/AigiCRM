@@ -66,23 +66,19 @@
           </div>
         </el-form-item>
 
-        <!-- 自定义组织 → 组织矩阵: 仅兜底档位为"自定义组织"的角色保留可写(后端只对这类角色落 sys_role_org);
-             组织选择器迁入权限中心后下线(PERM-SCOPE-DELTA-20261202 切片 D) -->
-        <template v-if="isOrgSelectableTier(editForm.dataScope)">
-          <el-divider content-position="left">自定义组织的组织集合</el-divider>
-          <el-alert type="info" :closable="false" style="margin-bottom:12px">
-            勾选该角色可访问的组织，勾选即包含其全部下级组织。
-          </el-alert>
-          <div class="org-matrix">
-            <div v-for="org in flatOrgs" :key="org.id" class="org-matrix-row">
-              <el-checkbox
-                :model-value="orgMatrix[org.id] !== undefined"
-                @change="(checked) => toggleOrg(org.id, checked)">
-                <span :style="{ paddingLeft: (org._level || 0) * 16 + 'px' }">{{ org.deptName }}</span>
-              </el-checkbox>
-            </div>
+        <!-- 【PERM-SCOPE-DELTA-20261206 R3】自定义组织集合: 这里只读回显。可写入口在「权限中心 → 选角色 → 自定义组织集合 · 维护」
+             (12-02 起"整角色一档"下拉下线后, 新建角色在弹窗里选不到自定义组织档, 原先只对旧角色显示的勾选对新角色永远不出现)。
+             保存不再携带 orgIds——后端对不带 orgIds 的保存不动集合, 在这个弹窗里改个名字不会清掉权限中心维护的集合。 -->
+        <el-form-item v-if="editForm.id" label="自定义组织">
+          <div class="scope-readonly">
+            <el-tag v-if="roleOrgIds.length" size="small" type="success">{{ roleOrgIds.length }} 个组织：{{ roleOrgNames }}</el-tag>
+            <el-tag v-else size="small" type="info">未勾选组织</el-tag>
+            <el-button link type="primary" @click="goPermCenterFromEdit">去权限中心维护</el-button>
           </div>
-        </template>
+          <div class="form-tip">
+            任一权限码选「自定义组织」时，按这个集合（勾选即含下级）生效；没勾组织时该档位按「仅本人」生效。
+          </div>
+        </el-form-item>
 
         <el-form-item label="归属组织">
           <el-select v-model="editForm.orgId" style="width:100%" clearable placeholder="留空=全局角色，不限组织">
@@ -148,12 +144,16 @@ const checkedMenuIds = ref([])
 const currentRoleId = ref(null)
 const saving = ref(false)
 
-/** 组织矩阵: { [orgId]: 1 }  勾选的组织（含下级）
- *  【P1 2026-10-04 契约对齐】后端 saveRoleOrgs 对每个 org 固定写 include_children=1
- *  (SysRoleService.java:356)、GET /system/roles/{id}/orgs 只回 List<Long> 组织ID，
- *  "每组织是否含下级"无任何持久化/回显通道，故移除原"包含下级"勾选，勾选即含下级。
- */
-const orgMatrix = reactive({})
+/** 【PERM-SCOPE-DELTA-20261206 R3】角色的自定义组织集合(只读回显): 任何角色都可能有集合(供权限中心里按码选的
+ *  「自定义组织」档解析), 所以编辑已有角色时都读一次。可写入口在权限中心; 保存时不携带 orgIds。 */
+const roleOrgIds = ref([])
+const roleOrgNames = computed(() => {
+  const names = roleOrgIds.value
+    .map(id => flatOrgs.value.find(o => o.id === id)?.deptName)
+    .filter(Boolean)
+  const shown = names.slice(0, 5).join('、')
+  return names.length > 5 ? `${shown} 等 ${names.length} 个` : shown
+})
 
 // 新建角色不带 dataScope: 由后端/库默认(与后端 DataScopeType 默认档一致, 前端不写死档位码)
 const editForm = reactive({ id: null, roleName: '', roleCode: '', description: '', dataScope: null, orgId: null, sortOrder: 0 })
@@ -175,8 +175,6 @@ const scopeTagType = (code) => {
   if (idx === 0) return 'danger'
   return tiers[idx].anchorOptional ? 'warning' : 'info'
 }
-/** 该档位是否需要勾选组织(自定义组织)——取后端档位元数据, 前端不认档位码 */
-const isOrgSelectableTier = (code) => userStore.scopeTierOf(code)?.orgSelectable === true
 
 const loadData = async () => {
   try {
@@ -204,32 +202,17 @@ const flattenOrg = (nodes, level) => {
   }
 }
 
-const toggleOrg = (orgId, checked) => {
-  if (checked) {
-    orgMatrix[orgId] = 1 // 后端保存时固定 include_children=1（含下级）
-  } else {
-    delete orgMatrix[orgId]
-  }
-}
-
 const openDialog = async (row) => {
+  roleOrgIds.value = []
   if (row) {
     Object.assign(editForm, row)
-    // 兜底档位为"自定义组织"时加载已配置的组织矩阵
-    if (isOrgSelectableTier(row.dataScope)) {
-      // 先清空旧状态再加载：加载失败时不携带上一会话的残留勾选（所见即所存）
-      Object.keys(orgMatrix).forEach(k => delete orgMatrix[k])
-      try {
-        // 【P1 2026-10-04 契约对齐】GET /system/roles/{id}/orgs 返回 List<Long> 组织ID（非对象数组），
-        // 旧代码按 o.orgId 取值恒 undefined 导致编辑回显勾选全部丢失
-        const res = await getRoleOrgs(row.id)
-        const orgIds = res.data || []
-        orgIds.forEach(id => { orgMatrix[id] = 1 })
-      } catch (e) {}
-    }
+    // 回显这个角色的自定义组织集合(只读)。先清空再加载: 加载失败时不拿上一个角色的集合充数
+    try {
+      const res = await getRoleOrgs(row.id)
+      roleOrgIds.value = (res.data || []).map(Number)
+    } catch (e) {}
   } else {
     Object.assign(editForm, { id: null, roleName: '', roleCode: '', description: '', dataScope: null, orgId: null, sortOrder: 0 })
-    Object.keys(orgMatrix).forEach(k => delete orgMatrix[k])
   }
   dialogVisible.value = true
   // 打开弹窗清掉上一次校验残留的红字
@@ -242,15 +225,9 @@ const handleSave = async () => {
   if (!valid) return
   saving.value = true
   try {
-    // 【P1 2026-10-04 组织矩阵静默丢失修复】后端 POST/PUT /system/roles 请求体支持 orgIds(List<Long>)，
-    // create/update 内部同事务调用 saveRoleOrgs(SysRoleService.java:127/174)。
-    // 旧链路有两个断点：
-    //   1) 新增时 createRole 返回 Result<Void> 无新 id（SysRoleController.java:50），editForm.id 恒 null，
-    //      后续 updateRoleOrgs 永不执行，勾选的组织静默丢失还提示"保存成功"；
-    //   2) 编辑时单独调 updateRoleOrgs 传 [{orgId,includeChildren}]，与后端 List<Long> 契约不符必 400，
-    //      且 update 先清空 role_org 再补写为两步非原子。
-    // 现统一走请求体 orgIds 一次落库；非 custom 传空数组（后端 saveRoleOrgs 对非 custom 清空后直接返回）。
-    const payload = { ...editForm, orgIds: Object.keys(orgMatrix).map(Number) }
+    // 【PERM-SCOPE-DELTA-20261206 R3】请求体不再携带 orgIds: 自定义组织集合由权限中心维护(PUT /system/roles/{id}/orgs)。
+    // 后端对不带 orgIds 的保存不动集合——在这个弹窗里改名称/描述/兜底档位都不会清掉它。
+    const payload = { ...editForm }
     if (editForm.id) {
       await updateRole(editForm.id, payload)
     } else {
@@ -316,7 +293,4 @@ onMounted(() => {
 .page-header h2 { font-size: 20px; }
 .form-tip { font-size: 12px; color: var(--el-color-info); margin-top: 4px; line-height: 1.6; }
 .scope-readonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.org-matrix { max-height: 320px; overflow-y: auto; border: 1px solid #e5e5e5; border-radius: var(--radius-sm); padding: 8px; }
-.org-matrix-row { display: flex; align-items: center; padding: 4px 0; }
-.org-matrix-row:hover { background: #f5f7fa; }
 </style>

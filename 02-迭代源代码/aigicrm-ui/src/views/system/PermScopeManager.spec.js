@@ -28,22 +28,33 @@ vi.mock('@/api/system', () => ({
   updateAssigneePermScopes: vi.fn(),
   getPositionList: vi.fn(),
   getUserList: vi.fn(),
+  getRoleOrgs: vi.fn(),
+  updateRoleOrgs: vi.fn(),
+  getDeptTree: vi.fn(),
 }))
 vi.mock('@/utils/request', () => ({
   default: { get: vi.fn().mockResolvedValue({ data: { menuIds: [] } }) },
 }))
+// ElMessageBox.confirm 默认按"取消"处理(与引入前 ElMessageBox 缺失时的效果一致: 确认类保存不放行); 需要放行的用例自己给一次 resolve
 vi.mock('element-plus', () => ({
-  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  ElMessageBox: { confirm: vi.fn(() => Promise.reject(new Error('cancel'))) },
 }))
 
 import PermScopeManager from './PermScopeManager.vue'
-import { getRoleList, getMenuTree, getRolePermScopes, updateRolePermScopes, updateAssigneePermScopes } from '@/api/system'
-import { ElMessage } from 'element-plus'
+import { getRoleList, getMenuTree, getRolePermScopes, updateRolePermScopes, updateAssigneePermScopes, getRoleOrgs, updateRoleOrgs } from '@/api/system'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
 /** @type {import('vitest').Mock} */
 const getRolePermScopesMock = /** @type {any} */ (getRolePermScopes)
 /** @type {import('vitest').Mock} */
 const updateRolePermScopesMock = /** @type {any} */ (updateRolePermScopes)
+/** @type {import('vitest').Mock} */
+const getRoleOrgsMock = /** @type {any} */ (getRoleOrgs)
+/** @type {import('vitest').Mock} */
+const updateRoleOrgsMock = /** @type {any} */ (updateRoleOrgs)
+/** @type {import('vitest').Mock} */
+const confirmMock = /** @type {any} */ (ElMessageBox.confirm)
 
 const stubs = {
   'el-radio-group': { template: '<div><slot /></div>' },
@@ -54,6 +65,9 @@ const stubs = {
   'el-button': { template: '<button><slot /></button>' },
   'el-link': { template: '<a><slot /></a>' },
   'el-empty': { props: ['description'], template: '<div class="empty">{{ description }}</div>' },
+  // 自定义组织集合弹窗: 组织树选择器用桩(组件自身另有 OrgSetPicker.spec.js), 这里只验入口与读写链
+  'el-dialog': { template: '<div class="dialog"><slot /><slot name="footer" /></div>' },
+  OrgSetPicker: { props: ['modelValue'], template: '<div class="org-set-picker-stub" />' },
 }
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -88,6 +102,8 @@ function mockApi() {
   })
   updateRolePermScopes.mockResolvedValue({})
   updateAssigneePermScopes.mockResolvedValue({})
+  getRoleOrgsMock.mockResolvedValue({ data: [] })
+  updateRoleOrgsMock.mockResolvedValue({})
 }
 
 /** 把后端下发的元数据写进 store(等价于一次 fetchUserInfo 赋值); withModels=false 模拟旧后端未下发模型 */
@@ -348,5 +364,92 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
 
     expect(updateRolePermScopes).not.toHaveBeenCalled()
     expect(ElMessage.warning).toHaveBeenCalled()
+  })
+})
+
+describe('PermScopeManager 自定义组织集合入口（PERM-SCOPE-DELTA-20261206 R3）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+    mockApi()
+  })
+
+  it('R3a 角色模式读这个角色的组织集合; 有权限码选了「自定义组织」而集合为空时, 集合条与该行、摘要都给出提醒', async () => {
+    getRolePermScopesMock.mockResolvedValue({
+      data: [{ module: 'customer', action: 'view', scope_level: 'custom', anchor: 'OWNER' }],
+    })
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    expect(getRoleOrgs).toHaveBeenCalledWith(1)
+    const text = wrapper.text()
+    expect(text).toContain('自定义组织集合')
+    expect(text).toContain('未勾选组织')
+    expect(text).toContain('有权限码选了「自定义组织」但还没勾组织')
+    expect(wrapper.findAll('.psm-orgset-tag').map(w => w.text())).toContain('未勾组织，按仅本人')
+    // 摘要/保存提示用的档位文案同样带上"未勾组织"(摘要只列已启用的码, 这里直接验文案函数)
+    expect(/** @type {any} */ (wrapper.vm).scopeTextOf('custom')).toBe('自定义组织（未勾组织，按仅本人）')
+  })
+
+  it('R3b 维护集合: 弹窗里改完保存 = 整体替换(PUT /system/roles/{id}/orgs), 集合条随之更新', async () => {
+    getRoleOrgsMock.mockResolvedValue({ data: [11, 12] })
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant', 'system:role:edit'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(wrapper.text()).toContain('2 个组织')
+    vm.openOrgSet()
+    await flushPromises()
+    expect(wrapper.find('.dialog').text()).toContain('保存并生效')
+    expect(wrapper.find('.dialog .org-set-picker-stub').exists()).toBe(true)
+    vm.orgSetDraft = [11, 13, 14]
+    await vm.saveOrgSet()
+    await flushPromises()
+    expect(updateRoleOrgs).toHaveBeenCalledWith(1, [11, 13, 14])
+    expect(wrapper.text()).toContain('3 个组织')
+    expect(vm.orgSetVisible).toBe(false)
+  })
+
+  it('R3c 没有 system:role:edit: 只能查看, 弹窗里没有保存按钮, 也不会写接口', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(wrapper.text()).toContain('查看')
+    vm.openOrgSet()
+    await flushPromises()
+    expect(wrapper.find('.dialog').text()).not.toContain('保存并生效')
+    await vm.saveOrgSet()
+    expect(updateRoleOrgs).not.toHaveBeenCalled()
+  })
+
+  it('R3d 角色集合为空时保存「自定义组织」档: 取消确认 → 不写; 确认 → 放行且提示里带上"未勾组织"', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant', 'system:role:edit'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+
+    confirmMock.mockClear()
+    await vm.saveScope(itemView, 'custom')
+    await flushPromises()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    expect(updateRolePermScopes).not.toHaveBeenCalled()
+
+    confirmMock.mockResolvedValueOnce('confirm')
+    await vm.saveScope(itemView, 'custom')
+    await flushPromises()
+    expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
+      { module: 'customer', action: 'view', scopeLevel: 'custom', anchor: 'OWNER' },
+    ])
+    expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('自定义组织（未勾组织，按仅本人）'))
+  })
+
+  it('R3e 按岗位: 「自定义组织」在下拉里禁用; 仍强行保存被拦截且不写接口', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    expect(vm.scopeOptions.find((o) => o.value === 'custom').disabled).toBe(false)
+    vm.assigneeMode = 'POSITION'
+    vm.selectedKey = '7'
+    await flushPromises()
+    expect(vm.scopeOptions.find((o) => o.value === 'custom').disabled).toBe(true)
+    expect(vm.scopeOptions.find((o) => o.value === 'dept').disabled).toBe(false)
+
+    await vm.saveScope(itemView, 'custom')
+    await flushPromises()
+    expect(updateAssigneePermScopes).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalledWith(expect.stringContaining('岗位没有独立的组织集合'))
   })
 })
