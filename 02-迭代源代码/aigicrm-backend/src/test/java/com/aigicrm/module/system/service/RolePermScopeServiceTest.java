@@ -186,7 +186,11 @@ class RolePermScopeServiceTest {
                 com.aigicrm.common.BusinessException.class, () -> svc.updateScopes("ROLE", "06",
                         List.of(Map.of("module", "customer", "action", "view", "scopeLevel", "custom"))));
         org.junit.jupiter.api.Assertions.assertEquals(400, ex.getCode());
-        org.junit.jupiter.api.Assertions.assertTrue(String.valueOf(ex.getMessage()).contains("自定义范围需先"));
+        // 【PERM-SCOPE-DELTA-20261206 R3】报错指到组织集合现在的入口(权限中心), 不再指向已不可写的角色管理弹窗
+        String msg = String.valueOf(ex.getMessage());
+        org.junit.jupiter.api.Assertions.assertTrue(msg.contains("自定义范围需先"));
+        org.junit.jupiter.api.Assertions.assertTrue(msg.contains("权限中心"), "实际: " + msg);
+        org.junit.jupiter.api.Assertions.assertFalse(msg.contains("角色管理"), "实际: " + msg);
     }
 
     @Test

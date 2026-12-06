@@ -742,7 +742,8 @@ public class RolePermScopeService {
                     "SELECT COUNT(*) FROM sys_role_org ro JOIN sys_role r ON r.id = ro.role_id WHERE r.role_code = ?",
                     Integer.class, assigneeKey);
             if (bound == null || bound == 0) {
-                throw new BusinessException(400, "DATA_SCOPE_INVALID", "自定义范围需先在角色管理中选择组织");
+                // 【PERM-SCOPE-DELTA-20261206 R3】组织集合的可写入口已从角色管理弹窗迁到权限中心, 报错指到现在的入口
+                throw new BusinessException(400, "DATA_SCOPE_INVALID", "自定义范围需先在权限中心的「自定义组织集合」里勾选组织");
             }
         }
         if (isAncestorScope(scope)) {
