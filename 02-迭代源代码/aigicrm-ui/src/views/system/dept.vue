@@ -114,6 +114,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { confirmAction } from '@/utils/confirm'
 import { getDeptTree, createDept, updateDept, deleteDept, getUserList, getGroupList, getDeptAdmins, addDeptAdmin, removeDeptAdmin } from '@/api/system'
+import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 import { useUserStore } from '@/store/user'
 
 const userStore = useUserStore()
@@ -231,9 +232,9 @@ const handleDelete = async (row) => {
 
 const loadUsers = async () => {
   try {
-    // 【M1 2026-10-04】负责人下拉整装一页，size 上限 500（与 usePermissionData.loadAllUsers 同口径）。
-    // 超过 500 人时该下拉可能选不全——后端 /system/users 支持 keyword 分页，如需支持超大组织再改远程检索。
-    const res = await getUserList({ current: 1, size: 500 })
+    // 【M1 2026-10-04】负责人下拉整装一页，size 取 PICKER_PAGE_SIZE（与 usePermissionData.loadAllUsers 同口径）。
+    // 超过后端分页上限时该下拉可能选不全——后端 /system/users 支持 keyword 分页，如需支持超大组织再改远程检索。
+    const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE })
     userList.value = res.data?.records || []
   } catch (e) {}
 }
@@ -257,7 +258,8 @@ const showAdmins = async (node) => {
 
 const searchUsers = async (query) => {
   try {
-    const res = await getUserList({ keyword: query, size: 50 })
+    // 【FILTER-OPTIONS-DELTA-20261207】首屏一次取全（此前 50 条，人一多不搜索就找不到）；关键字远程搜索保留
+    const res = await getUserList({ keyword: query, size: PICKER_PAGE_SIZE })
     userOptions.value = (res.data?.records || []).map(u => ({ id: u.id, realName: u.realName }))
   } catch (e) {}
 }

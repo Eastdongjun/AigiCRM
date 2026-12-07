@@ -104,8 +104,9 @@
       <el-form label-width="90px">
         <el-form-item label="当前审批人">{{ transferRow.approver_name || transferRow.approver_id }}</el-form-item>
         <el-form-item label="新审批人" required>
+          <!-- 【FILTER-OPTIONS-DELTA-20261207】此前读 u.value/u.label, 而选项是 {id, realName, username} → 空白行; 与上面三个人员下拉同形 -->
           <el-select v-model="transferForm.newApproverId" filterable style="width:100%">
-            <el-option v-for="u in userOptions" :key="u.value" :label="u.label" :value="u.value" />
+            <el-option v-for="u in userOptions" :key="u.id" :label="`${u.realName}（${u.username}）`" :value="u.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="原因">

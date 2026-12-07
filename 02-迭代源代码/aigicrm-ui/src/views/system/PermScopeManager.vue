@@ -195,6 +195,7 @@ import {
   getAssigneePermScopes, updateAssigneePermScopes,
   getPositionList, getUserList, updateRole, getRoleOrgs, updateRoleOrgs,
 } from '@/api/system'
+import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 import request from '@/utils/request'
 import './perm-common.css'
 
@@ -712,7 +713,8 @@ const onModeChange = async () => {
 let usersPrev = []
 const searchUserOptions = async (query) => {
   try {
-    const res = await getUserList({ current: 1, size: 50, keyword: query || undefined })
+    // 【FILTER-OPTIONS-DELTA-20261207】首屏一次取全（此前 50 条，人一多不搜索就找不到）；关键字远程检索保留
+    const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE, keyword: query || undefined })
     const records = res.data?.records || []
     const opts = records.map(u => ({ key: String(u.id), label: `${u.realName || u.username}（用户）` }))
     if (selectedKey.value && !opts.some(o => o.key === selectedKey.value)) {

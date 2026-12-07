@@ -50,3 +50,12 @@ export function pageSizes(defaultSize) {
   if (Number.isFinite(size) && size > 0) set.add(size)
   return [...set].sort((a, b) => a - b)
 }
+
+/**
+ * 选人下拉一次取全量的页长（FILTER-OPTIONS-DELTA-20261207）
+ *
+ * 背景：权限中心"生效预览"、按人配范围、组织管理员选人这类下拉靠关键字远程搜索，首屏只取 20 / 50 条，
+ * 人数一多，不输入搜索就找不到人。统一取到后端分页上限（MybatisPlusConfig 的 pagination.setMaxLimit(500)），
+ * 首屏即列全；远程搜索保留，人数超过后端上限时仍靠关键字搜索兜底。
+ */
+export const PICKER_PAGE_SIZE = 500

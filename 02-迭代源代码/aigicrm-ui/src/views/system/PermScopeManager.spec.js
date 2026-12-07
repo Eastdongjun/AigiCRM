@@ -42,9 +42,12 @@ vi.mock('element-plus', () => ({
 }))
 
 import PermScopeManager from './PermScopeManager.vue'
-import { getRoleList, getMenuTree, getRolePermScopes, updateRolePermScopes, updateAssigneePermScopes, getRoleOrgs, updateRoleOrgs } from '@/api/system'
+import { getRoleList, getMenuTree, getRolePermScopes, updateRolePermScopes, updateAssigneePermScopes, getRoleOrgs, updateRoleOrgs, getUserList as getUserListMock } from '@/api/system'
+import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
+/** @type {import('vitest').Mock} */
+const getUserList = /** @type {any} */ (getUserListMock)
 /** @type {import('vitest').Mock} */
 const getRolePermScopesMock = /** @type {any} */ (getRolePermScopes)
 /** @type {import('vitest').Mock} */
@@ -162,6 +165,28 @@ describe('PermScopeManager 新骨架(2026-11-03 权限中心: 给谁→模块→
     await wrapper.vm.switchRole(roles[1])
     await flushPromises()
     expect(getRolePermScopes).toHaveBeenCalledWith('05')
+  })
+})
+
+// 【FILTER-OPTIONS-DELTA-20261207】按用户配范围的选人下拉: 首屏一次取全(页长=PICKER_PAGE_SIZE),
+// 此前只取 50 条, 人一多不输入搜索就找不到人; 远程搜索保留
+describe('PermScopeManager 选人下拉页长', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+    mockApi()
+  })
+
+  it('切到"按用户"时选人请求的页长 = PICKER_PAGE_SIZE', async () => {
+    getUserList.mockResolvedValue({ data: { records: [] } })
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    vm.assigneeMode = 'USER'
+    await vm.onModeChange()
+    // 带关键字搜一次: 调用参数在本组件里唯一
+    await vm.searchUserOptions('李')
+    expect(getUserList).toHaveBeenCalledWith({ current: 1, size: PICKER_PAGE_SIZE, keyword: '李' })
   })
 })
 

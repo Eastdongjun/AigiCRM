@@ -45,6 +45,11 @@ vi.mock('@/api/file', () => ({
 import PermCenter from './PermCenter.vue'
 import ElementPlus from 'element-plus'
 import { useUserStore } from '@/store/user'
+import { getUserList as getUserListMock } from '@/api/system'
+import { PICKER_PAGE_SIZE } from '@/utils/pagination'
+
+/** @type {import('vitest').Mock} */
+const getUserList = /** @type {any} */ (getUserListMock)
 
 // 【T6 2026-11-12】mount 前注入权限集(pane 门控=system:menu:view/sea:config:view/file:acl:manage);
 // 默认给三码=既有"六域齐备"用例语义不变
@@ -146,5 +151,16 @@ describe('权限中心(2026-11-03 门面统一)', () => {
     const wrapper = mountCenter(['sea:config:view'])
     const items = wrapper.findAll('.pc-nav-item').map(w => w.text())
     expect(items).toEqual(['激励授权', '公海池', '生效预览', '变更审计'])
+  })
+
+  it('【FILTER-OPTIONS-DELTA-20261207】生效预览选人: 首屏一次取全(页长=PICKER_PAGE_SIZE), 不用逐个搜索才找得到人', async () => {
+    const wrapper = mountCenter()
+    const tab = wrapper.findAll('.pc-nav-item').find(w => w.text().includes('生效预览'))
+    await tab.trigger('click')
+    await flushPromises()
+    const vm = /** @type {any} */ (wrapper.vm)
+    // 带关键字发起: 这一处的调用参数在全页里唯一(文件权限面板等处另有一次不带 keyword 的取人)
+    await vm.searchPreviewUsers('张')
+    expect(getUserList).toHaveBeenCalledWith({ current: 1, size: PICKER_PAGE_SIZE, keyword: '张' })
   })
 })

@@ -268,6 +268,7 @@ import FileSpaceDefaults from './FileSpaceDefaults.vue'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { useUserStore } from '@/store/user'
 import { getUserList, getPermCenterPreview, getRuleVersions } from '@/api/system'
+import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 
 // 【2026-11-05 用户令"权限中心收敛到系统设置里面"】embedded=true 时作为系统设置内页签挂载:
 // 隐藏自带页头(避免与页签标题双重「权限中心」), 功能零变化
@@ -313,7 +314,8 @@ const scopeModelHintOf = (module) => {
 const searchPreviewUsers = async (query) => {
   userSearching.value = true
   try {
-    const res = await getUserList({ current: 1, size: 20, keyword: query || undefined })
+    // 【FILTER-OPTIONS-DELTA-20261207】首屏一次取全（此前 20 条，人一多不搜索就找不到）；关键字远程搜索保留
+    const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE, keyword: query || undefined })
     previewUserOptions.value = res.data?.records || []
   } catch (e) { /* 检索失败保留现有选项 */ }
   userSearching.value = false
