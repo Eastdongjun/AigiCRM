@@ -47,12 +47,14 @@ export function getDeptTree() {
 export function getDeptList() {
   return request.get('/system/depts')
 }
-// 当前用户可见部门树（deptName/children/id），供"选择部门（含全部子部门）"筛选
-export function getScopeDepts() {
-  return request.get('/common/scope/depts')
+// 当前用户可见部门树（deptName/children/id），供"选择部门（含全部子部门）"筛选。
+// 传 module（已登记的查看档位槽，如 customer / reminder / approval）= 按该模块的数据范围，与该模块列表同一次解析；不传按基础数据范围
+export function getScopeDepts(params) {
+  return request.get('/common/scope/depts', { params })
 }
 // 当前用户数据范围可见人员（id/realName/deptId），供负责人"筛选"下拉——筛选用范围感知,
-// 选人(转移/分享接收人)用 customer/users/simple(集团边界),两类下拉勿混用
+// 选人(转移/分享接收人)用 customer/users/simple(集团边界),两类下拉勿混用。
+// 传 module 的含义同 getScopeDepts；deptId 非空时只列该部门子树内的人
 export function getScopeUsers(params) {
   return request.get('/common/scope/users', { params })
 }

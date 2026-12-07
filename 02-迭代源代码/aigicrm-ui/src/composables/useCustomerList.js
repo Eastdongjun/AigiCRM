@@ -8,8 +8,8 @@
 import { ref, reactive, computed, inject, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCustomerList, getCustomerStatistics, releaseCustomer, deleteCustomer, archiveCustomer, restoreCustomer, getSimpleUserList } from '@/api/customer'
-import { getDeptList, getDictData, getDeptTree } from '@/api/system'
+import { getCustomerList, getCustomerStatistics, releaseCustomer, deleteCustomer, archiveCustomer, restoreCustomer } from '@/api/customer'
+import { getDeptList, getDictData, getScopeDepts, getScopeUsers } from '@/api/system'
 import { useUserStore } from '@/store/user'
 import { downloadFile } from '@/utils/download'
 import { getToken } from '@/utils/token'
@@ -361,9 +361,11 @@ export function useCustomerList() {
   const refreshAll = () => { loadData(); loadStats(); loadTabCounts() }
 
   // 【P4.3 2026-11-27】权限版本变化 → 客户列表/统计立即重拉；正在填表则跳过。
+  // 【FILTER-OPTIONS-DELTA-20261207】筛选项同时重取：范围变了，能选的人/部门要跟着变
   const onPermissionChanged = () => {
     if (typeof window !== 'undefined' && window['__aigicrmFormDirty'] === true) return
     refreshAll()
+    loadFilterData()
   }
   onMounted(() => {
     if (typeof window !== 'undefined') window.addEventListener('aigicrm:permission-changed', onPermissionChanged)
@@ -372,31 +374,28 @@ export function useCustomerList() {
     if (typeof window !== 'undefined') window.removeEventListener('aigicrm:permission-changed', onPermissionChanged)
   })
 
+  const countTreeNodes = (nodes) => (nodes || []).reduce((n, node) => n + 1 + countTreeNodes(node.children), 0)
+
+  // 统计页下钻的办事处名只解析一次：用户清掉筛选后，重取选项（权限变更）不得再把它加回去
+  let officeResolved = false
+
   const loadFilterData = async () => {
     try {
-      // 【布局级缓存】auth/info 由布局加载并缓存 30s，这里直接读 store，避免每页重复请求
-      await userStore.fetchUserInfo()
-      // 【PERM-SCOPE-DELTA-20261202】按权限码生效的客户范围(不再是角色级 dataScope); 最宽档取后端下发清单的首位
-      const ds = userStore.moduleScope('customer')
-      const isAll = !!userStore.widestTier && ds === userStore.widestTier
-      const mgd = userStore.managedOrgIds || []
-      canFilterByOrg.value = isAll || mgd.length > 0
-      if (canFilterByOrg.value) {
-        // 【D4 2026-10-04】改走统一 request 封装（api 层）：自动带 token、统一错误映射与 401 处理；
-        // 此前裸 fetch + 手拼 Authorization，请求失败时丢失拦截器的提示/登出能力
-        const orgRes = await getDeptTree()
-        filterOrgTree.value = orgRes?.data || []
-      }
-      // 组织管理员通道(托管组织非空)同样放开按人筛选——此前另判的 org_and_children 档必伴随托管组织, 已被 mgd 覆盖
-      if (isAll || mgd.length > 0) {
-        // 用简易用户接口（只需 customer:view，不需要 system:user:view——避免销售员等角色 403）
-        const userRes = await getSimpleUserList()
-        filterUserOptions.value = (userRes?.data || []).map(u => ({ id: u.id, realName: u.realName }))
-        canFilterByUsers.value = filterUserOptions.value.length > 1
-      }
+      // 【FILTER-OPTIONS-DELTA-20261207】筛选项按客户模块的数据范围给：后端与客户列表走同一次范围解析
+      //（/common/scope/*?module=customer），权限中心改了档位这里立即跟着变，前端不比档位。
+      // 此前只有"客户范围=全部"才取人（本该放行的托管组织通道读的 managedOrgIds 从未由 /auth/info 下发），
+      // 其余账号的负责人下拉一直是空的；部门树取的是全量组织接口，全公司范围的非管理员只有 1 个节点。
+      // 两个请求互不影响：一个失败只收起它对应的那组筛选项
+      const [orgRes, userRes] = await Promise.allSettled([getScopeDepts({ module: 'customer' }), getScopeUsers({ module: 'customer' })])
+      filterOrgTree.value = orgRes.status === 'fulfilled' ? (orgRes.value?.data || []) : []
+      filterUserOptions.value = userRes.status === 'fulfilled' ? (userRes.value?.data || []).map(u => ({ id: u.id, realName: u.realName })) : []
+      // 只有本人可选 / 只有一个部门可选时，筛谁都一样，不显示筛选项
+      canFilterByOrg.value = countTreeNodes(filterOrgTree.value) > 1
+      canFilterByUsers.value = filterUserOptions.value.length > 1
       // 【A3 2026-10-08】统计页办事处下钻带来的 office 名称参数：树加载后解析为该组织+全部子部门的
-      // orgIds 筛选（与高级筛选"所属组织"同一参数通道，UI 高级筛选弹窗里可见可清）。树不可用时静默放弃
-      if (pendingOfficeName && filterOrgTree.value.length) {
+      // orgIds 筛选（与高级筛选"所属组织"同一参数通道，UI 高级筛选弹窗里可见可清）。
+      // 树里找不到（该办事处不在本人范围内，或部门树这次没取到）就放弃，下次重取选项时再试
+      if (pendingOfficeName && !officeResolved && filterOrgTree.value.length) {
         const findByName = (nodes) => {
           for (const n of nodes || []) {
             if (n.deptName === pendingOfficeName) return n
@@ -411,6 +410,7 @@ export function useCustomerList() {
           const collect = (ns) => { for (const n of ns || []) { ids.push(n.id); collect(n.children) } }
           collect([node])
           advFilter.orgIds = ids
+          officeResolved = true
         }
       }
     } catch (e) {
@@ -724,7 +724,7 @@ export function useCustomerList() {
     listLoading, listError, tableRef, selectedRows, onSelectionChange,
     batchReleasable, batchArchivable, batchDeletable,
     handleBatchRelease, handleBatchArchive, handleBatchDelete,
-    loadData, loadStats, refreshAll,
+    loadData, loadStats, refreshAll, onPermissionChanged,
     loadFilterData, loadBizConfig, loadRegions, loadIndustryOptions,
     search, onTabChange, onDeptFilterChange, onQuickFilterChange, clearAdvFilter, viewDetail,
     onCurrentChange, onSizeChange,

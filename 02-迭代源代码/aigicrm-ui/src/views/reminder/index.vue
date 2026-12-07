@@ -333,12 +333,14 @@ onMounted(async () => {
   const catchUp = userStore.hasPermission('reminder:ensure') ? ensureExpiring().catch(() => {}) : Promise.resolve()
   catchUp.finally(loadData)
   try {
-    const res = await getScopeDepts()
+    // 【FILTER-OPTIONS-DELTA-20261207】部门与负责人选项按提醒模块的数据范围给（与提醒列表同一次范围解析），
+    // 权限中心配了提醒专属档位时跟着变；不带 module 只是基础数据范围
+    const res = await getScopeDepts({ module: 'reminder' })
     offices.value = res.data || []
   } catch (e) {}
   try {
     // 负责人筛选=范围感知人员(选范围外人只会得到空列表);2026-09-23 前误用选人接口(集团全量)
-    const res = await getScopeUsers()
+    const res = await getScopeUsers({ module: 'reminder' })
     owners.value = res.data || []
   } catch (e) {}
   nextTick(updateTableHeight)

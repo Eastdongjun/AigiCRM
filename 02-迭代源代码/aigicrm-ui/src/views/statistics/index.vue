@@ -405,7 +405,8 @@ const loadAll = async () => {
   try {
     try { const r = await getAnalysis({ year: filterYear.value, deptId: filterOffice.value, officeId: null }); analysis.value = r.data || {} } catch {}
     if (canScoreView.value) { try { const r = await getScoreRanking({ type: 'personal' }); scoreTop5.value = (r.data || []).slice(0, 5) } catch {} }
-    try { const r = await getScopeDepts(); officeList.value = r.data || [] } catch {}
+    // 【FILTER-OPTIONS-DELTA-20261207】统计按客户查看范围取数（统计自己的范围档已退役），部门树同样带 customer 模块
+    try { const r = await getScopeDepts({ module: 'customer' }); officeList.value = r.data || [] } catch {}
   } finally {
     pageLoading.value = false
   }

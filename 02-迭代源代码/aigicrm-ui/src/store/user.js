@@ -43,7 +43,6 @@ export const useUserStore = defineStore('user', {
     permEpoch: 0,
     orgAdmin: false,
     menus: [],
-    managedOrgIds: [],
     // 侧边栏角标
     badgeReminder: 0,
     badgeApproval: 0,
@@ -108,7 +107,6 @@ export const useUserStore = defineStore('user', {
       }
       this.orgAdmin = data.orgAdmin === true
       this.menus = data.menus
-      this.managedOrgIds = data.managedOrgIds || []
       this.applyGroupInfo(data.groupIds, data.currentGroupId, data.groupNames, data.currentGroupName)
       this._userLoadedAt = now
     },

@@ -166,8 +166,9 @@ describe('reminder/index.vue 组件冒烟', () => {
   it('获取部门和负责人下拉数据(负责人=范围感知接口)', async () => {
     mount(ReminderIndex, { global: { stubs } })
     await flushPromises()
-    expect(getScopeDepts).toHaveBeenCalled()
-    expect(getScopeUsers).toHaveBeenCalled()
+    // 【FILTER-OPTIONS-DELTA-20261207】两个下拉都带 reminder 模块 = 按提醒模块的数据范围, 与提醒列表同一次解析
+    expect(getScopeDepts).toHaveBeenCalledWith({ module: 'reminder' })
+    expect(getScopeUsers).toHaveBeenCalledWith({ module: 'reminder' })
   })
 
   it('点击行（openDetail）跳转到提醒详情页并带上提醒/客户/类型', async () => {

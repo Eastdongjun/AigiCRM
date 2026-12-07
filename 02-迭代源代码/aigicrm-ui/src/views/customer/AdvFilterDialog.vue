@@ -9,7 +9,7 @@
             <el-col :span="8"><el-form-item label="市"><el-input v-model="advFilter.city" placeholder="如：太原" clearable/></el-form-item></el-col>
             <el-col :span="8"><el-form-item label="状态"><el-select v-model="advFilter.status" clearable placeholder="全部" style="width:100%"><el-option label="正常" value="normal"/><el-option label="预警" value="warning"/><el-option label="超期" value="expired"/></el-select></el-form-item></el-col>
             <el-col :span="8"><el-form-item label="保护"><el-select v-model="advFilter.protect" clearable placeholder="全部" style="width:100%"><el-option label="保护中" value="active"/><el-option label="即将到期" value="expiring"/><el-option label="已到期" value="expired"/></el-select></el-form-item></el-col>
-            <el-col :span="8"><el-form-item label="负责人"><el-select v-model="advFilter.owner" clearable filterable placeholder="全部" style="width:100%"><el-option v-for="u in filterUserOptions" :key="u.id" :label="u.realName" :value="u.realName"/></el-select></el-form-item></el-col>
+            <el-col v-if="canFilterByUsers" :span="8"><el-form-item label="负责人"><el-select v-model="advFilter.owner" clearable filterable placeholder="全部" style="width:100%"><el-option v-for="u in filterUserOptions" :key="u.id" :label="u.realName" :value="u.realName"/></el-select></el-form-item></el-col>
           </el-row>
           <el-divider content-position="left">日期范围</el-divider>
           <el-row :gutter="16">
@@ -75,8 +75,9 @@ const {
   onDeptFilterChange, clearAdvFilter,
 } = injectCustomerList()
 
-// 【M3 2026-10-04】部门树与组织树同源（filterOrgTree 来自 /system/depts/tree，节点是后端 SysDept），
-// label 统一取 deptName：后端 SysDept 无 orgName 字段，此前组织树按 orgName 取 label 节点全部空白。
+// 【M3 2026-10-04】部门树与组织树同源，label 统一取 deptName：后端 SysDept 无 orgName 字段，此前组织树按 orgName 取 label 节点全部空白。
 // 两棵树 props 相同，合并为一个常量去重。
+// 【FILTER-OPTIONS-DELTA-20261207】filterOrgTree 改取 /common/scope/depts?module=customer（客户数据范围内的部门）；
+// 「负责人」与「人员」同一组选项（范围内的人），只有本人可选时两个下拉都不显示（canFilterByUsers）。
 const deptTreeProps = { label: 'deptName', children: 'children' }
 </script>

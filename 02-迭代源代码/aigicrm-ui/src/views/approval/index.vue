@@ -380,9 +380,10 @@ const query = reactive({ current: 1, size: 15, type: '', keyword: '', deptId: nu
 const deptTree = ref([])
 
 // 部门树（范围感知接口：当前用户可见部门树，含子部门；列表接口后端按 deptId 递归展开）
+// 【FILTER-OPTIONS-DELTA-20261207】带 approval 模块 = 按审批模块的数据范围，与审批列表同一次范围解析
 const loadDeptTree = async () => {
   try {
-    const res = await request.get('/common/scope/depts')
+    const res = await request.get('/common/scope/depts', { params: { module: 'approval' } })
     deptTree.value = res.data || []
   } catch (e) {}
 }
