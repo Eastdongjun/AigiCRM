@@ -99,17 +99,26 @@ public final class GroupScopeUtil {
      * 【修复 2026-10-08 需求对齐】收口为单一推导。原生 SQL/JdbcTemplate 无法走租户拦截器
      * （sys_user 非租户表），必须显式套本方法做集团边界。admin 调用方自行决定不过滤。
      * 静态方法 + 显式传 JdbcTemplate：避免给热路径 Service 增加构造器依赖。
+     *
+     * <p>【FILTER-OPTIONS-DELTA-20261207】"有岗位"按登录的判定收窄为"有能推出集团的<b>启用</b>岗位"：
+     * 登录只认启用岗位（SysPositionMapper.selectByUserId 带 p.status = 1），且岗位的组织为空、
+     * 记录不存在或不带集团时推不出集团，登录会回退本人组织。此前这里只看"有没有岗位绑定"，
+     * 这类人两个分支都落空——能登录却被算成集团外，从所有选人下拉里消失。
+     * 与登录规则的对账见 GroupScopeUtilUserIdsInGroupTest（同一份数据逐人比对）。</p>
      */
     public static List<Long> userIdsInGroup(org.springframework.jdbc.core.JdbcTemplate jdbc, Long groupId) {
         if (jdbc == null || groupId == null) return List.of();
         return jdbc.queryForList(
                 "SELECT up.user_id FROM sys_user_position up " +
-                "JOIN sys_position p ON p.id = up.position_id " +
+                "JOIN sys_position p ON p.id = up.position_id AND p.status = 1 " +
                 "JOIN sys_dept pd ON pd.id = p.org_id AND pd.group_id = ? " +
                 "UNION " +
                 "SELECT u.id FROM sys_user u " +
                 "JOIN sys_dept d ON d.id = u.org_id AND d.group_id = ? " +
-                "WHERE NOT EXISTS (SELECT 1 FROM sys_user_position up2 WHERE up2.user_id = u.id)",
+                "WHERE NOT EXISTS (SELECT 1 FROM sys_user_position up2 " +
+                "JOIN sys_position p2 ON p2.id = up2.position_id AND p2.status = 1 " +
+                "JOIN sys_dept d2 ON d2.id = p2.org_id AND d2.group_id IS NOT NULL " +
+                "WHERE up2.user_id = u.id)",
                 Long.class, groupId, groupId);
     }
 
