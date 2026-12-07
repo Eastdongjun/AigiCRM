@@ -44,7 +44,7 @@
 | 审批 | 提交(取号/定节点)→串行阶段或签会签→通过执行四类动作 | [approval.md](business/approval.md) |
 | 激励与分享 | 上传带佐证→分享制传阅→已读跟踪→三视图排行 | [incentive.md](business/incentive.md) |
 | 提醒 | 凌晨物化+admin 手动补→pending 跟进→processed→次日循环 | [reminder.md](business/reminder.md) |
-| 数据范围 | 五档范围×集团推导×模块细化;三类下拉分工 | [visibility.md](business/visibility.md) |
+| 数据范围 | 十一档范围×集团推导×模块细化;集团归属与登录同口径;三类下拉分工与筛选项范围 | [visibility.md](business/visibility.md) |
 | 认证会话 | 限流登录→JWT(jti 拉黑)→集团切换重签→找回密码三步 | [security-auth.md](business/security-auth.md) |
 | 文件中心 | ACL 授权→上传(配额差额计扣)→分享/下载 | [file-center.md](business/file-center.md) |
 | 积分 | 定义积分项→按期批量录入→公司级排行 | [score.md](business/score.md) |
@@ -84,6 +84,7 @@
 | 花名册文档 sql/migration/20260807/org-data-maintenance-checklist.md(20+ 真实姓名入仓,PUBLIC 仓库) | **git rm + git 历史清除(2026-12-01 用户拍板 D1,filter-repo)**;新文档一律不入业务仓 |
 | 硬编码全量清点(2026-12-01) | P0 三件随 r10 修(延期兜底 365/版本归档租户动态/转交门禁括号);双端漂移对齐(PC 录音 300s/MP 保护期 365 文案/MP demo 行业对表/trial 常量收敛);**契约上闸**:人员契约扩面(scripts/sql/迁移+P3 userId 规则)、新增配置兜底=裁决终值对账(check-config-fallback-parity+config-final-values.json) |
 | 佐证文件槽去留(无书面需求出处,绑定计分公式) | 待裁;建议补记为正式需求 |
+| 筛选框人员/组织选项(FILTER-OPTIONS-DELTA-20261207,2026-12-07) | **已实现,本地提交,待 push 与生产 GO(拟 r14)**,规则见 [business/visibility.md](business/visibility.md) §2、§3:①集团成员口径与登录逐人对齐——绑了岗位但岗位推不出集团的人此前被算成集团外、从所有选人下拉里消失,现已修复并有对账用例;②人员/部门筛选项按该模块的数据范围给,与该模块列表同一次解析,前端不比档位(此前客户高级筛选的负责人下拉只有"范围=全部"的账号才有选项);③部门树按数据范围给,不再按"是不是 admin 角色"收窄;④权限中心/按人配范围/组织管理员选人首屏取全;⑤转交审批人选项空白行修复。**另批待办**: 服务账号不进选人列表(需加标记字段)、小程序文件分享选人(操作菜单上限 6 项)与部门筛选带模块(需重打包)、角色编码字面量 3 处、任职口径三套合一、负责人筛选按姓名匹配(重名会混) |
 | 回填票路线维持 or 切"独立基准字段"(GPT 建议) | 建议维持(切换成本>收益) |
 | **合同/合约模块** | **已裁决(2026-10-08 用户):不需要,不做**——系统无合同实体/接口/页面,E2E 业务链=客户→跟进→开票→回款→激励→提醒,以此为准;需求侧如出现"合同"字样均不构成待建项 |
 | 两份英文 todolist 合并勾销 / PR24 csv 归档 / manifest 纳入新鲜度门禁 | 已提出方案,待令 |
