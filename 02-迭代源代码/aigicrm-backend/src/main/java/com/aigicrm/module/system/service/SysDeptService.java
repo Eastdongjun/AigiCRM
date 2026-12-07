@@ -7,6 +7,7 @@ import com.aigicrm.module.system.entity.SysDept;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
+import com.aigicrm.security.SecurityUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,7 @@ public class SysDeptService {
     private final SysUserMapper userMapper;
     private final com.aigicrm.security.PermissionCacheService permissionCacheService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
 
     /** 【2026-08-14 缓存自愈】全局权限版本递增：部门变更影响所有用户缓存的派生值，evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈 */
     private void bumpAllPermVersions() {
@@ -51,45 +53,59 @@ public class SysDeptService {
     // 迁移后无任何调用方,是带不安全语义的死代码——任何未来的"全量组织树"需求必须
     // 走管理员权限并显式过审,不得复活本方法。
 
-    /** 【需求】部门查询数据范围收窄(FEAT-20260804-DEPTS-DATASCOPE)
-     *  【方法】管理员返回全部;非管理员仅返回本人部门及其祖先链(按 parentId 上溯至根),
-     *          与销售员 self 数据范围一致,避免组织架构全量可见
-     *  【N-06 2026-09-19 集团边界加固】祖先链之外再按用户所属集团收窄:防御脏数据下
-     *          parent 链跨集团时把别集团部门带出(与 PR-01 家族 sys_user 口径一致,fail-closed:
-     *          无集团归属返回空)。
-     *  【参数】all 全量启用部门
-     *  【返回】过滤后的部门列表;dept_id 为空时返回空列表 */
+    /**
+     * 【需求】部门查询的数据范围（FILTER-OPTIONS-DELTA-20261207；取代 FEAT-20260804-DEPTS-DATASCOPE 的
+     *        "管理员全部、非管理员一律本人部门+祖先链"——按数据范围给，不按角色给）：
+     *        数据范围=全部（含管理员）→ 当前集团全部启用部门；
+     *        其他人 → 基础数据范围内的部门（范围内人员所在部门，OrgScopeResolver.resolveVisibleDeptIds，
+     *        与人员列表 SysUserService.applyVisibleDeptScope 同源）∪ 组织管理员托管组织子树 ∪ 本人部门链。
+     * 【N-06 2026-09-19 集团边界加固】先按当前集团收窄：管理员与"全部"同样收窄，不再跨集团返回全部；
+     *        防御脏数据下 parent 链跨集团时把别集团部门带出（与 PR-01 家族 sys_user 口径一致,fail-closed:
+     *        非管理员无集团归属返回空）。
+     * 【参数】all 全量启用部门（已按 sortOrder 排序）
+     * 【返回】过滤后的部门列表（保持入参顺序）；非管理员无部门归属时返回空列表 */
     private List<SysDept> scopeFilter(List<SysDept> all) {
-        // 单集团：admin 也按当前集团过滤(不再跨集团返回全部)。
-        if (SecurityUtils.isAdmin()) {
-            List<Long> groups = com.aigicrm.common.scope.GroupScopeUtil.visibleGroupIds();
-            if (groups == null || groups.isEmpty()) return all;
-            Set<Long> groupSet = new HashSet<>(groups);
-            return all.stream().filter(d -> d.getGroupId() != null && groupSet.contains(d.getGroupId()))
-                    .toList();
-        }
-        Long myDeptId = SecurityUtils.getCurrentDeptId();
-        if (myDeptId == null) {
-            return Collections.emptyList();
-        }
         List<Long> groupIds = com.aigicrm.common.scope.GroupScopeUtil.visibleGroupIds();
-        if (groupIds != null && !groupIds.isEmpty()) {
-            Set<Long> groups = new HashSet<>(groupIds);
-            all = all.stream().filter(d -> d.getGroupId() != null && groups.contains(d.getGroupId()))
-                    .toList();
-        } else {
-            // 无集团归属:fail-closed,不退回任何部门
-            return Collections.emptyList();
+        boolean admin = SecurityUtils.isAdmin();
+        if (groupIds == null || groupIds.isEmpty()) {
+            // 平台管理员无显式集团：跨集团全量（原语义）；普通用户无集团归属：fail-closed,不退回任何部门
+            return admin ? all : Collections.emptyList();
         }
-        Map<Long, SysDept> byId = all.stream()
+        Set<Long> groups = new HashSet<>(groupIds);
+        List<SysDept> inGroup = all.stream()
+                .filter(d -> d.getGroupId() != null && groups.contains(d.getGroupId()))
+                .toList();
+        if (admin) return inGroup;
+        SecurityUser current = SecurityUtils.getCurrentUser();
+        if (current == null || current.getDeptId() == null) {
+            return Collections.emptyList(); // 无部门归属：fail-closed（原语义不变）
+        }
+        java.util.Optional<List<Long>> scope = scopeResolver.resolveVisibleDeptIds(current);
+        if (scope.isEmpty()) return inGroup; // 数据范围=全部
+        Map<Long, SysDept> byId = inGroup.stream()
                 .collect(Collectors.toMap(SysDept::getId, d -> d, (a, b) -> a));
-        Set<Long> keep = new HashSet<>();
-        Long cur = myDeptId;
+        Set<Long> keep = new HashSet<>(scope.get());
+        addManagedOrgSubtrees(keep, byId, current);
+        Long cur = current.getDeptId();
         while (cur != null && byId.containsKey(cur)) {
             keep.add(cur);
             cur = byId.get(cur).getParentId();
         }
-        return all.stream().filter(d -> keep.contains(d.getId())).toList();
+        return inGroup.stream().filter(d -> keep.contains(d.getId())).toList();
+    }
+
+    /** 组织管理员的托管组织及其子树（"管人"范围，规则同 SysUserService.mergeManagedOrgs；只在集团内启用部门里找） */
+    private static void addManagedOrgSubtrees(Set<Long> keep, Map<Long, SysDept> byId, SecurityUser current) {
+        if (current.getManagedOrgIds() == null) return;
+        for (Long orgId : current.getManagedOrgIds()) {
+            if (orgId != null && byId.containsKey(orgId) && keep.add(orgId)) addChildren(orgId, keep, byId);
+        }
+    }
+
+    private static void addChildren(Long parentId, Set<Long> keep, Map<Long, SysDept> byId) {
+        for (SysDept d : byId.values()) {
+            if (parentId.equals(d.getParentId()) && keep.add(d.getId())) addChildren(d.getId(), keep, byId);
+        }
     }
 
     public void create(SysDept dept) {

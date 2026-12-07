@@ -33,7 +33,8 @@ class SysDeptWriteBoundaryTest {
     private final SysDeptMapper deptMapper = mock(SysDeptMapper.class);
     private final SysUserMapper userMapper = mock(SysUserMapper.class);
     private final SysDeptService svc = new SysDeptService(
-            deptMapper, userMapper, mock(PermissionCacheService.class), mock(JdbcTemplate.class));
+            deptMapper, userMapper, mock(PermissionCacheService.class), mock(JdbcTemplate.class),
+            mock(com.aigicrm.common.scope.OrgScopeResolver.class));
 
     @AfterEach
     void clear() {
