@@ -14,7 +14,22 @@ import com.aigicrm.security.SecurityUtils;
  */
 public final class FieldPermissionService {
 
+    private static final String LIT_CONTACT_VIEW = "contact:view";
+    private static final String LIT_FINANCE_VIEW = "finance:view";
+
     private FieldPermissionService() {
+    }
+
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出里能不能带「联系人」页签：与联系人接口同一个码
+     *  （页面缺码返回空列表，导出缺码不生成页签，两边口径一致）。 */
+    public static boolean canExportContacts() {
+        return SecurityUtils.hasAuthority(LIT_CONTACT_VIEW);
+    }
+
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出里能不能带财务类页签（开票记录 / 回款记录 / 阶段金额）：
+     *  与三个财务接口同一个码 finance:view。 */
+    public static boolean canExportFinance() {
+        return SecurityUtils.hasAuthority(LIT_FINANCE_VIEW);
     }
 
     /** 注册日(registerDate)是否可维护 */

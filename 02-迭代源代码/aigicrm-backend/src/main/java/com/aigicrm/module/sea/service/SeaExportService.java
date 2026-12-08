@@ -1,9 +1,11 @@
 package com.aigicrm.module.sea.service;
 
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
 import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.customer.service.CustomerDetailExportService;
+import com.aigicrm.module.customer.service.FieldPermissionService;
 import com.aigicrm.module.sea.dto.SeaPoolExportRow;
 import com.aigicrm.module.sea.entity.BizSeaPool;
 import com.aigicrm.module.system.entity.SysDept;
@@ -38,6 +40,8 @@ public class SeaExportService {
     private final com.aigicrm.module.system.service.SysDictService dictService;
     private final BizCustomerMapper customerMapper;
     private final SysDeptMapper deptMapper;
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
+    private final ExportAuditService exportAuditService;
 
     public void writeExport(OutputStream out, String industry, String enterReason, String keyword,
                             Long poolId, Long deptId, String status) {
@@ -78,8 +82,19 @@ public class SeaExportService {
 
         List<BizCustomer> detailCustomers = customerIds.isEmpty() ? List.of()
                 : customerIds.stream().map(customers::get).filter(Objects::nonNull).collect(Collectors.toList());
-        CustomerExportDetailRows detail = customerDetailExportService.buildRows(detailCustomers);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】明细页签按字段码裁剪(与客户导出同一口径): 有 contact:view
+        // 才带联系人, 有 finance:view 才带开票/回款/阶段金额; 缺码的明细不查库、不生成页签。
+        boolean includeContacts = FieldPermissionService.canExportContacts();
+        boolean includeFinance = FieldPermissionService.canExportFinance();
+        CustomerExportDetailRows detail = customerDetailExportService.buildRows(detailCustomers, includeContacts,
+                includeFinance);
         SeaExportWorkbook.write(out, rows, detail);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 导出是查询请求, LogAspect 不记, 文件写出成功后补一条
+        ExportAuditService.RowCounts counts = new ExportAuditService.RowCounts().add("公海列表", rows.size());
+        ExportAuditService.addDetailSheetCounts(counts, detail);
+        exportAuditService.recordExport(ExportAuditService.MODULE_CUSTOMER, "公海导出",
+                ExportAuditService.queryParameterNames(), counts,
+                ExportAuditService.trimmedNote(detail.excludedSheets()));
     }
 
     private String deptName(Long deptId) {

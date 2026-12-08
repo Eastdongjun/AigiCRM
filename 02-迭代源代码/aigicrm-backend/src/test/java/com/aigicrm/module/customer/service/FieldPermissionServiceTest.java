@@ -7,10 +7,12 @@ import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 
-/** 字段码行为：有码放行，无码 400 + FIELD_PERM_REQUIRED。 */
+/** 字段码行为：有码放行，无码 400 + FIELD_PERM_REQUIRED；导出里的明细页签跟各自的字段码。 */
 class FieldPermissionServiceTest {
 
     @Test
@@ -38,6 +40,34 @@ class FieldPermissionServiceTest {
             BusinessException ex = assertThrows(BusinessException.class, FieldPermissionService::requireInvoiceDate);
             assertEquals(400, ex.getCode());
             assertEquals("FIELD_PERM_REQUIRED", ex.getErrorCode());
+        }
+    }
+
+    // ===== 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出里的明细页签跟各自的字段码 =====
+
+    @Test
+    void exportSheetSwitches_followTheirOwnFieldCodes() {
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(() -> SecurityUtils.hasAuthority("contact:view")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("finance:view")).thenReturn(false);
+
+            assertTrue(FieldPermissionService.canExportContacts(), "有 contact:view 才带联系人页签");
+            assertFalse(FieldPermissionService.canExportFinance(), "没有 finance:view 不带财务类页签");
+        }
+    }
+
+    @Test
+    void exportSheetSwitches_withoutLogin_orWithoutCodes_areOff() {
+        // 没有登录态: 两个开关都是关(宁可少导, 不可多导)。先清上下文: 同一 JVM 里别的用例可能留下登录态
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        assertFalse(FieldPermissionService.canExportContacts());
+        assertFalse(FieldPermissionService.canExportFinance());
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            // 只有财务查看: 联系人开关不跟着亮(两个码各管各的)
+            sec.when(() -> SecurityUtils.hasAuthority("finance:view")).thenReturn(true);
+            assertFalse(FieldPermissionService.canExportContacts());
+            assertTrue(FieldPermissionService.canExportFinance());
         }
     }
 }

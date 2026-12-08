@@ -2,6 +2,7 @@ package com.aigicrm.module.score.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.common.scope.OrgScopeResolver;
 import com.aigicrm.module.score.entity.BizScoreEntry;
 import com.aigicrm.module.score.entity.BizScoreItem;
@@ -47,6 +48,8 @@ public class ScoreService {
     private final SysDeptMapper deptMapper;
     private final SysDictService dictService;
     private final OrgScopeResolver scopeResolver;
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
+    private final ExportAuditService exportAuditService;
 
     /** 【2026-09-19 接入权限矩阵】学分可见用户集合：矩阵 (score,view) 显式配置优先，未配置回退角色数据范围 */
     private List<Long> visibleUserIds() {
@@ -592,6 +595,10 @@ public class ScoreService {
                 .registerWriteHandler(new LongestMatchColumnWidthStyleStrategy())
                 .sheet(period)
                 .doWrite(rows);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 学分导出是查询请求, LogAspect 不记, 写出成功后补一条——
+        // 记数据行数与人员列数(导出了多少人的学分), 周期只记筛选项名、不记值
+        exportAuditService.recordExport(ExportAuditService.MODULE_SYSTEM, "学分导出", List.of("period"),
+                new ExportAuditService.RowCounts().add("数据行", items.size()).add("人员列", allUsers.size()));
     }
 
     // ====== 辅助 ======

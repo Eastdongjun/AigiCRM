@@ -21,6 +21,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -96,6 +100,8 @@ class PermissionBehaviorMatrixTest {
     @MockitoBean CustomerEventService customerEventService;
     // 【客户导出变更单 2026-12-01】/export 多 sheet 打包后 CustomerController 构造注入新增参数(瘦上下文 Mock 供给)
     @MockitoBean com.aigicrm.module.customer.service.CustomerDetailExportService customerDetailExportService;
+    // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕后 CustomerController / FabushiStatsController 构造注入新增参数
+    @MockitoBean com.aigicrm.common.engine.ExportAuditService exportAuditService;
     @MockitoBean com.aigicrm.security.PermissionHintService permissionHintService;
     // File 组
     @MockitoBean com.aigicrm.module.file.service.FileService fileService;
@@ -522,5 +528,139 @@ class PermissionBehaviorMatrixTest {
                         .with(as("fabushi:view")))
                 .andExpect(status().isOk());
         verify(fabushiPostService).markRead(org.mockito.ArgumentMatchers.eq(1L), any());
+    }
+
+    // ==================== 矩阵 K: 导出——明细页签按字段码裁剪 + 导出留痕（EXPORT-FIELD-SCOPE-DELTA-20261208） ====================
+    // 字段码在真实安全上下文里求值, 再把文件读回来看页签。有客户导出码但缺字段码的账号, 响应 200 且文件里没有对应的明细页签。
+    // 缺导出码的账号响应 403, 不触达装配, 也不留痕。被裁掉的明细不查库这一点, 由装配侧的单测来钉。
+
+    private static com.aigicrm.module.customer.dto.CustomerExportDetailRows exportDetail(boolean contacts,
+                                                                                         boolean finance) {
+        com.aigicrm.module.customer.dto.CustomerExportDetailRows d =
+                new com.aigicrm.module.customer.dto.CustomerExportDetailRows();
+        d.setIncludeContacts(contacts);
+        d.setIncludeFinance(finance);
+        return d;
+    }
+
+    /** 明细装配的替身按传入的开关回明细对象(模拟真实装配: 标记 = 开关); 主表为空。 */
+    private void stubCustomerExport() {
+        org.mockito.Mockito.when(customerDetailExportService.buildRows(any(),
+                        org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenAnswer(inv -> exportDetail(inv.getArgument(1), inv.getArgument(2)));
+        org.mockito.Mockito.when(customerService.exportList(any())).thenReturn(new java.util.ArrayList<>());
+    }
+
+    private static List<String> exportedSheetNames(org.springframework.test.web.servlet.MvcResult result) throws Exception {
+        byte[] workbook = result.getResponse().getContentAsByteArray();
+        try (com.alibaba.excel.ExcelReader reader = com.alibaba.excel.EasyExcelFactory
+                .read(new java.io.ByteArrayInputStream(workbook)).build()) {
+            return reader.excelExecutor().sheetList().stream()
+                    .map(com.alibaba.excel.read.metadata.ReadSheet::getSheetName).toList();
+        }
+    }
+
+    private static final String FINANCE_TRIMMED = "页签已按权限裁剪（不含：开票记录、回款记录、阶段金额）";
+    private static final String CONTACT_TRIMMED = "页签已按权限裁剪（不含：联系人）";
+
+    @Test
+    void customerExport_withoutFinanceView_200AndNoFinanceSheets() throws Exception {
+        stubCustomerExport();
+
+        org.springframework.test.web.servlet.MvcResult result = mockMvc
+                .perform(get("/api/customer/export").param("keyword", "甲").with(as("customer:export", "contact:view")))
+                .andExpect(status().isOk()).andReturn();
+
+        verify(customerDetailExportService).buildRows(any(), org.mockito.ArgumentMatchers.eq(true),
+                org.mockito.ArgumentMatchers.eq(false));
+        assertEquals(List.of("客户列表", "联系人"), exportedSheetNames(result), "缺 finance:view: 文件里不生成财务类页签");
+        verify(exportAuditService).recordExport(org.mockito.ArgumentMatchers.eq("客户"),
+                org.mockito.ArgumentMatchers.eq("客户导出"), org.mockito.ArgumentMatchers.eq(List.of("keyword")),
+                any(), org.mockito.ArgumentMatchers.eq(FINANCE_TRIMMED));
+    }
+
+    @Test
+    void customerExport_withoutContactView_200AndNoContactSheet() throws Exception {
+        stubCustomerExport();
+
+        org.springframework.test.web.servlet.MvcResult result = mockMvc
+                .perform(get("/api/customer/export").with(as("customer:export", "finance:view")))
+                .andExpect(status().isOk()).andReturn();
+
+        verify(customerDetailExportService).buildRows(any(), org.mockito.ArgumentMatchers.eq(false),
+                org.mockito.ArgumentMatchers.eq(true));
+        assertEquals(List.of("客户列表", "开票记录", "回款记录", "阶段金额"), exportedSheetNames(result),
+                "缺 contact:view: 文件里不生成联系人页签, 财务类页签序号顺排前移");
+        verify(exportAuditService).recordExport(org.mockito.ArgumentMatchers.eq("客户"),
+                org.mockito.ArgumentMatchers.eq("客户导出"),
+                org.mockito.ArgumentMatchers.argThat(java.util.Collection::isEmpty),
+                any(), org.mockito.ArgumentMatchers.eq(CONTACT_TRIMMED));
+    }
+
+    @Test
+    void customerExport_withAllCodes_keepsFiveSheetsAndLogsUntrimmed() throws Exception {
+        stubCustomerExport();
+
+        org.springframework.test.web.servlet.MvcResult result = mockMvc
+                .perform(get("/api/customer/export").with(as("customer:export", "contact:view", "finance:view")))
+                .andExpect(status().isOk()).andReturn();
+
+        assertEquals(List.of("客户列表", "联系人", "开票记录", "回款记录", "阶段金额"), exportedSheetNames(result),
+                "权限齐全: 与裁剪前逐页签一致");
+        verify(exportAuditService).recordExport(org.mockito.ArgumentMatchers.eq("客户"),
+                org.mockito.ArgumentMatchers.eq("客户导出"),
+                org.mockito.ArgumentMatchers.argThat(java.util.Collection::isEmpty),
+                any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void customerExport_withoutExportCode_403NotReachedNotLogged() throws Exception {
+        // 能看客户、两个字段码都有, 但没有导出码 → 403; 装配与留痕都不触达
+        mockMvc.perform(get("/api/customer/export").with(as("customer:view", "contact:view", "finance:view")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(customerDetailExportService, exportAuditService, customerService);
+    }
+
+    @Test
+    void fabushiStatsExport_withExportCode_200AndLogsRankingRows() throws Exception {
+        org.mockito.Mockito.when(fabushiDashboardService.dashboard("week")).thenReturn(java.util.Map.<String, Object>of(
+                "ranking", java.util.List.of(java.util.Map.of("userName", "甲"), java.util.Map.of("userName", "乙")),
+                "bookRanking", java.util.List.of(java.util.Map.of("title", "书")),
+                "categoryReads", java.util.List.of()));
+
+        mockMvc.perform(get("/api/fabushi/stats/export").with(as("fabushi:stats:export"))).andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<com.aigicrm.common.engine.ExportAuditService.RowCounts> counts =
+                org.mockito.ArgumentCaptor.forClass(com.aigicrm.common.engine.ExportAuditService.RowCounts.class);
+        verify(exportAuditService).recordExport(org.mockito.ArgumentMatchers.eq("系统"),
+                org.mockito.ArgumentMatchers.eq("法布施统计导出"), org.mockito.ArgumentMatchers.eq(List.of("period")),
+                counts.capture());
+        assertEquals(Map.of("成员榜", 2, "书目阅读榜", 1, "阅读类别分布", 0), counts.getValue().asMap());
+    }
+
+    @Test
+    void fabushiMonthlyExport_withExportCode_200AndLogsBlockRows() throws Exception {
+        org.mockito.Mockito.when(fabushiDashboardService.monthly("2026-11")).thenReturn(java.util.Map.<String, Object>of(
+                "month", "2026-11",
+                "deptProgress", java.util.List.of(java.util.Map.of("deptName", "甲部门")),
+                "ranking", java.util.List.of(java.util.Map.of("userName", "甲"), java.util.Map.of("userName", "乙")),
+                "bookRanking", java.util.List.of(),
+                "categoryReads", java.util.List.of(java.util.Map.of("categoryName", "类别"))));
+
+        mockMvc.perform(get("/api/fabushi/stats/monthly/export").param("month", "2026-11")
+                .with(as("fabushi:stats:export"))).andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<com.aigicrm.common.engine.ExportAuditService.RowCounts> counts =
+                org.mockito.ArgumentCaptor.forClass(com.aigicrm.common.engine.ExportAuditService.RowCounts.class);
+        verify(exportAuditService).recordExport(org.mockito.ArgumentMatchers.eq("系统"),
+                org.mockito.ArgumentMatchers.eq("法布施月报导出"), org.mockito.ArgumentMatchers.eq(List.of("month")),
+                counts.capture());
+        assertEquals(Map.of("部门进度", 1, "活跃榜", 2, "书目阅读榜", 0, "阅读类别分布", 1), counts.getValue().asMap());
+    }
+
+    @Test
+    void fabushiStatsExport_withoutExportCode_403NotLogged() throws Exception {
+        mockMvc.perform(get("/api/fabushi/stats/export").with(as("fabushi:stats:view"))).andExpect(status().isForbidden());
+        verifyNoInteractions(exportAuditService, fabushiDashboardService);
     }
 }

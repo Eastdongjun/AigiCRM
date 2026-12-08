@@ -1,6 +1,7 @@
 package com.aigicrm.module.fabushi.controller;
 
 import com.aigicrm.common.Result;
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.module.fabushi.service.FabushiStatsService;
 import com.aigicrm.module.fabushi.service.FabushiDashboardService;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +11,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /** 法布施统计端点(一期 2026-11-15)。团队统计=独立数据范围档 (fabushi, stats_view); 个人统计=入口码门。 */
@@ -31,10 +34,16 @@ public class FabushiStatsController {
     private static final String LIT_CATEGORYNAME = "categoryName";
     private static final String LIT_BOOKRANKING = "bookRanking";
     private static final String LIT_CATEGORYREADS = "categoryReads";
+    // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕用到榜单键与榜单中文名, 与上面同一处定义
+    private static final String LIT_RANKING = "ranking";
+    private static final String LIT_TITLE_BOOK_RANKING = "书目阅读榜";
+    private static final String LIT_TITLE_CATEGORY_READS = "阅读类别分布";
 
 
     private final FabushiStatsService statsService;
     private final FabushiDashboardService dashboardService;
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
+    private final ExportAuditService exportAuditService;
 
     /** 团队统计看板(管理层): 今日已读人数/覆盖率/内容量/木鱼量/评论量, 可见集收口 fail-closed。 */
     @GetMapping("/team")
@@ -66,26 +75,33 @@ public class FabushiStatsController {
         sb.append("新增内容,").append(d.get("periodPosts")).append("\n");
         sb.append("木鱼,").append(d.get("periodLikes")).append("\n");
         sb.append("评论,").append(d.get("periodComments")).append("\n\n成员榜\n成员,部门,已读天数,已读人次,发布,获木鱼\n");
-        for (Object o : (Iterable<?>) d.getOrDefault("ranking", java.util.List.of())) {
+        for (Object o : (Iterable<?>) d.getOrDefault(LIT_RANKING, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
             sb.append(r.get("userName")).append(',').append(r.get(LIT_DEPTNAME)).append(',')
               .append(r.get(LIT_READDAYS)).append(',').append(r.get(LIT_READCOUNT)).append(',')
               .append(r.get("postCount")).append(',').append(r.get("likesReceived")).append('\n');
         }
         // 【§三】书目阅读区块 + 类别阅读区块(与页面同源同值)
-        sb.append('\n').append("书目阅读榜\n书名,类别,已读人数,已读人次,最新阅读时间\n");
+        sb.append('\n').append(LIT_TITLE_BOOK_RANKING).append("\n书名,类别,已读人数,已读人次,最新阅读时间\n");
         for (Object o : (Iterable<?>) d.getOrDefault(LIT_BOOKRANKING, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
             sb.append(csv(r.get("title"))).append(',').append(csv(r.get(LIT_CATEGORYNAME))).append(',')
               .append(r.get(LIT_READUSERS)).append(',').append(r.get(LIT_READCOUNT)).append(',')
               .append(csv(r.get("latestReadAt"))).append('\n');
         }
-        sb.append('\n').append("阅读类别分布\n类别,已读人次\n");
+        sb.append('\n').append(LIT_TITLE_CATEGORY_READS).append("\n类别,已读人次\n");
         for (Object o : (Iterable<?>) d.getOrDefault(LIT_CATEGORYREADS, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
             sb.append(csv(r.get(LIT_CATEGORYNAME))).append(',').append(r.get(LIT_READCOUNT)).append('\n');
         }
         byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 导出是查询请求, LogAspect 不记, 文件生成成功后补一条
+        // (筛选项只记名字; 记各榜单行数)
+        exportAuditService.recordExport(ExportAuditService.MODULE_SYSTEM, "法布施统计导出", List.of("period"),
+                new ExportAuditService.RowCounts()
+                        .add("成员榜", rowCount(d, LIT_RANKING))
+                        .add(LIT_TITLE_BOOK_RANKING, rowCount(d, LIT_BOOKRANKING))
+                        .add(LIT_TITLE_CATEGORY_READS, rowCount(d, LIT_CATEGORYREADS)));
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=fabushi-stats.csv")
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8")).body(bytes);
     }
@@ -134,14 +150,14 @@ public class FabushiStatsController {
         }
         sb.append('\n').append(csv("活跃榜")).append('\n');
         sb.append("成员,部门,已读天数,已读人次,发布,获木鱼\n");
-        for (Object o : (Iterable<?>) d.getOrDefault("ranking", java.util.List.of())) {
+        for (Object o : (Iterable<?>) d.getOrDefault(LIT_RANKING, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
             sb.append(csv(r.get("userName"))).append(',').append(csv(r.get(LIT_DEPTNAME))).append(',')
               .append(r.get(LIT_READDAYS)).append(',').append(r.get(LIT_READCOUNT)).append(',')
               .append(r.get("postCount")).append(',').append(r.get("likesReceived")).append('\n');
         }
         // 【UI-STATS-REDESIGN-001 §三】月报同步扩: 书目阅读 + 类别阅读区块(monthly() 已扩两字段, 任意月口径)
-        sb.append('\n').append(csv("书目阅读榜")).append('\n');
+        sb.append('\n').append(csv(LIT_TITLE_BOOK_RANKING)).append('\n');
         sb.append("书名,类别,已读人数,已读人次,最新阅读时间\n");
         for (Object o : (Iterable<?>) d.getOrDefault(LIT_BOOKRANKING, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
@@ -149,7 +165,7 @@ public class FabushiStatsController {
               .append(r.get(LIT_READUSERS)).append(',').append(r.get(LIT_READCOUNT)).append(',')
               .append(csv(r.get("latestReadAt"))).append('\n');
         }
-        sb.append('\n').append(csv("阅读类别分布")).append('\n');
+        sb.append('\n').append(csv(LIT_TITLE_CATEGORY_READS)).append('\n');
         sb.append("类别,已读人次\n");
         for (Object o : (Iterable<?>) d.getOrDefault(LIT_CATEGORYREADS, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
@@ -157,9 +173,22 @@ public class FabushiStatsController {
         }
         String filename = "fabushi-monthly-" + d.get(LIT_MONTH) + ".csv";
         byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(同上): 记各部门进度、活跃榜、书目榜、类别分布的行数
+        exportAuditService.recordExport(ExportAuditService.MODULE_SYSTEM, "法布施月报导出", List.of(LIT_MONTH),
+                new ExportAuditService.RowCounts()
+                        .add("部门进度", rowCount(d, "deptProgress"))
+                        .add("活跃榜", rowCount(d, LIT_RANKING))
+                        .add(LIT_TITLE_BOOK_RANKING, rowCount(d, LIT_BOOKRANKING))
+                        .add(LIT_TITLE_CATEGORY_READS, rowCount(d, LIT_CATEGORYREADS)));
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=" + filename)
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8")).body(bytes);
+    }
+
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕用：看板里某个榜单的行数（看板没给该榜单时为 0）。 */
+    private static int rowCount(Map<String, Object> dashboard, String key) {
+        Object block = dashboard.get(key);
+        return block instanceof Collection<?> c ? c.size() : 0;
     }
 
     /** CSV 单元格转义: 含逗号/引号/换行时加引号包裹(内部引号翻倍)。 */

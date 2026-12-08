@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
+// 【EXPORT-FIELD-SCOPE-DELTA-20261208】/export 导出留痕后 CustomerController 构造多一个 ExportAuditService,
+// 下面每处构造的最后一个 mock 即它(本类测的是 release/财务掩码/幂等解析, 不走导出留痕)
 class CustomerControllerTest {
 
     @Test
@@ -25,7 +27,7 @@ class CustomerControllerTest {
         CustomerAccessService accessService = mock(CustomerAccessService.class);
         BizCustomer customer = customer(11L, 200L);
         when(customerService.getById(11L)).thenReturn(customer);
-        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(100L);
@@ -46,7 +48,7 @@ class CustomerControllerTest {
         customer.setOfficeId(7L);
         when(customerService.getById(11L)).thenReturn(customer);
         when(seaService.matchSeaConfig(7L)).thenReturn(null);
-        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(100L);
@@ -67,7 +69,7 @@ class CustomerControllerTest {
         customer.setOfficeId(7L);
         when(customerService.getById(11L)).thenReturn(customer);
         when(seaService.matchSeaConfig(7L)).thenReturn(1L);
-        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(100L);
@@ -86,7 +88,7 @@ class CustomerControllerTest {
         CustomerAccessService accessService = mock(CustomerAccessService.class);
         when(customerService.getInvoices(11L)).thenReturn(List.of());
         when(customerService.getInvoiceSummary(11L)).thenReturn(Map.of("totalCount", 4, "totalAmount", 120));
-        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+        CustomerController controller = new CustomerController(customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService, mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(() -> SecurityUtils.hasAuthority("finance:view")).thenReturn(false);
@@ -102,7 +104,7 @@ class CustomerControllerTest {
         CustomerService customerService = mock(CustomerService.class);
         CustomerController controller = new CustomerController(customerService, mock(SeaService.class),
                 mock(com.aigicrm.common.idempotency.IdempotencyService.class), mock(CustomerAccessService.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(() -> SecurityUtils.hasAuthority("contact:view")).thenReturn(false);
             controller.getContacts(11L);
@@ -116,7 +118,7 @@ class CustomerControllerTest {
         when(customerService.listGroupNames()).thenReturn(List.of("陕煤集团"));
         CustomerController controller = new CustomerController(customerService, mock(SeaService.class),
                 mock(com.aigicrm.common.idempotency.IdempotencyService.class), mock(CustomerAccessService.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         assertEquals(List.of("陕煤集团"), controller.groupNames().getData());
         verify(customerService).listGroupNames();
@@ -161,7 +163,7 @@ class CustomerControllerTest {
         CustomerAccessService accessService = mock(CustomerAccessService.class);
         CustomerController controller = new CustomerController(customerService, mock(SeaService.class),
                 mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService,
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         controller.saveStageAmount(11L, stageAmountRequest());
 
@@ -180,7 +182,7 @@ class CustomerControllerTest {
                 .when(accessService).assertCanManageFinance(11L);
         CustomerController controller = new CustomerController(customerService, mock(SeaService.class),
                 mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService,
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class), mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
 
         stageAmountRejected(controller, stageAmountRequest());
         verify(customerService, never())
@@ -211,7 +213,7 @@ class CustomerControllerTest {
                 mock(com.aigicrm.common.idempotency.IdempotencyService.class),
                 mock(com.aigicrm.common.engine.CustomerAccessService.class),
                 mock(com.aigicrm.module.customer.service.CustomerEventService.class),
-                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class), mock(com.aigicrm.common.engine.ExportAuditService.class));
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         controller.writeTemplateWorkbook(out);
 

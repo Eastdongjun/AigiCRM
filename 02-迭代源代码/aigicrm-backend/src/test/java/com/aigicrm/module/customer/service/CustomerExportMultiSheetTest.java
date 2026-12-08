@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -86,6 +87,14 @@ class CustomerExportMultiSheetTest {
         return c;
     }
 
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】两个标记都打开 = 权限齐全的账号(与裁剪前的五页签行为一致) */
+    private static CustomerExportDetailRows allSheets() {
+        CustomerExportDetailRows detail = new CustomerExportDetailRows();
+        detail.setIncludeContacts(true);
+        detail.setIncludeFinance(true);
+        return detail;
+    }
+
     // ===== R2: 列名统一 =====
 
     @Test
@@ -102,8 +111,7 @@ class CustomerExportMultiSheetTest {
     void workbook_writesFiveSheetsInDeclaredOrder() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         BizCustomer c = customer(1L, "KH001", "甲公司");
-        CustomerExportDetailRows detail = new CustomerExportDetailRows();
-        CustomerExportWorkbook.write(out, List.of(c), detail);
+        CustomerExportWorkbook.write(out, List.of(c), allSheets());
 
         try (ExcelReader reader = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray())).build()) {
             List<ReadSheet> sheets = reader.excelExecutor().sheetList();
@@ -119,7 +127,7 @@ class CustomerExportMultiSheetTest {
     @Test
     void workbook_emptyDetailSheetsStillHaveHeaders() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        CustomerExportWorkbook.write(out, new ArrayList<>(), new CustomerExportDetailRows());
+        CustomerExportWorkbook.write(out, new ArrayList<>(), allSheets());
         for (int i = 0; i < 5; i++) {
             List<?> rows = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray()))
                     .sheet(i).doReadSync();
@@ -222,7 +230,7 @@ class CustomerExportMultiSheetTest {
         u.setRealName("王录入");
         when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of(u));
 
-        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1, c2)));
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1, c2)), true, true);
 
         // 联系人按 customerId 升序(入参乱序), 编号/名称联自主表
         assertEquals(2, rows.getContacts().size());
@@ -271,7 +279,7 @@ class CustomerExportMultiSheetTest {
                 .thenReturn(java.util.Map.of("confirmed", "已确认"));
         when(userMapper.selectBatchIds(anyCollection())).thenReturn(List.of());
 
-        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), true, true);
 
         assertEquals("手工录入", rows.getInvoices().get(0).getSource(), "来源列经 ledger_source 字典出中文");
         assertEquals("已确认", rows.getInvoices().get(0).getStatus());
@@ -286,7 +294,7 @@ class CustomerExportMultiSheetTest {
         orphan.setId(1L);
         when(contactMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>(List.of(orphan)));
 
-        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), true, true);
         assertTrue(rows.getContacts().isEmpty(), "明细客户集合须为主表集合的严格子集");
     }
 
@@ -303,7 +311,7 @@ class CustomerExportMultiSheetTest {
         when(paymentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
         when(stageAmountMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
 
-        newService().buildRows(customers);
+        newService().buildRows(customers, true, true);
 
         // 1200 客户 → 每表 500/500/200 三批
         verify(contactMapper, times(3)).selectList(any(LambdaQueryWrapper.class));
@@ -329,7 +337,7 @@ class CustomerExportMultiSheetTest {
         events.start();
         svcLogger.addAppender(events);
         try {
-            CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)));
+            CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), true, true);
             assertEquals(CustomerDetailExportService.SHEET_ROW_CAP, rows.getInvoices().size(),
                     "开票明细须在 10 万行熔断截断(Q4)");
             assertTrue(events.list.stream().anyMatch(e -> e.getLevel() == Level.WARN
@@ -341,9 +349,67 @@ class CustomerExportMultiSheetTest {
 
     @Test
     void buildRows_noCustomers_skipsAllDetailQueries() {
-        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>());
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(), true, true);
         assertEquals(0, rows.getContacts().size());
         verifyNoInteractions(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper, userMapper);
         verify(contactMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    // ===== 【EXPORT-FIELD-SCOPE-DELTA-20261208】明细页签按字段码裁剪: 开关为假时该类明细不查库 =====
+
+    @Test
+    void buildRows_contactsOnly_skipsFinanceQueriesAndReportsFlags() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        BizContact contact = new BizContact();
+        contact.setCustomerId(1L);
+        contact.setId(11L);
+        when(contactMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>(List.of(contact)));
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), true, false);
+
+        assertTrue(rows.isIncludeContacts(), "联系人开关照传入值置位");
+        assertEquals(1, rows.getContacts().size());
+        assertFalse(rows.isIncludeFinance(), "财务开关为假(写出时不生成财务类页签)");
+        // 财务类三类明细一次都不查库, 也不取台账状态字典
+        verifyNoInteractions(invoiceMapper, paymentMapper, stageAmountMapper);
+        verify(dictService, never()).labelMapByCode(CustomerDetailExportService.DICT_FINANCE_STATUS);
+    }
+
+    @Test
+    void buildRows_financeOnly_skipsContactQueriesAndReportsFlags() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+        BizInvoice invoice = new BizInvoice();
+        invoice.setCustomerId(1L);
+        invoice.setId(31L);
+        when(invoiceMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>(List.of(invoice)));
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), false, true);
+
+        assertFalse(rows.isIncludeContacts(), "联系人开关为假(写出时不生成联系人页签)");
+        assertTrue(rows.isIncludeFinance());
+        assertEquals(1, rows.getInvoices().size());
+        assertEquals(0, rows.getContacts().size());
+        verifyNoInteractions(contactMapper);
+    }
+
+    @Test
+    void buildRows_neitherSwitch_queriesNoDetailAtAll() {
+        BizCustomer c1 = customer(1L, "KH001", "甲公司");
+
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(List.of(c1)), false, false);
+
+        assertFalse(rows.isIncludeContacts());
+        assertFalse(rows.isIncludeFinance());
+        assertTrue(rows.getContacts().isEmpty() && rows.getInvoices().isEmpty()
+                && rows.getPayments().isEmpty() && rows.getStageAmounts().isEmpty());
+        verifyNoInteractions(contactMapper, invoiceMapper, paymentMapper, stageAmountMapper, userMapper, dictService);
+    }
+
+    @Test
+    void buildRows_noCustomers_stillReportsSwitches() {
+        // 空结果也要把标记带回去: 工作簿据此决定写不写空表头的明细页签(与有数据时一致)
+        CustomerExportDetailRows rows = newService().buildRows(new ArrayList<>(), true, false);
+        assertTrue(rows.isIncludeContacts());
+        assertFalse(rows.isIncludeFinance());
     }
 }

@@ -2,6 +2,8 @@ package com.aigicrm.module.system.service;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.security.SecurityUtils;
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,12 +25,14 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
 import java.nio.file.*;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -101,8 +105,16 @@ CREATE TABLE IF NOT EXISTS biz_recycle_export (id BIGINT AUTO_INCREMENT PRIMARY 
             return new ArrayList<>();
         }
 
+        /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志)的采集槽: 每条「动作|台账编号|详情」 */
         @Bean
-        RecycleExportService recycleExportService(JdbcTemplate jdbc, List<String> sink) {
+        List<String> exportLogSink() {
+            return new ArrayList<>();
+        }
+
+        @Bean
+        RecycleExportService recycleExportService(JdbcTemplate jdbc,
+                                                 @org.springframework.beans.factory.annotation.Qualifier("auditSink") List<String> sink,
+                                                 @org.springframework.beans.factory.annotation.Qualifier("exportLogSink") List<String> exportLogSink) {
             // SecurityAuditService 为具体类: mock + doAnswer 采集 permissionChange(String,String)
             com.aigicrm.security.SecurityAuditService audit =
                     org.mockito.Mockito.mock(com.aigicrm.security.SecurityAuditService.class);
@@ -111,13 +123,28 @@ CREATE TABLE IF NOT EXISTS biz_recycle_export (id BIGINT AUTO_INCREMENT PRIMARY 
                 return null;
             }).when(audit).permissionChange(org.mockito.ArgumentMatchers.anyString(),
                     org.mockito.ArgumentMatchers.anyString());
-            return new RecycleExportService(jdbc, audit);
+            // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕走 SysLogService(具体类): 同样 mock + doAnswer 采集
+            SysLogService sysLogService = org.mockito.Mockito.mock(SysLogService.class);
+            // log(模块, 动作, 目标类型, 目标编号, 详情, 请求): 采集「动作|目标编号|详情」
+            org.mockito.Mockito.doAnswer(inv -> {
+                exportLogSink.add(inv.getArgument(1) + "|" + inv.getArgument(3) + "|" + inv.getArgument(4));
+                return null;
+            }).when(sysLogService).log(org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.any());
+            return new RecycleExportService(jdbc, audit,
+                    new com.aigicrm.common.engine.ExportAuditService(sysLogService));
         }
     }
 
     @Autowired RecycleExportService svc;
     @Autowired JdbcTemplate jdbc;
+    // 两个采集槽同为 List<String>, 按名字注入
+    @org.springframework.beans.factory.annotation.Qualifier("auditSink")
     @Autowired List<String> auditSink;
+    @org.springframework.beans.factory.annotation.Qualifier("exportLogSink")
+    @Autowired List<String> exportLogSink;
     @TempDir Path tmpDir;
 
     static final List<String> ALL = List.of("customer", "user", "file", "task", "incentive", "reminder");
@@ -146,6 +173,19 @@ CREATE TABLE IF NOT EXISTS biz_recycle_export (id BIGINT AUTO_INCREMENT PRIMARY 
         jdbc.update("INSERT INTO biz_incentive_record (id, user_id, customer_id, category_id, deleted, deleted_at) VALUES (41,7,1,1,1,NOW())");
         jdbc.update("INSERT INTO biz_reminder (id, customer_id, owner_id, reminder_type, deleted, deleted_at) VALUES (51,1,7,'invoice_overdue',1,NOW())");
         auditSink.clear();
+        exportLogSink.clear();
+    }
+
+    /**
+     * 等异步生成线程把手头的导出做完再进入下一条用例。生成线程不等用例结束: 用例不等它, 它就会往已经换掉的
+     * 临时目录里写文件(与 JUnit 清理临时目录抢时间, 偶发删不掉目录而整条用例报错), 下一条用例清库后它还会报
+     * 「生成失败」。大多数用例自己等到 ready; 这里兜底, 覆盖没等的(如只验证参数绑定的 t12)和以后新写的。
+     */
+    @AfterEach
+    void awaitExportWorkerIdle() {
+        Awaitility.await().atMost(Duration.ofSeconds(10)).pollDelay(Duration.ZERO)
+                .until(() -> jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM biz_recycle_export WHERE status IN ('pending','running')", Integer.class), is(0));
     }
 
 
@@ -423,5 +463,63 @@ CREATE TABLE IF NOT EXISTS biz_recycle_export (id BIGINT AUTO_INCREMENT PRIMARY 
         String both = csvOf(createAsAdmin(List.of("customer"),
                 Map.of("deletedFrom", daysAgo(20), "deletedTo", daysAgo(5))), "data/customers.csv");
         assertTrue(both.contains("十天前删除") && !both.contains("已删客户"), "区间: 两头都生效");
+    }
+
+    // ==================== 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 操作日志里一行「导出」 ====================
+    // 此前只有安全审计(记导出编号与类型)与操作日志里一条详情为空的通用「创建」行, 查不到导了多少行。
+    // 采集槽每条 = 动作|台账编号|详情。
+
+    @Test
+    void t15_exportAudit_oneRowPerAcceptedCreate_withTypeRowsAndLedgerId() throws Exception {
+        Long id = createAsAdmin(ALL);
+        awaitReady(id);
+
+        assertEquals(1, exportLogSink.size(), "一次导出创建 = 操作日志里一行");
+        String row = exportLogSink.get(0);
+        assertTrue(row.startsWith("导出|" + id + "|回收站导出；"), "动作固定「导出」, 目标=导出台账编号, 详情以导出类型开头: " + row);
+        assertTrue(row.contains("；筛选项：无；行数：客户 1、人员 1、文件 1、任务 1、激励 1、提醒 1"),
+                "各类型行数(与种子一致, 只数已删除的行): " + row);
+    }
+
+    @Test
+    void t16_exportAudit_filterKeysOnly_sortedNeverValues() throws Exception {
+        // 区间 = 20 天前 ~ 明天: 种子里刚删除的客户与任务都在区间内
+        String from = daysAgo(20);
+        String to = LocalDateTime.now().plusDays(1).format(FILTER_TIME);
+        Map<String, Object> filter = new LinkedHashMap<>();
+        filter.put("deletedTo", to);
+        filter.put("deletedFrom", from);
+        awaitReady(createAsAdmin(List.of("customer", "task"), filter));
+
+        String row = exportLogSink.get(0);
+        assertTrue(row.contains("；筛选项：deletedFrom、deletedTo；行数：客户 1、任务 1"),
+                "筛选项按字典序、只记名字: " + row);
+        assertFalse(row.contains(from) || row.contains(to), "筛选值不得进日志: " + row);
+    }
+
+    @Test
+    void t17_exportAudit_notWrittenWhenCreateIsRejected() {
+        // 非管理员
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(9L);
+            assertThrows(BusinessException.class, () -> svc.create(ALL, null));
+        }
+        // 非法类型
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(null);
+            assertThrows(BusinessException.class, () -> svc.create(List.of("customer", "boss"), null));
+        }
+        // 超过单类型上限(10 万零 1 条十天前删除的 + 种子里 1 条)
+        jdbc.update("INSERT INTO biz_customer (id, customer_name, owner_id, deleted, deleted_at, deleted_by, deleted_reason) "
+                + "SELECT ROW_NUMBER() OVER () + 2, '批量旧数据', 7, 1, TIMESTAMPADD(DAY, -10, NOW()), 1, '批量' FROM SYSTEM_RANGE(1, 100001)");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            assertThrows(BusinessException.class, () -> svc.create(List.of("customer"), null));
+        }
+        assertTrue(exportLogSink.isEmpty(), "被拒绝的导出创建不留痕");
     }
 }

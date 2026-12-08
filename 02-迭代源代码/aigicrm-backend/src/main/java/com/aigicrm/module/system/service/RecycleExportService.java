@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.service;
 
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.security.SecurityAuditService;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -72,6 +73,8 @@ public class RecycleExportService {
 
     private final JdbcTemplate jdbc;
     private final com.aigicrm.security.SecurityAuditService securityAudit;
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
+    private final ExportAuditService exportAuditService;
 
     /** 【QC 方案 #5】本地/dev/测试服用本地路径兜底；生产 NAS 挂 /app/exports。 */
     @Value("${file.export-dir:${EXPORT_DIR:./exports}}")
@@ -99,8 +102,10 @@ public class RecycleExportService {
             if (!TYPES.contains(t)) throw new BusinessException("非法导出类型: " + t);
         }
         // 拍板 #1 上限前置校验（行数；文件量在生成中累计并熔断）
+        Map<String, Long> rowsByType = new LinkedHashMap<>();
         for (String t : types) {
             long n = countDeleted(t, filter);
+            rowsByType.put(t, n);
             if (n > MAX_ROWS_PER_TYPE) {
                 throw new BusinessException("类型 " + t + " 已删除行数 " + n + " 超过单类型上限 10 万，请缩小过滤范围");
             }
@@ -125,6 +130,15 @@ public class RecycleExportService {
                 tenantId(), exportNo, uid, typesJson, filterJson);
         Long id = jdbc.queryForObject("SELECT id FROM biz_recycle_export WHERE export_no=? AND tenant_id=?", Long.class, exportNo, tenantId());
         audit("recycle_export_create", "exportNo=" + exportNo + " types=" + typesJson + " by=" + uid);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】操作日志补一条「导出」: 上面的安全审计与本条并存, 这里记的是
+        // 各类型的行数(与随后打包所用的同一条查询), 筛选项只记名字。被拒绝的创建(非管理员、非法类型、超上限)
+        // 走不到这一行, 不记。下载与删除沿用原有的安全审计, 不在这里重复记。
+        ExportAuditService.RowCounts counts = new ExportAuditService.RowCounts();
+        rowsByType.forEach((t, n) -> counts.add(typeLabel(t), n.intValue()));
+        // 筛选项排序要落到可变列表上: List.of() 是不可变列表, JDK 21 对它排序会直接抛异常
+        List<String> filterKeys = new ArrayList<>(filter == null ? List.of() : filter.keySet());
+        Collections.sort(filterKeys);
+        exportAuditService.recordExport(ExportAuditService.MODULE_SYSTEM, "回收站导出", id, filterKeys, counts, null);
         // worker 线程无 SecurityContext: 主线程先捕获 tenantId 再传入
         Long tenant = tenantId();
         worker.submit(() -> runSafely(id, exportNo, new ArrayList<>(types), filter == null ? Map.of() : filter, tenant));
@@ -371,6 +385,19 @@ public class RecycleExportService {
             case LIT_INCENTIVE -> "incentives.csv";
             case LIT_REMINDER -> "reminders.csv";
             default -> throw new BusinessException("非法类型");
+        };
+    }
+
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出类型在操作日志里的中文名（与回收站页面上的叫法一致）。 */
+    private static String typeLabel(String t) {
+        return switch (t) {
+            case LIT_CUSTOMER -> "客户";
+            case "user" -> "人员";
+            case "file" -> "文件";
+            case "task" -> "任务";
+            case LIT_INCENTIVE -> "激励";
+            case LIT_REMINDER -> "提醒";
+            default -> t;
         };
     }
 

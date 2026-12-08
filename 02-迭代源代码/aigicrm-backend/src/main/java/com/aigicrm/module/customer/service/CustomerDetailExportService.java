@@ -64,9 +64,15 @@ public class CustomerDetailExportService {
     public static final String DICT_FINANCE_STATUS = "finance_status";
     public static final String DICT_LEDGER_SOURCE = "ledger_source";
 
-    /** 装配工作簿 sheet2–5 的明细行。入参=主表导出行（已过数据范围），明细客户集合与之严格一致。 */
-    public CustomerExportDetailRows buildRows(List<BizCustomer> customers) {
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】装配工作簿的明细行。入参=主表导出行（已过数据范围），明细客户集合与之严格一致。
+     *  <p>两个开关由调用方按字段码显式传入（{@link FieldPermissionService#canExportContacts} /
+     *  {@link FieldPermissionService#canExportFinance}）：为假时该类明细不查库，结果里的标记也为假，
+     *  写出时不生成页签。旧的无开关签名已删除，靠编译器保证没有调用方漏传。</p> */
+    public CustomerExportDetailRows buildRows(List<BizCustomer> customers, boolean includeContacts,
+                                              boolean includeFinance) {
         CustomerExportDetailRows out = new CustomerExportDetailRows();
+        out.setIncludeContacts(includeContacts);
+        out.setIncludeFinance(includeFinance);
         if (customers == null || customers.isEmpty()) {
             return out;
         }
@@ -82,24 +88,27 @@ public class CustomerDetailExportService {
         List<Long> ids = new ArrayList<>(byId.keySet());
         ids.sort(Long::compareTo);
 
-        List<BizContact> contacts = fetchCapped(ids, "联系人",
-                chunk -> contactMapper.selectList(new LambdaQueryWrapper<BizContact>()
-                        .in(BizContact::getCustomerId, chunk)));
-        List<BizInvoice> invoices = fetchCapped(ids, "开票记录",
-                chunk -> invoiceMapper.selectList(new LambdaQueryWrapper<BizInvoice>()
-                        .in(BizInvoice::getCustomerId, chunk)));
-        List<BizPayment> payments = fetchCapped(ids, "回款记录",
-                chunk -> paymentMapper.selectList(new LambdaQueryWrapper<BizPayment>()
-                        .in(BizPayment::getCustomerId, chunk)));
-        List<BizCustomerStageAmount> stageAmounts = fetchCapped(ids, "阶段金额",
-                chunk -> stageAmountMapper.selectList(new LambdaQueryWrapper<BizCustomerStageAmount>()
-                        .in(BizCustomerStageAmount::getCustomerId, chunk)));
-
-        Map<String, String> financeLabels = dictService.labelMapByCode(DICT_FINANCE_STATUS);
-        out.getContacts().addAll(toContactRows(contacts, byId));
-        out.getInvoices().addAll(toInvoiceRows(invoices, byId, financeLabels));
-        out.getPayments().addAll(toPaymentRows(payments, byId, financeLabels));
-        out.getStageAmounts().addAll(toStageRows(stageAmounts, byId));
+        if (includeContacts) {
+            List<BizContact> contacts = fetchCapped(ids, "联系人",
+                    chunk -> contactMapper.selectList(new LambdaQueryWrapper<BizContact>()
+                            .in(BizContact::getCustomerId, chunk)));
+            out.getContacts().addAll(toContactRows(contacts, byId));
+        }
+        if (includeFinance) {
+            List<BizInvoice> invoices = fetchCapped(ids, "开票记录",
+                    chunk -> invoiceMapper.selectList(new LambdaQueryWrapper<BizInvoice>()
+                            .in(BizInvoice::getCustomerId, chunk)));
+            List<BizPayment> payments = fetchCapped(ids, "回款记录",
+                    chunk -> paymentMapper.selectList(new LambdaQueryWrapper<BizPayment>()
+                            .in(BizPayment::getCustomerId, chunk)));
+            List<BizCustomerStageAmount> stageAmounts = fetchCapped(ids, "阶段金额",
+                    chunk -> stageAmountMapper.selectList(new LambdaQueryWrapper<BizCustomerStageAmount>()
+                            .in(BizCustomerStageAmount::getCustomerId, chunk)));
+            Map<String, String> financeLabels = dictService.labelMapByCode(DICT_FINANCE_STATUS);
+            out.getInvoices().addAll(toInvoiceRows(invoices, byId, financeLabels));
+            out.getPayments().addAll(toPaymentRows(payments, byId, financeLabels));
+            out.getStageAmounts().addAll(toStageRows(stageAmounts, byId));
+        }
         return out;
     }
 

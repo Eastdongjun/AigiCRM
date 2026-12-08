@@ -1,5 +1,6 @@
 package com.aigicrm.module.sea.service;
 
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.module.customer.dto.CustomerContactExportRow;
 import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
 import com.aigicrm.module.customer.entity.BizCustomer;
@@ -10,10 +11,13 @@ import com.aigicrm.module.sea.entity.BizSeaPool;
 import com.aigicrm.module.system.entity.SysDept;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.service.SysDictService;
+import com.aigicrm.security.SecurityUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
@@ -26,8 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 【SEA-EXPORT-DELTA-20261201】公海导出装配钉：行映射(入池天数/池状态字典/缺码透出/办事处大区联查)
@@ -52,10 +60,23 @@ class SeaExportServiceTest {
 
     private SeaExportService newService(SeaService seaService, SysDictService dictService,
                                         BizCustomerMapper customerMapper, SysDeptMapper deptMapper) {
+        return new SeaExportService(seaService, allSheetsDetailService(), dictService, customerMapper, deptMapper,
+                mock(ExportAuditService.class));
+    }
+
+    /** 明细装配的替身: 不管开关是什么, 都回「两个标记都打开」的明细(前几条用例只看公海主表与页签镜像)。 */
+    private static CustomerDetailExportService allSheetsDetailService() {
         CustomerDetailExportService detailService = mock(CustomerDetailExportService.class);
-        when(detailService.buildRows(any())).thenReturn(new CustomerExportDetailRows());
-        return new SeaExportService(seaService, detailService,
-                dictService, customerMapper, deptMapper);
+        when(detailService.buildRows(any(), anyBoolean(), anyBoolean())).thenReturn(detail(true, true));
+        return detailService;
+    }
+
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】明细对象: 两个标记按参数置位, 明细行留空。 */
+    private static CustomerExportDetailRows detail(boolean contacts, boolean finance) {
+        CustomerExportDetailRows d = new CustomerExportDetailRows();
+        d.setIncludeContacts(contacts);
+        d.setIncludeFinance(finance);
+        return d;
     }
 
     @Test
@@ -164,7 +185,7 @@ class SeaExportServiceTest {
     void rows_customerDetailWiredThroughDetailService() {
         // 明细页签数据来自 CustomerDetailExportService.buildRows(同一装配/熔断口径)
         CustomerDetailExportService detailService = mock(CustomerDetailExportService.class);
-        when(detailService.buildRows(any())).thenReturn(new CustomerExportDetailRows());
+        when(detailService.buildRows(any(), anyBoolean(), anyBoolean())).thenReturn(detail(true, true));
         BizCustomer c1 = new BizCustomer();
         c1.setId(100L);
         BizSeaPool available = pool(1L, 100L, "available", "离职交接", 1);
@@ -176,12 +197,94 @@ class SeaExportServiceTest {
         SysDictService dictService = mock(SysDictService.class);
         when(dictService.labelMapByCode(SeaExportService.DICT_SEA_POOL_STATUS)).thenReturn(Map.of());
         SeaExportService svc = new SeaExportService(seaService, detailService, dictService,
-                customerMapper, mock(SysDeptMapper.class));
+                customerMapper, mock(SysDeptMapper.class), mock(ExportAuditService.class));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        svc.writeExport(out, null, null, null, null, null, null);
-        org.mockito.Mockito.verify(detailService).buildRows(any());
+        // 测试线程没有登录态: 两个字段码都没有 → 两个开关都是假, 原样透传给装配
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            svc.writeExport(out, null, null, null, null, null, null);
+        }
+        org.mockito.Mockito.verify(detailService).buildRows(any(), eq(false), eq(false));
         try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(out.toByteArray()))) {
-            assertNotNull(wb.getSheetAt(2).getRow(0), "开票记录页签列头仍写出");
+            assertNotNull(wb.getSheetAt(2).getRow(0), "替身回的是全量明细: 开票记录页签列头照常写出(写出只认标记)");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ===== 【EXPORT-FIELD-SCOPE-DELTA-20261208】开关按字段码透传 + 明细页签随标记 + 导出留痕 =====
+
+    private SeaExportService serviceWithAnsweringDetail(SeaService seaService, BizCustomerMapper customerMapper,
+                                                        CustomerDetailExportService detailService,
+                                                        ExportAuditService exportAudit) {
+        // 替身按传入的开关回明细对象(模拟真实装配: 标记=开关, 明细行留空)
+        when(detailService.buildRows(any(), anyBoolean(), anyBoolean()))
+                .thenAnswer(inv -> detail(inv.getArgument(1), inv.getArgument(2)));
+        SysDictService dictService = mock(SysDictService.class);
+        when(dictService.labelMapByCode(SeaExportService.DICT_SEA_POOL_STATUS)).thenReturn(Map.of());
+        return new SeaExportService(seaService, detailService, dictService, customerMapper,
+                mock(SysDeptMapper.class), exportAudit);
+    }
+
+    @Test
+    void exportSwitches_followFieldCodes_andAuditRecordsTrimmedSheets() {
+        BizSeaPool available = pool(1L, 100L, "available", "保护期满", 3);
+        SeaService seaService = mock(SeaService.class);
+        when(seaService.exportList(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new ArrayList<>(List.of(available)));
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        CustomerDetailExportService detailService = mock(CustomerDetailExportService.class);
+        ExportAuditService exportAudit = mock(ExportAuditService.class);
+        SeaExportService svc = serviceWithAnsweringDetail(seaService, customerMapper, detailService, exportAudit);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        // 只有 contact:view、没有 finance:view
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(() -> SecurityUtils.hasAuthority("contact:view")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("finance:view")).thenReturn(false);
+            svc.writeExport(out, null, null, null, null, null, null);
+
+            verify(detailService).buildRows(any(), eq(true), eq(false));
+        }
+        List<String> sheets;
+        try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            sheets = new ArrayList<>();
+            for (int i = 0; i < wb.getNumberOfSheets(); i++) {
+                sheets.add(wb.getSheetName(i));
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        assertEquals(List.of("公海列表", "联系人"), sheets, "缺 finance:view: 文件里不生成财务类页签");
+        ArgumentCaptor<ExportAuditService.RowCounts> counts = ArgumentCaptor.forClass(ExportAuditService.RowCounts.class);
+        verify(exportAudit).recordExport(eq(ExportAuditService.MODULE_CUSTOMER), eq("公海导出"), any(), counts.capture(),
+                eq("页签已按权限裁剪（不含：开票记录、回款记录、阶段金额）"));
+        assertEquals(Map.of("公海列表", 1, "联系人", 0), counts.getValue().asMap(),
+                "行数只列实际写出的页签(联系人页签没有数据行记 0; 被裁的财务类页签不列)");
+    }
+
+    @Test
+    void exportAudit_fullCodes_noTrimNote() {
+        BizSeaPool available = pool(1L, 100L, "available", "保护期满", 3);
+        SeaService seaService = mock(SeaService.class);
+        when(seaService.exportList(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new ArrayList<>(List.of(available)));
+        CustomerDetailExportService detailService = mock(CustomerDetailExportService.class);
+        ExportAuditService exportAudit = mock(ExportAuditService.class);
+        SeaExportService svc = serviceWithAnsweringDetail(seaService, mock(BizCustomerMapper.class), detailService,
+                exportAudit);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(() -> SecurityUtils.hasAuthority("contact:view")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("finance:view")).thenReturn(true);
+            svc.writeExport(out, null, null, null, null, null, null);
+        }
+
+        verify(detailService).buildRows(any(), eq(true), eq(true));
+        verify(exportAudit).recordExport(eq(ExportAuditService.MODULE_CUSTOMER), eq("公海导出"), eq(List.of()), any(),
+                org.mockito.ArgumentMatchers.isNull());
+        try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            assertEquals(5, wb.getNumberOfSheets(), "权限齐全: 公海列表 + 四个明细页签");
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

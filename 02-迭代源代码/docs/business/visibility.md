@@ -1,6 +1,6 @@
 # 数据范围与集团归属
 
-> 来源锚点:`OrgScopeResolver`、`DataScopeType`、`ModuleScopeModels`、`GroupScopeUtil`、`ScopeService`、`SysDeptService`、`MybatisPlusConfig`(租户拦截器)。核实日期 2026-09-24;**2026-12-06 按十一档与收口口径更新**(PERM-SCOPE-DELTA-20261206);**2026-12-07 按集团成员口径与筛选项范围更新**(FILTER-OPTIONS-DELTA-20261207)。
+> 来源锚点:`OrgScopeResolver`、`DataScopeType`、`ModuleScopeModels`、`GroupScopeUtil`、`ScopeService`、`SysDeptService`、`MybatisPlusConfig`(租户拦截器)。核实日期 2026-09-24;**2026-12-06 按十一档与收口口径更新**(PERM-SCOPE-DELTA-20261206);**2026-12-07 按集团成员口径与筛选项范围更新**(FILTER-OPTIONS-DELTA-20261207);**2026-12-08 补导出的字段级规则与导出留痕**(EXPORT-FIELD-SCOPE-DELTA-20261208,§4.1)。
 
 ## 1. 数据范围十一档(`DataScopeType.activeTiers`, 2026-12-06 核对)
 
@@ -73,6 +73,39 @@
 | 统计-四项服务客户排行 | 分享制(09-24 对齐) |
 | 统计-客情/六项指标 | 客户可见范围(G2 安全收口,矩阵回归钉住;与激励口径**有意不同**) |
 | sys_log/score | 集团内(WithinGroup) |
+| 导出文件(客户 / 公海) | 主表行 = 各自的导出码 + 「客户查看」的档位(不给导出码单独配范围);明细页签 = 字段码(§4.1) |
+
+## 4.1 导出的字段级规则与导出留痕(2026-12-08,EXPORT-FIELD-SCOPE-DELTA-20261208)
+
+来源锚点:`CustomerController.export`、`SeaExportService.writeExport`、`CustomerDetailExportService.buildRows`、`CustomerExportWorkbook.writeDetailSheets`、`FieldPermissionService.canExportContacts / canExportFinance`、`ExportAuditService`。
+
+**行范围**:每个导出入口有自己的权限码;导出的行范围与页面一致——客户导出、公海导出的主表按「客户查看」的档位解析(`CustomerScopeService.applyDataScopeFor`,动作固定 `view`),不单独给导出码配范围。
+
+**明细页签跟随字段码**(此前导出不看字段码:页面缺码返回空,文件里却全有):
+
+| 字段码 | 控制的页签 | 缺码时 |
+| --- | --- | --- |
+| `contact:view` | 联系人 | 不生成该页签,联系人也不查库 |
+| `finance:view` | 开票记录、回款记录、阶段金额 | 三个页签都不生成,三类明细都不查库 |
+
+- 客户导出与公海导出共用同一处写出逻辑。权限齐全的账号文件仍是 5 个页签、顺序不变;被裁剪的账号,后面的页签序号前移。
+- 两个开关各管各的,不互相带亮;没有登录态一律为关(宁可少导)。管理员按现有规则全码放行。
+- 导入模板(6 个页签)不受影响:导入只读第一个页签。
+
+**导出留痕**:导出是查询请求,操作日志切面(`LogAspect`)只记新增 / 修改 / 删除,所以此前「谁导了什么、导了多少行」查不到。现在每个后端导出成功后由 `ExportAuditService` 写一条操作日志(`sys_log`):动作固定「导出」,详情 = 导出类型 + 筛选项的名字 + 各页签 / 各类型的行数(客户、公海导出被裁剪时点名被裁的页签)。
+
+| 导出 | 日志模块 | 详情开头 |
+| --- | --- | --- |
+| 客户导出 | 客户 | 客户导出 |
+| 公海导出 | 客户 | 公海导出 |
+| 学分网格 | 系统 | 学分导出(记数据行数与人员列数) |
+| 法布施统计、法布施月报 | 系统 | 法布施统计导出 / 法布施月报导出 |
+| 回收站打包 | 系统 | 回收站导出(目标 = 导出台账编号;只在创建时记,下载与删除沿用原有的安全审计) |
+
+- **只记筛选项的名字,不记筛选值**(用户裁决)。
+- 被拒绝的导出不记(缺导出码 403;回收站导出遇到非管理员、类型非法、超过单类型上限)。写日志失败只告警,不影响已经导出的文件。
+- 日志管理页的「操作对象」列就是这条详情;关键字搜「导出」能查到(搜索匹配操作人与详情,不匹配动作列)。
+- 两个激励排行导出是前端把页面数据写成文件,后端没有导出接口,留不了痕。
 
 ## 5. 排查姿势(沉淀自三次实战)
 

@@ -12,8 +12,10 @@ import com.aigicrm.module.customer.service.CustomerDetailExportService;
 import com.aigicrm.module.customer.service.CustomerExportWorkbook;
 import com.aigicrm.module.customer.service.CustomerListFilter;
 import com.aigicrm.module.customer.service.CustomerService;
+import com.aigicrm.module.customer.service.FieldPermissionService;
 import com.aigicrm.module.sea.service.SeaService;
 import com.aigicrm.common.engine.CustomerAccessService;
+import com.aigicrm.common.engine.ExportAuditService;
 import com.aigicrm.security.SecurityUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,8 @@ public class CustomerController {
     private final CustomerAccessService accessService;
     private final com.aigicrm.module.customer.service.CustomerEventService customerEventService;
     private final CustomerDetailExportService customerDetailExportService;
+    /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
+    private final ExportAuditService exportAuditService;
 
     // 【2026-09-13 移除「客户文件」功能】原 GET/POST/DELETE /{id}/files 三个端点及其
     // CustomerFileRelationService 依赖已整体删除（用户确认：小程序内部使用，该需求作废）。
@@ -669,10 +673,22 @@ public class CustomerController {
                 regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)));
         // 【客户导出变更单 2026-12-01】多 sheet 打包(Q1): 主表 + 联系人/开票/回款/阶段金额, 按客户编号关联;
         // 权限(customer:export)与数据范围口径不变(Q2), 明细客户集合与主表严格一致; 文件名不变。
-        CustomerExportDetailRows detail = customerDetailExportService.buildRows(rows);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】明细页签按字段码裁剪: 有 contact:view 才带联系人,
+        // 有 finance:view 才带开票/回款/阶段金额——与详情页同口径(缺码时页面返回空, 此前导出却全有);
+        // 缺码的明细不查库、不生成页签。权限齐全的账号, 文件与此前逐页签一致。
+        boolean includeContacts = FieldPermissionService.canExportContacts();
+        boolean includeFinance = FieldPermissionService.canExportFinance();
+        CustomerExportDetailRows detail = customerDetailExportService.buildRows(rows, includeContacts, includeFinance);
         // 【客户导出中文化 2026-12-01】主表状态/保护状态列经数据字典转中文(改字典立即生效)
         customerDetailExportService.translateCustomers(rows);
         CustomerExportWorkbook.write(response.getOutputStream(), rows, detail);
+        // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 导出是查询请求, LogAspect 不记, 文件写出成功后补一条
+        // (筛选项只记名字、不记值)
+        ExportAuditService.RowCounts counts = new ExportAuditService.RowCounts().add("客户列表", rows.size());
+        ExportAuditService.addDetailSheetCounts(counts, detail);
+        exportAuditService.recordExport(ExportAuditService.MODULE_CUSTOMER, "客户导出",
+                ExportAuditService.queryParameterNames(), counts,
+                ExportAuditService.trimmedNote(detail.excludedSheets()));
     }
 
     @PreAuthorize("hasAuthority('customer:view')")

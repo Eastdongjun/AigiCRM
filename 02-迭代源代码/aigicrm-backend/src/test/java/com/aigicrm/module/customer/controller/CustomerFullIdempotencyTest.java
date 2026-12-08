@@ -38,7 +38,9 @@ class CustomerFullIdempotencyTest {
                 customerService, mock(SeaService.class), idempotency,
                 mock(com.aigicrm.common.engine.CustomerAccessService.class),
                 mock(com.aigicrm.module.customer.service.CustomerEventService.class),
-                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class));
+                // 【EXPORT-FIELD-SCOPE-DELTA-20261208】/export 导出留痕后新增的构造参数(本类不走导出)
+                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class),
+                mock(com.aigicrm.common.engine.ExportAuditService.class));
         return new Svc(controller, customerService, idempotency);
     }
 
