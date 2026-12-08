@@ -53,7 +53,9 @@ class GroupScopeUtilUserIdsInGroupTest {
                 + "dept_id BIGINT, office_id BIGINT, org_id BIGINT, manager_id BIGINT, data_scope_override VARCHAR(30), "
                 + "leave_status VARCHAR(20), leave_date DATE, leave_reason VARCHAR(200), pwd_changed_at TIMESTAMP, "
                 + "perm_version INT, pwd_reset_required INT, storage_quota BIGINT, storage_used BIGINT, status INT, "
-                + "created_at TIMESTAMP, updated_at TIMESTAMP, deleted INT)");
+                // 账号类型（PERSON-PICKER-DELTA-20261208 给实体加的字段）：这里的表结构是手写的，实体加一列就要跟着补，
+                // 否则登录规则里 selectById 查整行时报「列不存在」
+                + "created_at TIMESTAMP, updated_at TIMESTAMP, deleted INT, account_kind VARCHAR(16) DEFAULT 'normal')");
         jdbc.execute("CREATE TABLE sys_position (id BIGINT PRIMARY KEY, name VARCHAR(50), code VARCHAR(50), description VARCHAR(200), "
                 + "org_id BIGINT, group_id BIGINT, status INT, sort INT, create_time TIMESTAMP, update_time TIMESTAMP)");
         jdbc.execute("CREATE TABLE sys_user_position (user_id BIGINT, position_id BIGINT)");

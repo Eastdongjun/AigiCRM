@@ -107,6 +107,24 @@ final class ItFixtures {
         jdbc.update("UPDATE sys_user SET status = 0 WHERE id = ?", userId);
     }
 
+    /** 【PERSON-PICKER-DELTA-20261208】一个在用账号，姓名由调用方指定：选人搜索的拼音用例要让姓名以姓开头，
+     *  不能带「IT夹具-」前缀。账号名仍然带标记；姓名用的是编的常见姓名，不是任何真实的人 */
+    long userNamed(String realName, Long deptId, Long officeId, Long managerId) {
+        return insert("sys_user",
+                "INSERT INTO sys_user (username, password, real_name, dept_id, office_id, org_id, manager_id, status, deleted, "
+                        + "pwd_reset_required, perm_version) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 0)",
+                "it-" + tag + "-" + next(), passwordHash, realName, deptId, officeId, deptId, managerId);
+    }
+
+    /** 【PERSON-PICKER-DELTA-20261208】把一个账号标成服务账号（监控、冒烟这类不进选人下拉的账号） */
+    void markServiceAccount(long userId) {
+        jdbc.update("UPDATE sys_user SET account_kind = 'service' WHERE id = ?", userId);
+    }
+
+    void disableDept(long deptId) {
+        jdbc.update("UPDATE sys_dept SET status = 0 WHERE id = ?", deptId);
+    }
+
     void softDeleteUser(long userId) {
         jdbc.update("UPDATE sys_user SET deleted = 1 WHERE id = ?", userId);
     }
@@ -305,7 +323,12 @@ final class ItFixtures {
             switch (step.table()) {
                 case "sys_group" -> jdbc.update("DELETE FROM sys_group WHERE id = ?", step.value());
                 case "sys_dept" -> jdbc.update("DELETE FROM sys_dept WHERE id = ?", step.value());
-                case "sys_user" -> jdbc.update("DELETE FROM sys_user WHERE id = ?", step.value());
+                case "sys_user" -> {
+                    // 选人组件的「最近」是应用替这个人写的（PERSON-PICKER-DELTA-20261208），先清掉再删人
+                    jdbc.update("DELETE FROM sys_user_pick_recent WHERE user_id = ? OR picked_user_id = ?",
+                            step.value(), step.value());
+                    jdbc.update("DELETE FROM sys_user WHERE id = ?", step.value());
+                }
                 case "sys_role" -> jdbc.update("DELETE FROM sys_role WHERE id = ?", step.value());
                 case "sys_position" -> jdbc.update("DELETE FROM sys_position WHERE id = ?", step.value());
                 case "role_perm_scope" -> jdbc.update("DELETE FROM role_perm_scope WHERE id = ?", step.value());

@@ -449,6 +449,8 @@ public class SysUserService {
         syncDefaultOrg(user);
         // 【P0 2026-10-17】非 admin 只能在自己的可见组织内建人（含 syncDefaultOrg 推导出的 orgId）
         assertTargetOrgVisible(user.getDeptId(), user.getOfficeId(), user.getOrgId());
+        // 【PERSON-PICKER-DELTA-20261208】账号类型只有管理员能定：不是管理员的，忽略前端传的值（落库默认 normal）
+        user.setAccountKind(resolveAccountKindForCreate(user.getAccountKind()));
         userMapper.insert(user);
 
         // 【WP1.1】分配角色(多角色并集, 去重顺序保留): roleIds 优先, 空时回退单值 roleId
@@ -535,12 +537,49 @@ public class SysUserService {
         // 同值重算幂等无害;显式传 org_id 的旧语义不存在(前端表单从未提交该字段)
         existing.setOrgId(effectiveOrgId);
         // managerId 归一：null/0（前端"无上级"）→ null，配合 ALWAYS 策略落库回写 NULL
-        existing.setManagerId(user.getManagerId() != null && user.getManagerId() > 0 ? user.getManagerId() : null);
+        Long managerId = user.getManagerId() != null && user.getManagerId() > 0 ? user.getManagerId() : null;
+        assertManagerNotCircular(existing.getId(), managerId);
+        existing.setManagerId(managerId);
         existing.setDataScopeOverride(StringUtils.hasText(user.getDataScopeOverride()) ? user.getDataScopeOverride() : null);
         existing.setStatus(user.getStatus());
+        // 【PERSON-PICKER-DELTA-20261208】账号类型只有管理员能改；不是管理员的、或没传的，保持原值
+        if (SecurityUtils.isAdmin() && user.getAccountKind() != null) {
+            existing.setAccountKind(SysUser.ACCOUNT_KIND_SERVICE.equals(user.getAccountKind())
+                    ? SysUser.ACCOUNT_KIND_SERVICE : SysUser.ACCOUNT_KIND_NORMAL);
+        }
         // 【2026-08-14 并发一致性】置 null 让 MyBatis-Plus 跳过 perm_version 列回写，
         // 避免"updateById 回写旧版本值覆盖并发 bump"的 lost-update（版本递增由下方 jdbc 独占）
         existing.setPermVersion(null);
+    }
+
+    /** 【PERSON-PICKER-DELTA-20261208】新建时的账号类型：只有管理员能建服务账号；其余一律按普通账号（空 → 落库默认值） */
+    private String resolveAccountKindForCreate(String requested) {
+        if (!SecurityUtils.isAdmin()) {
+            return null;
+        }
+        return SysUser.ACCOUNT_KIND_SERVICE.equals(requested) ? SysUser.ACCOUNT_KIND_SERVICE : null;
+    }
+
+    /** 【PERSON-PICKER-DELTA-20261208】直接上级不能是自己，也不能绕一圈回到自己（A→B→A）。
+     *  此前 update 没有任何校验：选人组件的「我的下属」按 manager_id 取下级，环会让两个人互为下级 */
+    private void assertManagerNotCircular(Long userId, Long managerId) {
+        if (managerId == null) {
+            return;
+        }
+        if (managerId.equals(userId)) {
+            throw new BusinessException("直接上级不能是自己");
+        }
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        Long cursor = managerId;
+        while (cursor != null && seen.add(cursor)) {
+            if (cursor.equals(userId)) {
+                throw new BusinessException("直接上级不能形成循环汇报");
+            }
+            // 沿着汇报链往上走一步；上级已删除时链在这里断开
+            java.util.List<Long> next = jdbc.queryForList(
+                    "SELECT manager_id FROM sys_user WHERE id = ? AND deleted = 0", Long.class, cursor);
+            cursor = next.isEmpty() || next.get(0) == null ? null : next.get(0);
+        }
     }
 
     private void replaceUserRoles(SysUser existing, SysUser user, java.util.List<Long> targetRoleIds) {

@@ -93,7 +93,11 @@ public class PermissionMatrixTest {
             "FabushiUploadTicketController.uploadH5",
             // 【F3b 2026-11-19】文件中心 H5 票据上传消费端点(/mp-file-picker 换票): 同上机制,
             // scene=files; 发票端点受 file:upload 硬门
-            "FileH5UploadController.uploadH5");
+            "FileH5UploadController.uploadH5",
+            // 【PERSON-PICKER-DELTA-20261208】选人「最近」: 自服务的偏好记录(类 FormDraftController.save)——登录即可,
+            // 只写当前登录人自己的「最近选过谁」; 能记谁只能从候选集里挑(当前集团的在用成员、非服务账号),
+            // 候选集与集团边界在 PersonPickerService 里强制, 用户编号不取客户端入参。没有也不该有对应的权限码。
+            "PersonPickerController.recordRecent");
 
     /**
      * 字典中保留但不再作为运行时 @PreAuthorize 或服务层 hasAuthority 门禁使用的兼容/历史码。

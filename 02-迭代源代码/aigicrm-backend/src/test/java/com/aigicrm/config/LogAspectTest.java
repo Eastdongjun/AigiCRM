@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -68,6 +69,27 @@ class LogAspectTest {
         assertEquals("重置密码", action.getValue());
         assertTrue(detail.getValue().contains("审批已结束"),
                 "失败日志应含异常消息: " + detail.getValue());
+    }
+
+    @Test
+    void writeSuccess_isLogged() {
+        aspect.logWriteOperation(joinPoint());
+
+        verify(logService).log(eq("人员"), eq("重置密码"), isNull(), isNull(), any(), any());
+    }
+
+    /**
+     * 【PERSON-PICKER-DELTA-20261208】选人「最近」是偏好记录、不是业务操作：谁每次在弹窗里选人都会调，
+     * 记进去只会在操作日志里堆「系统 / 创建 / 空详情」，把真正的操作挤出去。成功、失败两条路都不记。
+     */
+    @Test
+    void recentPicksAreNotLoggedOnSuccessOrFailure() {
+        when(request.getRequestURI()).thenReturn("/api/common/picker/recent");
+
+        aspect.logWriteOperation(joinPoint());
+        aspect.logWriteFailure(joinPoint(), new RuntimeException("x"));
+
+        verify(logService, never()).log(any(), any(), any(), any(), any(), any());
     }
 
     @Test

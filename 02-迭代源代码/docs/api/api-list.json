@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-02",
- "count": 355,
+ "generated_at": "2026-12-08",
+ "count": 358,
  "endpoints": [
   {
    "method": "POST",
@@ -133,6 +133,24 @@
    "path": "/api/auth/ws-ticket",
    "permission": "登录即可",
    "handler": "wsTicket"
+  },
+  {
+   "method": "GET",
+   "path": "/api/common/picker/context",
+   "permission": "登录即可",
+   "handler": "context"
+  },
+  {
+   "method": "POST",
+   "path": "/api/common/picker/recent",
+   "permission": "登录即可",
+   "handler": "recordRecent"
+  },
+  {
+   "method": "GET",
+   "path": "/api/common/picker/users",
+   "permission": "登录即可",
+   "handler": "users"
   },
   {
    "method": "GET",

@@ -11,6 +11,11 @@ import java.util.List;
 @Data
 @TableName("sys_user")
 public class SysUser {
+    /** 【PERSON-PICKER-DELTA-20261208】账号类型：普通账号（库默认值） */
+    public static final String ACCOUNT_KIND_NORMAL = "normal";
+    /** 【PERSON-PICKER-DELTA-20261208】账号类型：服务账号（监控、冒烟等），不进选人下拉 */
+    public static final String ACCOUNT_KIND_SERVICE = "service";
+
     @TableId(type = IdType.AUTO)
     private Long id;
     private String username;
@@ -78,4 +83,7 @@ public class SysUser {
     /** 【WP1.1 2026-11-13 多角色并集】角色ID列表（瞬态，不入库）；空时回退单值 roleId 兼容旧客户端 */
     @TableField(exist = false)
     private List<Long> roleIds;
+    /** 【PERSON-PICKER-DELTA-20261208】账号类型：normal=普通账号，service=服务账号（监控、冒烟等，不进选人下拉）。
+     *  只有管理员能改（SysUserService.create / update）；为空时按库默认值 normal */
+    private String accountKind;
 }

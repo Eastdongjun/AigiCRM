@@ -111,6 +111,7 @@
 | `fabushi.activity` | 法布施 | ~~`/fabushi/shelf`(共读活动页签)~~ | — | `fabushi:view`(+`fabushi:activity:manage` 发起/结束) | 社区全员可见 | **已下线（2026-11-22 裁决 D22）**：双端入口隐藏；接口冻结保留（`FabushiActivityController` 标注 `@Deprecated`），存量活动数据可查；权限码 `fabushi:activity:manage` 保留不回收 | 已移除 ⟦2026-11-22 D22⟧ |
 | `fabushi.feed` | 法布施 | `/fabushi/feed`(认知广场) | `pages/fabushi/feed/index`、`pages/fabushi/detail/index`、`pages/fabushi/bybook/index` | `fabushi:view`/`fabushi:create` | 社区全员可见 | 认知广场三分区（每日诵读/每日随施/再读一本）+ 再读一本按书下钻（小程序“按书浏览”页）；朋友圈式信息流/详情/评论/木鱼/复诵/已读；发布/互动需 create；**复诵可由发起人本人移除（S5，行级软删+音频软删进回收站）**；**单段语音/复诵音频上限 5 分钟（S1，旧 60s）**；**双端信息流/详情/发布页的小图取缩略图、点开放大才取原图（2026-12-06；此前小图直接取原图，生产首屏 16 张图 4.9 MB）** | 已实现 ⟦一期 2026-11-15; D15/D21 三分区+按书浏览 2026-11-23 切片1-5; FABUSHI-DELTA-20261128 S1/S5/S4「打开这本书」2026-11-28; FABUSHI-FEED-THUMBNAIL-DELTA-20261206 小图走缩略图 2026-12-06⟧ |
 | `profile.diagnostic` | 我的 | — | `pages/profile/diagnostic/index` | `authenticated` | 仅本人 | 权限诊断(用户/范围/epoch/权限码只读展示) | 已实现 ⟦2026-11-15⟧ |
+| `common.personPicker` | 公共(选人控件) | 各页面的选人弹窗(统一选人组件,另一批接入;没有独立路由) | 选人页(另一批接入) | 登录即可(候选集在服务端强制,不挂数据范围) | 当前集团成员里在用、未删除、不是服务账号(`sys_user.account_kind`)的账号,默认不含本人;账号只下发给有 `system:user:view` / `system:org:admin` 或组织管理员的人 | 读取候选与搜索(姓名 / 拼音)、按编号回显、记「最近」(每人 10 个,不写操作日志) | 规划中 ⟦2026-12-08 PERSON-PICKER-DELTA-20261208:后端三个接口已实现并有用例钉住,PC 选人组件与小程序选人页另批⟧ |
 
 ## 3. 工程使用规则
 

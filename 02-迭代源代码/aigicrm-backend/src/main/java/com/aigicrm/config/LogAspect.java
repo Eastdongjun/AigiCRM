@@ -47,7 +47,7 @@ public class LogAspect {
             String method = request.getMethod();
 
             // 跳过不需要记录的接口
-            if (uri.contains("/auth/login") || uri.contains("/auth/logout")) return;
+            if (isSkipped(uri)) return;
 
             AigicrmLog ann = findAigicrmLog(jp);
             String module = resolveModule(uri);
@@ -73,7 +73,7 @@ public class LogAspect {
 
             String uri = request.getRequestURI();
             String method = request.getMethod();
-            if (uri.contains("/auth/login") || uri.contains("/auth/logout")) return;
+            if (isSkipped(uri)) return;
 
             AigicrmLog ann = findAigicrmLog(jp);
             String module = resolveModule(uri);
@@ -100,6 +100,19 @@ public class LogAspect {
             return ms.getMethod().getAnnotation(AigicrmLog.class);
         }
         return null;
+    }
+
+    /**
+     * 不进操作日志的写接口，成功、失败两条路都不记。包内可见便于单测。
+     * <ul>
+     *   <li>登录、登出：{@code AuthController} 内联记登录日志，切面再记一遍就重复了；</li>
+     *   <li>选人「最近」【PERSON-PICKER-DELTA-20261208】：偏好记录、不是业务操作——谁每次在弹窗里选人都会调，
+     *       记进去只会在操作日志里堆「系统 / 创建 / 空详情」。转移客户、分享这些真正的操作由各自的接口记。</li>
+     * </ul>
+     */
+    static boolean isSkipped(String uri) {
+        return uri.contains("/auth/login") || uri.contains("/auth/logout")
+                || uri.contains("/common/picker/recent");
     }
 
     /** URL → 模块名 */

@@ -4,24 +4,24 @@ Generated from local source: `02-迭代源代码`
 
 ## Summary
 
-- PC routes: 46
+- PC routes: 47
 - PC API functions: 283
 - Mini Program pages: 55
 - Mini Program API functions: 154
-- Backend endpoints: 353
-- PC UI actions: 405
+- Backend endpoints: 358
+- PC UI actions: 411
 - Mini Program UI actions: 382
-- Backend permission tokens: 92
+- Backend permission tokens: 93
 - Permission dictionary tokens: 107
 - Runtime permission dictionary tokens: 99
 - Compatibility/deprecated dictionary tokens: 8
-- Local migration permission tokens: 113
+- Local migration permission tokens: 114
 - Backend permissions missing in dictionary or local migrations: 0
 - Runtime dictionary permissions not directly seen in backend annotations: 9
 - Runtime dictionary permissions referenced outside backend annotations: 7
 - Runtime dictionary permissions not seen in backend annotations or code references: 2
 - UI permission tokens missing in backend, dictionary, and local migrations: 0
-- Frontend code permission tokens: 75
+- Frontend code permission tokens: 76
 - Frontend code permission tokens missing in known sources: 0
 - PC API wrappers without backend endpoint match: 0
 - Mini Program API wrappers without backend endpoint match: 9
@@ -74,6 +74,7 @@ Generated from local source: `02-迭代源代码`
 | `system/perm-center` | 权限中心(旧) | `system:config:view` | `aigicrm-ui/src/router/index.js` |
 | `system/log` | 日志管理(旧) | `system:log:view` | `aigicrm-ui/src/router/index.js` |
 | `system/recycle` | 回收站 | `system:recycle:view` | `aigicrm-ui/src/router/index.js` |
+| `system/dict` | 数据字典 | `system:config:view` | `aigicrm-ui/src/router/index.js` |
 | `system/rule` | 权限规则 | `system:rule:view` | `aigicrm-ui/src/router/index.js` |
 | `system/group` | 集团管理 | `system:group:view` | `aigicrm-ui/src/router/index.js` |
 
@@ -265,9 +266,9 @@ Generated from local source: `02-迭代源代码`
 | ＋每日诵读 | `openPublish('songdu')` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:131` |
 | ＋每日随施 | `openPublish('suishi')` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:132` |
 | ＋再读一本 | `openPublish('zaidu')` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:133` |
-| 进入我的觉醒 | `goAwaken` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:243` |
-| 在线阅读 | `openRead(recommendedBook)` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:265` |
-| 去诵读 | `quickPublish('songdu', recommendedBook.id)` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:266` |
+| 进入我的觉醒 | `goAwaken` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:245` |
+| 在线阅读 | `openRead(recommendedBook)` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:267` |
+| 去诵读 | `quickPublish('songdu', recommendedBook.id)` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:268` |
 | 回我的觉醒 | `router.push('/fabushi/shelf')` | `` | `aigicrm-ui/src/views/fabushi/highlights.vue:8` |
 | 去书目浏览 | `router.push('/fabushi/library')` | `` | `aigicrm-ui/src/views/fabushi/highlights.vue:19` |
 | 清空搜索 | `keyword = ''` | `` | `aigicrm-ui/src/views/fabushi/highlights.vue:25` |
@@ -397,18 +398,19 @@ Generated from local source: `02-迭代源代码`
 | 学分规则 | `showRules = true` | `` | `aigicrm-ui/src/views/score/ranking.vue:17` |
 | 捞取记录 | `router.push('/sea/records')` | `` | `aigicrm-ui/src/views/sea/index.vue:15` |
 | 批量导入 | `showImportDialog=true` | `canImport` | `aigicrm-ui/src/views/sea/index.vue:16` |
-| 重置 | `resetFilters` | `` | `aigicrm-ui/src/views/sea/index.vue:55` |
-| 捞取 | `handleClaim(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:99` |
-| 编辑 | `handleEdit(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:106` |
-| 删除 | `handleDelete(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:107` |
-| 下载导入模板 | `handleDownloadTemplate` | `` | `aigicrm-ui/src/views/sea/index.vue:119` |
-| (icon/button) | `showImportDialog=false` | `` | `aigicrm-ui/src/views/sea/index.vue:134` |
-| 开始导入 | `handleImport` | `` | `aigicrm-ui/src/views/sea/index.vue:134` |
+| 导出 | `handleExport` | `canExport` | `aigicrm-ui/src/views/sea/index.vue:18` |
+| 重置 | `resetFilters` | `` | `aigicrm-ui/src/views/sea/index.vue:57` |
+| 捞取 | `handleClaim(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:101` |
+| 编辑 | `handleEdit(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:108` |
+| 删除 | `handleDelete(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:109` |
+| 下载导入模板 | `handleDownloadTemplate` | `` | `aigicrm-ui/src/views/sea/index.vue:121` |
+| (icon/button) | `showImportDialog=false` | `` | `aigicrm-ui/src/views/sea/index.vue:136` |
+| 开始导入 | `handleImport` | `` | `aigicrm-ui/src/views/sea/index.vue:136` |
 | 公海池 | `router.push('/sea')` | `` | `aigicrm-ui/src/views/sea/records.vue:8` |
 | 刷新 | `loadAll` | `` | `aigicrm-ui/src/views/statistics/index.vue:26` |
 | 上传Logo | `` | `` | `aigicrm-ui/src/views/system/BasicSettings.vue:28` |
 | 清除 | `configMap['system.logo'] = ''` | `canEditConfig && configMap['system.logo']` | `aigicrm-ui/src/views/system/BasicSettings.vue:30` |
-| 保存设置 | `handleSave` | `canEditConfig` | `aigicrm-ui/src/views/system/BasicSettings.vue:174` |
+| 保存设置 | `handleSave` | `canEditConfig` | `aigicrm-ui/src/views/system/BasicSettings.vue:149` |
 | 新增类别 | `openCategoryDialog()` | `userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)` | `aigicrm-ui/src/views/system/CategoryManager.vue:13` |
 | 编辑 | `openCategoryDialog(top)` | `userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)` | `aigicrm-ui/src/views/system/CategoryManager.vue:27` |
 | 子项 | `openCategoryDialog(null, top.id)` | `userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)` | `aigicrm-ui/src/views/system/CategoryManager.vue:28` |
@@ -429,25 +431,25 @@ Generated from local source: `02-迭代源代码`
 | 确定 | `submitData` | `` | `aigicrm-ui/src/views/system/DictManager.vue:113` |
 | 新增授权 | `openAdd` | `canEdit` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:6` |
 | 刷新 | `load` | `` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:7` |
-| 删除 | `remove(row)` | `canEdit` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:33` |
-| 取消 | `formVisible=false` | `` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:98` |
-| 保存 | `save` | `` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:99` |
-| 统一授权 | `grantRef?.open()` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:12` |
-| ＋ 添加授权 | `openAdd(null)` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:13` |
-| ＋加人 | `openAdd(fg)` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:63` |
-| 全选 | `checkAll` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:110` |
-| 清空 | `clearUsers` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:111` |
-| 取消 | `addVisible = false` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:181` |
-| 保存授权 | `save` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:182` |
+| 删除 | `remove(row)` | `canEdit` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:37` |
+| 取消 | `formVisible=false` | `` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:103` |
+| 保存 | `save` | `` | `aigicrm-ui/src/views/system/FileGrantDialog.vue:104` |
+| 统一授权 | `grantRef?.open()` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:13` |
+| ＋ 添加授权 | `openAdd(null)` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:14` |
+| ＋加人 | `openAdd(fg)` | `canEdit` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:66` |
+| 全选 | `checkAll` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:128` |
+| 清空 | `clearUsers` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:129` |
+| 取消 | `addVisible = false` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:199` |
+| 保存授权 | `save` | `` | `aigicrm-ui/src/views/system/FileSpaceDefaults.vue:200` |
 | 提交审批 | `submitHandover` | `userStore.hasPermission('system:user:edit')` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:32` |
 | 提交审批 | `submitMove` | `userStore.hasPermission('system:user:edit')` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:51` |
 | 刷新 | `loadRequests` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:64` |
 | 通过 | `approve(row)` | `row.status === 'pending' && (userStore.hasPermission('approval:view') || userStore.hasPermission('system:user:edit'))` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:91` |
 | 驳回 | `reject(row)` | `row.status === 'pending' && (userStore.hasPermission('approval:view') || userStore.hasPermission('system:user:edit'))` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:92` |
 | 回滚 | `rollback(row)` | `row.status === 'approved' && userStore.hasPermission('system:user:edit')` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:93` |
-| 转交 | `openTransfer(row)` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:94` |
-| 取消 | `transferVisible=false` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:115` |
-| 确认转交 | `submitTransfer` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:116` |
+| 转交 | `openTransfer(row)` | `canTransfer(row)` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:95` |
+| 取消 | `transferVisible=false` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:117` |
+| 确认转交 | `submitTransfer` | `` | `aigicrm-ui/src/views/system/LifecycleDialog.vue:118` |
 | 添加授权 | `openPermDialog` | `canEdit` | `aigicrm-ui/src/views/system/PermCenter.vue:76` |
 | 撤销 | `revokePerm(scope?.row?.id)` | `canEdit` | `aigicrm-ui/src/views/system/PermCenter.vue:96` |
 | 全选 | `checkAllUsers` | `` | `aigicrm-ui/src/views/system/PermGrantDialog.vue:23` |
@@ -462,7 +464,10 @@ Generated from local source: `02-迭代源代码`
 | 全不勾 | `toggleModuleAll(false)` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:57` |
 | 全勾 | `toggleModuleAll(true)` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:58` |
 | 恢复默认范围 | `resetCurrent` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:59` |
-| → | `emit('goto-panel', panelLinkOf(item).pane)` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:95` |
+| (icon/button) | `openOrgSet` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:104` |
+| → | `emit('goto-panel', panelLinkOf(item).pane)` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:157` |
+| (icon/button) | `orgSetVisible = false` | `` | `aigicrm-ui/src/views/system/PermScopeManager.vue:180` |
+| 保存并生效 | `saveOrgSet` | `canEditOrgSet` | `aigicrm-ui/src/views/system/PermScopeManager.vue:181` |
 | 刷新 | `loadData` | `` | `aigicrm-ui/src/views/system/PositionRulePanel.vue:8` |
 | 配置规则 | `openRuleDialog(row)` | `canEdit` | `aigicrm-ui/src/views/system/PositionRulePanel.vue:21` |
 | 取消 | `dialogVisible = false` | `` | `aigicrm-ui/src/views/system/PositionRulePanel.vue:42` |
@@ -531,6 +536,8 @@ Generated from local source: `02-迭代源代码`
 | 编辑 | `openDialog(row)` | `canEditRole` | `aigicrm-ui/src/views/system/role.vue:30` |
 | 权限 | `openPermDialog(row)` | `canEditRole` | `aigicrm-ui/src/views/system/role.vue:31` |
 | 删除 | `handleDelete(row)` | `canDeleteRole` | `aigicrm-ui/src/views/system/role.vue:32` |
+| 去权限中心配置 | `goPermCenterFromEdit` | `` | `aigicrm-ui/src/views/system/role.vue:62` |
+| 去权限中心维护 | `goPermCenterFromEdit` | `` | `aigicrm-ui/src/views/system/role.vue:76` |
 | 取消 | `dialogVisible = false` | `` | `aigicrm-ui/src/views/system/role.vue:94` |
 | 保存 | `handleSave` | `` | `aigicrm-ui/src/views/system/role.vue:95` |
 | 关闭 | `permDialogVisible = false` | `` | `aigicrm-ui/src/views/system/role.vue:112` |
@@ -861,19 +868,19 @@ Generated from local source: `02-迭代源代码`
 | 返回 | `goBack` | `` | `aigicrm-miniprogram/pages/profile/feedback/index.wxml:8` |
 | 清空 | `clearDraft` | `` | `aigicrm-miniprogram/pages/profile/feedback/index.wxml:18` |
 | 保存草稿 | `saveDraft` | `` | `aigicrm-miniprogram/pages/profile/feedback/index.wxml:19` |
-| ◉我的客户› | `openCustomers` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:33` |
-| ★我的四项服务› | `openIncentive` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:34` |
-| ↻我的捞取记录› | `openClaims` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:35` |
-| ⚿修改密码› | `openPassword` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:38` |
-| ◇数据权限说明› | `openScope` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:39` |
-| ⌘权限诊断› | `openDiagnostic` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:40` |
-| ◌微信绑定 | `openWechat` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:44` |
-| □清除缓存› | `clearCache` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:45` |
-| ⓘ关于我们› | `openAbout` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:46` |
-| ▤用户协议› | `openAgreement` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:47` |
-| ▧隐私政策› | `openPrivacy` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:48` |
-| 意见反馈 | `openFeedback` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:52` |
-| 退出登录 | `logout` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:53` |
+| ◉我的客户› | `openCustomers` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:34` |
+| ★我的四项服务› | `openIncentive` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:35` |
+| ↻我的捞取记录› | `openClaims` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:36` |
+| ⚿修改密码› | `openPassword` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:39` |
+| ◇数据权限说明› | `openScope` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:40` |
+| ⌘权限诊断› | `openDiagnostic` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:41` |
+| ◌微信绑定 | `openWechat` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:45` |
+| □清除缓存› | `clearCache` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:46` |
+| ⓘ关于我们› | `openAbout` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:47` |
+| ▤用户协议› | `openAgreement` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:48` |
+| ▧隐私政策› | `openPrivacy` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:49` |
+| 意见反馈 | `openFeedback` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:53` |
+| 退出登录 | `logout` | `` | `aigicrm-miniprogram/pages/profile/index.wxml:54` |
 | (button) | `submit` | `` | `aigicrm-miniprogram/pages/profile/password/index.wxml:11` |
 | 查看接入说明 | `bindWechat` | `` | `aigicrm-miniprogram/pages/profile/wechat/index.wxml:7` |
 | 返回 | `goBack` | `` | `aigicrm-miniprogram/pages/ranking/detail/index.wxml:8` |
@@ -1134,7 +1141,7 @@ Generated from local source: `02-迭代源代码`
 | `getScoreRankingStats` | `GET` | `/score/ranking/stats` | `aigicrm-ui/src/api/score.js` |
 | `getScoreDeptMembers` | `GET` | `/score/ranking/dept-members` | `aigicrm-ui/src/api/score.js` |
 | `getSeaList` | `GET` | `/sea/list` | `aigicrm-ui/src/api/sea.js` |
-| `getSeaStatistics` | `GET` | `/sea/statistics` | `aigicrm-ui/src/api/sea.js` |
+| `exportSeaCustomers` | `GET` | `/sea/statistics` | `aigicrm-ui/src/api/sea.js` |
 | `deleteSeaPool` | `DELETE` | `/sea/pool/${id}` | `aigicrm-ui/src/api/sea.js` |
 | `importSeaCustomers` | `POST` | `/sea/import` | `aigicrm-ui/src/api/sea.js` |
 | `getSeaConfigs` | `GET` | `/sea/configs` | `aigicrm-ui/src/api/sea.js` |
@@ -1411,6 +1418,9 @@ Generated from local source: `02-迭代源代码`
 | `PUT` | `/api/draft/{draftType}` | `isAuthenticated()` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/FormDraftController.java` |
 | `PUT` | `/api/draft/{draftType}/force` | `isAuthenticated()` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/FormDraftController.java` |
 | `DELETE` | `/api/draft/{draftType}` | `isAuthenticated()` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/FormDraftController.java` |
+| `GET` | `/api/common/picker/context` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/PersonPickerController.java` |
+| `GET` | `/api/common/picker/users` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/PersonPickerController.java` |
+| `POST` | `/api/common/picker/recent` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/PersonPickerController.java` |
 | `GET` | `/api/common/scope/users` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/ScopeController.java` |
 | `GET` | `/api/common/scope/depts` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/common/controller/ScopeController.java` |
 | `GET` | `/api/customer/list` | `hasAuthority('customer:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
@@ -1608,6 +1618,7 @@ Generated from local source: `02-迭代源代码`
 | `GET` | `/api/sea/statistics` | `hasAuthority('sea:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
 | `DELETE` | `/api/sea/pool/{id}` | `hasAuthority('sea:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
 | `POST` | `/api/sea/import` | `hasAuthority('sea:import')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
+| `GET` | `/api/sea/export` | `hasAuthority('sea:export')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
 | `GET` | `/api/sea/configs` | `hasAuthority('sea:config:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
 | `GET` | `/api/sea/configs/visible` | `hasAuthority('sea:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
 | `GET` | `/api/sea/org-tree` | `hasAuthority('sea:config:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/sea/controller/SeaController.java` |
@@ -1632,6 +1643,7 @@ Generated from local source: `02-迭代源代码`
 | `POST` | `/api/system/lifecycle/requests/{id}/rollback` | `hasAuthority('system:user:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/LifecycleController.java` |
 | `POST` | `/api/onboarding/seed-demo` | `hasAuthority('system:config:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/OnboardingController.java` |
 | `GET` | `/api/system/perm-center/meta` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/PermCenterController.java` |
+| `GET` | `/api/system/perm-center/scope-tiers` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/PermCenterController.java` |
 | `GET` | `/api/system/perm-center/preview` | `hasAuthority('system:config:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/PermCenterController.java` |
 | `GET` | `/api/system/recycle/customers` | `hasAuthority('system:recycle:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/RecycleController.java` |
 | `GET` | `/api/system/recycle/customers/{id}` | `hasAuthority('system:recycle:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/RecycleController.java` |
@@ -1810,6 +1822,7 @@ Generated from local source: `02-迭代源代码`
 | `sea:claim` | 公海捞取 (V2026.09.11.6__seed_permission_dictionary_and_roles.sql) |
 | `sea:config:edit` | 公海配置编辑 (V2026.09.11.6__seed_permission_dictionary_and_roles.sql) |
 | `sea:config:view` | 公海配置查看 (V2026.09.11.6__seed_permission_dictionary_and_roles.sql) |
+| `sea:export` | 公海导出 (V2026.12.01.1__sea_export_menu_and_pool_status_dict.sql) |
 | `sea:import` | 公海导入 (V16__add_sys_user_security_columns_and_menu_permissions.sql) |
 | `sea:pool:delete` | 公海删除 (V2026.09.11.6__seed_permission_dictionary_and_roles.sql) |
 | `sea:view` | 公海导入 (V16__add_sys_user_security_columns_and_menu_permissions.sql) |
@@ -1909,14 +1922,15 @@ Generated from local source: `02-迭代源代码`
 
 | Permission | Code Reference | Context |
 | --- | --- | --- |
-| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java:479` | `if (!SecurityUtils.hasAuthority("contact:view")) return Result.ok(List.of());` |
-| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:22` | `return SecurityUtils.hasAuthority("customer:date:edit");` |
+| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java:492` | `if (!SecurityUtils.hasAuthority("contact:view")) return Result.ok(List.of());` |
+| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:17` | `private static final String LIT_CONTACT_VIEW = "contact:view";` |
+| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:37` | `return SecurityUtils.hasAuthority("customer:date:edit");` |
 | `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:75` | `"customer:date:edit", "customer:invoice-date:edit");` |
-| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:27` | `return SecurityUtils.hasAuthority("customer:invoice-date:edit");` |
+| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:42` | `return SecurityUtils.hasAuthority("customer:invoice-date:edit");` |
 | `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:75` | `"customer:date:edit", "customer:invoice-date:edit");` |
 | `incentive:person-rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:71` | `"incentive:person-rank:export", "incentive:rank:export",` |
 | `incentive:rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:71` | `"incentive:person-rank:export", "incentive:rank:export",` |
-| `sea:claim` | `aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java:352` | `&& !SecurityUtils.hasAuthority("sea:claim")) {` |
+| `sea:claim` | `aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java:353` | `&& !SecurityUtils.hasAuthority("sea:claim")) {` |
 | `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:72` | `"system:role:grant", "system:menu:edit");` |
 | `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysRoleService.java:30` | `private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";` |
 | `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysUserService.java:39` | `private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";` |

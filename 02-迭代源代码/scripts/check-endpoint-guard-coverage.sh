@@ -34,6 +34,9 @@ FileH5UploadController.java @PostMapping("/upload/h5")|F3b 文件中心 H5 票�
 IncentivePermissionController.java @GetMapping("/check")|查本人激励开关布尔值(自服务, 无他人数据)
 ScopeController.java @GetMapping("/users")|可见人员下拉(按调用者数据范围过滤, 非全量枚举)
 ScopeController.java @GetMapping("/depts")|可见部门树(按调用者数据范围过滤, 非全量枚举)
+PersonPickerController.java @GetMapping("/context")|选人组件打开时取页签人数与组织树(登录即可; 候选集在 PersonPickerService 内按集团边界强制, 账号只对有权限的人下发)
+PersonPickerController.java @GetMapping("/users")|统一选人接口(登录即可; 候选集=当前集团在用成员、去掉服务账号, 范围在 service 内强制, 不接收前端传来的范围条件)
+PersonPickerController.java @PostMapping("/recent")|记「最近选过谁」(自服务: 只写当前登录人自己的记录, 只记候选集里的人)
 EOS
 )
 

@@ -1,10 +1,10 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-02 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-08 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(355 个)
+## 接口清单(358 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -30,6 +30,9 @@
 | GET | `/api/auth/permission-explain/preview/{userId}` | `hasAuthority('system:config:view')` | preview | PermissionExplainController.java |
 | POST | `/api/auth/switch-group` | `登录即可` | switchGroup | AuthController.java |
 | GET | `/api/auth/ws-ticket` | `登录即可` | wsTicket | AuthController.java |
+| GET | `/api/common/picker/context` | `登录即可` | context | PersonPickerController.java |
+| POST | `/api/common/picker/recent` | `登录即可` | recordRecent | PersonPickerController.java |
+| GET | `/api/common/picker/users` | `登录即可` | users | PersonPickerController.java |
 | GET | `/api/common/scope/depts` | `登录即可` | depts | ScopeController.java |
 | GET | `/api/common/scope/users` | `登录即可` | users | ScopeController.java |
 | POST | `/api/customer/add` | `hasAuthority('customer:add')` | create | CustomerController.java |

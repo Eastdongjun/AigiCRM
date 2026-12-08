@@ -471,7 +471,12 @@ public class CustomerController {
 
     /**
      * 简易用户列表（用于分享选人，不需要system:user:view权限）
+     *
+     * @deprecated 【PERSON-PICKER-DELTA-20261208】选人的统一入口是 {@code GET /api/common/picker/users}
+     *             （登录即可、带搜索、去掉服务账号）。这是旧入口：PC 与小程序现有的调用方换到统一入口之前
+     *             继续保留、行为不变；全部换完后删除，新代码不要再调它。
      */
+    @Deprecated
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/users/simple")
     public Result<List<Map<String, Object>>> simpleUserList() {

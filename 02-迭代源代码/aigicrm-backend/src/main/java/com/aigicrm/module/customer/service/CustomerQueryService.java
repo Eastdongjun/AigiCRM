@@ -373,11 +373,17 @@ public class CustomerQueryService {
     }
 
 
-    /** 全量用户下拉：非 admin 一律当前集团成员；无集团归属返回空集。 */
+    /**
+     * 全量用户下拉：非 admin 一律当前集团成员；无集团归属返回空集。
+     * <p>【PERSON-PICKER-DELTA-20261208】选人的统一入口是 {@code /api/common/picker/*}（PersonPickerService）；
+     * 这里是旧入口，PC 与小程序现有的调用方换完之前继续保留（换完之前行为不变）。服务账号同样不进这个下拉（BUG-20261207-006）。</p>
+     */
     public List<Map<String, Object>> getSimpleUserList() {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getStatus, 1)
                 .eq(SysUser::getDeleted, 0)
+                .and(w -> w.isNull(SysUser::getAccountKind)
+                        .or().ne(SysUser::getAccountKind, SysUser.ACCOUNT_KIND_SERVICE))
                 .orderByAsc(SysUser::getId);
         Long g = com.aigicrm.common.scope.GroupScopeUtil.currentGroupOrNull();
         List<Long> groupMembers = (g == null)

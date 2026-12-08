@@ -1,6 +1,6 @@
 # 系统管理
 
-> 来源锚点:`SysUserController`、`OrgAdminService.canManageUser`、角色/菜单迁移史。核实日期 2026-09-24。
+> 来源锚点:`SysUserController`、`OrgAdminService.canManageUser`、角色/菜单迁移史。核实日期 2026-09-24;2026-12-08 补账号类型与直接上级校验(PERSON-PICKER-DELTA-20261208,§2)。
 
 ## 1. 管理边界:admin 与组织管理员(orgAdmin)
 
@@ -18,6 +18,8 @@
 - **org_id 自动落库**(2026-09-23 根修):insert 前 syncDefaultOrg——部门有集团→org=部门节点,否则兜底主集团顶级组织 1,显式指定尊重;编辑随部门重算。漏配 org 的用户对非 admin 是全租户表盲(fail-closed,见 [visibility.md](visibility.md) §2)。**【裁决 2026-10-04】单集团部署,兜底组织 1 维持现状**——"误分配集团"风险单集团下不存在(GPT P0-002 据此关闭;引入第二集团时需重评为"拒绝保存")。
 - 重置密码发临时口令并置 pwd_reset_required(首登强制改密);admin 初口令同机制。
 - 写接口守卫实际口径(【更正 2026-10-08 需求对齐】原"五写接口统一公式"与实现不符):**update/delete/reset-password 三接口统一 `admin ∨ canManageUser(target)`**;**create=功能权限 `system:user:add` + orgAdmin 调用方按 canManageOrg 校验**(非 orgAdmin 非 admin 持码者无对象级守卫,由可授角色/数据范围约束兜底);**change-password=自助接口**(仅校验旧密码)。
+- **账号类型**(`sys_user.account_kind`,2026-12-08 PERSON-PICKER-DELTA-20261208):`normal`(默认)/`service`(监控探针、冒烟这类系统自用账号)。**只有 admin 能定**:admin 新建或编辑时传 `accountKind=service` 才落服务账号,其他值或没传按普通账号;非 admin 传了忽略(新建落库默认,编辑保持原值)。服务账号不进选人——统一选人接口与旧的 `/customer/users/simple` 都不列(BUG-20261207-006),但集团归属、数据范围照常算。存量打标靠迁移 `V2026.12.08.2`(`svc_monitor`、`smoke_sales`);**人员管理页面上的勾选框另批**,在那之前只能靠迁移打标。用例:`SysUserAccountKindAndManagerGuardTest`、`PersonPickerIT.candidateSetIsEnabledGroupMembersWithoutServiceAccountsOrMyself`。
+- **直接上级不能成环**(同批):`manager_id` 不能是自己,也不能绕一圈回到自己(A→B→A);新建与编辑走同一套检查,违反分别报「直接上级不能是自己」「直接上级不能形成循环汇报」(新建的人还没进任何汇报链,实际拦的都是编辑)。此前编辑人员没有任何校验——选人的「我的下属」页签按 `manager_id` 往下取,成环后两个人互为下级。上级已删除时汇报链在那里断开,不算环。
 
 ## 3. 角色与权限管理
 
