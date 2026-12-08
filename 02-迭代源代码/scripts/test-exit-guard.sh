@@ -30,11 +30,20 @@ run_case() { # $1=脚本正文(已 set -Eeuo pipefail 并加载守卫); 退出�
 out() { cat "$T/out"; }
 
 # ---- ① 未定义变量中止 ----
+# 先量一下「不装守卫、直接设 EXIT 陷阱」时本机 bash 的退出码: 有缺陷的 bash(macOS 自带的 3.2)是 0, 新版 bash 是 1。
+# 守卫只在"退出码被吞成 0"时才需要改写成 1 并说明原因; 本机 bash 自己就报非 0 时不该再多这句话。
+# 2026-11-24 初版把这句话当成一定会出现, 所以这个测试在 Linux(CI 的契约任务, bash 5)上一直是红的。
+NOGUARD_RC=0
+/bin/bash -c 'set -Eeuo pipefail; trap "true" EXIT; echo "$PROBE_UNBOUND_VAR"' >/dev/null 2>&1 || NOGUARD_RC=$?
 run_case 'exit_guard_install; echo "$PROBE_UNBOUND_VAR"'
 [ "$RC" -eq 1 ] || fail "未定义变量中止时应退出 1, 实际 rc=${RC}; 输出: $(out)"
 grep -q 'unbound variable' "$T/out" || fail "场景无效: 探针没有触发未定义变量; 输出: $(out)"
-grep -q '收尾之前异常终止' "$T/out" || fail "应说明是异常终止: $(out)"
-echo "参考(不断言): 同样的脚本不装守卫、直接 trap EXIT 时, 本机 bash 的退出码是 $(/bin/bash -c 'set -Eeuo pipefail; trap "true" EXIT; echo "$PROBE_UNBOUND_VAR"' >/dev/null 2>&1; echo $?)"
+if [ "$NOGUARD_RC" -eq 0 ]; then
+  grep -q '收尾之前异常终止' "$T/out" || fail "本机 bash 会把这种中止报成 0, 守卫应说明是异常终止: $(out)"
+else
+  grep -q '收尾之前异常终止' "$T/out" && fail "本机 bash 自己就报了非 0(${NOGUARD_RC}), 守卫不该再改写结论: $(out)"
+fi
+echo "参考: 同样的脚本不装守卫、直接设 EXIT 陷阱时, 本机 bash 的退出码是 ${NOGUARD_RC}"
 
 # ---- ② 正常走完 ----
 run_case 'exit_guard_install; echo built; EXIT_GUARD_DONE=1'

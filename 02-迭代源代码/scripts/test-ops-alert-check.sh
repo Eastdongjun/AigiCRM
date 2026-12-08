@@ -21,7 +21,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 [ -f "$SCRIPT" ] || fail "缺少被测脚本 $SCRIPT"
 # 被测脚本的环境由 run_check 用 env -i 显式给出, 不继承外层任何配置(包括外层可能存在的旧名告警变量)
 
-T="$(mktemp -d "${TMPDIR:-/tmp}/aigicrm-ops-alert-test.")"
+# 模板末尾必须带 X: macOS 的 mktemp 不带也行(自动补), Linux 的直接报 too few X's in template
+T="$(mktemp -d "${TMPDIR:-/tmp}/aigicrm-ops-alert-test.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 BIN="$T/bin"; mkdir -p "$BIN"
 CAP="$T/webhook-captured.txt"; : > "$CAP"

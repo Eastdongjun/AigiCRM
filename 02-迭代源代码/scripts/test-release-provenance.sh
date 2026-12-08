@@ -139,18 +139,45 @@ PY
 GOOD="$T/manifest-good.json"
 make_manifest "$GOOD" "$HEAD" "$T/frozen.jar" 'assets/index-Fr0zen_a.js' "$T/dist-frozen/assets/index-Fr0zen_a.js"
 
+# ---- macOS 专用命令的替身(只在非 macOS 上启用) ----
+# 两份部署脚本只在 macOS 上运行, 本机那几步用的是 BSD 写法: stat -f%z、md5 -q、shasum -a 256。
+# CI 的契约任务在 Linux 上, 这三个命令的行为不一样或不存在, 这个测试因此从 11-24 起在 CI 上一直是红的(2026-12-08 发现)。
+# 这里给三个同义的替身, 只认脚本里实际用到的那一种参数形式; 四道门的逻辑照常被检验。macOS 上不启用, 用的仍是真实命令。
+SHIM_PREFIX=""
+if [ "$(uname -s)" != "Darwin" ]; then
+  SHIM="$T/shim"; mkdir -p "$SHIM"
+  cat > "$SHIM/stat" <<'SHIM_STAT'
+#!/bin/sh
+[ "$1" = "-f%z" ] && [ -f "$2" ] || { echo "stat 替身只认 -f%z <文件>" >&2; exit 2; }
+wc -c < "$2" | tr -d '[:space:]'
+SHIM_STAT
+  cat > "$SHIM/md5" <<'SHIM_MD5'
+#!/bin/sh
+[ "$1" = "-q" ] && [ -f "$2" ] || { echo "md5 替身只认 -q <文件>" >&2; exit 2; }
+md5sum "$2" | cut -d' ' -f1
+SHIM_MD5
+  cat > "$SHIM/shasum" <<'SHIM_SHA'
+#!/bin/sh
+[ "$1" = "-a" ] && [ "$2" = "256" ] || { echo "shasum 替身只认 -a 256" >&2; exit 2; }
+shift 2
+for f in "$@"; do sha256sum "$f"; done
+SHIM_SHA
+  chmod +x "$SHIM/stat" "$SHIM/md5" "$SHIM/shasum"
+  SHIM_PREFIX="$SHIM:"
+fi
+
 # ---- 运行副本 ----
 CUR_MANIFEST=""; CUR_JAR=""; CUR_DIST_SRC=""; CUR_PROBE=0
 RC=0
 run_backend() { # 返回码进 RC, 输出进 $T/out, 哨兵到达情况进 $PHASE_LOG
   : > "$PHASE_LOG"; RC=0
-  ( cd "$R" && AIGICRM_DEPLOY_ENV="$T/deploy.env" AIGICRM_KNOWN_HOSTS="$T/known_hosts" AIGICRM_TEST_ONLY=1 \
+  ( cd "$R" && PATH="${SHIM_PREFIX}${PATH}" AIGICRM_DEPLOY_ENV="$T/deploy.env" AIGICRM_KNOWN_HOSTS="$T/known_hosts" AIGICRM_TEST_ONLY=1 \
       PHASE_LOG="$PHASE_LOG" STUB_JAR="$CUR_JAR" STUB_PROBE="$CUR_PROBE" RELEASE_MANIFEST="$CUR_MANIFEST" \
       bash "$R/scripts/deploy-backend.sh" > "$T/out" 2>&1 < /dev/null ) || RC=$?
 }
 run_frontend() {
   : > "$PHASE_LOG"; RC=0
-  ( cd "$R" && AIGICRM_DEPLOY_ENV="$T/deploy.env" AIGICRM_KNOWN_HOSTS="$T/known_hosts" AIGICRM_TEST_ONLY=1 \
+  ( cd "$R" && PATH="${SHIM_PREFIX}${PATH}" AIGICRM_DEPLOY_ENV="$T/deploy.env" AIGICRM_KNOWN_HOSTS="$T/known_hosts" AIGICRM_TEST_ONLY=1 \
       PHASE_LOG="$PHASE_LOG" STUB_DIST_SRC="$CUR_DIST_SRC" STUB_PROBE="$CUR_PROBE" UI_DIR="$T/ui" RELEASE_MANIFEST="$CUR_MANIFEST" \
       bash "$R/scripts/deploy-frontend.sh" > "$T/out" 2>&1 < /dev/null ) || RC=$?
 }

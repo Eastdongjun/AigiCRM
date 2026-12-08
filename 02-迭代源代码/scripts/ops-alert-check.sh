@@ -99,7 +99,9 @@ REPEAT_SEC=$((REPEAT_MIN * 60))
 
 # ---------- 基础设施 ----------
 TMP_BASE="${TMPDIR:-/tmp}"
-WORK="$(mktemp -d "$TMP_BASE/aigicrm-alert.")"
+# 模板末尾必须带 X(至少三个): macOS 的 mktemp 不带也会自动补, Linux 的直接报 "too few X's in template" 然后退出——
+# 这个脚本是在 Linux 服务器上由 cron 跑的(2026-12-08 在 CI 的 Linux 容器里发现, 当时还没接线所以没人碰到)
+WORK="$(mktemp -d "$TMP_BASE/aigicrm-alert.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 now() { date +%s; }

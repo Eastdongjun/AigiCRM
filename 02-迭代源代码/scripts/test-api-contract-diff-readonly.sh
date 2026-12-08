@@ -33,15 +33,26 @@ cp "$ROOT/aigicrm-backend/src/main/java/com/aigicrm/$CTRL" "$T/aigicrm-backend/s
 python3 "$T/scripts/gen-api.py" "$T/aigicrm-backend/src/main/java/com/aigicrm" "$T/docs/api/api-list.md" > "$T/gen.out" 2>&1 \
   || fail "夹具准备失败: 生成器没能对着夹具源码生成清单: $(cat "$T/gen.out")"
 [ -s "$T/docs/api/api-list.json" ] || fail "夹具准备失败: 没有生成 json"
-sed -i '' -E 's/^> 生成时间: [0-9-]+/> 生成时间: 2000-01-01/' "$T/docs/api/api-list.md"
-sed -i '' -E 's/"generated_at": "[0-9-]+"/"generated_at": "2000-01-01"/' "$T/docs/api/api-list.json"
+# 就地改写写成「写临时文件再换回」。不用 sed -i: 它在 macOS 和 Linux 上参数不一样(BSD 写 -i '', GNU 会把
+# 后面的表达式当成文件名报错), 这个测试因此从 11-24 起在 CI 的契约任务里一直是红的(2026-12-08 QUALITY-BASE-DELTA)。
+rewrite() {
+  local f="$1" expr="$2"
+  sed -E "$expr" "$f" > "$f.tmp" && mv "$f.tmp" "$f" || fail "夹具准备失败: 改写 $(basename "$f") 没成功"
+}
+rewrite "$T/docs/api/api-list.md" 's/^> 生成时间: [0-9-]+/> 生成时间: 2000-01-01/'
+rewrite "$T/docs/api/api-list.json" 's/"generated_at": "[0-9-]+"/"generated_at": "2000-01-01"/'
 grep -q '生成时间: 2000-01-01' "$T/docs/api/api-list.md" || fail "夹具准备失败: md 的生成时间没替换成功"
 grep -q '"generated_at": "2000-01-01"' "$T/docs/api/api-list.json" || fail "夹具准备失败: json 的 generated_at 没替换成功"
 # 脚本从版本库取"已提交"的 json: 没有提交时退回到暂存区, 所以只需 init + add
 git -C "$T" init -q
 git -C "$T" add -A >/dev/null 2>&1
 
-sha() { shasum -a 256 "$T/docs/api/api-list.md" "$T/docs/api/api-list.json" | awk '{ print $1 }' | tr '\n' ' '; }
+# 校验和工具两个系统不一样(Linux 是 sha256sum, macOS 是 shasum), 有哪个用哪个; 写法同 check-migration-contract.sh
+if command -v sha256sum >/dev/null 2>&1; then
+  sha() { sha256sum "$T/docs/api/api-list.md" "$T/docs/api/api-list.json" | awk '{ print $1 }' | tr '\n' ' '; }
+else
+  sha() { shasum -a 256 "$T/docs/api/api-list.md" "$T/docs/api/api-list.json" | awk '{ print $1 }' | tr '\n' ' '; }
+fi
 run_check() { bash "$T/scripts/check-api-contract-diff.sh" > "$T/out" 2>&1; }    # 返回检查脚本的退出码
 
 # ---- ① 跑完检查后文件不变 ----
