@@ -27,7 +27,8 @@ public class SysLogService {
             wrapper.and(w -> w.like(SysLog::getUsername, keyword)
                     .or().like(SysLog::getDetail, keyword));
         }
-        wrapper.orderByDesc(SysLog::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：批量操作同一秒写多条日志，只按时间排翻页会漏行
+        wrapper.orderByDesc(SysLog::getCreatedAt).orderByDesc(SysLog::getId);
         return logMapper.selectPage(new Page<>(current, size), wrapper);
     }
 

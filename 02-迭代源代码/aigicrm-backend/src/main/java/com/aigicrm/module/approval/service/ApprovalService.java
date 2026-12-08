@@ -135,7 +135,8 @@ public class ApprovalService {
             if (uids.isEmpty()) return new Page<>(current, size);
             wrapper.in(BizApproval::getApplicantId, uids);
         }
-        wrapper.orderByDesc(BizApproval::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒提交的单据一多翻页会漏行
+        wrapper.orderByDesc(BizApproval::getCreatedAt).orderByDesc(BizApproval::getId);
 
         IPage<BizApproval> page = approvalMapper.selectPage(new Page<>(current, size), wrapper);
         for (BizApproval a : page.getRecords()) {

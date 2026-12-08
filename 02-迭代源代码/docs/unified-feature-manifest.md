@@ -27,7 +27,7 @@
 | `auth.legalDocs` | 认证/个人中心 | 公开/法务文档 | `pages/profile/about/index`、`pages/profile/agreement/index`、`pages/profile/privacy/index` | 公开/登录 | 静态产品文档 | 读取 | 已实现 |
 | `dashboard.view` | 工作台 | `/` | `pages/home/index` | `statistics:view` | 当前用户范围 | 读取/统计 | 已实现 |
 | `app.launcher` | 小程序外壳 | PC 左侧菜单/应用导航 | `pages/app/index` | 登录即可 | 当前账号权限 | 导航至已授权模块 | 已实现 |
-| `customer.list` | 客户 | `/customer` | `pages/customer/index` | `customer:view` | 统一客户数据范围 | 读取 | 已实现 |
+| `customer.list` | 客户 | `/customer` | `pages/customer/index` | `customer:view` | 统一客户数据范围;排序=创建时间倒序、编号倒序(2026-12-08 LIST-ORDER-TIEBREAK-DELTA-20261208:排序键必须唯一,否则同一秒创建的客户一多翻页会漏行;全系统分页列表同批修,见 [business/invariants.md](business/invariants.md) INV-13) | 读取 | 已实现 |
 | `customer.detail` | 客户 | `/customer/detail/:id` | `pages/customer/detail/index` | `customer:view` | 负责人/分享/组织范围 | 读取 | 已实现 |
 | `customer.add` | 客户 | `/customer/add` | `pages/customer/form/index` | `customer:add` | 当前用户/集团 | 创建 | 已实现 |
 | `customer.edit` | 客户 | `/customer/edit/:id`、详情编辑 | `pages/customer/form/index?id=:id` | `customer:edit`;叠加码:注册日 `customer:date:edit`(总监0/行政05/admin)、**最近开票日 `customer:invoice-date:edit`(2026-11-02 翻案纯推导裁决:人工设定=新基准清延期重算,后台角色管理勾选,目标=行政/销售总监/系统管理员)** | 可编辑客户范围 | 更新 | 已实现 |

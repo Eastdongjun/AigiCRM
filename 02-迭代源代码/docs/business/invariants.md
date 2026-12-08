@@ -54,6 +54,11 @@
 **来源**: 用户裁决 2026-12-06(PERM-SCOPE-DELTA-20261206:共享规则下线、组织管理员通道只留管人)与 2026-11-27「仅本人=严格本人」。
 **验证**: `CustomerServiceTest.customerList_selfScopeWithSubordinates_staysSelfOnly`/`customerList_emptyScope_failsClosed`/`countByScopeFor_usesSameChainAsList`;`UserDetailsServiceImplTest.orgAdmin_keepsDataScopeAndStillGetsManagedOrgs`;测试服 `verify-perm-scope-delta.sh`/`verify-perm-matrix.sh`。
 
+### INV-13 分页列表的排序键必须唯一
+**表述**: 任何分页列表的 `ORDER BY` 最后一列都必须是唯一的(例如主键)。只按创建时间排序不行——它只精确到秒,同一秒写入的行一多,数据库对并列行给出的先后会随页码变:一页页翻到底会漏行、重行,页面上显示的总数却是对的,用户看不出来。对外可见的顺序不变(仍是最新创建的在前),只是同一秒内由「不确定」变成「编号大的在前」。
+**来源**: BUG-20261208-002(2026-12-08 六步优化方案第 2 步的真库用例抓出):客户列表 600 个同一秒创建的客户,每页 15 条翻到底只看到 420 个;另外 8 个分页列表(操作日志、文件、分享给我、提醒、审批、公海捞取记录、法布施书目、法布施内容)同批复现并修复(LIST-ORDER-TIEBREAK-DELTA-20261208)。并列得少不触发,所以只测几条数据发现不了。
+**验证**: `StabilityInvariantTest.orderByCreatedAt_isFollowedByPrimaryKeyTieBreaker`(源码钉:按创建时间倒序后没有紧跟主键兜底就红,随 `gate.sh` [1] 跑,不需要 Docker);翻页到底漏不漏行的行为在真库上钉——`PagedListsStableOrderIT`(8 个列表各 600 条同一秒的数据,按电脑端与小程序各自的页长通过真实接口翻到底,去重计数 = 总数)与 `CustomerListExportParityIT.pagingShowsEveryCustomerCreatedInTheSameSecond`(每页 15 / 50 / 2 条),这两支只在 `mvn verify -Pit` 里跑。新增分页列表照此补一条。不分页的「取最近 N 条」不受此限(不会漏行),要进源码钉的放行清单须注明。
+
 ## B. 交互与文案不变量(违者=用户无路可走)
 
 ### INV-10 指引可达性 ⭐
@@ -99,5 +104,6 @@
 | 类型 | 载体 | 触发 |
 |---|---|---|
 | 自动钉 | 后端/前端测试类 | gate.sh [1][2] |
+| 真库集成测试 | `src/test/java/com/aigicrm/it/`(INV-13 的翻页行为、迁移链建出来的库的结构、操作日志只增) | `mvn verify -Pit`(本机 `bash scripts/it/run-it.sh`)/ CI `integration-tests` |
 | 契约脚本 | scripts/check-invariants-contract.sh、scripts/check-private-space-ownership.py(INV-08)等 | gate.sh [5] |
 | 人工清单 | INV-20/21/22/23 | 评审 checklist(本文件 C 组) |

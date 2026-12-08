@@ -54,7 +54,8 @@ public class CustomerQueryService {
 
     public IPage<BizCustomer> pageList(CustomerListFilter f, int current, int size) {
         LambdaQueryWrapper<BizCustomer> wrapper = buildListWrapper(f, f.devType(), null);
-        wrapper.orderByDesc(BizCustomer::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：创建时间只到秒，同一秒的客户一多，翻页会漏行、重行
+        wrapper.orderByDesc(BizCustomer::getCreatedAt).orderByDesc(BizCustomer::getId);
         IPage<BizCustomer> page = customerMapper.selectPage(new Page<>(current, size), wrapper);
         fillCustomerNames(page.getRecords());
         return page;
@@ -86,10 +87,11 @@ public class CustomerQueryService {
      * 【H1 2026-10-08】补回填名称:旧路径 page(1,10000) 内含 fillCustomerNames,改 selectList 后
      * 漏了同款调用,ownerName/managerName/officeName/regionName 为 exist=false 字段,
      * 导出 xlsx 负责人/管理上级/办事处/大区四列恒空(与 pageList 同款修复)。
+     * 【LIST-ORDER-TIEBREAK 2026-12-08】排序与列表保持一致（带主键兜底）：文件的行序与页面上一页页翻到底看到的相同。
      */
     public List<BizCustomer> exportList(CustomerListFilter f) {
         LambdaQueryWrapper<BizCustomer> wrapper = buildListWrapper(f, f.devType(), null);
-        wrapper.orderByDesc(BizCustomer::getCreatedAt);
+        wrapper.orderByDesc(BizCustomer::getCreatedAt).orderByDesc(BizCustomer::getId);
         List<BizCustomer> rows = customerMapper.selectList(wrapper);
         if (rows.size() > EXPORT_MAX_ROWS) {
             // 【M1】超限截断留痕(内存护栏):截断后再回填名称,避免白填被丢弃的行

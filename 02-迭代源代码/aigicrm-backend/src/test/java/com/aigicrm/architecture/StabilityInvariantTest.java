@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -202,6 +203,46 @@ class StabilityInvariantTest {
                 "INV-DEDUP-001: ensureExpiring 判据须含 processedAt(今日已处理不建)");
         assertTrue(task.contains("BizReminder::getProcessedAt"),
                 "INV-DEDUP-001: 凌晨任务判据须与 ensureExpiring 同源(processedAt 口径)");
+    }
+
+    /**
+     * INV-13|按创建时间倒序之后必须紧跟主键兜底(分页列表的排序键必须唯一)
+     * 源自 BUG-20261208-002(2026-12-08):9 个分页列表只按 created_at 排——它只精确到秒,同一秒写入的行一多,
+     * 翻到底确定性地漏行(真库实测 600 条同一秒,各漏 155~290 条),页面上显示的总数却是对的。
+     * 这里是源码层面的粗钉:凡 orderByDesc(X::getCreatedAt) 后面(同一行或紧接的下一行)没有 .orderByDesc(X::getId) 就算违规,
+     * 只放行已知「不分页、不会漏行」的几个类。翻页到底漏不漏行的行为由 PagedListsStableOrderIT 与
+     * CustomerListExportParityIT 在真库上钉(只在 it 档跑,不依赖 Docker 的门禁由本钉兜住)。
+     */
+    @Test
+    void orderByCreatedAt_isFollowedByPrimaryKeyTieBreaker() throws IOException {
+        // 一次取全(selectList)或只取最近 N 条(LIMIT、没有偏移量)的调用方:不会漏行,只是并列里谁先谁后不确定
+        Set<String> notPaged = Set.of("IncentiveService.java", "IncentiveStatsService.java", "CustomerService.java",
+                "FabushiRecitationService.java", "StatisticsQueryService.java");
+        Pattern byCreatedAt = Pattern.compile("orderByDesc\\(\\s*[A-Za-z]+::getCreatedAt\\s*\\)");
+        Pattern tieBreaker = Pattern.compile("\\.orderByDesc\\(\\s*[A-Za-z]+::getId\\s*\\)");
+        List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(BACKEND_ROOT.resolve("com/aigicrm"))) {
+            for (Path file : files.filter(Files::isRegularFile).filter(f -> f.toString().endsWith(".java")).toList()) {
+                if (notPaged.contains(file.getFileName().toString())) continue;
+                List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+                for (int i = 0; i < lines.size(); i++) {
+                    String code = lines.get(i).trim();
+                    if (code.startsWith("//") || code.startsWith("/*") || code.startsWith("*")) continue;
+                    java.util.regex.Matcher createdAt = byCreatedAt.matcher(code);
+                    while (createdAt.find()) {
+                        // 兜底键要么紧跟在同一行,要么(本行到此为止)在下一行的开头
+                        String after = code.substring(createdAt.end()).trim();
+                        String next = after.isEmpty() && i + 1 < lines.size() ? lines.get(i + 1).trim() : after;
+                        if (!tieBreaker.matcher(next).lookingAt()) {
+                            violations.add(file.getFileName() + ":" + (i + 1));
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(),
+                "INV-13 违规(按创建时间倒序后没有紧跟主键兜底,并列多时翻页漏行): " + violations
+                        + " —— 排序后面追加 .orderByDesc(X::getId);确认是一次取全/取最近 N 条的才可加入放行清单并注明");
     }
 
     private static int countOccurrences(String haystack, String needle) {

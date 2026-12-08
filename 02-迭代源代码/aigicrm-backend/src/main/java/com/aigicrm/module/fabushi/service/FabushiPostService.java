@@ -122,7 +122,8 @@ public class FabushiPostService {
                 .eq(BizFabushiPost::getStatus, publishedOnly ? LIT_PUBLISHED : status)
                 .eq(scopeType != null && !scopeType.isBlank(), BizFabushiPost::getScopeType, scopeType)
                 .eq(bookId != null, BizFabushiPost::getBookId, bookId)
-                .orderByDesc(BizFabushiPost::getCreatedAt);
+                // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒发布的内容一多翻页会漏行
+                .orderByDesc(BizFabushiPost::getCreatedAt).orderByDesc(BizFabushiPost::getId);
         applyKeyword(qw, keyword);
         Page<BizFabushiPost> page = postMapper.selectPage(new Page<>(current, size), qw);
         fillInteractions(page.getRecords(), viewerId);

@@ -107,7 +107,8 @@ public class FileShareService {
         LambdaQueryWrapper<BizFile> wrapper = new LambdaQueryWrapper<>();
         wrapper.in(BizFile::getId, fileIds).eq(BizFile::getDeleted, 0);
         FileQuerySupport.applyGlobalKeyword(wrapper, keyword);
-        wrapper.orderByDesc(BizFile::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒入库的文件一多翻页会漏行
+        wrapper.orderByDesc(BizFile::getCreatedAt).orderByDesc(BizFile::getId);
         IPage<BizFile> page = fileMapper.selectPage(new Page<>(current, size), wrapper);
         for (BizFile f : page.getRecords()) {
             if (f.getUploaderId() != null) {

@@ -151,7 +151,8 @@ public class FileQueryService {
         if (keyword != null && !keyword.isEmpty()) {
             FileQuerySupport.applyGlobalKeyword(wrapper, keyword);
         }
-        wrapper.orderByDesc(BizFile::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：多选上传同一秒入库多条，只按时间排翻页会漏行
+        wrapper.orderByDesc(BizFile::getCreatedAt).orderByDesc(BizFile::getId);
         return decoratePage(fileMapper.selectPage(new Page<>(current, size), wrapper), userId);
     }
 

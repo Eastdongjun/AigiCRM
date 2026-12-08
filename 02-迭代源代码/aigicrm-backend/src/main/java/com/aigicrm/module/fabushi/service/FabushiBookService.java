@@ -134,7 +134,8 @@ public class FabushiBookService {
                 .eq(!"all".equals(st), BizFabushiBook::getStatus, st)
                 .eq(categoryCode != null && !categoryCode.isBlank(), BizFabushiBook::getCategoryCode, categoryCode)
                 .like(keyword != null && !keyword.isBlank(), BizFabushiBook::getTitle, keyword)
-                .orderByDesc(BizFabushiBook::getCreatedAt);
+                // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒入库的书目一多翻页会漏行
+                .orderByDesc(BizFabushiBook::getCreatedAt).orderByDesc(BizFabushiBook::getId);
         Page<BizFabushiBook> page = bookMapper.selectPage(new Page<>(current, size), qw);
         fillDisplay(page.getRecords());
         return page;

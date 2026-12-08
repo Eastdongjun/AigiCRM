@@ -174,9 +174,10 @@ public class SeaController {
             @RequestParam(required = false) String keyword) {
 
         LambdaQueryWrapper<BizApproval> wrapper = new LambdaQueryWrapper<>();
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒提交的申请一多翻页会漏行
         wrapper.eq(BizApproval::getApprovalType, LIT_CLAIM)
                 .eq(BizApproval::getApplicantId, SecurityUtils.getCurrentUserId())
-                .orderByDesc(BizApproval::getCreatedAt);
+                .orderByDesc(BizApproval::getCreatedAt).orderByDesc(BizApproval::getId);
 
         applyClaimFilters(wrapper, status, dateFrom, dateTo);
 

@@ -129,7 +129,8 @@ public class ReminderService {
         applyDeptAndOwnerScope(wrapper, deptId, ownerId);
         // 【C1 2026-10-21】keyword 真正参与 SQL 过滤(此前形参零引用)
         applyKeywordScope(wrapper, keyword);
-        wrapper.orderByDesc(BizReminder::getCreatedAt);
+        // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：批量生成的提醒创建时间相同，只按时间排翻页会漏行
+        wrapper.orderByDesc(BizReminder::getCreatedAt).orderByDesc(BizReminder::getId);
 
         IPage<BizReminder> page = reminderMapper.selectPage(new Page<>(current, size), wrapper);
         List<BizReminder> rows = page.getRecords();
