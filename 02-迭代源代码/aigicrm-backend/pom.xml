@@ -297,6 +297,33 @@
                         <phase>verify</phase>
                         <goals><goal>report</goal></goals>
                     </execution>
+                    <!-- 【QUALITY-BASE-DELTA-20261208 S3】覆盖率钉基线(用户裁决 D3: 取整数, 只升不降)。
+                         基线数字只写在这一处; 低于基线时 verify 直接失败。每完成一批带测试的改动, 就把这里抬到
+                         当时的实际值; 调低要用户点头。控制器包不单独设线, 随总量走。 -->
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.62</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.50</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- Flyway 迁移插件（2026-08-09 引入）: 经 deploy-db.sh 以管理账号执行迁移。
