@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 仓库根的转调钩子（【QUALITY-BASE-DELTA-20261208】S1）。只做转调，检查逻辑仍然只有一份（源码目录里的同名钩子）。
+#
+# 背景: core.hooksPath 的相对值按仓库根解析，而真正的钩子在 02-迭代源代码/.githooks/ 下——路径隔着一层，
+#       从 2026-10-21 起一直不触发，所有 push 都是裸推。
+# 开关: 这个文件入库时带可执行位；但要本机执行过 scripts/install-git-hooks.sh install
+#       （写入本地配置 aigicrm.prePushGate=true，不进仓库）才真正转调。入库本身不改变任何人的推送体验，
+#       生效时机由各机自己定。紧急跳过仍然是 AIGICRM_SKIP_PRE_PUSH=1（在源码目录的钩子里判断）。
+# 输入: pre-push 的 refs 清单从标准输入进来，exec 原样透传。
+
+set -u
+
+if [ "$(git config --local --get aigicrm.prePushGate || true)" != "true" ]; then
+  exit 0
+fi
+
+TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "FAIL: pre-push: 取不到仓库根" >&2; exit 1; }
+TARGET="$TOP/02-迭代源代码/.githooks/pre-push"
+if [ ! -x "$TARGET" ]; then
+  echo "FAIL: pre-push: 找不到可执行的钩子 $TARGET（请检查检出是否完整）" >&2
+  exit 1
+fi
+exec bash "$TARGET" "$@"

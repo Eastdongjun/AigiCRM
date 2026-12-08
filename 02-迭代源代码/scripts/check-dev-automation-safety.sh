@@ -7,6 +7,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 targets=(
   ".githooks/pre-push"
+  # 【QUALITY-BASE-DELTA-20261208 S1】仓库根的转调钩子(本目录的上一层)同样是会在 push 时自动执行的东西
+  "../.githooks/pre-push"
   ".vscode/extensions.json"
   ".vscode/settings.json"
   ".vscode/tasks.json"

@@ -70,6 +70,11 @@ link_tool /usr/bin/tail tail;     link_tool /usr/bin/head head; link_tool /usr/b
 link_tool /usr/bin/wc wc;         link_tool /usr/bin/cut cut;  link_tool /bin/rm rm
 link_tool /bin/mkdir mkdir;       link_tool /usr/bin/find find; link_tool /usr/bin/sort sort
 link_tool /usr/bin/dirname dirname
+# 【QUALITY-BASE-DELTA-20261208 S1】Linux 上 tar 的压缩与解压要调用外部 gzip: 本机这一半打迁移包(tar czf)、
+# 远端那一半解包(tar xzf)都在这个隔离的 PATH 下跑。macOS 自带的 tar 内置压缩, 所以本机一直是绿的;
+# CI(ubuntu)上缺它 → /bin/sh: 1: gzip: not found, 契约任务从 12-05 起连红。系统里有才软链。
+[ ! -x /usr/bin/gzip ] || link_tool /usr/bin/gzip gzip
+has_gzip_link() { [ ! -x /usr/bin/gzip ] || [ -x "$BASE_BIN/gzip" ]; }
 
 # ---- 桩 deploy-lib.sh: 不读部署配置、不连服务器。scp 只记录并按远端的路径名放好文件;
 #      ssh 把要发的脚本存下来, 放进“假测试服”里跑 ----
@@ -230,6 +235,8 @@ check '①g 包里正好是要重放的 6 支' pack_sql_count_is "$EXPECTED"
 check '①h 已并入基线的 V2 不在包里' pack_lacks 'V2__merged_into_baseline.sql'
 check '①i 已并入基线的 V10 不在包里' pack_lacks 'V10__old.sql'
 check '①j 本机工具状态目录不在包里' pack_lacks '.mimosa'
+# 自检: 系统里有 gzip 时, 隔离工具目录里必须也有(少了它在 Linux 上打包必败, 而 macOS 上察觉不到)
+check '①k 隔离工具目录带上了 gzip(Linux 的 tar 压缩靠它)' has_gzip_link
 
 REPLAY_COLLATION=utf8mb4_0900_ai_ci
 run_case '② 另一种排序规则(MySQL 8 默认): 同样走通' 0 '空库重放全绿' '❌'

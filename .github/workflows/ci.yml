@@ -4,7 +4,9 @@ on:
   schedule:
     - cron: '0 21 * * *'  # 【N3】每日 05:00(北京时间) 带凭据跑文件权限端到端五段钉
   push:
-    branches: [main]
+    # 【QUALITY-BASE-DELTA-20261208 S1】工作分支是直推的(不走 PR), 原先只盯 main → r12 以后的代码 CI 一次没查过。
+    #   范围按 D1: main + feature/** + release/**; 备份分支(backup*)不跑。
+    branches: [main, 'feature/**', 'release/**']
   pull_request:
 
 jobs:
