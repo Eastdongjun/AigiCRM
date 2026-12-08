@@ -210,6 +210,21 @@
             <artifactId>spring-boot-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 【QUALITY-BASE-DELTA-20261208 S2】真库集成测试底座(*IT.java): 用 Testcontainers 起容器化的 MySQL 8.0 与 Redis,
+             应用按生产 profile 启动、连真库跑。只在 it 档里由 failsafe 运行(见文末 profiles); 默认构建
+             (mvn test / verify 不带 -Pit) 不运行它们、也不需要 Docker(*IT.java 照常编译, 但 surefire 的默认
+             匹配规则不含它们)。版本由 Boot 4.1.2 的 BOM 管理(testcontainers 2.0.5)。仅测试范围, 不进运行产物;
+             CI 永远只用空库, 生产副本只留本机。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <!-- 【P0-3 续 2026-11-12 osv 四跑实测】传递依赖安全覆盖(引入链: aliyun dysmsapi→okhttp/okio,
@@ -338,4 +353,40 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- 【QUALITY-BASE-DELTA-20261208 S2】真库集成测试: 显式 -Pit 才运行, 默认构建不依赖 Docker。
+             · CI:  mvn -B verify -Pit                       → 空库模式(重放仓库迁移链, 不接触任何生产数据)
+             · 本机: AIGI_IT_MODE=prodcopy mvn -B verify -Pit → 生产副本模式(副本没装时是红, 不是跳过)
+             failsafe 只认 *IT.java(单元测试由 surefire 跑 *Test.java, 互不重叠); 与 surefire 同样接上
+             JaCoCo 探针(@{argLine})与 Mockito 预挂载, 集成测试跑过的代码计入 verify 阶段的覆盖率检查。 -->
+        <profile>
+            <id>it</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                            <systemPropertyVariables>
+                                <!-- 主配置所在目录(测试目录的 application.yml 会遮住主配置, 集成测试显式从这里加载) -->
+                                <aigicrm.it.main-resources>${project.basedir}/src/main/resources</aigicrm.it.main-resources>
+                                <!-- 主 logback 配置的文件输出目录: 不写进源码目录的 logs/ -->
+                                <LOG_DIR>${project.build.directory}/it-logs</LOG_DIR>
+                            </systemPropertyVariables>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

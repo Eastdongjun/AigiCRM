@@ -1,0 +1,366 @@
+package com.aigicrm.it;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlTypeValue;
+import org.springframework.jdbc.core.StatementCreatorUtils;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.sql.PreparedStatement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 【QUALITY-BASE-DELTA-20261208 S2】集成测试的夹具：用应用自己的连接（只有增删改查权限）往真库里放小份的组织 / 人员 / 角色 / 客户，
+ * 以及挂在它们下面的联系人、开票、文件、提醒、申请、法布施这些业务行。
+ *
+ * <p>约定：</p>
+ * <ul>
+ *   <li>所有夹具的账号、编码、名字都带一个每次运行随机生成的标记，不与库里已有的任何数据撞名；
+ *       人员一律叫「IT夹具-标记-用途」，不出现真实姓名。</li>
+ *   <li>只用增删改查：权限与应用相同，夹具本身也在顺带验证「这些表应用账号写得动」。</li>
+ *   <li>用完按相反顺序整份删除（{@link #cleanup()}），在生产副本上也只删自己建的那些行；
+ *       日志除外——只增的表删不掉，写进去就留在库里。</li>
+ * </ul>
+ */
+final class ItFixtures {
+
+    /** 集团 1 = 主集团：业务表的 tenant_id 默认就是 1，夹具都挂在它下面 */
+    static final long GROUP = 1L;
+
+    private final JdbcTemplate jdbc;
+    private final String tag;
+    private final String password;
+    private final String passwordHash;
+    private final List<Undo> undo = new ArrayList<>();
+    private int seq = 0;
+    /** 客户创建时间的起点：每份夹具随机取一天里的某一秒，之后每个客户依次加一秒 */
+    private final java.time.LocalDateTime createdAtBase =
+            java.time.LocalDateTime.of(2026, 1, 1, 0, 0).plusSeconds(new java.security.SecureRandom().nextInt(86_400));
+
+    /** 一条待清理的记录：某张表里按编号删的那一行（权限绑定按角色编号删那几行） */
+    private record Undo(String table, long value) {
+    }
+
+    ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
+        this.jdbc = jdbc;
+        this.tag = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        this.password = UUID.randomUUID().toString().replace("-", "").substring(0, 16) + "aA1!";
+        this.passwordHash = passwordEncoder.encode(password);
+    }
+
+    /** 本次夹具的标记：调用方要自己拼一个不撞名的取值时用（比如操作日志的模块名） */
+    String tag() {
+        return tag;
+    }
+
+    /** 夹具账号共用的口令（每次运行随机） */
+    String password() {
+        return password;
+    }
+
+    /** 夹具账号的用户名：调用方只管用途，名字里自动带上标记 */
+    String usernameOf(long userId) {
+        return jdbc.queryForObject("SELECT username FROM sys_user WHERE id = ?", String.class, userId);
+    }
+
+    /** 空库里没有集团：主集团不存在时补一行（生产副本里已经有，不动） */
+    void ensureMainGroup() {
+        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM sys_group WHERE id = ?", Integer.class, GROUP);
+        if (exists != null && exists > 0) {
+            return;
+        }
+        jdbc.update("INSERT INTO sys_group (id, group_name, group_code) VALUES (?, ?, ?)",
+                GROUP, "IT夹具-主集团-" + tag, "it-group-" + tag);
+        undo.add(new Undo("sys_group", GROUP));
+    }
+
+    /** 一个集团（空库里没有；生产副本里主集团已有）。返回自增编号 */
+    long group(String name) {
+        return insert("sys_group",
+                "INSERT INTO sys_group (group_name, group_code) VALUES (?, ?)",
+                "IT夹具-" + tag + "-" + name, "it-" + tag + "-" + next());
+    }
+
+    /** 一个部门：parentId=0 表示没有上级；type 取 OrgScopeResolver 的 TYPE_*（1 公司 / 2 大区 / 3 办事处 / 4 部门） */
+    long dept(String name, long parentId, int type) {
+        return dept(name, parentId, type, GROUP);
+    }
+
+    long dept(String name, long parentId, int type, Long groupId) {
+        return insert("sys_dept",
+                "INSERT INTO sys_dept (dept_name, dept_code, parent_id, dept_type, status, group_id) VALUES (?, ?, ?, ?, 1, ?)",
+                "IT夹具-" + tag + "-" + name, "it-" + tag + "-" + next(), parentId, type, groupId);
+    }
+
+    /** 一个在用账号：deptId 是所在部门（可以为空=没有部门），orgId 同它（集团归属从这里推），managerId 是汇报对象 */
+    long user(String name, Long deptId, Long officeId, Long managerId) {
+        return insert("sys_user",
+                "INSERT INTO sys_user (username, password, real_name, dept_id, office_id, org_id, manager_id, status, deleted, "
+                        + "pwd_reset_required, perm_version) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 0)",
+                "it-" + tag + "-" + next(), passwordHash, "IT夹具-" + tag + "-" + name, deptId, officeId, deptId, managerId);
+    }
+
+    void disableUser(long userId) {
+        jdbc.update("UPDATE sys_user SET status = 0 WHERE id = ?", userId);
+    }
+
+    void softDeleteUser(long userId) {
+        jdbc.update("UPDATE sys_user SET deleted = 1 WHERE id = ?", userId);
+    }
+
+    /** 一个角色：dataScope 是没配权限中心档位时的兜底档；权限中心的配置行按角色编码挂 */
+    Role role(String name, String dataScope) {
+        String code = "it-" + tag + "-" + next();
+        long id = insert("sys_role",
+                "INSERT INTO sys_role (role_name, role_code, data_scope, status, group_id) VALUES (?, ?, ?, 1, 1)",
+                "IT夹具-" + tag + "-" + name, code, dataScope);
+        return new Role(id, code);
+    }
+
+    void grantRole(long userId, Role role) {
+        insert("sys_user_role", "INSERT INTO sys_user_role (user_id, role_id) VALUES (?, ?)", userId, role.id());
+    }
+
+    /** 把一个功能权限码授给角色：这个码在菜单表里有几行就绑几行。菜单表里没有这个码时直接报错——
+     *  否则授权悄悄落空，用例会在「其实没有权限」的状态下跑 */
+    void grantPermission(Role role, String permission) {
+        int bound = jdbc.update("INSERT INTO sys_role_menu (role_id, menu_id) SELECT ?, id FROM sys_menu WHERE permission = ?",
+                role.id(), permission);
+        if (bound == 0) {
+            throw new IllegalStateException("菜单表里没有权限码 " + permission + "，角色 " + role.code() + " 没有绑到任何菜单");
+        }
+        undo.add(new Undo("sys_role_menu", role.id()));
+    }
+
+    /** 权限中心的档位配置行（角色级） */
+    void roleScope(Role role, String module, String action, String level, String anchor) {
+        scope("ROLE", role.code(), module, action, level, anchor);
+    }
+
+    /** 权限中心的档位配置行（用户级：优先级高于岗位级与角色级） */
+    void userScope(long userId, String module, String action, String level, String anchor) {
+        scope("USER", String.valueOf(userId), module, action, level, anchor);
+    }
+
+    /** 权限中心的档位配置行（岗位级） */
+    void positionScope(long positionId, String module, String action, String level, String anchor) {
+        scope("POSITION", String.valueOf(positionId), module, action, level, anchor);
+    }
+
+    void scope(String assigneeType, String assigneeKey, String module, String action, String level, String anchor) {
+        insert("role_perm_scope",
+                "INSERT INTO role_perm_scope (role_code, module, action, scope_level, assignee_type, assignee_key, anchor) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                assigneeKey, module, action, level, assigneeType, assigneeKey, anchor);
+    }
+
+    /** 一个岗位：orgId 是岗位挂的组织（集团归属可从这里推），可以为空 */
+    long position(String name, Long orgId) {
+        return insert("sys_position",
+                "INSERT INTO sys_position (name, code, org_id, group_id, status) VALUES (?, ?, ?, 1, 1)",
+                "IT夹具-" + tag + "-" + name, "it-" + tag + "-" + next(), orgId);
+    }
+
+    void disablePosition(long positionId) {
+        jdbc.update("UPDATE sys_position SET status = 0 WHERE id = ?", positionId);
+    }
+
+    /** 用户级的数据范围覆盖（只在不配权限中心档位时参与并集） */
+    void overrideDataScope(long userId, String level) {
+        jdbc.update("UPDATE sys_user SET data_scope_override = ? WHERE id = ?", level, userId);
+    }
+
+    void assignPosition(long userId, long positionId) {
+        insert("sys_user_position",
+                "INSERT INTO sys_user_position (user_id, position_id, is_primary) VALUES (?, ?, 0)", userId, positionId);
+    }
+
+    /** 「自定义组织」档位勾选的组织：includeChildren=true 时连同下级一起 */
+    void customOrg(Role role, long orgId, boolean includeChildren) {
+        insert("sys_role_org",
+                "INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES (?, ?, ?)",
+                role.id(), orgId, includeChildren ? 1 : 0);
+    }
+
+    /** 一个客户：ownerId 是负责人；deptId / officeId / regionId 是客户归属的组织（按组织锚定时用）。
+     *  创建时间在每份夹具内互不相同：列表按它倒序排，值并列时翻页会漏行（BUG-20261208-002），
+     *  那个问题单独有一条用例去钉，其余用例不希望被它搅扰。 */
+    long customer(String name, long ownerId, long deptId, Long officeId, Long regionId) {
+        return insert("biz_customer",
+                "INSERT INTO biz_customer (customer_code, customer_name, owner_id, dept_id, office_id, region_id, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "IT" + tag + next(), "IT夹具-" + tag + "-" + name, ownerId, deptId, officeId, regionId,
+                createdAtBase.plusSeconds(seq));
+    }
+
+    /** 把客户的创建时间钉成指定值：验「同一时刻批量创建」的场景用 */
+    void pinCustomerCreatedAt(long customerId, java.time.LocalDateTime createdAt) {
+        jdbc.update("UPDATE biz_customer SET created_at = ? WHERE id = ?", createdAt, customerId);
+    }
+
+    void softDeleteCustomer(long customerId) {
+        jdbc.update("UPDATE biz_customer SET deleted = 1 WHERE id = ?", customerId);
+    }
+
+    /** 改客户状态：normal 在用 / sea 公海 / archived 归档 */
+    void setCustomerStatus(long customerId, String status) {
+        jdbc.update("UPDATE biz_customer SET status = ? WHERE id = ?", status, customerId);
+    }
+
+    /** 客户编号（导出文件里没有内部编号，只能按它对账） */
+    String customerCodeOf(long customerId) {
+        return jdbc.queryForObject("SELECT customer_code FROM biz_customer WHERE id = ?", String.class, customerId);
+    }
+
+    /** 一条联系人 */
+    long contact(long customerId, String name, String phone) {
+        return insert("biz_contact",
+                "INSERT INTO biz_contact (customer_id, name, position, phone, remark) VALUES (?, ?, ?, ?, ?)",
+                customerId, name, "IT夹具-" + tag + "-职务", phone, "IT夹具");
+    }
+
+    /** 一张开票记录（状态、来源用库里的默认值） */
+    long invoice(long customerId, java.time.LocalDate invoiceDate, String invoiceNumber, java.math.BigDecimal amount) {
+        return insert("biz_invoice",
+                "INSERT INTO biz_invoice (customer_id, invoice_date, invoice_number, invoice_type, amount) VALUES (?, ?, ?, ?, ?)",
+                customerId, invoiceDate, invoiceNumber, "IT夹具-" + tag + "-类型", amount);
+    }
+
+    /** 一笔回款（状态、来源用库里的默认值） */
+    long payment(long customerId, java.time.LocalDate paymentDate, java.math.BigDecimal amount) {
+        return insert("biz_payment",
+                "INSERT INTO biz_payment (customer_id, payment_date, payment_amount, payment_method) VALUES (?, ?, ?, ?)",
+                customerId, paymentDate, amount, "IT夹具-" + tag + "-方式");
+    }
+
+    /** 一条阶段金额：periodType 是期间类型（年度 / 半年 / 季度…的码） */
+    long stageAmount(long customerId, int year, String periodType, java.math.BigDecimal invoiceAmount,
+                     java.math.BigDecimal paymentAmount) {
+        return insert("biz_customer_stage_amount",
+                "INSERT INTO biz_customer_stage_amount (customer_id, period_year, period_type, invoice_amount, payment_amount) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                customerId, year, periodType, invoiceAmount, paymentAmount);
+    }
+
+    /** 一条操作日志，创建时间由调用方指定。不登记清理——日志表只增（见 {@link #cleanup()}），所以只能往用完即弃的库里写 */
+    long logRow(long userId, String username, String module, String detail, java.time.LocalDateTime createdAt) {
+        return insertRow("sys_log", false,
+                "INSERT INTO sys_log (user_id, username, module, action, target_type, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                userId, username, module, "IT夹具", "IT夹具", detail, createdAt);
+    }
+
+    /** 一条文件记录：只是清单里的一行，磁盘上没有对应的文件。scope 取 private / public / incentive / fabushi */
+    long file(long uploaderId, String scope, String name, java.time.LocalDateTime createdAt) {
+        return insert("biz_file",
+                "INSERT INTO biz_file (file_name, oss_key, uploader_id, file_scope, created_at) VALUES (?, ?, ?, ?, ?)",
+                name, "it/" + tag + "/" + next() + ".bin", uploaderId, scope, createdAt);
+    }
+
+    /** 一条「分享给某人」的记录 */
+    long fileShare(long fileId, long sharedByUserId, long sharedToUserId) {
+        return insert("biz_file_share",
+                "INSERT INTO biz_file_share (file_id, shared_to_user_id, shared_by_user_id) VALUES (?, ?, ?)",
+                fileId, sharedToUserId, sharedByUserId);
+    }
+
+    /** 一条提醒：类型「到期」、状态「待处理」 */
+    long reminder(long customerId, long ownerId, java.time.LocalDateTime createdAt) {
+        return insert("biz_reminder",
+                "INSERT INTO biz_reminder (customer_id, owner_id, reminder_type, status, created_at) VALUES (?, ?, ?, ?, ?)",
+                customerId, ownerId, "expire", "pending", createdAt);
+    }
+
+    /** 一张申请单：type 是审批类型（claim 捞取 / transfer 转移 / extend 延期 / storage 暂存），状态「待审批」 */
+    long approval(long applicantId, String type, java.time.LocalDateTime createdAt) {
+        return insert("biz_approval",
+                "INSERT INTO biz_approval (approval_code, approval_type, applicant_id, status, created_at) VALUES (?, ?, ?, ?, ?)",
+                "IT" + tag + next(), type, applicantId, "pending", createdAt);
+    }
+
+    /** 一本已通过审核的书 */
+    long fabushiBook(long createdBy, String title, java.time.LocalDateTime createdAt) {
+        return insert("biz_fabushi_book",
+                "INSERT INTO biz_fabushi_book (category_code, title, created_by, status, created_at) VALUES (?, ?, ?, ?, ?)",
+                "it-" + tag, title, createdBy, "approved", createdAt);
+    }
+
+    /** 一条已发布的内容：scopeType 取 songdu / suishi / zaidu */
+    long fabushiPost(long userId, String scopeType, String title, java.time.LocalDateTime createdAt) {
+        return insert("biz_fabushi_post",
+                "INSERT INTO biz_fabushi_post (scope_type, user_id, title, status, created_at) VALUES (?, ?, ?, ?, ?)",
+                scopeType, userId, title, "published", createdAt);
+    }
+
+    /** 按相反顺序删掉本次建的全部夹具。
+     *
+     *  <p>删不掉的只有日志：{@code sys_audit_log} 在库一级是只增的（触发器拒绝 DELETE，2026-12-08 实测错误码 1644），
+     *  生产库的 {@code sys_log} 也带同样的保护。夹具账号登录、导出时应用替它们写的日志会留在库里——
+     *  所以集成测试只能对着用完即弃的库或本机副本跑，不能连任何真实环境。</p> */
+    void cleanup() {
+        for (int i = undo.size() - 1; i >= 0; i--) {
+            Undo step = undo.get(i);
+            switch (step.table()) {
+                case "sys_group" -> jdbc.update("DELETE FROM sys_group WHERE id = ?", step.value());
+                case "sys_dept" -> jdbc.update("DELETE FROM sys_dept WHERE id = ?", step.value());
+                case "sys_user" -> jdbc.update("DELETE FROM sys_user WHERE id = ?", step.value());
+                case "sys_role" -> jdbc.update("DELETE FROM sys_role WHERE id = ?", step.value());
+                case "sys_position" -> jdbc.update("DELETE FROM sys_position WHERE id = ?", step.value());
+                case "role_perm_scope" -> jdbc.update("DELETE FROM role_perm_scope WHERE id = ?", step.value());
+                case "sys_role_org" -> jdbc.update("DELETE FROM sys_role_org WHERE id = ?", step.value());
+                case "sys_user_role" -> jdbc.update("DELETE FROM sys_user_role WHERE id = ?", step.value());
+                case "sys_user_position" -> jdbc.update("DELETE FROM sys_user_position WHERE id = ?", step.value());
+                case "biz_customer" -> jdbc.update("DELETE FROM biz_customer WHERE id = ?", step.value());
+                case "biz_contact" -> jdbc.update("DELETE FROM biz_contact WHERE id = ?", step.value());
+                case "biz_invoice" -> jdbc.update("DELETE FROM biz_invoice WHERE id = ?", step.value());
+                case "biz_payment" -> jdbc.update("DELETE FROM biz_payment WHERE id = ?", step.value());
+                case "biz_customer_stage_amount" -> jdbc.update("DELETE FROM biz_customer_stage_amount WHERE id = ?", step.value());
+                case "biz_file" -> jdbc.update("DELETE FROM biz_file WHERE id = ?", step.value());
+                case "biz_file_share" -> jdbc.update("DELETE FROM biz_file_share WHERE id = ?", step.value());
+                case "biz_reminder" -> jdbc.update("DELETE FROM biz_reminder WHERE id = ?", step.value());
+                case "biz_approval" -> jdbc.update("DELETE FROM biz_approval WHERE id = ?", step.value());
+                case "biz_fabushi_book" -> jdbc.update("DELETE FROM biz_fabushi_book WHERE id = ?", step.value());
+                case "biz_fabushi_post" -> jdbc.update("DELETE FROM biz_fabushi_post WHERE id = ?", step.value());
+                // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
+                case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
+                default -> throw new IllegalStateException("不认识的夹具表: " + step.table());
+            }
+        }
+        undo.clear();
+    }
+
+    private String next() {
+        seq = seq + 1;
+        return String.format("%03d", seq);
+    }
+
+    private long insert(String table, String sql, Object... args) {
+        return insertRow(table, true, sql, args);
+    }
+
+    /** cleanUpAfterwards=false 的表不登记清理（只增的日志表） */
+    private long insertRow(String table, boolean cleanUpAfterwards, String sql, Object... args) {
+        KeyHolder key = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(sql, new String[]{"id"});
+            for (int i = 0; i < args.length; i++) {
+                StatementCreatorUtils.setParameterValue(ps, i + 1, SqlTypeValue.TYPE_UNKNOWN, args[i]);
+            }
+            return ps;
+        }, key);
+        Number generated = key.getKey();
+        if (generated == null || generated.longValue() <= 0) {
+            throw new IllegalStateException("夹具没有拿到自增编号: " + table);
+        }
+        if (cleanUpAfterwards) {
+            undo.add(new Undo(table, generated.longValue()));
+        }
+        return generated.longValue();
+    }
+
+    /** 角色：编号与编码（权限中心的配置行按编码挂） */
+    record Role(long id, String code) {
+    }
+}

@@ -511,6 +511,9 @@ local_contracts() {
   #   里跑, 从 12-01 起一直红着没人发现。先用夹具钉住它自己的判定, 再查真实源码树。
   run bash "$ROOT/scripts/test-check-dev-automation-safety.sh"
   run automation_safety
+  # 【QUALITY-BASE-DELTA-20261208 S2】真库集成测试入口(scripts/it/run-it.sh)的行为测试: 钉住调用方式与结论转达。
+  #   集成测试本身不在这里跑(要 Docker), 它由 -Pit / CI 的 integration-tests 任务单独跑。
+  run bash "$ROOT/scripts/test-it-run-it.sh"
   run "$ROOT/scripts/check-backend-http-identity-contract.sh"
   run "$ROOT/scripts/check-local-backend-start-contract.sh"
   run "$ROOT/scripts/check-local-smoke-contract.sh"
