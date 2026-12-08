@@ -105,6 +105,13 @@ public final class GroupScopeUtil {
      * 记录不存在或不带集团时推不出集团，登录会回退本人组织。此前这里只看"有没有岗位绑定"，
      * 这类人两个分支都落空——能登录却被算成集团外，从所有选人下拉里消失。
      * 与登录规则的对账见 GroupScopeUtilUserIdsInGroupTest（同一份数据逐人比对）。</p>
+     *
+     * <p>【QUALITY-BASE-DELTA-20261208 S2-F2 口径】<b>成员 = 归属，不看账号状态</b>：停用的、已删除的账号只要组织关系还在，
+     * 仍是集团成员。这条查询回答的是「哪些人的数据属于本集团」——离职人员的客户、日志、申请单要留在集团的可见范围里，
+     * 所以这里不按 status / deleted 过滤。需要「只列在用账号」的调用方自己加过滤：
+     * 选人下拉（CustomerQueryService.getSimpleUserList）与 ScopeService.allEnabledUsers 只列在用且未删除的账号；
+     * 客户转移（ApprovalService）先验接收人在用、再验集团。
+     * 14 处调用方的逐个核对记在变更单 QUALITY-BASE-DELTA-20261208 第十节；真库上的验证见 GroupMembershipIT。</p>
      */
     public static List<Long> userIdsInGroup(org.springframework.jdbc.core.JdbcTemplate jdbc, Long groupId) {
         if (jdbc == null || groupId == null) return List.of();

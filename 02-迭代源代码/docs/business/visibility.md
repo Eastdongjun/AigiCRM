@@ -45,6 +45,7 @@
 - 历史事故与根修:legacy 库 67 用户 org 从未配置(V2026.09.23.3 回填);新建/编辑用户自动落 org(SysUserService.syncDefaultOrg,2026-09-23)。
 - **【修复 2026-10-08 需求对齐】`GroupScopeUtil.userIdsInGroup` 已收口为与登录推导链同口径**:原实现直挂 `sys_position.group_id` 且无条件 UNION(岗位 group_id 与其 org 部门 group_id 不一致时,同一用户登录推导与选人/转移校验归属不同集团);现改为岗位经 `position.org_id→dept.group_id` 推导、无岗位者才回退本人 org——单集团部署下行为不变,多集团上线前隐患已消除。
 - **【修复 2026-12-07 FILTER-OPTIONS-DELTA-20261207】"有岗位"按登录的判定收窄为"有能推出集团的启用岗位"**:登录(`AuthService.resolveGroupIds`)只认启用岗位,且岗位的组织为空、记录不存在或不带集团时推不出集团,会回退本人组织;而这里此前只看"有没有岗位绑定"——绑了岗位但岗位没有组织的人两个分支都落空,**能登录却被算成集团外,从所有选人下拉里消失**。现在两处逐人一致,由对账用例 `GroupScopeUtilUserIdsInGroupTest` 钉住(同一份数据上比对两处结果)。影响面:`userIdsInGroup` 的全部调用方(人员下拉、任务/学分/日志的集团边界、审批候选人、分享对象校验、激励排行等)只会多出这类"本来就能登录"的人,不放宽其他任何人。
+- **【口径 2026-12-08 QUALITY-BASE-DELTA-20261208 S2-F2】成员 = 归属,不看账号状态**:`userIdsInGroup` 回答的是「哪些人的数据属于本集团」——停用的、已删除的账号只要组织关系还在,仍是集团成员。离职人员名下的客户、操作日志、申请单要留在集团的可见范围里(人一停用,名下客户就从同事的列表里消失是不对的),所以这条查询**不按 `status` / `deleted` 过滤**。「只能选在用账号」由各用处的接口自己过滤;14 处调用方 2026-12-08 已逐个核对:选人下拉 `GET /api/customer/users/simple`(`CustomerQueryService.getSimpleUserList`)与「范围=全部」时的人员列表(`ScopeService.allEnabledUsers`)只列在用且未删除的账号;客户转移的提交与执行两侧都先验接收人在用、再验集团;数据范围、权限对账这几处直接用成员集合,不过滤(本来就应当包含)。真库上的验证:`GroupMembershipIT.disabledAndDeletedAccountsAreStillMembers` 与 `dataScopeKeepsADisabledAccountsWorkWhilePickersLeaveTheAccountOut`。**没改、待裁决的两处**:文件分享与联系人分享接口只验「同集团」,不验接收人是否在用;激励月度排行把停用账号也算进去。
 
 ## 3. 两类"选人/筛选"下拉的分工(09-24 定型;12-07 补筛选项的范围)
 
