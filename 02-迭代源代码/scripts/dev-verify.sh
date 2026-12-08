@@ -507,6 +507,10 @@ local_contracts() {
   run "$ROOT/scripts/check-dev-verify-progress-contract.sh"
   run "$ROOT/scripts/check-dev-verify-untracked-contract.sh"
   run "$ROOT/scripts/check-dev-verify-fail-fast-contract.sh"
+  # 【2026-12-08 QUALITY-BASE-DELTA-20261208】自动化安全守卫进契约全集: 它此前只在 changed 模式(且要有脚本改动)
+  #   里跑, 从 12-01 起一直红着没人发现。先用夹具钉住它自己的判定, 再查真实源码树。
+  run bash "$ROOT/scripts/test-check-dev-automation-safety.sh"
+  run automation_safety
   run "$ROOT/scripts/check-backend-http-identity-contract.sh"
   run "$ROOT/scripts/check-local-backend-start-contract.sh"
   run "$ROOT/scripts/check-local-smoke-contract.sh"

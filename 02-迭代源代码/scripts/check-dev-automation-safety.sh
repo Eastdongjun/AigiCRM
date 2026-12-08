@@ -28,7 +28,20 @@ done < <(
     grep -E '^aigicrm-ui/[^/]*smoke[^/]*\.mjs$' || true
 )
 
-forbidden='(^|[;&|[:space:]])(ssh|scp|rsync|mysql|flyway|docker([[:space:]]+compose)?|kubectl|helm)([[:space:]]|$)|git[[:space:]]+(push|commit|add|reset|checkout)|deploy-(backend|frontend|db)|auto-pipeline|smoke-test\.sh[[:space:]]+prod|prod(uction)?[[:space:]]+(deploy|migration|smoke)'
+# 【2026-12-08 QUALITY-BASE-DELTA-20261208】两处更正。这份守卫从 12-01 起在主开发分支上一直是红的, 而它只在
+#   dev-verify.sh changed(且要有脚本改动)里跑, 所以没人发现。现在它进了契约全集, 判定由
+#   scripts/test-check-dev-automation-safety.sh 用夹具逐条钉住; 改这份守卫必须同时跑它。
+#   ① deploy-(backend|frontend|db) 前面要求一个边界(见下方 forbidden)。dev-verify.sh 调用的两个**测试**脚本
+#      test-deploy-backend-runtime.sh、test-deploy-db-postassert.sh 不是部署命令, 旧规则把名字里的
+#      deploy-backend / deploy-db 当成了部署。边界字符排除字母、数字、下划线和连字符: 常见的真实调用
+#      (scripts/deploy-db.sh、./deploy-backend.sh、行首) 仍然拦。
+#   ② verify-sea-claim-matrix.sh 是对测试环境的验收脚本(人工执行, 或 dev-verify.sh sea-matrix 单独跑), 本来就要
+#      ssh 到测试服查库、看容器日志。只对这一个脚本、只放行「测试服别名作为完整一词出现」的行; 它的其余行照查,
+#      别的自动化脚本连测试服也照拦——钩子和门禁不应该依赖远程环境。
+TEST_HOST_EXEMPT='scripts/verify-sea-claim-matrix.sh'
+TEST_HOST_LINE='(^|[^[:alnum:]_.-])aigicrm-test([^[:alnum:]_.-]|$)'
+
+forbidden='(^|[;&|[:space:]])(ssh|scp|rsync|mysql|flyway|docker([[:space:]]+compose)?|kubectl|helm)([[:space:]]|$)|git[[:space:]]+(push|commit|add|reset|checkout)|(^|[^[:alnum:]_-])deploy-(backend|frontend|db)|auto-pipeline|smoke-test\.sh[[:space:]]+prod|prod(uction)?[[:space:]]+(deploy|migration|smoke)'
 
 status=0
 for rel in "${targets[@]}"; do
@@ -40,9 +53,14 @@ for rel in "${targets[@]}"; do
   #   若 $forbidden 变成非法正则，grep 退 2 却被 `|| true` 掩盖 ⇒
   #   安全守卫**静默通过**（假绿）。实测当前 pattern 可编译（退 1 而非 2），
   #   故风险为 DORMANT；此处按 fail-closed 加固，避免日后变成真实缺陷。
+  body="$(sed -E '/^[[:space:]]*#/d; s/#.*$//' "$path")"
+  if [ "$rel" = "$TEST_HOST_EXEMPT" ]; then
+    # 测试服别名的行只在验收脚本里放行; 别名后面还接着字符的(如 aigicrm-test.example.com)不算
+    body="$(printf '%s\n' "$body" | { grep -vE "$TEST_HOST_LINE" || true; })"
+  fi
   set +e
   matches="$(
-    sed -E '/^[[:space:]]*#/d; s/#.*$//' "$path" |
+    printf '%s\n' "$body" |
       grep -nE "$forbidden"
   )"
   rc=$?
