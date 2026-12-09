@@ -69,7 +69,21 @@ export const inputStub = {
     @input="$emit('update:modelValue', $event.target.value)" />`,
 }
 
-/** 树：展平渲染节点(点节点=勾选)，并暴露 el-tree 的实例方法(页面经 ref 调用)。node-key 由页面传 */
+/** 可聚焦的输入框: 同 inputStub, 另外把 focus() 暴露出来 —— 测「打开后自动聚焦」这类焦点行为用(如 PersonPicker) */
+export const focusableInputStub = {
+  props: inputStub.props,
+  emits: inputStub.emits,
+  setup(/** @type {any} */ _props, /** @type {any} */ ctx) {
+    const input = ref(null)
+    ctx.expose({ focus: () => input.value?.focus() })
+    return { input }
+  },
+  template: `<span class="input-wrap"><slot name="prefix" /><input ref="input" class="input-stub"
+    :data-placeholder="placeholder" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" /></span>`,
+}
+
+/** 树：展平渲染节点(点节点=勾选)，并暴露 el-tree 的实例方法(页面经 ref 调用)。node-key 由页面传。
+ *  点节点时另外发一个 node-click(el-tree 自己也有这个事件)：只点不勾的用法(如选人组件的组织页签)听这个 */
 export const treeStub = {
   name: 'TreeStub',
   props: {
@@ -77,7 +91,7 @@ export const treeStub = {
     nodeKey: { type: String, default: 'id' },
     props: { type: Object, default: () => ({}) },
   },
-  emits: ['check'],
+  emits: ['check', 'node-click'],
   setup(/** @type {any} */ props, /** @type {any} */ ctx) {
     const checked = ref(/** @type {any} */ ([]))
     const labelKey = computed(() => props.props?.label || 'label')
@@ -92,6 +106,7 @@ export const treeStub = {
       const key = node[props.nodeKey]
       checked.value = checked.value.includes(key) ? checked.value.filter(k => k !== key) : [...checked.value, key]
       ctx.emit('check', node, { checkedKeys: [...checked.value] })
+      ctx.emit('node-click', node)
     }
     ctx.expose({
       getCheckedKeys: () => [...checked.value],

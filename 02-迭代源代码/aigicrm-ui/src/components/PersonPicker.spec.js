@@ -1,0 +1,610 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { h, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+
+// 【PERSON-PICKER-DELTA-20261208 P3】统一选人组件的行为。
+// 候选集、搜索、各页签的范围都在服务端定(/common/picker/*), 这里钉的是组件自己怎么做:
+//   单选点一下即选定并关闭; 多选先记草稿、点「确定」才发出去; 上限; 含不含本人、排除谁只负责传参;
+//   搜索防抖; 空的快捷页签不显示; 回显不丢值; 接口失败有提示而不是静默变成空列表; 键盘可用; 焦点。
+// 测试里的人名都是占位的, 不对应真实人员。
+
+vi.mock('@/api/picker', () => ({
+  getPickerContext: vi.fn(),
+  getPickerUsers: vi.fn(),
+  recordPickerRecent: vi.fn(),
+}))
+
+import PersonPicker from './PersonPicker.vue'
+import { getPickerContext, getPickerUsers, recordPickerRecent } from '@/api/picker'
+import { buttonStub, findButton, focusableInputStub, treeStub } from '@/test-helpers/element-stubs'
+
+/** @type {import('vitest').Mock} */
+const contextMock = /** @type {any} */ (getPickerContext)
+/** @type {import('vitest').Mock} */
+const usersMock = /** @type {any} */ (getPickerUsers)
+/** @type {import('vitest').Mock} */
+const recentMock = /** @type {any} */ (recordPickerRecent)
+
+const PEOPLE = [
+  { id: 11, realName: '赵一', deptId: 101, deptName: '销售一部', username: 'zhaoyi', selectable: true },
+  { id: 12, realName: '钱二', deptId: 101, deptName: '销售一部', selectable: true },
+  { id: 13, realName: '孙三', deptId: 102, deptName: '销售二部', username: 'sun.san', selectable: true },
+  { id: 15, realName: '周五', deptId: 102, deptName: '销售二部', selectable: true },
+]
+const TREE = [
+  { id: 100, parentId: null, name: '总部', children: [
+    { id: 101, parentId: 100, name: '销售一部', children: [] },
+    { id: 102, parentId: 100, name: '销售二部', children: [] },
+  ] },
+]
+
+/** @type {import('@vue/test-utils').VueWrapper<any> | undefined} */
+let wrapper
+/** 候选列表这一轮返回的人 */
+let listRows
+/** 候选列表还有没有下一页 */
+let hasMore
+/** 回显返回的人 */
+let echoRows
+/** @type {import('vitest').Mock} */
+let warning
+
+const pageOf = (/** @type {any[]} */ records) => ({ data: { records, total: records.length, current: 1, size: 50, hasMore } })
+const contextOf = (counts, deptTree = TREE) => ({ data: { showUsername: true, counts, deptTree } })
+
+// 浮层替身: 点参照物开/关, 打开时把内容渲染出来, 并像真实组件那样在进场后发 after-enter
+const popoverStub = {
+  props: { visible: { type: Boolean, default: false } },
+  emits: ['update:visible', 'after-enter'],
+  setup(/** @type {any} */ props, /** @type {any} */ ctx) {
+    watch(() => props.visible, (/** @type {boolean} */ open) => { if (open) ctx.emit('after-enter') })
+    return () => h('div', { class: 'pop-stub' }, [
+      h('div', { class: 'pop-reference', onClick: () => ctx.emit('update:visible', !props.visible) }, ctx.slots.reference?.()),
+      props.visible ? h('div', { class: 'pop-body' }, ctx.slots.default?.()) : null,
+    ])
+  },
+}
+
+const stubs = {
+  'el-popover': popoverStub,
+  'el-input': focusableInputStub,
+  'el-button': buttonStub,
+  'el-tree': treeStub,
+  'el-icon': { template: '<i class="icon-stub"><slot /></i>' },
+}
+
+enableAutoUnmount(afterEach)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  listRows = PEOPLE
+  hasMore = false
+  echoRows = []
+  warning = /** @type {any} */ (vi.spyOn(ElMessage, 'warning'))
+  warning.mockImplementation(() => {})
+  contextMock.mockResolvedValue(contextOf({ recent: 2, dept: 2, sub: 0 }))
+  usersMock.mockImplementation((/** @type {any} */ params) => Promise.resolve(params.ids ? pageOf(echoRows) : pageOf(listRows)))
+  recentMock.mockResolvedValue({ code: 200, data: true })
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+async function mountPicker(props = {}) {
+  wrapper = mount(PersonPicker, { props, attachTo: document.body, global: { stubs } })
+  await flushPromises()
+  return wrapper
+}
+
+async function openPicker() {
+  await wrapper.find('.pop-reference').trigger('click')
+  await flushPromises()
+}
+
+const isOpen = () => wrapper.find('.pop-body').exists()
+const rowAt = (/** @type {number} */ i) => wrapper.findAll('.pp-row')[i]
+const rowNames = () => wrapper.findAll('.pp-row').map((r) => r.find('.pp-row-name').text())
+const listCalls = () => usersMock.mock.calls.map((c) => c[0]).filter((/** @type {any} */ p) => !p.ids)
+const totalCalls = () => usersMock.mock.calls.length
+const tabTexts = () => wrapper.findAll('.pp-tab').map((t) => t.text())
+const findTab = (/** @type {string} */ label) => wrapper.findAll('.pp-tab').find((t) => t.text().startsWith(label))
+/** 触发框上标签的文字 */
+const triggerTagTexts = () => wrapper.findAll('.pp-trigger .pp-tag').map((t) => t.text())
+/** 触发框是普通元素（带 tabindex），聚焦要用 DOM 的方法 */
+const triggerElement = () => /** @type {HTMLElement} */ (wrapper.find('.pp-trigger').element)
+
+describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）', () => {
+  describe('单选', () => {
+    it('点一下即选定并关闭: 发 update:modelValue 和 change, 记一次「最近」; 点开浮层本身不记', async () => {
+      await mountPicker()
+      expect(recentMock).not.toHaveBeenCalled()
+      await openPicker()
+      expect(contextMock).toHaveBeenCalledWith({ includeSelf: false, excludeIds: undefined })
+      expect(usersMock).toHaveBeenCalledWith({ includeSelf: false, excludeIds: undefined, tab: 'all', deptId: undefined, keyword: undefined, current: 1, size: 50 })
+      expect(rowNames()).toEqual(['赵一', '钱二', '孙三', '周五'])
+      expect(recentMock).not.toHaveBeenCalled()
+
+      await rowAt(1).trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toEqual([[12]])
+      expect(wrapper.emitted('change')).toEqual([[12]])
+      expect(recentMock).toHaveBeenCalledTimes(1)
+      expect(recentMock).toHaveBeenCalledWith([12])
+      expect(isOpen()).toBe(false)
+    })
+
+    it('每行是「姓名 · 部门」, 有权限的人多一个账号; 部门名被截断时鼠标停上去有全称', async () => {
+      await mountPicker()
+      await openPicker()
+      expect(rowAt(0).find('.pp-row-meta').text()).toBe('销售一部 · zhaoyi')
+      expect(rowAt(1).find('.pp-row-meta').text()).toBe('销售一部')
+      expect(rowAt(0).attributes('title')).toBe('销售一部 · zhaoyi')
+      expect(rowAt(1).attributes('title')).toBe('销售一部')
+    })
+
+    it('搜索框的提示跟着「能不能看账号」走', async () => {
+      contextMock.mockResolvedValue({ data: { showUsername: false, counts: {}, deptTree: [] } })
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.pop-body input').attributes('data-placeholder')).toBe('搜索姓名、拼音')
+    })
+
+    it('已选的人再打开时打勾', async () => {
+      echoRows = [PEOPLE[1]]
+      await mountPicker({ modelValue: 12 })
+      await openPicker()
+      expect(rowAt(1).classes()).toContain('is-selected')
+      expect(rowAt(0).classes()).not.toContain('is-selected')
+    })
+  })
+
+  describe('回显', () => {
+    it('带着已选的编号进来: 按编号查姓名和部门, 显示在触发框上(不打开浮层就查)', async () => {
+      echoRows = [PEOPLE[1]]
+      await mountPicker({ modelValue: '12' })
+      expect(usersMock).toHaveBeenCalledTimes(1)
+      expect(usersMock).toHaveBeenCalledWith(expect.objectContaining({ ids: '12' }))
+      const trigger = wrapper.find('.pp-trigger')
+      expect(trigger.find('.pp-value').text()).toBe('钱二')
+      expect(trigger.find('.pp-meta').text()).toBe('销售一部')
+      expect(isOpen()).toBe(false)
+    })
+
+    it('回显不退化: 已选的人已不在可选范围内, 照样显示姓名', async () => {
+      echoRows = [{ id: 14, realName: '李四', deptName: '已停用', selectable: false }]
+      await mountPicker({ modelValue: 14 })
+      expect(wrapper.find('.pp-value').text()).toBe('李四')
+      expect(wrapper.find('.pp-single').attributes('title')).toContain('不在可选范围')
+    })
+
+    it('回显查不到、或接口失败: 显示「已选择」, 编号原样保留, 不抛错', async () => {
+      usersMock.mockRejectedValue(new Error('network'))
+      await mountPicker({ modelValue: 99 })
+      await flushPromises()
+      expect(wrapper.find('.pp-placeholder').text()).toBe('已选择')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('列表里见过的人不用再查; 没见过的编号才按编号查', async () => {
+      echoRows = [PEOPLE[0]]
+      await mountPicker({ modelValue: 11 })
+      expect(totalCalls()).toBe(1)
+      await openPicker()
+      expect(totalCalls()).toBe(2)
+
+      // 孙三在刚才的列表里出现过
+      await wrapper.setProps({ modelValue: 13 })
+      await flushPromises()
+      expect(totalCalls()).toBe(2)
+      expect(wrapper.find('.pp-value').text()).toBe('孙三')
+
+      await wrapper.setProps({ modelValue: 99 })
+      await flushPromises()
+      expect(totalCalls()).toBe(3)
+      expect(usersMock).toHaveBeenLastCalledWith(expect.objectContaining({ ids: '99' }))
+    })
+  })
+
+  describe('多选', () => {
+    it('一个都没选时显示占位文字; 只剩查不到姓名的编号时显示「+N」', async () => {
+      await mountPicker({ multiple: true, placeholder: '请选择接收人' })
+      expect(wrapper.find('.pp-trigger .pp-placeholder').text()).toBe('请选择接收人')
+      expect(triggerTagTexts()).toEqual([])
+
+      await wrapper.setProps({ modelValue: [99, 98] })
+      await flushPromises()
+      expect(wrapper.find('.pp-trigger .pp-placeholder').exists()).toBe(false)
+      expect(triggerTagTexts()).toEqual(['+2'])
+    })
+
+    it('浮层里先记草稿, 点「确定」才发出去并记「最近」; 再点一下已选的行是取消', async () => {
+      await mountPicker({ multiple: true })
+      await openPicker()
+      expect(wrapper.findAll('.pp-row .pp-box')).toHaveLength(4)
+
+      await rowAt(0).trigger('click')
+      await rowAt(2).trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(recentMock).not.toHaveBeenCalled()
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 2')
+      expect(wrapper.findAll('.pp-footer-tags .pp-tag-text').map((t) => t.text())).toEqual(['赵一', '孙三'])
+      expect(rowAt(0).classes()).toContain('is-selected')
+
+      await rowAt(0).trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      await rowAt(0).trigger('click')
+
+      await findButton(wrapper, '确定').trigger('click')
+      // 顺序跟着点选的先后走
+      expect(wrapper.emitted('update:modelValue')).toEqual([[[13, 11]]])
+      expect(wrapper.emitted('change')).toEqual([[[13, 11]]])
+      expect(recentMock).toHaveBeenCalledWith([13, 11])
+      expect(isOpen()).toBe(false)
+    })
+
+    it('直接关掉等于放弃: 草稿不发出去, 再打开时草稿从已选的值重新开始', async () => {
+      await mountPicker({ multiple: true, modelValue: [13] })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 2')
+
+      await wrapper.find('.pop-reference').trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(recentMock).not.toHaveBeenCalled()
+
+      await openPicker()
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      expect(wrapper.findAll('.pp-footer-tags .pp-tag-text').map((t) => t.text())).toEqual(['孙三'])
+    })
+
+    it('底部的已选标签能单个删, 「清空」清掉全部草稿; 确定一个都没选时发空数组、不记「最近」', async () => {
+      await mountPicker({ multiple: true })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      await rowAt(1).trigger('click')
+      await wrapper.findAll('.pp-footer-tags .pp-tag-close')[0].trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      await findButton(wrapper, '清空').trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 0')
+      expect(wrapper.find('.pp-footer-tags').exists()).toBe(false)
+
+      await findButton(wrapper, '确定').trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toEqual([[[]]])
+      expect(recentMock).not.toHaveBeenCalled()
+    })
+
+    it('触发框上的标签能直接删; 选得多时只摆前三个, 其余折成「+N」', async () => {
+      const five = [...PEOPLE, { id: 16, realName: '吴六', deptId: 102, deptName: '销售二部', selectable: true }]
+      echoRows = five
+      await mountPicker({ multiple: true, modelValue: [11, 12, 13, 15, 16] })
+      expect(triggerTagTexts()).toEqual(['赵一', '钱二', '孙三', '+2'])
+      expect(wrapper.find('.pp-tag-more').attributes('title')).toBe('周五、吴六')
+
+      // 只多出一个时不折叠, 直接摆出来
+      await wrapper.setProps({ modelValue: [11, 12, 13, 15] })
+      await flushPromises()
+      expect(triggerTagTexts()).toEqual(['赵一', '钱二', '孙三', '周五'])
+
+      await wrapper.findAll('.pp-trigger .pp-tag-close')[0].trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toEqual([[[12, 13, 15]]])
+      expect(recentMock).not.toHaveBeenCalled()
+      expect(isOpen()).toBe(false)
+    })
+
+    it('触发框窄的时候少摆几个标签、多出来的并进「+N」, 不把名字截成半个', async () => {
+      echoRows = [...PEOPLE, { id: 16, realName: '吴六', deptId: 102, deptName: '销售二部', selectable: true }]
+      await mountPicker({ multiple: true, modelValue: [11, 12, 13, 15, 16] })
+      // jsdom 不排版: 假装触发框有 200 像素宽, 每个标签连间距占 90 像素
+      const tagsEl = /** @type {any} */ (wrapper.find('.pp-tags').element)
+      Object.defineProperty(tagsEl, 'clientWidth', { configurable: true, get: () => 200 })
+      Object.defineProperty(tagsEl, 'scrollWidth', { configurable: true, get: () => tagsEl.querySelectorAll('.pp-tag').length * 90 })
+      await wrapper.setProps({ maxCollapseTags: 5 })
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      // 全摆 450 → 3 个加「+2」360 → 2 个加「+3」270, 都超出 200; 1 个加「+4」180, 摆得下
+      expect(wrapper.findAll('.pp-trigger .pp-tag').map((t) => t.text())).toEqual(['赵一', '+4'])
+      expect(wrapper.find('.pp-tag-more').attributes('title')).toBe('钱二、孙三、周五、吴六')
+    })
+
+    it('上限: 选满后其余的行不能再选, 再点会提示; 已选的还能取消, 取消后又能选', async () => {
+      await mountPicker({ multiple: true, max: 2 })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      await rowAt(1).trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 2 / 2')
+      expect(rowAt(2).classes()).toContain('is-disabled')
+      expect(rowAt(0).classes()).not.toContain('is-disabled')
+
+      await rowAt(2).trigger('click')
+      expect(warning).toHaveBeenCalledTimes(1)
+      expect(warning).toHaveBeenCalledWith('最多只能选择 2 个')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 2 / 2')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+      await rowAt(0).trigger('click')
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1 / 2')
+      expect(rowAt(2).classes()).not.toContain('is-disabled')
+    })
+  })
+
+  describe('范围参数只负责传', () => {
+    it('含不含本人、排除谁: 原样传给两个接口', async () => {
+      await mountPicker({ multiple: true, includeSelf: true, excludeIds: [12, 14] })
+      await openPicker()
+      expect(contextMock).toHaveBeenCalledWith({ includeSelf: true, excludeIds: '12,14' })
+      expect(usersMock).toHaveBeenCalledWith(expect.objectContaining({ includeSelf: true, excludeIds: '12,14' }))
+    })
+
+    it('浮层开着时排除名单变了: 按新的范围重取', async () => {
+      await mountPicker({ multiple: true, excludeIds: [12] })
+      await openPicker()
+      expect(listCalls()).toHaveLength(1)
+      await wrapper.setProps({ excludeIds: [12, 13] })
+      await flushPromises()
+      expect(contextMock).toHaveBeenLastCalledWith({ includeSelf: false, excludeIds: '12,13' })
+      expect(listCalls()).toHaveLength(2)
+      expect(listCalls()[1]).toEqual(expect.objectContaining({ excludeIds: '12,13' }))
+    })
+  })
+
+  describe('搜索', () => {
+    it('防抖: 连续输入只发最后一次, 停下 300 毫秒才发; 关键字和当前页签一起带', async () => {
+      vi.useFakeTimers()
+      try {
+        wrapper = mount(PersonPicker, { attachTo: document.body, global: { stubs } })
+        await vi.advanceTimersByTimeAsync(0)
+        await wrapper.find('.pop-reference').trigger('click')
+        await vi.advanceTimersByTimeAsync(0)
+        expect(listCalls()).toHaveLength(1)
+
+        const input = wrapper.find('.pop-body input')
+        await input.setValue('张')
+        await input.setValue('张三')
+        await vi.advanceTimersByTimeAsync(0)
+        expect(listCalls()).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(299)
+        expect(listCalls()).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(listCalls()).toHaveLength(2)
+        expect(listCalls()[1]).toEqual(expect.objectContaining({ keyword: '张三', tab: 'all', current: 1 }))
+
+        await findTab('同部门').trigger('click')
+        await vi.advanceTimersByTimeAsync(0)
+        await input.setValue('李')
+        await vi.advanceTimersByTimeAsync(300)
+        expect(listCalls()).toHaveLength(4)
+        expect(listCalls()[3]).toEqual(expect.objectContaining({ keyword: '李', tab: 'dept' }))
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('搜不到时说明是没匹配到关键字, 不是笼统的「没有人」', async () => {
+      listRows = []
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.pp-state').text()).toBe('没有可选的人')
+      await wrapper.find('.pop-body input').setValue('王')
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      await flushPromises()
+      expect(wrapper.find('.pp-state').text()).toBe('没有匹配「王」的人')
+    })
+
+    it('回车时关键字还停在防抖里: 先搜出来, 不当成选中', async () => {
+      listRows = []
+      await mountPicker()
+      await openPicker()
+      const input = wrapper.find('.pop-body input')
+      await input.setValue('孙')
+      await wrapper.find('.pp-panel').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(listCalls()).toHaveLength(2)
+      expect(listCalls()[1]).toEqual(expect.objectContaining({ keyword: '孙' }))
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(isOpen()).toBe(true)
+    })
+  })
+
+  describe('页签', () => {
+    it('空的快捷页签不显示, 有人的带人数', async () => {
+      await mountPicker()
+      await openPicker()
+      expect(tabTexts()).toEqual(['全部', '最近2', '同部门2', '组织'])
+      await findTab('同部门').trigger('click')
+      await flushPromises()
+      expect(usersMock).toHaveBeenLastCalledWith(expect.objectContaining({ tab: 'dept' }))
+      expect(findTab('同部门').classes()).toContain('is-active')
+    })
+
+    it('三个快捷页签都空、部门树也空: 只剩「全部」, 整行页签不显示, 列表照常能用', async () => {
+      contextMock.mockResolvedValue(contextOf({ recent: 0, dept: 0, sub: 0 }, []))
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.pp-tabs').exists()).toBe(false)
+      expect(rowNames()).toHaveLength(4)
+    })
+
+    it('「组织」页签: 左边部门树, 默认看第一个部门; 点别的部门按它取人', async () => {
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.tree-stub').exists()).toBe(false)
+
+      await findTab('组织').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.tree-node').map((n) => n.text())).toEqual(['总部', '销售一部', '销售二部'])
+      expect(usersMock).toHaveBeenLastCalledWith(expect.objectContaining({ tab: 'org', deptId: 100 }))
+
+      await wrapper.find('.tree-node[data-key="102"]').trigger('click')
+      await flushPromises()
+      expect(usersMock).toHaveBeenLastCalledWith(expect.objectContaining({ tab: 'org', deptId: 102 }))
+    })
+  })
+
+  describe('接口失败', () => {
+    it('候选接口失败: 显示「候选加载失败」和重试, 不静默当成空列表; 重试成功后人出来', async () => {
+      usersMock.mockRejectedValueOnce(new Error('network'))
+      await mountPicker()
+      await openPicker()
+      const state = wrapper.find('.pp-state-error')
+      expect(state.text()).toContain('候选加载失败')
+      expect(wrapper.findAll('.pp-row')).toHaveLength(0)
+      // 不是笼统的「没有人」
+      expect(wrapper.findAll('.pp-state:not(.pp-state-error)')).toHaveLength(0)
+
+      await state.find('.pp-link').trigger('click')
+      await flushPromises()
+      expect(rowNames()).toEqual(['赵一', '钱二', '孙三', '周五'])
+    })
+
+    it('页签接口失败: 标出来并给重试, 「全部」照常能用; 重试后页签出来', async () => {
+      contextMock.mockRejectedValueOnce(new Error('network'))
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.pp-inline-error').text()).toBe('快捷页签加载失败')
+      expect(rowNames()).toHaveLength(4)
+
+      await wrapper.find('.pp-tabs .pp-link').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.pp-inline-error').exists()).toBe(false)
+      expect(tabTexts()).toEqual(['全部', '最近2', '同部门2', '组织'])
+    })
+  })
+
+  describe('键盘与焦点', () => {
+    it('触发框是原生按钮(type=button): 点一下打开(回车、空格是浏览器自带的「点」), 打开后搜索框自动聚焦', async () => {
+      await mountPicker()
+      const trigger = wrapper.find('.pp-trigger')
+      expect(trigger.element.tagName).toBe('BUTTON')
+      expect(trigger.attributes('type')).toBe('button')
+      expect(trigger.attributes('aria-haspopup')).toBe('true')
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+      // 候选行也是原生按钮, 但不进 Tab 顺序
+      expect(wrapper.findAll('.pp-row')).toHaveLength(0)
+      await trigger.trigger('click')
+      await flushPromises()
+      expect(isOpen()).toBe(true)
+      expect(trigger.attributes('aria-expanded')).toBe('true')
+      expect(trigger.attributes('aria-controls')).toBe(wrapper.find('.pp-panel').attributes('id'))
+      expect(rowAt(0).element.tagName).toBe('BUTTON')
+      expect(rowAt(0).attributes('tabindex')).toBe('-1')
+      expect(rowAt(0).attributes('aria-pressed')).toBe('false')
+      expect(document.activeElement).toBe(wrapper.find('.pop-body input').element)
+    })
+
+    it('上下键在能选的行之间移动(到头停住), 回车选中并关闭, 焦点回到触发框', async () => {
+      await mountPicker()
+      const trigger = wrapper.find('.pp-trigger')
+      triggerElement().focus()
+      await trigger.trigger('keydown', { key: 'ArrowDown' })
+      await flushPromises()
+      const panel = wrapper.find('.pp-panel')
+
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      expect(rowAt(0).classes()).toContain('is-active')
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      expect(rowAt(0).classes()).not.toContain('is-active')
+      expect(rowAt(1).classes()).toContain('is-active')
+      await panel.trigger('keydown', { key: 'ArrowUp' })
+      await panel.trigger('keydown', { key: 'ArrowUp' })
+      await panel.trigger('keydown', { key: 'ArrowUp' })
+      expect(rowAt(0).classes()).toContain('is-active')
+      expect(rowAt(3).classes()).not.toContain('is-active')
+
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      await panel.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(wrapper.emitted('update:modelValue')).toEqual([[12]])
+      expect(isOpen()).toBe(false)
+      expect(document.activeElement).toBe(triggerElement())
+    })
+
+    it('上到上限的行键盘也跳过去', async () => {
+      await mountPicker({ multiple: true, max: 1 })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      const panel = wrapper.find('.pp-panel')
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      // 其余三行都不能选了, 能走的只有已选的那一行
+      expect(rowAt(0).classes()).toContain('is-active')
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      expect(rowAt(0).classes()).toContain('is-active')
+    })
+
+    it('输入法组字时的回车是上屏, 不当成选中', async () => {
+      await mountPicker()
+      await openPicker()
+      const panel = wrapper.find('.pp-panel')
+      await panel.trigger('keydown', { key: 'ArrowDown' })
+      await panel.trigger('keydown', { key: 'Enter', isComposing: true })
+      await panel.trigger('keydown', { key: 'Enter', keyCode: 229 })
+      await flushPromises()
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(isOpen()).toBe(true)
+    })
+
+    it('Esc 关闭: 不发任何值, 草稿不生效; 焦点回到触发框', async () => {
+      await mountPicker({ multiple: true })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      await wrapper.find('.pp-panel').trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(recentMock).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(wrapper.find('.pp-trigger').element)
+    })
+
+    it('点浮层外面关掉的: 不把焦点抢回来', async () => {
+      await mountPicker()
+      await openPicker()
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await wrapper.find('.pop-reference').trigger('click')
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+      expect(document.activeElement).not.toBe(wrapper.find('.pp-trigger').element)
+    })
+  })
+
+  describe('清空、禁用、分页', () => {
+    it('清空按钮: 有值才显示, 点了发空值(单选 null / 多选 []), 不记「最近」, 也不会把浮层点开', async () => {
+      await mountPicker({ clearable: true })
+      expect(wrapper.find('.pp-clear').exists()).toBe(false)
+      await wrapper.setProps({ modelValue: 12 })
+      await flushPromises()
+      expect(wrapper.find('.pp-clear').exists()).toBe(true)
+
+      await wrapper.find('.pp-clear').trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toEqual([[null]])
+      expect(wrapper.emitted('change')).toEqual([[null]])
+      expect(recentMock).not.toHaveBeenCalled()
+      expect(isOpen()).toBe(false)
+    })
+
+    it('禁用: 用的是原生按钮的禁用, 鼠标和键盘都打不开, 也不发请求', async () => {
+      await mountPicker({ disabled: true })
+      const trigger = wrapper.find('.pp-trigger')
+      expect(trigger.attributes('disabled')).toBeDefined()
+      // 原生按钮禁用后不会派发点击和按键(替身的参照物包在外面, 那一层仍会被点到, 所以组件自己还要拦一道)
+      await wrapper.find('.pop-reference').trigger('click')
+      await trigger.trigger('keydown', { key: 'ArrowDown' })
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+      expect(contextMock).not.toHaveBeenCalled()
+    })
+
+    it('人多时分页: 有下一页显示「加载更多」, 点了取下一页并接在后面', async () => {
+      hasMore = true
+      await mountPicker()
+      await openPicker()
+      expect(wrapper.find('.pp-more').text()).toBe('加载更多')
+
+      hasMore = false
+      await wrapper.find('.pp-more').trigger('click')
+      await flushPromises()
+      expect(usersMock).toHaveBeenLastCalledWith(expect.objectContaining({ current: 2 }))
+      expect(rowNames()).toEqual(['赵一', '钱二', '孙三', '周五', '赵一', '钱二', '孙三', '周五'])
+      expect(wrapper.find('.pp-more').exists()).toBe(false)
+    })
+  })
+})
