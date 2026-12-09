@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { computed, h } from 'vue'
 
 // 该页面绕过 api 模块直接 import request，需 mock 底层
 vi.mock('@/utils/request', () => ({
@@ -32,10 +33,51 @@ import request from '@/utils/request'
 import { getCategoryTree } from '@/api/incentive'
 import { __dlToken } from '@/utils/token'
 
+// 【2026-12-10 修缺陷】组织树下拉的替身, 取键规则照 Element Plus 2.14.5: 节点键 = node-key || value-key || 'value'
+// (映射里的 value 只决定选项的值)。原来这里的替身是个空壳, 页面漏了节点键、多选取到空值也看不出来——线上就是这样。
+const treeSelectStub = {
+  name: 'TreeSelectStub',
+  props: {
+    data: { type: Array, default: () => [] },
+    nodeKey: { type: String, default: undefined },
+    valueKey: { type: String, default: undefined },
+    props: { type: Object, default: undefined },
+    modelValue: { type: null, default: undefined },
+    multiple: { type: Boolean, default: false },
+  },
+  emits: ['update:modelValue', 'change'],
+  setup(/** @type {any} */ props, /** @type {any} */ ctx) {
+    const keyField = computed(() => props.nodeKey || props.valueKey || 'value')
+    const nodes = computed(() => {
+      const out = []
+      const children = (props.props || {}).children || 'children'
+      const walk = (/** @type {any[]} */ list) => {
+        for (const n of list || []) { out.push(n); walk(n[children]) }
+      }
+      walk(props.data)
+      return out
+    })
+    // 点一下节点: 多选累加、单选替换, 像真控件那样把值交给页面并触发 change
+    const toggle = (/** @type {any} */ node) => {
+      const key = node[keyField.value]
+      const value = props.multiple ? [...(props.modelValue || []), key] : key
+      ctx.emit('update:modelValue', value)
+      ctx.emit('change', value)
+    }
+    return () => {
+      const rows = []
+      for (const n of nodes.value) {
+        rows.push(h('div', { class: 'tree-node', 'data-key': n[keyField.value], onClick: () => toggle(n) }, String(n[(props.props || {}).label || 'label'])))
+      }
+      return h('div', { class: 'tree' }, rows)
+    }
+  },
+}
+
 const stubs = {
   'el-button': { template: '<button><slot /></button>' },
   'el-input': { template: '<input />' },
-  'el-tree-select': { template: '<div class="tree" />' },
+  'el-tree-select': treeSelectStub,
   'el-select': { template: '<div class="select" />' },
   'el-option': true,
   'el-tag': { template: '<span><slot /></span>' },
@@ -130,6 +172,27 @@ describe('incentive/search.vue 分页与搜索测试', () => {
     // 重置后重新查询 customer-records（只断言关键端点，避免与并发加载次数硬耦合）
     const recordsCalls = request.get.mock.calls.filter(([url]) => url === '/incentive/customer-records')
     expect(recordsCalls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('高级筛选「组织筛选」勾两个: 交给查询的是组织编号(节点键取不到时会变成空值, 等于没筛)', async () => {
+    // 这份用例文件里页面实例和请求替身都没有类型, 新写的这几行自己标清楚, 不往类型基线里加错
+    const get = /** @type {any} */ (request.get)
+    get.mockImplementation((url) => Promise.resolve({ data: url === '/system/depts'
+      ? [{ id: 10, parentId: 1, deptName: '华东大区', deptType: 2 }, { id: 201, parentId: 10, deptName: '上海办事处', deptType: 3 }]
+      : url === '/incentive/customer-records' ? records : [] }))
+    const wrapper = mount(SearchView, { global: mountGlobal })
+    const vm = /** @type {any} */ (wrapper.vm)
+    vm.showFilter = true
+    await flushPromises()
+    const nodes = wrapper.findAll('.tree-node')
+    // 页面把节点键交给了控件: 两个节点的键分别是 10、201(漏了节点键时这里是两个空值)
+    expect(nodes.map((n) => n.attributes('data-key'))).toEqual(['10', '201'])
+    await nodes[0].trigger('click')
+    await nodes[1].trigger('click')
+    expect(vm.fOrgIds).toEqual([10, 201])
+    // 选了就查(不用再点「查询」): 勾完自动发出去的最后一次查询, 带的是两个组织编号
+    const last = get.mock.calls.filter(([url]) => url === '/incentive/customer-records').pop()
+    expect(last[1].params.orgIds).toBe('10,201')
   })
 
   it('只展示有有效 records 且有名称的客户', async () => {

@@ -77,7 +77,9 @@
           </div>
           <div class="adv-field span-2">
             <label class="adv-field-label"><el-icon><MapLocation /></el-icon> 组织筛选</label>
-            <el-tree-select v-model="fOrgIds" :data="orgTree" :props="{label:'deptName',value:'id',children:'children'}" placeholder="选择大区 / 办事处" clearable filterable multiple check-strictly show-checkbox collapse-tags collapse-tags-tooltip @change="doSearch" size="small" style="width:100%" />
+            <!-- 【2026-12-10 修缺陷】组织树下拉改用 OrgTreeSelect。原来这里自己写、映射里写了节点值却没带节点键,
+                 多选勾了取到的是空值(页面拼成 "," 传给后端, 等于没筛)。节点键在组件里定了。 -->
+            <OrgTreeSelect v-model="fOrgIds" :data="orgTree" placeholder="选择大区 / 办事处" clearable filterable multiple show-checkbox collapse-tags collapse-tags-tooltip @change="doSearch" size="small" style="width:100%" />
           </div>
         </div>
       </div>
@@ -205,6 +207,7 @@ import { thumbUrl, getFiles, getMain, getCls, scoreColor } from './search-helper
 import SearchLightbox from './SearchLightbox.vue'
 import SearchDetailDialog from './SearchDetailDialog.vue'
 import RecordDetailDialog from './RecordDetailDialog.vue'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const fCustomer=ref(''),fSales=ref(''),fIndustry=ref(''),fDevType=ref(''),fDateRange=ref(null),fOrgIds=ref([]),showFilter=ref(false)
 // 【2026-10-28 两级分类】一级=大类 id(发后端 mainCategoryId), 二级=子类名(客户端按记录 categoryName 过滤)

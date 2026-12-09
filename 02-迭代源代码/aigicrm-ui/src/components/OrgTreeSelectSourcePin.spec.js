@@ -25,7 +25,6 @@ const ALLOWED = {
   // —— 等用户定 ——
   'views/system/position.vue': '等用户定：换成组件后，编辑时下拉会自动展开并高亮已选组织的上级（现在是收着的）',
   'views/system/dept.vue': '等用户定：同岗位表单',
-  'views/incentive/search.vue': '等用户定：现在的写法多选取不到值（选了两个得到两个空值），换成组件就修好了，属于行为变化',
 }
 
 const scanned = listSourceFiles(SRC)
