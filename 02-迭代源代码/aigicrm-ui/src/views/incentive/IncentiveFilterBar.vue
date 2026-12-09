@@ -4,13 +4,9 @@
     <div class="filter-left">
       <div class="filter-group">
         <span class="filter-label">部门</span>
-        <el-tree-select
+        <OrgTreeSelect
           v-model="selectedDeptId"
           :data="deptTree"
-          clearable
-          check-strictly
-          node-key="id"
-          :props="{ label: 'deptName', children: 'children' }"
           placeholder="选择部门（含全部子部门）"
           style="width:180px"
           @change="onDeptChange" />
@@ -63,6 +59,7 @@
 <script setup>
 import { Search, Folder } from '@element-plus/icons-vue'
 import { injectIncentiveUpload } from '@/composables/useIncentiveUpload'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const {
   selectedDeptId, deptTree, onDeptChange, selectedUser, userList,
