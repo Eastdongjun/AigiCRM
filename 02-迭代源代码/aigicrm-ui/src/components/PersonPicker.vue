@@ -617,26 +617,33 @@ const setBulk = async (scope, select) => {
     const ids = await fetchAllIds(range)
     // 取的时候浮层关掉了：草稿下次打开会从已选的值重新开始，不用再动
     if (!opened.value) return
-    if (select) {
-      const fresh = ids.filter((/** @type {number} */ id) => !draft.value.includes(id))
-      const room = props.max > 0 ? Math.max(0, props.max - draft.value.length) : fresh.length
-      const add = fresh.slice(0, room)
-      draft.value = [...draft.value, ...add]
-      if (room < fresh.length) ElMessage.warning(`最多只能选择 ${props.max} 个`)
-      else if (add.length) ElMessage.success(`已选中 ${add.length} 人`)
-      else ElMessage.info(scope === 'dept' ? '这个部门里的人都已经选上了' : '能选的人都已经选上了')
-      return
-    }
-    const inScope = new Set(ids)
-    const removed = draft.value.filter((/** @type {number} */ id) => inScope.has(id)).length
-    draft.value = draft.value.filter((/** @type {number} */ id) => !inScope.has(id))
-    if (removed) ElMessage.success(`已取消 ${removed} 人`)
-    else if (scope === 'dept') ElMessage.info('这个部门里的人都没有选')
+    if (select) addBulk(ids, scope)
+    else removeBulk(ids, scope)
   } catch (e) {
     ElMessage.error('取人失败了，请重试')
   } finally {
     bulkBusy.value = false
   }
+}
+
+/** 成批选上：已经选过的不重复；有上限时选到上限为止，并如实提示 */
+const addBulk = (/** @type {number[]} */ ids, /** @type {'dept' | 'all'} */ scope) => {
+  const fresh = ids.filter((/** @type {number} */ id) => !draft.value.includes(id))
+  const room = props.max > 0 ? Math.max(0, props.max - draft.value.length) : fresh.length
+  const add = fresh.slice(0, room)
+  draft.value = [...draft.value, ...add]
+  if (room < fresh.length) ElMessage.warning(`最多只能选择 ${props.max} 个`)
+  else if (add.length) ElMessage.success(`已选中 ${add.length} 人`)
+  else ElMessage.info(scope === 'dept' ? '这个部门里的人都已经选上了' : '能选的人都已经选上了')
+}
+
+/** 成批取消：只去掉这次取到的范围里的人 */
+const removeBulk = (/** @type {number[]} */ ids, /** @type {'dept' | 'all'} */ scope) => {
+  const inScope = new Set(ids)
+  const removed = draft.value.filter((/** @type {number} */ id) => inScope.has(id)).length
+  draft.value = draft.value.filter((/** @type {number} */ id) => !inScope.has(id))
+  if (removed) ElMessage.success(`已取消 ${removed} 人`)
+  else if (scope === 'dept') ElMessage.info('这个部门里的人都没有选')
 }
 
 const enabledIndexes = computed(() => rows.value.map((p, i) => (isRowEnabled(p) ? i : -1)).filter((/** @type {number} */ i) => i >= 0))
