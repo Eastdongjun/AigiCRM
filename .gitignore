@@ -99,3 +99,11 @@ aigicrm-backend/.settings/org.eclipse.m2e.core.prefs
 .audit/evidence/
 .audit/baseline/
 .scannerwork/
+
+# 派生产物(审计报告/导出/日志,统一落到中央 runs 目录,不入版本库)
+out/
+artifacts/
+
+# agent 技能目录:仅 ui-design-pro 等已入库技能保留跟踪,其余 vendored 技能为本地缓存不入库
+.agents/skills/*
+!/.agents/skills/ui-design-pro/
