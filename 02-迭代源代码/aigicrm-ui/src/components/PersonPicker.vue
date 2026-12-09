@@ -1,5 +1,5 @@
 <template>
-  <span class="pp-root">
+  <span class="pp-root" @focusout="onFocusOut">
     <el-popover
       v-model:visible="visible"
       :trigger="disabled ? [] : 'click'"
@@ -43,7 +43,7 @@
         </button>
       </template>
 
-      <div :id="panelId" class="pp-panel" @keydown="onKeydown">
+      <div :id="panelId" class="pp-panel" @keydown="onKeydown" @focusout="onFocusOut">
         <div class="pp-search">
           <el-input ref="searchRef" v-model="keyword" :placeholder="searchPlaceholder" clearable>
             <template #prefix><el-icon><Search /></el-icon></template>
@@ -233,8 +233,8 @@ const activeIndex = ref(-1)
 const draft = ref(/** @type {number[]} */ ([]))
 /** 编号 → 人。列表里见过的和回显查到的都记在这里，触发框和已选标签从这里取姓名 */
 const people = ref(/** @type {Record<string, PickerPerson>} */ ({}))
-/** 这次关闭是不是因为点了浮层外面：是的话不把焦点抢回来 */
-let pointerOutside = false
+/** 这次关闭要不要把焦点留在别处：点了浮层外面，或者焦点已经用键盘走到了选人控件之外 */
+let focusMovedAway = false
 let searchTimer = /** @type {any} */ (null)
 let listSeq = 0
 let contextSeq = 0
@@ -581,12 +581,28 @@ const onPointerDown = (/** @type {Event} */ e) => {
   const panel = document.getElementById(panelId)
   const inTrigger = !!triggerRef.value && !!target && triggerRef.value.contains(target)
   const inPanel = !!panel && !!target && panel.contains(target)
-  pointerOutside = !inTrigger && !inPanel
+  focusMovedAway = !inTrigger && !inPanel
+}
+
+/** 焦点离开了选人控件（触发框和浮层之外，比如按 Tab 走到了后面弹窗的按钮上）：关浮层，不把焦点抢回来 */
+const onFocusOut = () => {
+  if (!opened.value) return
+  // focusout 刚发出来的时候焦点还没挪完，等一帧再看焦点落在了哪里
+  nextFrame(() => {
+    const el = document.activeElement
+    const panel = document.getElementById(panelId)
+    const inTrigger = !!triggerRef.value && !!el && triggerRef.value.contains(el)
+    const inPanel = !!panel && !!el && panel.contains(el)
+    if (opened.value && !inTrigger && !inPanel) {
+      focusMovedAway = true
+      close()
+    }
+  })
 }
 
 watch(opened, (/** @type {boolean} */ open) => {
   if (open) {
-    pointerOutside = false
+    focusMovedAway = false
     document.addEventListener('pointerdown', onPointerDown, true)
     resetPanel()
     reloadAll()
@@ -596,8 +612,8 @@ watch(opened, (/** @type {boolean} */ open) => {
   searchTimer = null
   document.removeEventListener('pointerdown', onPointerDown, true)
   keyword.value = ''
-  // 键盘关掉、或者在里面选完关掉：焦点回到触发框。点外面关掉的不抢焦点
-  if (!pointerOutside) triggerRef.value?.focus()
+  // 键盘关掉、或者在里面选完关掉：焦点回到触发框。点外面关掉的、焦点已经走到别处的，不抢焦点
+  if (!focusMovedAway) triggerRef.value?.focus()
 })
 
 watch(keyword, () => {

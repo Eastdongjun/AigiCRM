@@ -589,6 +589,30 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       expect(isOpen()).toBe(false)
     })
 
+    // 焦点挪完要等一帧, 组件才判断焦点还在不在选人控件里
+    const settleFocus = () => new Promise((resolve) => setTimeout(resolve, 80))
+    it('焦点用键盘离开了选人控件(到了外面的元素上): 关浮层, 不把焦点抢回来, 草稿不生效', async () => {
+      const outside = document.createElement('button')
+      document.body.appendChild(outside)
+      await mountPicker({ multiple: true })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      outside.focus()
+      await wrapper.find('.pp-panel').trigger('focusout')
+      await settleFocus()
+      expect(isOpen()).toBe(false)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(document.activeElement).toBe(outside)
+    })
+    it('焦点还在选人控件里挪(浮层和触发框之间): 不关', async () => {
+      await mountPicker()
+      await openPicker()
+      triggerElement().focus()
+      await wrapper.find('.pp-panel').trigger('focusout')
+      await settleFocus()
+      expect(isOpen()).toBe(true)
+    })
+
     it('点浮层外面关掉的: 不把焦点抢回来', async () => {
       await mountPicker()
       await openPicker()
