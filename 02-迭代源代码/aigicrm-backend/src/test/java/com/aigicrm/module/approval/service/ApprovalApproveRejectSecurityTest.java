@@ -1,6 +1,7 @@
 package com.aigicrm.module.approval.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.module.approval.entity.BizApproval;
@@ -21,11 +22,19 @@ import com.aigicrm.security.SecurityUser;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -35,12 +44,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 /**
- * 【安全回归 H4】审批 approve/reject 权限守卫：
- * 只有该审批节点的审批人(approverId=当前用户 且 节点 pending)才能通过/驳回，
+ * 【安全回归 H4】审批 approve/reject 权限守卫:
+ * 只有该审批节点的审批人(approverId=当前用户 且 节点 pending)才能通过/驳回,
  * 非审批人调用必须被拒——防止越权审批他人事项。
  * 【2026-08-14 404 防探测】不存在/已结束/无审批节点统一抛"资源不存在或无权访问", 消除存在性 oracle。
  */
 class ApprovalApproveRejectSecurityTest {
+
+    /** 条件更新里的「列 = 绑定参数」, 列名在左, 参数名在右, 值去 wrapper 的参数表里取 */
+    private static final Pattern COLUMN_BINDING =
+            Pattern.compile("(\\w+)\\s*=\\s*#\\{ew\\.paramNameValuePairs\\.(MPGENVAL\\d+)[^}]*}");
 
     private final BizApprovalMapper approvalMapper = mock(BizApprovalMapper.class);
     private final BizApprovalNodeMapper nodeMapper = mock(BizApprovalNodeMapper.class);
@@ -78,6 +91,39 @@ class ApprovalApproveRejectSecurityTest {
         a.setId(1L);
         a.setStatus("pending");
         return a;
+    }
+
+    /**
+     * 抓住节点表上那一次条件更新, 必须恰好一次。
+     * 【2026-12-09 收紧】原来用 any() 匹配、只数次数, 把通过写成驳回这条用例也是绿的。
+     */
+    private LambdaUpdateWrapper<BizApprovalNode> capturedNodeUpdate() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<BizApprovalNode>> captor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(nodeMapper, times(1)).update(isNull(), captor.capture());
+        return captor.getValue();
+    }
+
+    /** 把一段 wrapper 语句里的列和值成对取出来: 值在参数表里, 列名带着自己的参数名, 所以列和值对得上 */
+    private static Map<String, Object> columnsOf(String sql, LambdaUpdateWrapper<BizApprovalNode> update) {
+        Map<String, Object> columns = new HashMap<>();
+        Matcher m = COLUMN_BINDING.matcher(sql);
+        while (m.find()) {
+            columns.put(m.group(1), update.getParamNameValuePairs().get(m.group(2)));
+        }
+        return columns;
+    }
+
+    /** SET 段写了哪些列、写成了什么 */
+    private static Map<String, Object> writtenColumns(LambdaUpdateWrapper<BizApprovalNode> update) {
+        return columnsOf(update.getSqlSet(), update);
+    }
+
+    /** WHERE 段限定了哪些列等于什么(条件流转的「条件」) */
+    private static Map<String, Object> conditionsOf(LambdaUpdateWrapper<BizApprovalNode> update) {
+        // 条件里的参数是渲染语句时才登记的, 先渲染再取
+        return columnsOf(update.getSqlSegment(), update);
     }
 
     @Test
@@ -131,8 +177,18 @@ class ApprovalApproveRejectSecurityTest {
         when(nodeMapper.selectList(any())).thenReturn(java.util.List.of(postDb));
 
         assertDoesNotThrow(() -> svc.approve(1L, "同意", null));
-        // 审批动作经条件更新落库(pending→approved),恰好一次
-        verify(nodeMapper, times(1)).update(isNull(), any());
+
+        // 审批动作经条件更新落库,恰好一次;写进去的必须是「通过」,不是「驳回」
+        LambdaUpdateWrapper<BizApprovalNode> update = capturedNodeUpdate();
+        Map<String, Object> written = writtenColumns(update);
+        assertEquals(Set.of("action", "comment", "operated_at", "status"), written.keySet(),
+                "通过只写动作、意见、操作时间、状态这四列: " + written.keySet());
+        assertEquals("approve", written.get("action"), "通过写的动作");
+        assertEquals("approved", written.get("status"), "通过写的目标状态");
+        assertEquals("同意", written.get("comment"), "通过写的审批意见");
+        assertNotNull(written.get("operated_at"), "通过要写操作时间");
+        // 条件流转:只动这一个节点,且只动待审批的
+        assertEquals(Map.of("id", 5L, "status", "pending"), conditionsOf(update), "条件更新的 WHERE 段");
     }
 
     /**
@@ -207,6 +263,17 @@ class ApprovalApproveRejectSecurityTest {
         when(nodeMapper.selectList(any())).thenReturn(java.util.List.of(sibling));
 
         svc.reject(1L, "驳回");
+
+        // 本次操作的节点经条件更新落库,恰好一次;写进去的必须是「驳回」
+        LambdaUpdateWrapper<BizApprovalNode> update = capturedNodeUpdate();
+        Map<String, Object> written = writtenColumns(update);
+        assertEquals(Set.of("action", "comment", "operated_at", "status"), written.keySet(),
+                "驳回只写动作、意见、操作时间、状态这四列: " + written.keySet());
+        assertEquals("reject", written.get("action"), "驳回写的动作");
+        assertEquals("rejected", written.get("status"), "驳回写的目标状态");
+        assertEquals("驳回", written.get("comment"), "驳回写的审批意见");
+        assertNotNull(written.get("operated_at"), "驳回要写操作时间");
+        assertEquals(Map.of("id", 7L, "status", "pending"), conditionsOf(update), "条件更新的 WHERE 段");
 
         assertEquals("rejected", sibling.getStatus());
         assertEquals("cancelled", sibling.getAction());
