@@ -61,13 +61,9 @@
     <!-- 筛选栏 -->
     <div class="toolbar">
       <div class="toolbar-left">
-        <el-tree-select
+        <OrgTreeSelect
           v-model="query.deptId"
           :data="deptTree"
-          clearable
-          check-strictly
-          node-key="id"
-          :props="{ label: 'deptName', children: 'children' }"
           placeholder="选择部门（含全部子部门）"
           style="width: 180px"
           @change="search" />
@@ -296,6 +292,7 @@ import request from '@/utils/request'
 import { pageSizes } from '@/utils/pagination'
 // 【C9 二轮 2026-10-08】深蓝指标条全局组件
 import MetricStrip from '@/components/MetricStrip.vue'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 // 【C9 三轮 2026-10-09】审批状态映射收口到 utils/status-maps.js 唯一来源（pending=warning 橙，与页签/时间线同色）；
 // 【A2/C10 三轮】表格空值占位唯一口径 dashIfEmpty
 import { APPROVAL_STATUS, statusOf } from '@/utils/status-maps'
