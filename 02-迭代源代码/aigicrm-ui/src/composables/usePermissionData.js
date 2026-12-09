@@ -1,7 +1,7 @@
 // 权限相关共享状态（C4 架构重构 2026-08-09）
 // **模块级单例**：状态定义在模块作用域，多个组件(settings 页各 tab)调用 usePermissionData()
 // 拿到的是同一份 ref——跨组件共享 allRoles/allUsers/permList/showPermDialog 等，授权弹窗可跨组件联动。
-//   allRoles/allUsers 被基本设置+权限矩阵共用；permList/openPermDialog 被激励类别+权限共用。
+//   allUsers 供权限矩阵按角色展开成员（基本设置的「可申请人员」已换成统一选人组件, 不再从这里取人）；permList/openPermDialog 被激励类别+权限共用。
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getRoleList, getMenuTree, updateRole, getPermissionMeta } from '@/api/system'

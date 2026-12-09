@@ -106,10 +106,8 @@
         </el-form-item>
         <el-form-item label="可申请人员">
           <div class="apply-block">
-            <el-select v-model="storageApplyUsers" multiple filterable placeholder="选择人员（可多选）"
-              :disabled="!canEditConfig" style="width: 100%">
-              <el-option v-for="u in allUsers" :key="u.id" :label="u.realName" :value="u.id" />
-            </el-select>
+            <!-- 【PERSON-PICKER-DELTA-20261208 P4】可申请人员用统一选人组件(多选、含本人; 只读账号禁用): 候选、搜索在组件里 -->
+            <PersonPicker v-model="storageApplyUsers" multiple include-self placeholder="选择人员（可多选）" :disabled="!canEditConfig" />
             <span class="field-hint">管理员始终可申请；名单内人员可提交扩容申请。管理员本人申请时，需在「审批流程配置」中安排其他审批人（禁止自审自批）。</span>
           </div>
         </el-form-item>
@@ -158,7 +156,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getConfigList, updateConfigs } from '@/api/system'
 import { useUserStore } from '@/store/user'
-import { usePermissionData } from '@/composables/usePermissionData'
+import PersonPicker from '@/components/PersonPicker.vue'
 import { getToken } from '@/utils/token'
 import {
   STORAGE_APPLY_ENABLED_KEY,
@@ -180,9 +178,6 @@ const canEditConfig = computed(() => userStore.hasPermission('system:config:edit
 // 原裸读 localStorage.getItem('token') 是 setup 时一次性快照(令牌刷新后一直发旧值)且硬编码存储键;
 // 函数式绑定在每次重渲染时重取——el-upload 无行动期读取钩子, 这是绑定态下的最活口径
 const uploadHeaders = () => ({ Authorization: 'Bearer ' + (getToken() || '') })
-// 人员下拉复用权限矩阵共享数据源（C4: 共享 composable）
-const { allUsers, loadAllUsers } = usePermissionData()
-
 const configs = ref([])
 // 【PERM-SCOPE-DELTA-20261202 Q1】已下线的系统级数据范围开关(与后端 OrgScopeResolver 的 @Deprecated 常量同契约):
 // 界面不展示、不保存; 库里残留的行由迁移 V2026.12.02.1 钉为 false。
@@ -395,7 +390,6 @@ const handleSave = async () => {
 
 onMounted(() => {
   loadConfigs()
-  loadAllUsers()
 })
 </script>
 

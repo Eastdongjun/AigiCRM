@@ -11,12 +11,8 @@ vi.mock('@/api/system', () => ({
   updateConfigs: vi.fn(),
 }))
 vi.mock('@/store/user', () => ({ useUserStore: () => ({ hasPermission: () => true, loadSystemConfig: vi.fn() }) }))
-vi.mock('@/composables/usePermissionData', async () => {
-  const { ref } = await import('vue')
-  return {
-    usePermissionData: () => ({ allUsers: ref([]), loadAllUsers: vi.fn() }),
-  }
-})
+// 【P4】可申请人员换成了统一选人组件: 这份用例不测它, 整块换成空壳(真组件会带出请求封装和路由)
+vi.mock('@/components/PersonPicker.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import BasicSettings from './BasicSettings.vue'
