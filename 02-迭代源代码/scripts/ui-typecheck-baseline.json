@@ -1,9 +1,9 @@
 {
-  "_comment": "vue-tsc 基线(2026-11-16 收敛后收紧, vue-tsc 5.9.3, checkJs)——存量按文件冻结, 新增即FAIL; 修一处减一数。本轮修 18 处(含法布施/文件组件运行时缺陷)。2026-11-24 GL-14 再收紧 3 处(login/index.spec.js 里被 mock 的接口按 Mock 取用)。2026-12-02 PERM-SCOPE-DELTA 再收紧 7 处(store/user.js 状态补 JSDoc 类型后 user.spec 2→0; PermScopeManager.spec 重写后 26→22; UploadDialog.vue 存量 1→0）；同日 UI 端到端修复批再收紧 6 处(PermScopeManager.spec 里被 mock 的接口按 Mock 取用)。2026-12-06 激励明细分页(INCENTIVE-DETAIL-PAGING-DELTA)再收紧 3 处(StatsDetail.spec 重写后 3→0)。2026-12-10 PERSON-PICKER-DELTA P4(选人组件接入, 第 6 处)再收紧 1 处(user.spec.js 里跟着旧选人接口一起删掉的一行取用, 6→5)。",
+  "_comment": "vue-tsc 基线(2026-11-16 收敛后收紧, vue-tsc 5.9.3, checkJs)——存量按文件冻结, 新增即FAIL; 修一处减一数。本轮修 18 处(含法布施/文件组件运行时缺陷)。2026-11-24 GL-14 再收紧 3 处(login/index.spec.js 里被 mock 的接口按 Mock 取用)。2026-12-02 PERM-SCOPE-DELTA 再收紧 7 处(store/user.js 状态补 JSDoc 类型后 user.spec 2→0; PermScopeManager.spec 重写后 26→22; UploadDialog.vue 存量 1→0）；同日 UI 端到端修复批再收紧 6 处(PermScopeManager.spec 里被 mock 的接口按 Mock 取用)。2026-12-06 激励明细分页(INCENTIVE-DETAIL-PAGING-DELTA)再收紧 3 处(StatsDetail.spec 重写后 3→0)。2026-12-10 PERSON-PICKER-DELTA P4(选人组件接入, 第 6 处)再收紧 1 处(user.spec.js 里跟着旧选人接口一起删掉的一行取用, 6→5); 第 14 处同理再收紧 1 处(useCustomerForm.spec.js, 36→35)。",
   "src/views/incentive/search.spec.js": 68,
   "src/views/reminder/index.spec.js": 42,
   "src/views/statistics/index.vue": 41,
-  "src/composables/useCustomerForm.spec.js": 36,
+  "src/composables/useCustomerForm.spec.js": 35,
   "src/views/login/index.spec.js": 25,
   "src/views/system/PermScopeManager.spec.js": 16,
   "src/composables/useFileBlob.spec.js": 24,

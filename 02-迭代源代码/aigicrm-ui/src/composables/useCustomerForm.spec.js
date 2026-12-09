@@ -15,7 +15,6 @@ vi.mock('@/api/customer', () => ({
   saveCustomerWithIndicator: vi.fn(),
   updateCustomerWithIndicator: vi.fn(),
   getCustomer: vi.fn(),
-  getSimpleUserList: vi.fn(),
   getContacts: vi.fn(),
   addContact: vi.fn(),
   // 【P2 2026-10-04】编辑提交现按原行集 diff 调用更新/删除，mock 需补齐
@@ -33,7 +32,7 @@ vi.mock('element-plus', () => ({ ElMessage: { success: vi.fn(), error: vi.fn() }
 import { useCustomerForm } from './useCustomerForm'
 import {
   saveCustomerWithIndicator, updateCustomerWithIndicator, getCustomer,
-  getSimpleUserList, getContacts, getIndicator, getCustomerGroupNames, addContact,
+  getContacts, getIndicator, getCustomerGroupNames, addContact,
   updateContact, deleteContact,
 } from '@/api/customer'
 import { getDeptList, getDictData } from '@/api/system'
@@ -45,7 +44,6 @@ function flushPromises() {
 
 function mockLoad() {
   getDeptList.mockResolvedValue({ data: [] })
-  getSimpleUserList.mockResolvedValue({ data: [{ id: 7, realName: '张上级' }] })
   getDictData.mockResolvedValue({ data: [] })
   getContacts.mockResolvedValue({ data: [] })
   getIndicator.mockResolvedValue({ data: null })

@@ -25,17 +25,14 @@
     </div>
 
     <div class="form-row two">
+      <!-- 【PERSON-PICKER-DELTA-20261208 P4】第一负责人、管理上级用统一选人组件(都含本人): 候选、搜索在组件里 -->
       <el-form-item label="第一负责人" prop="ownerId" required>
-        <el-select v-model="form.ownerId" placeholder="请选择负责人" size="large" filterable :disabled="isPoolCustomer">
-          <el-option v-for="u in users" :key="u.id" :label="u.realName" :value="u.id" />
-        </el-select>
+        <PersonPicker v-model="form.ownerId" include-self placeholder="请选择负责人" size="large" :disabled="isPoolCustomer" />
         <div v-if="isPoolCustomer" class="field-hint">公海池内客户负责人不可修改，请通过捞取流程变更</div>
       </el-form-item>
       <!-- 【2026-09-13】管理上级：此前库/实体/列表列都在，但无任何录入入口，列表「上级」列恒为空 -->
       <el-form-item label="管理上级" prop="managerId">
-        <el-select v-model="form.managerId" placeholder="选择上级（选填）" size="large" filterable clearable>
-          <el-option v-for="u in users" :key="u.id" :label="u.realName" :value="u.id" />
-        </el-select>
+        <PersonPicker v-model="form.managerId" include-self placeholder="选择上级（选填）" size="large" clearable />
         <div class="field-hint">客户管理上级（选填），列表「上级」列与客户详情据此显示</div>
       </el-form-item>
     </div>
@@ -44,10 +41,11 @@
 
 <script setup>
 import { injectCustomerForm } from '@/composables/useCustomerForm'
+import PersonPicker from '@/components/PersonPicker.vue'
 import './add-common.css'
 
 const {
-  form, regions, filteredOffices, users,
+  form, regions, filteredOffices,
   onRegionChange, isPoolCustomer,
 } = injectCustomerForm()
 </script>

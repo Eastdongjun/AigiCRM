@@ -7,7 +7,7 @@ import { useRouter, useRoute } from 'vue-router'
 import request from '@/utils/request'
 import { ElMessage } from 'element-plus'
 import {
-  getCustomer, saveCustomerWithIndicator, updateCustomerWithIndicator, getSimpleUserList, getContacts, addContact,
+  getCustomer, saveCustomerWithIndicator, updateCustomerWithIndicator, getContacts, addContact,
   updateContact, deleteContact,
   getIndicator, getCustomerGroupNames,
 } from '@/api/customer'
@@ -57,7 +57,6 @@ export function useCustomerForm() {
   const loadFailed = ref(false) // 【工作流复核确认修复】编辑数据加载失败标记(阻断提交防空表单覆盖)
   const regions = ref([])
   const offices = ref([])
-  const users = ref([])
   // 【2026-09-13】「所属集团」候选：后端按数据范围返回客户历史集团名(去重), 前端做可选可新建下拉,
   // 根治同一集团多种写法(此前是纯自由文本输入框)
   const groupNameOptions = ref([])
@@ -360,10 +359,6 @@ export function useCustomerForm() {
       offices.value = all.filter(d => d.deptType === 3)
     } catch (e) { regions.value = []; offices.value = [] }
     try {
-      const res = await getSimpleUserList()
-      users.value = res.data || []
-    } catch (e) { users.value = [] }
-    try {
       const res = await getCustomerGroupNames()
       groupNameOptions.value = (res.data || []).filter(n => String(n || '').trim())
     } catch (e) { groupNameOptions.value = [] }
@@ -423,7 +418,7 @@ export function useCustomerForm() {
   }
 
   return {
-    formRef, dupInfo, loading, regions, offices, users, groupNameOptions,
+    formRef, dupInfo, loading, regions, offices, groupNameOptions,
     filteredOffices, regionValue, industryOptions, devTypeOptions,
     isEdit, isPoolCustomer, canEditProtectedDates, canEditInvoiceDate, detailQuery, contacts, contactErrors, form, rules,
     indicatorForm, indicatorTotal, indicatorLoaded,
