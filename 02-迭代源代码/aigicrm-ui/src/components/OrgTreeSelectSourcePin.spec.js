@@ -6,11 +6,11 @@ import { findInFiles, findInSource, listSourceFiles } from '../test-helpers/sour
 // 以前 12 个文件各写一份，字段映射有两种写法，其中一种漏了「节点值」，树节点的键取不到值。
 // 这里钉：放行清单之外，不许直接写 <el-tree-select。
 //
-// 清单里两类：
-//   长期留着——组件本体（里面就是 el-tree-select）、类目树（字段是 categoryName，不是组织树）；
-//   等用户定——剩下 3 个页面。它们原来是「漏了节点值」的那种写法，换成组件之后会有看得见的变化，
-//             不在本批「只搬不改」的范围里，用户定了再换（换一处删一条）。
-// 其余 8 个文件 9 处已经换成 OrgTreeSelect。逐页替换的经过见 00-治理/项目执行/01-AIGICRM/runs/ 下的 report-2c.md。
+// 清单里只剩长期留着的两条：组件本体（里面就是 el-tree-select）、类目树（字段是 categoryName，不是组织树）。
+// 其余 11 个文件 12 处都已经换成 OrgTreeSelect。前 8 个文件 9 处换了之后逐像素不变，
+// 逐页替换的经过见 00-治理/项目执行/01-AIGICRM/runs/ 下的 report-2c.md；后 3 处（岗位表单、组织管理、激励查询）
+// 原来是「漏了节点值」的那种写法，换了之后有看得见的变化——编辑时下拉会展开并高亮已选组织；激励查询的多选
+// 原来取到的是空值、现在取到组织编号。经过见同目录下的 report-2c-2.md。
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -22,8 +22,6 @@ const ALLOWED = {
   // —— 长期留着 ——
   'components/OrgTreeSelect.vue': '组件本体，里面就是 el-tree-select',
   'views/system/CategoryManager.vue': '类目树里选上级类目，字段是 categoryName，不是组织树',
-  // —— 等用户定 ——
-  'views/system/dept.vue': '等用户定：换成组件后，编辑时下拉会自动展开并高亮已选组织（现在是收着的）',
 }
 
 const scanned = listSourceFiles(SRC)

@@ -46,7 +46,8 @@
       <!-- 【UI 整改 2026-10-08】字段级校验：:rules + required 星标，报错落在字段下方，替代全局 toast -->
       <el-form ref="formRef" :model="editForm" :rules="formRules" label-width="80px">
         <el-form-item label="上级部门">
-          <el-tree-select v-model="editForm.parentId" :data="deptTree" :props="{ label: 'deptName', value: 'id', children: 'children' }" check-strictly placeholder="根节点" style="width:100%" clearable />
+          <!-- 【2026-12-10】组织树下拉改用 OrgTreeSelect: 节点键在组件里定了, 编辑时下拉会展开并高亮已选组织 -->
+          <OrgTreeSelect v-model="editForm.parentId" :data="deptTree" placeholder="根节点" style="width:100%" />
         </el-form-item>
         <el-form-item label="部门名称" prop="deptName"><el-input v-model="editForm.deptName" placeholder="请输入部门名称" /></el-form-item>
         <el-form-item label="集团归属" prop="groupId">
@@ -111,6 +112,7 @@ import { ElMessage } from 'element-plus'
 import { confirmAction } from '@/utils/confirm'
 import { getDeptTree, createDept, updateDept, deleteDept, getGroupList, getDeptAdmins, addDeptAdmin, removeDeptAdmin } from '@/api/system'
 import PersonPicker from '@/components/PersonPicker.vue'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 import { useUserStore } from '@/store/user'
 
 const userStore = useUserStore()
