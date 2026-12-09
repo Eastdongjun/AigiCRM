@@ -288,8 +288,8 @@ public class PermissionMatrixTest {
         assertTrue(controllerBody.contains("approvalService.submit("),
                 "ApprovalController.submit 必须调用 ApprovalService.submit 创建审批流");
 
-        // 【2026-12-09 钉随代码】提交侧的校验、取号落单、节点实例化从 ApprovalService 原样搬进 ApprovalSubmitFlow(门面只做委托);
-        // 「提交必须保留来源权限、并发锁和 reviewing 创建边界」这条约束跟着代码走, 钉随代码改指新位置, 断言语义不降
+        // 【2026-12-09 钉随代码】提交侧的校验、取号落单、节点实例化从门面原样搬到了同包的协作类里，门面只做委托。
+        // 「提交必须保留来源权限、并发锁和「创建即进入审批中」的边界」这条约束跟着代码走，钉随代码改指新位置，断言语义不降。
         Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalSubmitFlow.java")
                 .toAbsolutePath().normalize();
         assertTrue(Files.exists(serviceSrc), "ApprovalSubmitFlow 源文件不存在: " + serviceSrc);
@@ -325,8 +325,8 @@ public class PermissionMatrixTest {
         assertPreAuthorize(controller.getDeclaredMethod("statistics"),
                 "hasAuthority('approval:view')");
 
-        // 【2026-12-09 钉随代码】列表、详情、可见性的实现从 ApprovalService 原样搬进 ApprovalQuery(门面只做委托);
-        // 「读取链路必须保留数据范围和详情可见性守卫」这条约束跟着代码走, 钉随代码改指新位置, 断言语义不降
+        // 【2026-12-09 钉随代码】列表、详情、可见性的实现从门面原样搬到了同包的协作类里，门面只做委托。
+        // 「读取链路必须保留数据范围和详情可见性守卫」这条约束跟着代码走，钉随代码改指新位置，断言语义不降。
         Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalQuery.java")
                 .toAbsolutePath().normalize();
         assertTrue(Files.exists(serviceSrc), "ApprovalQuery 源文件不存在: " + serviceSrc);
