@@ -582,6 +582,10 @@ const onPointerDown = (/** @type {Event} */ e) => {
   const inTrigger = !!triggerRef.value && !!target && triggerRef.value.contains(target)
   const inPanel = !!panel && !!target && panel.contains(target)
   focusMovedAway = !inTrigger && !inPanel
+  // 按在外面就当场关，不等组件库的「点击外面」再关：组件放进弹窗里时，这一下按到的可能是弹窗的遮罩或
+  // 弹窗里的按钮，弹窗会跟着关。浮层必须先于弹窗关，不然组件库的焦点栈会留下一个暂停的状态，
+  // 弹窗下次打开后按 Esc 关不掉
+  if (focusMovedAway) close()
 }
 
 /** 焦点离开了选人控件（触发框和浮层之外，比如按 Tab 走到了后面弹窗的按钮上）：关浮层，不把焦点抢回来 */
