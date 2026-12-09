@@ -16,7 +16,6 @@ vi.mock('@/api/customer', () => ({ getSimpleUserList: vi.fn() }))
 
 import UserView from './user.vue'
 import { getUserList, getDeptList, getRoleList } from '@/api/system'
-import { getSimpleUserList } from '@/api/customer'
 // C4 拆组件后 search/descendantIds/buildTree 移入共享态 composable，逻辑测试直接测 composable
 import { useUserList } from '@/composables/useUserList'
 import { PickerStub } from '@/test-helpers/picker-stubs'
@@ -54,7 +53,6 @@ function mockData() {
   getUserList.mockResolvedValue({ data: { records: users, total: 2 } })
   getDeptList.mockResolvedValue({ data: depts })
   getRoleList.mockResolvedValue({ data: [{ id: 11, roleName: '销售员' }] })
-  getSimpleUserList.mockResolvedValue({ data: [] })
 }
 
 describe('system/user.vue 服务端分页测试', () => {

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { PickerStub } from '@/test-helpers/picker-stubs'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】组织调动的「目标部门」是部门树(el-tree-select,
-// 部门树 13 处之一, 数据来自人员管理共享上下文的 deptTree)。已有 transfer-gate 钉人员下拉, 这里只钉树:
+// 部门树 13 处之一, 数据来自人员管理共享上下文的 deptTree)。选人处的接线在 transfer-gate 里钉, 这里只钉树:
 // 树渲染出来、选了节点之后 move.toDeptId 回填。控件用替身, 换成新部门树组件后这个文件一行不改照样全绿。
 
 const state = vi.hoisted(() => ({
@@ -50,6 +51,8 @@ const stubs = {
   'el-tabs': { template: '<div><slot /></div>' },
   'el-tab-pane': { template: '<div><slot /></div>' },
   'el-tree-select': TreeSelectStub,
+  // 【P4】四个选人处换成了 PersonPicker, 控件用替身
+  PersonPicker: PickerStub,
   'el-table': { template: '<div class="table"><slot /></div>' },
   'el-table-column': { template: '<div />' },
   'el-button': { template: '<button class="btn-stub"><slot /></button>' },

@@ -1,12 +1,11 @@
 // 人员管理页共享态（C4 拆组件 2026-08-09）
 // 页面级 provide/inject（per-route）：system/user.vue 实例化一次并 provide，
 // 筛选栏/表格/翻页/新增编辑弹窗 inject 同一上下文。
-// 共享内容：查询参数与数据 + 部门树/角色/人员下拉 + 弹窗表单态 + 加载/增删改动作。
+// 共享内容：查询参数与数据 + 部门树/角色/岗位下拉 + 弹窗表单态 + 加载/增删改动作。
 // 表格高度机（tableWrapRef/tableHeight/ResizeObserver）留在 UserTable 组件内（本页模板真在用）。
 import { ref, reactive, computed, inject, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUserList, getUserById, createUser, updateUser, resetPassword, deleteUser, getDeptList, getRoleList, getPositionList, getUserPositions, assignUserPositions } from '@/api/system'
-import { getSimpleUserList } from '@/api/customer'
 import { useUserStore } from '@/store/user'
 import { formatSize } from '@/utils/format'
 import { confirmAction } from '@/utils/confirm'
@@ -30,7 +29,6 @@ export function useUserList() {
   const deptTree = ref([])
   let deptMap = new Map()
   const roles = ref([])
-  const userOptions = ref([])
   const allPositions = ref([]) // 岗位下拉选项
 
   // ---- 查询参数 ----
@@ -223,13 +221,6 @@ export function useUserList() {
     }
   }
 
-  const loadUserOptions = async () => {
-    try {
-      const res = await getSimpleUserList()
-      userOptions.value = res.data || []
-    } catch (e) {}
-  }
-
   // ---- 筛选/搜索 ----
   const onDeptFilterChange = () => {
     query.current = 1
@@ -362,10 +353,10 @@ export function useUserList() {
 
   return {
     userStore,
-    tableData, total, depts, deptTree, roles, userOptions, query, listLoading, listError,
+    tableData, total, depts, deptTree, roles, query, listLoading, listError,
     dialogVisible, saving, formRef, orgPath, cascaderProps, editForm, formRules,
     orgHintText, latestAccountHint,
-    loadData, loadDepts, loadRoles, loadUserOptions, loadPositions, allPositions,
+    loadData, loadDepts, loadRoles, loadPositions, allPositions,
     onDeptFilterChange, search, onOrgChange, openDialog, handleSave, handleResetPwd, handleDelete,
     descendantIds, buildTree, pathOf, officeFromPath,
     formatSize, roleTagType, storagePercent, storageColor,

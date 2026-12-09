@@ -4,14 +4,11 @@
       <el-tab-pane label="离职交接" name="handover">
         <el-form label-width="90px">
           <el-form-item label="离职人" required>
-            <el-select v-model="handover.fromUserId" filterable placeholder="选择离职人员" style="width:100%">
-              <el-option v-for="u in userOptions" :key="u.id" :label="userLabel(u)" :value="u.id" />
-            </el-select>
+            <!-- 【PERSON-PICKER-DELTA-20261208 P4】四个选人处用统一选人组件: 候选、搜索在组件里; 账号由接口按权限下发 -->
+            <PersonPicker v-model="handover.fromUserId" include-self placeholder="选择离职人员" />
           </el-form-item>
           <el-form-item label="继任人" required>
-            <el-select v-model="handover.toUserId" filterable placeholder="可跨区选择继任人" style="width:100%">
-              <el-option v-for="u in userOptions" :key="u.id" :label="userLabel(u)" :value="u.id" />
-            </el-select>
+            <PersonPicker v-model="handover.toUserId" include-self placeholder="可跨区选择继任人" />
           </el-form-item>
           <el-form-item label="复制角色">
             <el-switch v-model="handover.copyRoles" />
@@ -37,9 +34,7 @@
       <el-tab-pane label="组织调动" name="move">
         <el-form label-width="90px">
           <el-form-item label="人员" required>
-            <el-select v-model="move.userId" filterable placeholder="选择人员" style="width:100%">
-              <el-option v-for="u in userOptions" :key="u.id" :label="userLabel(u)" :value="u.id" />
-            </el-select>
+            <PersonPicker v-model="move.userId" include-self placeholder="选择人员" />
           </el-form-item>
           <el-form-item label="目标部门" required>
             <OrgTreeSelect v-model="move.toDeptId" :data="deptTree" :clearable="false" default-expand-all filterable placeholder="选择目标部门/办事处" style="width:100%" />
@@ -104,10 +99,8 @@
       <el-form label-width="90px">
         <el-form-item label="当前审批人">{{ transferRow.approver_name || transferRow.approver_id }}</el-form-item>
         <el-form-item label="新审批人" required>
-          <!-- 【FILTER-OPTIONS-DELTA-20261207】此前读 u.value/u.label → 空白行; 修后与上面三个人员下拉走同一个选项文字函数 userLabel -->
-          <el-select v-model="transferForm.newApproverId" filterable style="width:100%">
-            <el-option v-for="u in userOptions" :key="u.id" :label="userLabel(u)" :value="u.id" />
-          </el-select>
+          <!-- 【PERSON-PICKER-DELTA-20261208 P4】用统一选人组件(此前是读 u.value / u.label 的下拉, 12-08 修过一版) -->
+          <PersonPicker v-model="transferForm.newApproverId" include-self />
         </el-form-item>
         <el-form-item label="原因">
           <el-input v-model="transferForm.reason" type="textarea" :rows="2" placeholder="原审批人停用/离职等" />
@@ -126,36 +119,11 @@ import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 import { injectUserList } from '@/composables/useUserList'
-import { getUserList } from '@/api/system'
-import { PICKER_PAGE_SIZE } from '@/utils/pagination'
+import PersonPicker from '@/components/PersonPicker.vue'
 import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
-const { userStore, userOptions, deptTree } = injectUserList()
+const { userStore, deptTree } = injectUserList()
 
-// 【FILTER-OPTIONS-DELTA-20261207 补 2026-12-08】四个人员下拉的选项文字是「姓名（账号）」, 但页面共享的 userOptions
-// 来自 /customer/users/simple —— 那个接口只给 id 与 realName（普通选人接口不下发账号）, 模板直接拼 u.username
-// 一直显示成「姓名（undefined）」。账号改从人员管理列表接口取（按权限和数据范围给, 带账号）: 取得到就显示
-// 「姓名（账号）」, 取不到只显示姓名; 姓名也没有时退到账号或编号, 不留空白行。
-const accounts = ref(new Map())
-const loadAccounts = async () => {
-  try {
-    const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE })
-    const next = new Map()
-    for (const row of (res.data && res.data.records) || []) {
-      if (row && row.id != null && row.username) next.set(row.id, row.username)
-    }
-    accounts.value = next
-  } catch (e) {
-    // 账号取不到不影响选人: 选项只显示姓名
-  }
-}
-const userLabel = (u) => {
-  if (!u) return ''
-  const name = u.realName || ''
-  const account = accounts.value.get(u.id) || u.username || ''
-  if (name) return account ? `${name}（${account}）` : name
-  return account || String(u.id == null ? '' : u.id)
-}
 const visible = ref(false)
 const tab = ref('handover')
 const saving = ref(false)
@@ -200,7 +168,6 @@ const open = () => {
   visible.value = true
   tab.value = 'handover'
   loadRequests()
-  loadAccounts()
 }
 defineExpose({ open })
 

@@ -26,13 +26,12 @@ import UserFormDialog from './UserFormDialog.vue'
 const list = useUserList()
 provide(UserListKey, list)
 
-const { loadData, loadDepts, loadRoles, loadUserOptions, loadPositions } = list
+const { loadData, loadDepts, loadRoles, loadPositions } = list
 
 onMounted(() => {
   loadData()
   loadDepts()
   loadRoles()
-  loadUserOptions()
   loadPositions()
 })
 </script>
