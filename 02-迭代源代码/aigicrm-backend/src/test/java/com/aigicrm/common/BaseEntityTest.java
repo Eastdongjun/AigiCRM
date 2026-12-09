@@ -129,6 +129,20 @@ class BaseEntityTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void theRegisteredHandlerStampsUpdatedAtOnUpdate() {
+        // 只走更新这一步：插入时填过的更新时间会掩盖「更新时到底有没有再盖一次」，所以这里不先插入
+        MetaObjectHandler handler = new MybatisPlusConfig(mock(ObjectProvider.class)).metaObjectHandler();
+        Probe probe = new Probe();
+        LocalDateTime insertedAt = LocalDateTime.of(2026, 1, 2, 3, 4);
+        probe.setCreatedAt(insertedAt);
+
+        handler.updateFill(SystemMetaObject.forObject(probe));
+        assertNotNull(probe.getUpdatedAt(), "更新时要盖上更新时间");
+        assertEquals(insertedAt, probe.getCreatedAt(), "更新时不动创建时间");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void theRegisteredHandlerLeavesFieldsWithoutFillAnnotationAlone() {
         MetaObjectHandler handler = new MybatisPlusConfig(mock(ObjectProvider.class)).metaObjectHandler();
         Plain plain = new Plain();
