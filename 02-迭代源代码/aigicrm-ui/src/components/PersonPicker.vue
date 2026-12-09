@@ -20,6 +20,7 @@
           :aria-expanded="visible ? 'true' : 'false'"
           :aria-controls="visible ? panelId : undefined"
           @keydown.down.prevent="openByKeyboard"
+          @keydown.esc="onTriggerEsc"
         >
           <span v-if="multiple" ref="tagsRef" class="pp-tags">
             <template v-if="selectedIds.length">
@@ -533,7 +534,10 @@ const moveActive = (/** @type {number} */ step) => {
 
 const onKeydown = (/** @type {KeyboardEvent} */ e) => {
   if (e.key === 'Escape') {
+    // 只关浮层。这一下不再往外传: 组件放进弹窗里用时, 组件库的弹窗在 document 上听着 Esc,
+    // 传过去会把弹窗一起关掉
     e.preventDefault()
+    e.stopPropagation()
     close()
     return
   }
@@ -562,6 +566,14 @@ const focusSearch = () => {
 
 const openByKeyboard = () => {
   visible.value = true
+}
+
+/** 浮层开着、焦点还在触发框上时按 Esc(刚点开、焦点还没进搜索框, 或者按 Tab 转回了触发框): 只关浮层, 不往外传 */
+const onTriggerEsc = (/** @type {KeyboardEvent} */ e) => {
+  if (!opened.value) return
+  e.preventDefault()
+  e.stopPropagation()
+  close()
 }
 
 const onPointerDown = (/** @type {Event} */ e) => {

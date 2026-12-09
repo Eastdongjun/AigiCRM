@@ -555,6 +555,40 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       expect(document.activeElement).toBe(wrapper.find('.pp-trigger').element)
     })
 
+    // 组件放进弹窗里用(P4): 组件库的弹窗在 document 上监听 keydown, 收到 Esc 就关弹窗。
+    // 浮层开着的时候按 Esc 只应该关浮层, 这一下不能传到 document。返回 document 上的监听听到了几次
+    const escHeardOutside = async (/** @type {import('@vue/test-utils').DOMWrapper<Element>} */ target) => {
+      const heard = vi.fn()
+      document.addEventListener('keydown', heard)
+      try {
+        await target.trigger('keydown', { key: 'Escape' })
+        await flushPromises()
+        return heard.mock.calls.length
+      } finally {
+        document.removeEventListener('keydown', heard)
+      }
+    }
+    it('浮层开着时在浮层里按 Esc: 只关浮层, 这一下不传到外面的弹窗', async () => {
+      await mountPicker({ multiple: true })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      expect(await escHeardOutside(wrapper.find('.pp-panel'))).toBe(0)
+      expect(isOpen()).toBe(false)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+    it('浮层开着、焦点还在触发框上时按 Esc(刚点开、焦点还没进搜索框): 同样只关浮层', async () => {
+      await mountPicker()
+      await openPicker()
+      expect(await escHeardOutside(wrapper.find('.pp-trigger'))).toBe(0)
+      expect(isOpen()).toBe(false)
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+    it('浮层没开时, 触发框上的 Esc 照常往外传(外面的弹窗还得能关)', async () => {
+      await mountPicker()
+      expect(await escHeardOutside(wrapper.find('.pp-trigger'))).toBe(1)
+      expect(isOpen()).toBe(false)
+    })
+
     it('点浮层外面关掉的: 不把焦点抢回来', async () => {
       await mountPicker()
       await openPicker()
