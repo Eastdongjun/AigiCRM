@@ -24,6 +24,8 @@ export const PickerStub = {
     max: { type: Number, default: 0 },
     clearable: { type: Boolean, default: false },
     size: { type: String, default: 'default' },
+    // 【P4】底部带不带「全选」
+    selectAll: { type: Boolean, default: false },
   },
   emits: ['update:modelValue', 'change'],
   template: '<div class="el-stub el-picker" :data-placeholder="placeholder" :data-multiple="multiple ? \'\' : null" :data-value="JSON.stringify(modelValue ?? null)"><slot /></div>',

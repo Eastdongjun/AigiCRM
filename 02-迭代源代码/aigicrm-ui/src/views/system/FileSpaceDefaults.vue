@@ -122,17 +122,14 @@
                      placeholder="选择角色（可多选，成员自动获得）" size="small" style="width:100%;margin-top:8px">
             <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
           </el-select>
+          <!-- 【PERSON-PICKER-DELTA-20261208 P4】按人员: 统一选人组件(多选、含本人)。原来「勾一个部门节点 = 选中它下面所有人」
+               和「全选」在组件里: 「组织」页签的「选中本部门全部」、底部的「全选」 -->
           <div v-else class="fsd-tree-wrap">
             <div class="fsd-tree-tools">
               <span class="fsd-tree-count">已选 <b>{{ userCount }}</b> 人</span>
-              <el-button size="small" link type="primary" @click="checkAll">全选</el-button>
               <el-button size="small" link type="danger" style="margin-left:auto" @click="clearUsers">清空</el-button>
             </div>
-            <el-scrollbar height="180px" class="fsd-tree-scroll">
-              <el-tree ref="treeRef" :data="orgUserTree" show-checkbox node-key="key"
-                       :props="{ label: 'label', children: 'children' }" :expand-on-click-node="false" default-expand-all
-                       @check="onTreeCheck" />
-            </el-scrollbar>
+            <PersonPicker v-model="form.userIds" multiple include-self select-all size="small" placeholder="选择人员（可搜索；按部门整体选在「组织」页签）" />
           </div>
         </div>
       </div>
@@ -211,9 +208,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFolderTypeDefaults, saveFolderTypeDefault, removeFolderTypeDefault, renewFolderTypeDefault, getAclRoles, getFolderTree } from '@/api/file'
 import { getUserList, getRole, getMenuTree, updateRole } from '@/api/system'
-import request from '@/utils/request'
 import { useUserStore } from '@/store/user'
 import FileGrantDialog from './FileGrantDialog.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 defineProps({ canEdit: { type: Boolean, default: false } })
 const grantRef = ref(null)
@@ -280,15 +277,14 @@ const userRoleMap = ref({}) // userId → roleIds（用户列表只带主角色�
 const menuCodeIndex = ref(null) // { byCode: Map, byId: Map } 菜单树惰性加载
 const saving = ref(false)
 const addVisible = ref(false)
-const treeRef = ref(null)
-const userCount = ref(0)
-const orgUserTree = ref([])
 const preset = ref('viewer')
 const expiryQuick = ref('forever')
 const form = reactive({
-  scopeType: 'folder', folderId: null, subjectType: 'USER', subjectIds: [],
+  scopeType: 'folder', folderId: null, subjectType: 'USER', subjectIds: [], userIds: [],
   permsFile: [], permsFolder: [], scopeLevel: null, expiresAt: ''
 })
+// 【P4】「按人员」选的人(form.userIds)与「按角色」选的角色(form.subjectIds)各管各的: 切换时互不清空, 也不会混在一起
+const userCount = computed(() => form.userIds.length)
 
 // ===== 类型默认矩阵推导: (type) → 每角色一行 {roleId, roleName, scopeLevel, filePerms, folderPerms} =====
 const typeDefaultRows = (type) => rows.value.filter(r =>
@@ -462,10 +458,9 @@ const applyExpiry = (v) => {
 }
 const openAdd = (folderGroup) => {
   // 【Sonar javascript:S3923】原来写 folderGroup ? 'folder' : 'folder'（两个分支同值），这里就是固定 'folder'
-  Object.assign(form, { scopeType: 'folder', folderId: folderGroup?.folderId || null, subjectType: 'USER', subjectIds: [], permsFile: [], permsFolder: [], scopeLevel: UNLIMITED.value, expiresAt: '' })
+  Object.assign(form, { scopeType: 'folder', folderId: folderGroup?.folderId || null, subjectType: 'USER', subjectIds: [], userIds: [], permsFile: [], permsFolder: [], scopeLevel: UNLIMITED.value, expiresAt: '' })
   preset.value = 'viewer'; choosePreset('viewer')
   expiryQuick.value = 'forever'; applyExpiry('forever')
-  userCount.value = 0
   addVisible.value = true
 }
 const targetFolder = computed(() => folderOptions.value.find(f => f.id === form.folderId))
@@ -510,7 +505,7 @@ const buildPayloads = (ids, folderType, folderId) => {
 const save = async () => {
   saving.value = true
   try {
-    const ids = form.subjectType === 'USER' ? selectedUserIds() : [...form.subjectIds]
+    const ids = form.subjectType === 'USER' ? [...form.userIds] : [...form.subjectIds]
     const folderType = form.scopeType === 'folder' ? targetFolder.value?.folderType : form.scopeType
     const folderId = form.scopeType === 'folder' ? form.folderId : undefined
     const payloads = buildPayloads(ids, folderType, folderId)
@@ -557,55 +552,25 @@ const loadFolders = async () => {
     folderOptions.value = flat
   } catch (e) { folderOptions.value = [] }
 }
-const loadOrgUserTree = async () => {
+// 【P4】人员 → 角色: 授权后拿目标人员的角色自检全局功能码。选人换成了统一选人组件, 人员管理列表只留这一个用处
+const loadUserRoleMap = async () => {
   try {
-    const [dRes, uRes] = await Promise.all([request.get('/common/scope/depts'), getUserList({ current: 1, size: 500 })])
-    const depts = dRes.data || []
+    const uRes = await getUserList({ current: 1, size: 500 })
     const users = uRes.data?.records || []
     // 人员→角色（列表接口只带主角色，多角色以主角色兜底；检查只提示不阻断）
     for (const u of users) {
       const roleIds = Array.isArray(u.roleIds) && u.roleIds.length ? u.roleIds : (u.roleId ? [u.roleId] : [])
       if (roleIds.length) userRoleMap.value[u.id] = roleIds.map(Number)
     }
-    const nodeIds = new Set()
-    const collect = (nodes) => { for (const n of nodes) { nodeIds.add(n.id); collect(n.children || []) } }
-    collect(depts)
-    const attach = {}; const orphans = []
-    for (const u of users) {
-      if (u.deptId && nodeIds.has(u.deptId)) (attach[u.deptId] ||= []).push(u)
-      else if (u.officeId && nodeIds.has(u.officeId)) (attach[u.officeId] ||= []).push(u)
-      else orphans.push(u)
-    }
-    const walk = (nodes) => nodes.map(n => {
-      const children = [
-        ...(attach[n.id] || []).map(u => ({ key: 'u' + u.id, label: `${u.realName} (${u.username})`, isUser: true })),
-        ...walk(n.children || []),
-      ]
-      if (!children.length) return null
-      return { key: 'd' + n.id, label: n.deptName || n.orgName || ('组织' + n.id), children }
-    }).filter(Boolean)
-    const tree = walk(depts)
-    if (orphans.length) tree.push({ key: 'd-orphan', label: '未分部门', children: orphans.map(u => ({ key: 'u' + u.id, label: `${u.realName} (${u.username})`, isUser: true })) })
-    orgUserTree.value = tree
-  } catch (e) { /* 树加载失败保留空树, 角色通道仍可用 */ }
+  } catch (e) { /* 取不到人员角色: 保存后的自检会如实提示「无法确定目标人员角色」, 不阻断授权 */ }
 }
-const selectedUserIds = () =>
-  ((treeRef.value?.getCheckedKeys()) || []).filter(k => String(k).startsWith('u')).map(k => Number(String(k).slice(1)))
-const onTreeCheck = () => { userCount.value = selectedUserIds().length }
-const checkAll = () => {
-  const keys = []
-  const collect = (nodes) => { for (const n of nodes) { if (n.isUser) keys.push(n.key); collect(n.children || []) } }
-  collect(orgUserTree.value)
-  treeRef.value?.setCheckedKeys(keys)
-  userCount.value = keys.length
-}
-const clearUsers = () => { treeRef.value?.setCheckedKeys([]); userCount.value = 0 }
+const clearUsers = () => { form.userIds = [] }
 
 onMounted(async () => {
   await load()
   try { roleOptions.value = (await getAclRoles()).data || [] } catch (e) { roleOptions.value = [] }
   loadFolders()
-  loadOrgUserTree()
+  loadUserRoleMap()
 })
 </script>
 

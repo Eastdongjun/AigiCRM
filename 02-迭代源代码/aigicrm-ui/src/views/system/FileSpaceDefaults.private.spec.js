@@ -73,7 +73,8 @@ const stubs = {
   'el-radio-group': pass,
   'el-radio-button': { props: ['value'], template: '<div class="radio-button" :data-value="value"><slot /></div>' },
   'el-dialog': { template: '<div class="dialog"><slot /><slot name="footer" /></div>' },
-  'el-tree': true,
+  // 【P4】「按人员」是统一选人组件: 这份用例不测它, 换成空壳
+  PersonPicker: { template: '<div />' },
   'el-scrollbar': pass,
   'el-collapse': pass,
   'el-collapse-item': pass,
