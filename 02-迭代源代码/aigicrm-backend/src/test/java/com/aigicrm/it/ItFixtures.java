@@ -312,6 +312,11 @@ final class ItFixtures {
                 scopeType, userId, title, "published", createdAt);
     }
 
+    /** 把客户改成没有负责人（这样的客户对所有人可见） */
+    void unownCustomer(long customerId) {
+        jdbc.update("UPDATE biz_customer SET owner_id = NULL WHERE id = ?", customerId);
+    }
+
     /** 【P0 2026-12-09】一张挂了客户、状态由调用方给的申请单；customerId 可以为空 */
     long approvalOf(long applicantId, Long customerId, String type, String status, java.time.LocalDateTime createdAt) {
         return insert("biz_approval",
@@ -325,6 +330,38 @@ final class ItFixtures {
         return insert("biz_approval_node",
                 "INSERT INTO biz_approval_node (approval_id, approver_id, node_order, action, operated_at) VALUES (?, ?, ?, ?, ?)",
                 approvalId, approverId, nodeOrder, action, operatedAt);
+    }
+
+    /** 【P0 2026-12-09】一个激励分类（父级 0 = 四项大类） */
+    long incentiveCategory(String name) {
+        return insert("biz_incentive_category",
+                "INSERT INTO biz_incentive_category (parent_id, category_name, category_code) VALUES (0, ?, ?)",
+                "IT夹具-" + tag + "-" + name, "it-" + tag + "-" + next());
+    }
+
+    /** 【P0 2026-12-09】一条激励记录。slots 是五个佐证槽位里存的原始字符串（应用写进去的是编号组成的数组文本，
+     *  旧数据是逗号串），null 表示这一槽没有文件；customerId 与 period 可以为空 */
+    long incentiveRecord(long userId, long categoryId, Long customerId, String period, IncentiveSlots slots, int score) {
+        return insert("biz_incentive_record",
+                "INSERT INTO biz_incentive_record (user_id, category_id, customer_id, period, file_id, file_pre_id, file_mid_id, "
+                        + "file_post_id, file_track_id, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                userId, categoryId, customerId, period, slots.fileId(), slots.filePreId(), slots.fileMidId(),
+                slots.filePostId(), slots.fileTrackId(), score);
+    }
+
+    /** 把一条激励记录标成已删除（进了回收站） */
+    void softDeleteIncentiveRecord(long recordId) {
+        jdbc.update("UPDATE biz_incentive_record SET deleted = 1 WHERE id = ?", recordId);
+    }
+
+    /** 把一条激励记录挪到别的集团（tenant_id） */
+    void moveIncentiveRecordToGroup(long recordId, long groupId) {
+        jdbc.update("UPDATE biz_incentive_record SET tenant_id = ? WHERE id = ?", groupId, recordId);
+    }
+
+    /** 一条激励记录的五个佐证槽位里存的原始字符串 */
+    record IncentiveSlots(String fileId, String filePreId, String fileMidId, String filePostId, String fileTrackId) {
+        static final IncentiveSlots NONE = new IncentiveSlots(null, null, null, null, null);
     }
 
     /** 按相反顺序删掉本次建的全部夹具。
@@ -362,6 +399,8 @@ final class ItFixtures {
                 case "biz_fabushi_book" -> jdbc.update("DELETE FROM biz_fabushi_book WHERE id = ?", step.value());
                 case "biz_fabushi_post" -> jdbc.update("DELETE FROM biz_fabushi_post WHERE id = ?", step.value());
                 case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
+                case "biz_incentive_record" -> jdbc.update("DELETE FROM biz_incentive_record WHERE id = ?", step.value());
+                case "biz_incentive_category" -> jdbc.update("DELETE FROM biz_incentive_category WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());

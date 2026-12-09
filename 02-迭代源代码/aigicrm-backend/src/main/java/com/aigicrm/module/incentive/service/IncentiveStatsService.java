@@ -91,12 +91,28 @@ public class IncentiveStatsService {
         if (usersOpt.isEmpty()) return Optional.empty();
         java.util.Set<Long> users = usersOpt.get();
         java.util.Set<Long> ids = new java.util.HashSet<>();
-        for (BizCustomer c : customerMapper.selectList(new LambdaQueryWrapper<BizCustomer>()
-                .eq(BizCustomer::getDeleted, 0)
-                .notIn(BizCustomer::getStatus, "sea", "archived"))) {
+        for (BizCustomer c : customerMapper.selectList(visibleCustomerCandidates(users))) {
             if (c.getOwnerId() == null || users.contains(c.getOwnerId())) ids.add(c.getId());
         }
         return Optional.of(ids);
+    }
+
+    /**
+     * 【P0 2026-12-09】可见客户的候选行。原来每次把全部在用客户整行读进内存再逐个判断；现在只取编号与负责人两列，
+     * 并让数据库先按同一条基线筛一遍（没有负责人，或负责人在可见人员里；一个人都不可见时只要没有负责人的）。
+     * 上面那行判定原样保留，仍是最终口径——数据库只会少给不会错给，给的行仍由它说了算。
+     */
+    private LambdaQueryWrapper<BizCustomer> visibleCustomerCandidates(java.util.Set<Long> users) {
+        LambdaQueryWrapper<BizCustomer> wrapper = new LambdaQueryWrapper<BizCustomer>()
+                .select(BizCustomer::getId, BizCustomer::getOwnerId)
+                .eq(BizCustomer::getDeleted, 0)
+                .notIn(BizCustomer::getStatus, "sea", "archived");
+        if (users.isEmpty()) {
+            wrapper.isNull(BizCustomer::getOwnerId);
+        } else {
+            wrapper.and(w -> w.isNull(BizCustomer::getOwnerId).or().in(BizCustomer::getOwnerId, users));
+        }
+        return wrapper;
     }
 
     private List<BizIncentiveRecord> filterRecordsByVisibleCustomers(List<BizIncentiveRecord> records) {
@@ -120,6 +136,10 @@ public class IncentiveStatsService {
     /** 激励统计表: 按子类聚合文件数/总学分, 并给出周期总文件数/总学分(数据按当前权限账号范围收口) */
     public Map<String, Object> categoryStats(String period) {
         LambdaQueryWrapper<BizIncentiveRecord> wrapper = new LambdaQueryWrapper<>();
+        // 【P0 2026-12-09】聚合只用到这几列，不再整行读回（相关产品、安装前问题这些长文本列用不上）
+        wrapper.select(BizIncentiveRecord::getCategoryId, BizIncentiveRecord::getCustomerId,
+                BizIncentiveRecord::getScore, BizIncentiveRecord::getFileId, BizIncentiveRecord::getFilePreId,
+                BizIncentiveRecord::getFileMidId, BizIncentiveRecord::getFilePostId, BizIncentiveRecord::getFileTrackId);
         if (period != null && !period.isBlank()) wrapper.eq(BizIncentiveRecord::getPeriod, period);
         // 【2026-11-04 用户令"四项服务/四项激励也设置上对应的数据的权限"】统计表按当前权限账号
         // 数据范围收口(可见客户基线), 取代 2026-08-08 全员口径(公司级→范围内, 与客户排行/PC 同基线)
