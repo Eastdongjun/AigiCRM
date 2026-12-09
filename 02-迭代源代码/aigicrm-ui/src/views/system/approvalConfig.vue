@@ -63,9 +63,8 @@
           style="margin-bottom:8px"
           title="交接/调动为单人快照审批：建议指定角色（如销售总监），角色下第一个启用成员担任审批人；在途单不随成员变化，审批人不可用由管理员转交。" />
         <el-form-item :label="form.approverType==='ROLE'?'选择角色':'选择人员'" required>
-          <el-select v-if="form.approverType==='USER'" v-model="approverIds" multiple filterable placeholder="可多选" style="width:100%">
-            <el-option v-for="u in userOptions" :key="u.id" :label="u.realName" :value="u.id" />
-          </el-select>
+          <!-- 【PERSON-PICKER-DELTA-20261208 P4】指定人员用统一选人组件: 多选、含本人(管理员可以把审批别人的自己设成审批人); 候选、搜索在组件里 -->
+          <PersonPicker v-if="form.approverType==='USER'" v-model="approverIds" multiple include-self placeholder="可多选" />
           <el-select v-else v-model="approverIds" multiple placeholder="可多选" style="width:100%">
             <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
           </el-select>
@@ -93,10 +92,10 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
 // 【D3 2026-10-05 api 层收口】页面不再裸调 URL：审批配置 CRUD 走 api/approval.js 封装，
-// 角色列表复用 api/system.getRoleList，精简用户列表复用 api/customer.getSimpleUserList
+// 角色列表复用 api/system.getRoleList（【P4】指定人员改用统一选人组件，页面不再取人员列表）
 import { getApprovalConfigList, createApprovalConfig, updateApprovalConfig, deleteApprovalConfig } from '@/api/approval'
 import { getRoleList } from '@/api/system'
-import { getSimpleUserList } from '@/api/customer'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 const userStore = useUserStore()
 const canEditConfig = computed(() => userStore.hasPermission('system:config:edit'))
@@ -104,7 +103,6 @@ const configList = ref([])
 const visible = ref(false)
 const form = reactive({ id:null, flowName:'', flowType:'', approverType:'USER', signMode:'ANY', sortOrder:0 })
 const approverIds = ref([])
-const userOptions = ref([])
 const roleOptions = ref([])
 
 onMounted(() => { loadConfigs(); loadOptions() })
@@ -116,7 +114,6 @@ async function loadConfigs() {
 
 async function loadOptions() {
   try { const roleRes = await getRoleList(); roleOptions.value = roleRes.data || [] } catch(e){}
-  try { const userRes = await getSimpleUserList(); userOptions.value = (userRes.data||[]).map(u=>({id:u.id, realName:u.realName})) } catch(e){}
 }
 
 function parseApproverIds(raw) {

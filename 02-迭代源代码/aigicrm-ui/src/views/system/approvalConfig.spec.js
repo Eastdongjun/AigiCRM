@@ -3,8 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { PickerStub, pickerStubs, pick } from '@/test-helpers/picker-stubs'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】选人组件要替换的第 5 处: 审批流程配置「审批人=指定人员」。
-// 这里钉的是页面怎么接线(人员选项来自 /customer/users/simple、角色选项来自角色接口、选了谁、保存时载荷带什么),
-// 控件本身用替身(见 test-helpers/picker-stubs.js)。换成 PersonPicker 之后, 这个文件一行不改, 应该照样全绿。
+// 【P4 已替换】指定人员用的是 PersonPicker: 「人员选项来自 /customer/users/simple」的断言按单子第四节的例外,
+// 改成了「用的是组件、含本人、页面不再自己取人员」。这里钉的是页面怎么接线(角色选项来自角色接口、选了谁、保存时
+// 载荷带什么), 控件本身用替身(见 test-helpers/picker-stubs.js)。
 
 const state = vi.hoisted(() => ({
   approvalApi: {
@@ -24,6 +25,7 @@ vi.mock('@/store/user', () => ({ useUserStore: () => state.store }))
 vi.mock('element-plus', () => ({ ElMessage: state.message }))
 
 import approvalConfig from './approvalConfig.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 // 输入桩: 输入即抛 update:modelValue, 与真实组件一致
 const InputStub = {
@@ -67,16 +69,14 @@ const stubs = {
   'el-button': { template: '<button class="btn-stub"><slot /></button>' },
 }
 
-// 夹具: /customer/users/simple 只给 id 与 realName; 角色接口给 roleName。名字都是编的
-const USERS = [{ id: 21, realName: '成员甲' }, { id: 22, realName: '成员乙' }, { id: 23, realName: '成员丙' }]
+// 夹具: 角色接口给 roleName。名字都是编的
 const ROLES = [{ id: 1, roleName: '销售员' }, { id: 2, roleName: '行政专员' }]
 
-/** 挂页面并等挂载期的配置/选项加载完成。roles/users 是选项接口的应答函数, 默认正常返回 */
-async function mountPage(roles = () => Promise.resolve({ data: ROLES }), users = () => Promise.resolve({ data: USERS })) {
+/** 挂页面并等挂载期的配置/选项加载完成。roles 是角色接口的应答函数, 默认正常返回 */
+async function mountPage(roles = () => Promise.resolve({ data: ROLES })) {
   state.approvalApi.getApprovalConfigList.mockResolvedValue({ data: [] })
   state.approvalApi.createApprovalConfig.mockResolvedValue({ data: true })
   state.systemApi.getRoleList.mockImplementation(roles)
-  state.customerApi.getSimpleUserList.mockImplementation(users)
   const wrapper = mount(approvalConfig, { global: { stubs } })
   await flushPromises()
   return wrapper
@@ -104,12 +104,16 @@ describe('system/approvalConfig.vue 审批流程配置的接线', () => {
     vi.clearAllMocks()
   })
 
-  it('挂载后加载角色与人员选项, 分别来自两个接口', async () => {
+  it('挂载后只加载角色选项; 指定人员用的是多选的 PersonPicker(含本人), 页面不再自己取人员', async () => {
     const wrapper = await mountPage()
     expect(state.systemApi.getRoleList).toHaveBeenCalledTimes(1)
-    expect(state.customerApi.getSimpleUserList).toHaveBeenCalledTimes(1)
-    // 默认审批人类型=指定人员: 人员下拉渲染的是人员接口给的人
-    expect(optionsOf(wrapper, '可多选')).toEqual(['成员甲', '成员乙', '成员丙'])
+    expect(state.customerApi.getSimpleUserList).not.toHaveBeenCalled()
+    // 默认审批人类型=指定人员: 是 PersonPicker(多选、含本人), 不是下拉
+    const userPicker = wrapper.findComponent(PersonPicker)
+    expect(userPicker.exists()).toBe(true)
+    expect(userPicker.props('multiple')).toBe(true)
+    expect(userPicker.props('includeSelf')).toBe(true)
+    expect(userPicker.props('placeholder')).toBe('可多选')
     // 切到「指定角色」: 角色下拉渲染的是角色接口给的角色
     await clickRadio(wrapper, 'ROLE')
     expect(optionsOf(wrapper, '可多选')).toEqual(['销售员', '行政专员'])
@@ -134,11 +138,11 @@ describe('system/approvalConfig.vue 审批流程配置的接线', () => {
     expect(state.message.success).toHaveBeenCalledWith('保存成功')
   })
 
-  it('角色接口失败: 角色下拉为空、不抛错, 人员选项与其余设置照常可用', async () => {
+  it('角色接口失败: 角色下拉为空、不抛错, 指定人员的选人组件与其余设置照常可用', async () => {
     const wrapper = await mountPage(() => Promise.reject(new Error('500')))
     expect(state.systemApi.getRoleList).toHaveBeenCalledTimes(1)
-    // 人员选项不受影响
-    expect(optionsOf(wrapper, '可多选')).toEqual(['成员甲', '成员乙', '成员丙'])
+    // 指定人员的选人不受影响(它的候选由组件自己取)
+    expect(wrapper.findComponent(PersonPicker).exists()).toBe(true)
     await clickRadio(wrapper, 'ROLE')
     expect(optionsOf(wrapper, '可多选')).toEqual([])
     // 签署方式这个无关设置仍可切换

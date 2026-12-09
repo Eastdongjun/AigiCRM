@@ -28,7 +28,6 @@ const ALLOWED = {
   // —— 还没换成 PersonPicker(P4): 换一处删一条 ——
   'src/views/system/LifecycleDialog.vue': '离职交接的目标审批人, P4 业务选人',
   'src/views/approval/index.vue': '审批转交, P4 业务选人',
-  'src/views/system/approvalConfig.vue': '审批流程配置的审批人, P4 管理页选人',
   'src/views/system/FileGrantDialog.vue': '授权弹窗, P4 管理页选人',
   'src/views/system/FileSpaceDefaults.vue': '文件夹默认授权的可申请人员, P4 管理页选人',
   'src/views/system/PermCenter.vue': '权限中心选人, P4 管理页选人',
