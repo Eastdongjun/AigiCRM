@@ -65,13 +65,9 @@
         <el-form-item v-if="editForm.deptType === 2" label="大区编码">
           <el-input v-model="editForm.deptCode" placeholder="大区首字母，用作客户编号前缀，如 SX / NM / HB" />
         </el-form-item>
+        <!-- 【PERSON-PICKER-DELTA-20261208 P4】负责人用统一选人组件(单选、含本人、可清空): 候选、搜索在组件里 -->
         <el-form-item label="负责人">
-          <el-select v-model="editForm.leaderId" placeholder="选择负责人" style="width:100%" clearable filterable>
-            <el-option v-for="u in userList" :key="u.id" :label="u.realName" :value="u.id">
-              <span>{{ u.realName }}</span>
-              <span style="color: var(--text-muted);margin-left:8px;font-size:12px">{{ u.roleName }}</span>
-            </el-option>
-          </el-select>
+          <PersonPicker v-model="editForm.leaderId" include-self placeholder="选择负责人" clearable />
         </el-form-item>
         <el-form-item label="排序"><el-input-number v-model="editForm.sortOrder" :min="0" /></el-form-item>
       </el-form>
@@ -85,11 +81,11 @@
     <el-dialog v-model="adminDialogVisible" title="组织管理员" width="500px">
       <el-form :inline="true">
         <el-form-item label="添加用户">
-          <el-select v-model="selectedUserId" filterable placeholder="搜索用户"
-            :filter-method="searchUsers" @focus="searchUsers('')">
-            <el-option v-for="u in userOptions" :key="u.id" :label="u.realName" :value="u.id" />
-          </el-select>
-          <el-button type="primary" @click="doAddAdmin" style="margin-left: 8px">添加</el-button>
+          <!-- 【P4】同上: 候选、搜索在组件里; 选了人点「添加」才生效, 添加后清空 -->
+          <div class="admin-add-row">
+            <PersonPicker v-model="selectedUserId" include-self placeholder="选择用户" style="flex: 1; width: auto" />
+            <el-button type="primary" @click="doAddAdmin">添加</el-button>
+          </div>
         </el-form-item>
       </el-form>
       <el-table :data="currentAdmins" border stripe>
@@ -113,8 +109,8 @@ import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { confirmAction } from '@/utils/confirm'
-import { getDeptTree, createDept, updateDept, deleteDept, getUserList, getGroupList, getDeptAdmins, addDeptAdmin, removeDeptAdmin } from '@/api/system'
-import { PICKER_PAGE_SIZE } from '@/utils/pagination'
+import { getDeptTree, createDept, updateDept, deleteDept, getGroupList, getDeptAdmins, addDeptAdmin, removeDeptAdmin } from '@/api/system'
+import PersonPicker from '@/components/PersonPicker.vue'
 import { useUserStore } from '@/store/user'
 
 const userStore = useUserStore()
@@ -124,7 +120,6 @@ const canAddDept = computed(() => canEditDept.value || userStore.hasPermission('
 const canDeleteDept = computed(() => canEditDept.value || userStore.hasPermission('system:dept:delete'))
 
 const deptTree = ref([])
-const userList = ref([])
 const groupList = ref([])
 const dialogVisible = ref(false)
 const editForm = reactive({ id: null, parentId: 0, groupId: null, deptName: '', deptType: 1, deptCode: '', leaderId: null, sortOrder: 0 })
@@ -141,7 +136,6 @@ const adminDialogVisible = ref(false)
 const currentOrg = ref(null)
 const currentAdmins = ref([])
 const selectedUserId = ref(null)
-const userOptions = ref([])
 const adminCounts = reactive({})
 
 const loadData = async () => {
@@ -230,15 +224,6 @@ const handleDelete = async (row) => {
   } catch (e) {}
 }
 
-const loadUsers = async () => {
-  try {
-    // 【M1 2026-10-04】负责人下拉整装一页，size 取 PICKER_PAGE_SIZE（与 usePermissionData.loadAllUsers 同口径）。
-    // 超过后端分页上限时该下拉可能选不全——后端 /system/users 支持 keyword 分页，如需支持超大组织再改远程检索。
-    const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE })
-    userList.value = res.data?.records || []
-  } catch (e) {}
-}
-
 const loadGroups = async () => {
   try {
     const res = await getGroupList()
@@ -254,14 +239,6 @@ const showAdmins = async (node) => {
     const res = await getDeptAdmins(node.id)
     currentAdmins.value = res.data || []
   } catch (e) { currentAdmins.value = [] }
-}
-
-const searchUsers = async (query) => {
-  try {
-    // 【FILTER-OPTIONS-DELTA-20261207】首屏一次取全（此前 50 条，人一多不搜索就找不到）；关键字远程搜索保留
-    const res = await getUserList({ keyword: query, size: PICKER_PAGE_SIZE })
-    userOptions.value = (res.data?.records || []).map(u => ({ id: u.id, realName: u.realName }))
-  } catch (e) {}
 }
 
 const doAddAdmin = async () => {
@@ -284,7 +261,6 @@ const doRemoveAdmin = async (row) => {
 
 onMounted(() => {
   loadData()
-  loadUsers()
   loadGroups()
 })
 </script>
@@ -297,4 +273,6 @@ onMounted(() => {
 .section-box.table-box :deep(.el-table th) { font-size: 14px; font-weight: 700; color: #1f2329; background: #f8f9fb }
 .section-box.table-box :deep(.el-table td) { font-size: 13px }
 .section-box.table-box :deep(.el-table__row) { height: 44px }
+/* 组织管理员弹窗: 选人 + 添加按钮同一行 */
+.admin-add-row { display: flex; align-items: center; gap: 8px; width: 420px; }
 </style>

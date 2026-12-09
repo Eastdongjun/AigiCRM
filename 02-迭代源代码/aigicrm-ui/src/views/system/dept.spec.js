@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { pick } from '@/test-helpers/picker-stubs'
 import { pageStubs, findButton as btn, findPicker as pickerByPlaceholder, grantPermissions } from '@/test-helpers/element-stubs'
-import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】组织管理页(dept.vue)的三处控件接线:
-// ①编辑组织时「负责人」下拉(从 /system/users 整页取人); ②组织管理员「添加用户」的 keyword 检索;
-// ③弹窗里「上级组织」el-tree-select。这里钉页面接线: 选项从哪个接口来、检索/选择怎么回填、保存调什么。
-// 控件用共用的替身(test-helpers/), 阶段 1 换 PersonPicker 后本文件一行不改。
+// ①编辑组织时「负责人」; ②组织管理员「添加用户」; ③弹窗里「上级组织」el-tree-select。
+// 【P4 已替换】前两处换成 PersonPicker(都是单选、含本人): 候选、搜索在组件和统一选人接口里, 页面不再调人员管理列表。
+// 这里钉页面接线: 用的是组件、传了什么、选了谁、保存调什么; 控件用共用的替身(test-helpers/)。
+// 「选项从哪个接口来、关键词检索」那几条按单子第四节的例外, 改成了「用的是组件、页面不再自己取人」。
 
 const state = vi.hoisted(() => ({
   api: {
@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     createDept: vi.fn(),
     updateDept: vi.fn(),
     deleteDept: vi.fn(),
+    // 页面已经不调它了; 留着替身是为了断言「不再借人员管理列表取人」
     getUserList: vi.fn(),
     getGroupList: vi.fn(),
     getDeptAdmins: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('element-plus', () => ({
 }))
 
 import DeptPage from './dept.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 const stubs = pageStubs({
   'el-input': true,
@@ -40,13 +42,26 @@ const stubs = pageStubs({
 // 夹具: 名字都是编的, 形状照接口应答
 const DEPT = { id: 1, parentId: 0, deptName: '部门A', deptType: 1, status: 1, sortOrder: 1, groupId: 5, leaderId: 7, leaderName: '成员甲' }
 const GROUPS = [{ id: 5, groupName: '集团甲' }]
-const USERS = [{ id: 7, realName: '成员甲', roleName: '角色甲' }, { id: 8, realName: '成员乙', roleName: '角色乙' }]
 const ADMINS = [{ id: 21, userName: '成员甲' }]
 
 async function mountPage() {
   const wrapper = mount(DeptPage, { global: { stubs } })
   await flushPromises()
   return wrapper
+}
+
+/** 页面上某个占位文字的选人组件(负责人、添加用户两个都是); 没有就当场报错, 用例算红 */
+function personPicker(wrapper, placeholder) {
+  const found = wrapper.findAllComponents(PersonPicker).find(w => w.props('placeholder') === placeholder)
+  if (!found) throw new Error('页面上没有占位文字是「' + placeholder + '」的选人组件')
+  return found
+}
+
+/** 打开「管理」弹窗(夹具里只有一行组织) */
+async function openAdminDialog(wrapper) {
+  await wrapper.findAll('.btn-stub').find(b => b.text().startsWith('管理')).trigger('click')
+  await flushPromises()
+  expect(wrapper.find('.dialog[title="组织管理员"]').exists()).toBe(true)
 }
 
 beforeEach(() => {
@@ -60,85 +75,89 @@ beforeEach(() => {
 })
 
 describe('system/dept.vue 组织管理的选人/部门树接线', () => {
-  it('编辑组织: 负责人下拉已按整页口径加载, 编辑回填现有负责人', async () => {
-    state.api.getUserList.mockResolvedValue({ data: { records: USERS } })
+  it('编辑组织: 负责人是单选的 PersonPicker(含本人、可清空), 回填现有负责人; 集团归属还是下拉、选项照常', async () => {
     const wrapper = await mountPage()
-    expect(state.api.getUserList).toHaveBeenCalledWith({ current: 1, size: PICKER_PAGE_SIZE })
-    const leader = pickerByPlaceholder(wrapper, '选择负责人')
-    expect(leader).toBeTruthy()
-    expect(leader.findAll('.opt').map(o => o.text())).toEqual(['成员甲', '成员乙'])
     await btn(wrapper, '编辑').trigger('click')
     await flushPromises()
     expect(wrapper.find('.dialog[title="编辑部门"]').exists()).toBe(true)
-    expect(leader.attributes('data-value')).toBe('7')
+    const leader = personPicker(wrapper, '选择负责人')
+    expect(leader.props('multiple')).toBe(false)
+    expect(leader.props('includeSelf')).toBe(true)
+    expect(leader.props('clearable')).toBe(true)
+    expect(leader.props('modelValue')).toBe(7)
+    expect(pickerByPlaceholder(wrapper, '选择所属集团').findAll('.opt').map(o => o.text())).toEqual(['集团甲'])
+    wrapper.unmount()
   })
 
   it('编辑时改选负责人再保存: 提交的负责人是新选的人', async () => {
-    state.api.getUserList.mockResolvedValue({ data: { records: USERS } })
     const wrapper = await mountPage()
     await btn(wrapper, '编辑').trigger('click')
     await flushPromises()
-    const leader = pickerByPlaceholder(wrapper, '选择负责人')
-    pick(leader, 8)
+    pick(personPicker(wrapper, '选择负责人'), 8)
     await flushPromises()
-    expect(leader.attributes('data-value')).toBe('8')
+    expect(personPicker(wrapper, '选择负责人').props('modelValue')).toBe(8)
     await btn(wrapper, '保存').trigger('click')
     await flushPromises()
     expect(state.api.updateDept).toHaveBeenCalledWith(1, expect.objectContaining({ deptName: '部门A', leaderId: 8 }))
     expect(state.message.success).toHaveBeenCalledWith('保存成功')
+    wrapper.unmount()
   })
 
-  it('组织管理员「添加用户」: 输入关键词后请求带上 keyword, 选项回填, 添加走 addDeptAdmin', async () => {
-    const KEYWORD_USERS = [{ id: 21, realName: '成员甲' }, { id: 22, realName: '成员乙' }]
-    state.api.getUserList.mockImplementation((/** @type {any} */ params) => {
-      if (params && 'keyword' in params) {
-        return Promise.resolve({ data: { records: params.keyword ? KEYWORD_USERS.filter(u => u.realName.includes(params.keyword)) : KEYWORD_USERS } })
-      }
-      return Promise.resolve({ data: { records: USERS } })
-    })
-    const wrapper = await mountPage()
-    await wrapper.findAll('.btn-stub').find(b => b.text().startsWith('管理')).trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.dialog[title="组织管理员"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('成员甲')
-    const search = pickerByPlaceholder(wrapper, '搜索用户')
-    expect(search).toBeTruthy()
-    // @focus 落到替身根节点(未声明在 emits 里): 相当于点开下拉, 先首屏取全
-    await search.trigger('focus')
-    await flushPromises()
-    expect(state.api.getUserList).toHaveBeenLastCalledWith({ keyword: '', size: PICKER_PAGE_SIZE })
-    expect(search.findAll('.opt').map(o => o.text())).toEqual(['成员甲', '成员乙'])
-    // PickerStub 没声明 filter-method prop(公共替身不改): 检索函数经 $attrs 透传, 取出来当作"用户输入关键词"驱动
-    const attrs = /** @type {any} */ (search.vm).$attrs
-    const filterMethod = attrs['filter-method'] || attrs['filterMethod']
-    await filterMethod('成员甲')
-    await flushPromises()
-    expect(state.api.getUserList).toHaveBeenLastCalledWith({ keyword: '成员甲', size: PICKER_PAGE_SIZE })
-    expect(search.findAll('.opt').map(o => o.text())).toEqual(['成员甲'])
-    pick(search, 21)
-    await flushPromises()
-    expect(search.attributes('data-value')).toBe('21')
-    await btn(wrapper, '添加').trigger('click')
-    await flushPromises()
-    expect(state.api.addDeptAdmin).toHaveBeenCalledWith(1, 21)
-    expect(state.message.success).toHaveBeenCalledWith('添加成功')
-  })
-
-  it('取人接口失败: 不抛错, 负责人下拉为空且可留空保存, 路径不受阻', async () => {
-    state.api.getUserList.mockRejectedValue(new Error('500'))
+  it('负责人可以留空: 没选负责人也能保存', async () => {
     state.api.getDeptTree.mockResolvedValue({ data: [{ ...DEPT, leaderId: null, leaderName: '' }] })
     const wrapper = await mountPage()
-    expect(wrapper.text()).toContain('组织架构')
-    const leader = pickerByPlaceholder(wrapper, '选择负责人')
-    expect(leader.findAll('.opt')).toHaveLength(0)
     await btn(wrapper, '编辑').trigger('click')
     await flushPromises()
-    expect(leader.attributes('data-value')).toBe('null')
+    expect(personPicker(wrapper, '选择负责人').props('modelValue')).toBeNull()
     await btn(wrapper, '保存').trigger('click')
     await flushPromises()
     expect(state.api.updateDept).toHaveBeenCalledTimes(1)
     expect(state.api.updateDept).toHaveBeenCalledWith(1, expect.objectContaining({ deptName: '部门A', leaderId: null }))
     expect(state.message.success).toHaveBeenCalledWith('保存成功')
     expect(state.message.warning).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('页面不再借人员管理列表取人: 打开编辑、管理两个弹窗都不调它(候选由组件自己取)', async () => {
+    const wrapper = await mountPage()
+    await btn(wrapper, '编辑').trigger('click')
+    await flushPromises()
+    await openAdminDialog(wrapper)
+    expect(state.api.getUserList).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('组织管理员「添加用户」: 是单选的 PersonPicker(含本人); 管理员名单照常显示', async () => {
+    const wrapper = await mountPage()
+    await openAdminDialog(wrapper)
+    expect(wrapper.text()).toContain('成员甲')
+    expect(personPicker(wrapper, '选择用户').props('multiple')).toBe(false)
+    expect(personPicker(wrapper, '选择用户').props('includeSelf')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('添加组织管理员: 选了人点「添加」走 addDeptAdmin, 添加后输入框清空', async () => {
+    const wrapper = await mountPage()
+    await openAdminDialog(wrapper)
+    const add = personPicker(wrapper, '选择用户')
+    pick(add, 21)
+    await flushPromises()
+    expect(add.props('modelValue')).toBe(21)
+    await btn(wrapper, '添加').trigger('click')
+    await flushPromises()
+    expect(state.api.addDeptAdmin).toHaveBeenCalledWith(1, 21)
+    expect(state.message.success).toHaveBeenCalledWith('添加成功')
+    expect(add.props('modelValue')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('没选人就点「添加」: 不调接口、不提示', async () => {
+    const wrapper = await mountPage()
+    await openAdminDialog(wrapper)
+    await btn(wrapper, '添加').trigger('click')
+    await flushPromises()
+    expect(state.api.addDeptAdmin).not.toHaveBeenCalled()
+    expect(state.message.success).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

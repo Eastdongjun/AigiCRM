@@ -30,7 +30,6 @@ const ALLOWED = {
   'src/views/system/FileSpaceDefaults.vue': '文件夹默认授权的可申请人员, P4 管理页选人',
   'src/views/system/PermCenter.vue': '权限中心选人, P4 管理页选人',
   'src/views/system/PermScopeManager.vue': '权限中心选人, P4 管理页选人',
-  'src/views/system/dept.vue': '组织管理页的负责人等, P4 管理页选人',
   // 激励授权的人员树(直接写路径调人员管理接口)。按函数名盘点时漏过它, 是这颗钉第一遍跑出来的
   'src/composables/usePermissionData.js': '激励授权的人员树, P4 管理页选人(复选树换成组件多选)',
   // —— 列人、不是选人(P4 之后留下的) ——
