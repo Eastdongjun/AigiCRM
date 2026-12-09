@@ -288,25 +288,27 @@ public class PermissionMatrixTest {
         assertTrue(controllerBody.contains("approvalService.submit("),
                 "ApprovalController.submit 必须调用 ApprovalService.submit 创建审批流");
 
-        Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalService.java")
+        // 【2026-12-09 钉随代码】提交侧的校验、取号落单、节点实例化从 ApprovalService 原样搬进 ApprovalSubmitFlow(门面只做委托);
+        // 「提交必须保留来源权限、并发锁和 reviewing 创建边界」这条约束跟着代码走, 钉随代码改指新位置, 断言语义不降
+        Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalSubmitFlow.java")
                 .toAbsolutePath().normalize();
-        assertTrue(Files.exists(serviceSrc), "ApprovalService 源文件不存在: " + serviceSrc);
+        assertTrue(Files.exists(serviceSrc), "ApprovalSubmitFlow 源文件不存在: " + serviceSrc);
         String serviceBody;
         try {
             serviceBody = SourceNormalizer.read(serviceSrc);
         } catch (IOException e) {
-            throw new IllegalStateException("读取 ApprovalService 源码失败", e);
+            throw new IllegalStateException("读取 ApprovalSubmitFlow 源码失败", e);
         }
         assertTrue(serviceBody.contains("\"claim\".equals(type)") && serviceBody.contains("SeaConfigService.PERM_CLAIM"),
-                "ApprovalService.submit 的公海捞取分支必须保留池级 PERM_CLAIM 权限守卫");
+                "ApprovalSubmitFlow.submit 的公海捞取分支必须保留池级 PERM_CLAIM 权限守卫");
         assertTrue(serviceBody.contains("SecurityUtils.hasAuthority(\"sea:claim\")"),
-                "ApprovalService.submit 必须保留 sea:claim 兼容角色码兜底");
+                "ApprovalSubmitFlow.submit 必须保留 sea:claim 兼容角色码兜底");
         assertTrue(serviceBody.contains("eq(BizSeaPool::getStatus, \"available\")"),
-                "ApprovalService.submit 必须用 status=available 条件更新锁定公海记录，防止并发双捞");
+                "ApprovalSubmitFlow.submit 必须用 status=available 条件更新锁定公海记录，防止并发双捞");
         assertTrue(serviceBody.contains("approval.setStatus(\"reviewing\")"),
-                "ApprovalService.submit 创建审批时必须进入 reviewing 状态");
+                "ApprovalSubmitFlow.submit 创建审批时必须进入 reviewing 状态");
         assertTrue(serviceBody.contains("approvalMapper.insert(approval)") && serviceBody.contains("approvalNodeMapper.insert(node)"),
-                "ApprovalService.submit 必须创建审批主记录和审批节点");
+                "ApprovalSubmitFlow.submit 必须创建审批主记录和审批节点");
     }
 
     /** 审批读取链路必须保留 approval:view 入口，以及列表数据范围和详情可见性守卫。 */
