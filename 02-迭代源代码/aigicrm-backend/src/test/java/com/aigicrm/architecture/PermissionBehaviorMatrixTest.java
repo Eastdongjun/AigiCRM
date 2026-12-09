@@ -136,6 +136,8 @@ class PermissionBehaviorMatrixTest {
     @MockitoBean com.aigicrm.module.customer.mapper.BizCustomerMapper bizCustomerMapper;
     @MockitoBean com.aigicrm.module.system.mapper.SysUserMapper matrixSysUserMapper;
     @MockitoBean com.aigicrm.common.scope.OrgScopeResolver orgScopeResolver;
+    // 【2026-12-09 分层收口】捞取记录的查询搬进 SeaClaimRecordService 后 SeaController 构造注入换了这个参数(瘦上下文 Mock 供给)
+    @MockitoBean com.aigicrm.module.sea.service.SeaClaimRecordService seaClaimRecordService;
 
     private static final String STAGE_URL = "/api/customer/1/stage-amounts";
     private static final String STAGE_BODY = "{\"periodYear\":2026,\"periodType\":\"H1\",\"invoiceAmount\":10}";

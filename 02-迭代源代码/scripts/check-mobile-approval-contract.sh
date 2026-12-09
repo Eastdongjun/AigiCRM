@@ -206,6 +206,9 @@ grep -Fq "url: '/api/sea/claim-records'" "$SEA_API" || fail 'mobile sea API does
 grep -Fq "type: 'claim'" "$SEA_PAGE" || fail 'mobile sea page does not submit claim approval'
 grep -Fq "actionAfterApprove: '客户归属→本人'" "$SEA_PAGE" || fail 'mobile sea claim post-approval action is missing'
 grep -Fq '@GetMapping("/claim-records")' "$SEA_CONTROLLER" || fail 'backend claim records route is missing'
-grep -Fq 'BizApproval::getApprovalType' "$SEA_CONTROLLER" || fail 'backend claim records must filter approval type'
+# 【2026-12-09 钉随代码】捞取记录的查询、拼行、统计从 SeaController 原样搬进 SeaClaimRecordService(控制器不再直查 Mapper);
+# 「只列捞取申请」这条约束跟着查询走, 钉随代码改指新位置, 断言语义不降
+SEA_CLAIM_SERVICE="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaClaimRecordService.java"
+grep -Fq 'BizApproval::getApprovalType' "$SEA_CLAIM_SERVICE" || fail 'backend claim records must filter approval type'
 
 echo 'PASS: mobile approval submission contract is aligned.'

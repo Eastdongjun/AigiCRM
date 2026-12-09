@@ -312,6 +312,21 @@ final class ItFixtures {
                 scopeType, userId, title, "published", createdAt);
     }
 
+    /** 【P0 2026-12-09】一张挂了客户、状态由调用方给的申请单；customerId 可以为空 */
+    long approvalOf(long applicantId, Long customerId, String type, String status, java.time.LocalDateTime createdAt) {
+        return insert("biz_approval",
+                "INSERT INTO biz_approval (approval_code, approval_type, applicant_id, customer_id, status, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                "IT" + tag + next(), type, applicantId, customerId, status, createdAt);
+    }
+
+    /** 【P0 2026-12-09】一个审批节点：nodeOrder 是节点顺序，action 取 approve / reject，operatedAt 是审批时间 */
+    long approvalNode(long approvalId, long approverId, int nodeOrder, String action, java.time.LocalDateTime operatedAt) {
+        return insert("biz_approval_node",
+                "INSERT INTO biz_approval_node (approval_id, approver_id, node_order, action, operated_at) VALUES (?, ?, ?, ?, ?)",
+                approvalId, approverId, nodeOrder, action, operatedAt);
+    }
+
     /** 按相反顺序删掉本次建的全部夹具。
      *
      *  <p>删不掉的只有日志：{@code sys_audit_log} 在库一级是只增的（触发器拒绝 DELETE，2026-12-08 实测错误码 1644），
@@ -346,6 +361,7 @@ final class ItFixtures {
                 case "biz_approval" -> jdbc.update("DELETE FROM biz_approval WHERE id = ?", step.value());
                 case "biz_fabushi_book" -> jdbc.update("DELETE FROM biz_fabushi_book WHERE id = ?", step.value());
                 case "biz_fabushi_post" -> jdbc.update("DELETE FROM biz_fabushi_post WHERE id = ?", step.value());
+                case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());

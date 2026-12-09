@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,22 +21,34 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 【方法】ArchUnit 静态依赖分析，随 mvn test 执行；只扫描生产类(DO_NOT_INCLUDE_TESTS)，
  *           测试脚手架(如 controller 包内构造 entity 夹具的回归测试)不是分层规则的治理对象
  * 【业务规则】controller -> service -> mapper/entity；禁止跳层；
- *             已知技术债见 docs/TECH_DEBT.md，重构一个移除一个
+ *             已知技术债见 docs/TECH_DEBT.md，重构一个移除一个。
+ *             两条规则各有一份放行清单：清掉哪一类债务，就从哪一份里移除，移除后再犯就会红
  */
 public class ArchitectureTest {
 
-    static final Set<String> TECH_DEBT = Set.of(
+    /** 仍直接查 Mapper、也直接用实体的控制器 */
+    private static final List<String> STILL_SKIP_BOTH_LAYERS = List.of(
             "AuthController", "ApprovalController", "ApprovalConfigController",
             "CustomerController", "FileController", "IncentiveController",
-            "ReminderController", "ScoreController", "SeaController",
+            "ReminderController", "ScoreController",
             "SysConfigController", "SysDeptController", "SysDictController",
             "SysGroupController", "SysLogController",
             "SysMenuController", "SysPermissionRuleController",
             "SysPositionController", "SysRoleController", "SysUserController");
 
-    private static List<String> newViolations(EvaluationResult result) {
+    /**
+     * 仍直接查 Mapper 的控制器。
+     * 2026-12-09 清掉一个，不再放行：SeaController（捞取记录搬进 SeaClaimRecordService）。
+     */
+    static final Set<String> TECH_DEBT_MAPPER = Set.copyOf(STILL_SKIP_BOTH_LAYERS);
+
+    /** 仍直接用实体的控制器：上面那些，加上入参和出参还是实体类的 SeaController */
+    static final Set<String> TECH_DEBT_ENTITY = Stream.concat(STILL_SKIP_BOTH_LAYERS.stream(), Stream.of("SeaController"))
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static List<String> newViolations(EvaluationResult result, Set<String> knownDebt) {
         return result.getFailureReport().getDetails().stream()
-                .filter(detail -> TECH_DEBT.stream().noneMatch(detail::contains))
+                .filter(detail -> knownDebt.stream().noneMatch(detail::contains))
                 .toList();
     }
 
@@ -48,7 +62,7 @@ public class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage("..mapper..")
                 .because("分层约束：Controller 不得直查 Mapper（技术债清单见 docs/TECH_DEBT.md）")
                 .evaluate(classes);
-        List<String> violations = newViolations(result);
+        List<String> violations = newViolations(result, TECH_DEBT_MAPPER);
         assertTrue(violations.isEmpty(),
                 () -> "新增违规（非技术债清单）：\n" + String.join("\n", violations));
     }
@@ -63,7 +77,7 @@ public class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage("..entity..")
                 .because("分层约束：Controller 不得直用 Entity（技术债清单见 docs/TECH_DEBT.md）")
                 .evaluate(classes);
-        List<String> violations = newViolations(result);
+        List<String> violations = newViolations(result, TECH_DEBT_ENTITY);
         assertTrue(violations.isEmpty(),
                 () -> "新增违规（非技术债清单）：\n" + String.join("\n", violations));
     }

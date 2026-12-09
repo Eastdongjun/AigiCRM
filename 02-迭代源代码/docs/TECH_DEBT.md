@@ -7,10 +7,17 @@
 
 - **StatisticsController**（624 行 → 62 行薄壳 + StatisticsQueryService 602 行）✅ 已合规，作为后续重构模板
 
-## 待重构清单（19 个，2026-08-13 核对）
+## 只清掉一半的
+
+- **SeaController**（2026-12-09）直查 Mapper 已清：捞取记录的查询、拼行、统计原样搬进 `SeaClaimRecordService`
+  （搬过去的 125 行与原来逐行相同，只有返回值由控制器包一层）；入参和出参仍是实体类（`BizSeaConfig` / `BizSeaPool`），
+  所以「不得直用 Entity」那条规则还放行它
+
+## 待重构清单（19 个，2026-12-09 核对）
 
 > SysOrgController 已删除（2026-08-09 sys_dept/sys_org 双表收口）、
 > SysLegalEntityController 已删除（2026-08-13 孤儿端点清理），从清单移除。
+> SeaController 还在表里，它只剩实体那一半。
 
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
@@ -22,7 +29,7 @@
 | 6 | IncentiveController | incentive | 高（积分规则） |
 | 7 | ReminderController | reminder | 中 |
 | 8 | ScoreController | score | 高（积分/权限 403 事故相关） |
-| 9 | SeaController | sea | 高（公海数据范围） |
+| 9 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
 | 10 | SysConfigController | system | 中 |
 | 11 | SysDeptController | system | 中 |
 | 12 | SysDictController | system | 中 |
@@ -38,7 +45,8 @@
 
 1. 新建 `XxxQueryService`（注入 mapper，搬入查询+组装逻辑，写 5 要素注释）
 2. Controller 瘦身为路由壳（@PreAuthorize + Result.ok(service.xxx())）
-3. 从 ArchitectureTest.java 的 `TECH_DEBT_CONTROLLERS` 清单移除该类名
+3. 从 ArchitectureTest.java 的放行清单移除该类名。2026-12-09 起两条规则各有一份：`TECH_DEBT_MAPPER`
+   （仍直查 Mapper）与 `TECH_DEBT_ENTITY`（仍直接用实体）；只清掉一类就只从那一份里移除
 4. `mvn -Dtest=ArchitectureTest test` 必须绿
 
 ## 检查命令
