@@ -22,7 +22,6 @@ const ALLOWED = {
   'components/OrgTreeSelect.vue': '组件本体，里面就是 el-tree-select',
   'views/system/CategoryManager.vue': '类目树里选上级类目，字段是 categoryName，不是组织树',
   // —— 还没换成 OrgTreeSelect，换一处删一条 ——
-  'views/statistics/index.vue': '还没换',
   'views/system/position.vue': '还没换',
   'views/reminder/index.vue': '还没换',
   'views/system/dept.vue': '还没换',

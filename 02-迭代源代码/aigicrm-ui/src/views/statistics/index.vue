@@ -11,13 +11,9 @@
             <el-option v-for="y in yearOptions" :key="y" :label="y+'年'" :value="y" />
           </el-select>
           <span class="ah-flbl">部门</span>
-          <el-tree-select
+          <OrgTreeSelect
             v-model="filterOffice"
             :data="officeList"
-            check-strictly
-            clearable
-            node-key="id"
-            :props="{ label: 'deptName', children: 'children' }"
             placeholder="选择部门（含全部子部门）"
             size="small"
             class="ah-select"
@@ -262,6 +258,7 @@ import { getScopeDepts } from '@/api/system'
 // 【B6 三轮 2026-10-09】汇总数(年累计/月均/年度文件)统一千分位口径
 import { formatInt } from '@/utils/format'
 import { useUserStore } from '@/store/user'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const router = useRouter()
 // 【2026-11-01 审计修复】Top5 需 score:view(原无门控: 403 静默吞成假"暂无学分数据"; 与 MP 同口径不发必败请求)
