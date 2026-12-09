@@ -522,9 +522,8 @@ public class SysUserService {
     }
 
     private Long computeEffectiveOrgId(SysUser user, SysDept targetDept) {
-        return user.getDeptId() != null
-                ? (targetDept != null && targetDept.getGroupId() != null ? user.getDeptId() : DEFAULT_ROOT_ORG_ID)
-                : DEFAULT_ROOT_ORG_ID;
+        boolean keepsOwnDept = user.getDeptId() != null && targetDept != null && targetDept.getGroupId() != null;
+        return keepsOwnDept ? user.getDeptId() : DEFAULT_ROOT_ORG_ID;
     }
 
     private void applyUserFields(SysUser existing, SysUser user, Long effectiveOrgId) {
