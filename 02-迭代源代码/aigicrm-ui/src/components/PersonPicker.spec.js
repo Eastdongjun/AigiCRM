@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { h, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, formItemContextKey } from 'element-plus'
 
 // 【PERSON-PICKER-DELTA-20261208 P3】统一选人组件的行为。
 // 候选集、搜索、各页签的范围都在服务端定(/common/picker/*), 这里钉的是组件自己怎么做:
@@ -755,6 +755,68 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       const frames = raf.mock.calls.length
       await settleFrames()
       expect(raf.mock.calls.length).toBe(frames)
+    })
+  })
+
+  describe('放在表单项里', () => {
+    // 组件库的表单项给下面控件的一份上下文, 这里只给得到用到的 validate
+    /** @type {any} */
+    let formItem
+    const mountInFormItem = async (props = {}) => {
+      wrapper = mount(PersonPicker, { props, attachTo: document.body, global: { stubs, provide: { [formItemContextKey]: formItem } } })
+      await flushPromises()
+      return wrapper
+    }
+    const validations = () => formItem.validate.mock.calls
+
+    beforeEach(() => {
+      formItem = { validate: vi.fn(() => Promise.resolve(true)) }
+    })
+
+    it('单选选定: 请表单项校验一次(change)——必填的红字当场消掉', async () => {
+      await mountInFormItem()
+      await openPicker()
+      await rowAt(0).trigger('click')
+      expect(validations()).toEqual([['change']])
+    })
+
+    it('多选: 点了人还没点「确定」不算改了值, 不校验; 点了「确定」校验一次', async () => {
+      await mountInFormItem({ multiple: true })
+      await openPicker()
+      await rowAt(0).trigger('click')
+      expect(validations()).toHaveLength(0)
+      await findButton(wrapper, '确定').trigger('click')
+      expect(validations()).toEqual([['change']])
+    })
+
+    it('删掉触发框上的一个标签、点清空: 各校验一次', async () => {
+      echoRows = PEOPLE
+      await mountInFormItem({ multiple: true, modelValue: [11, 12], clearable: true })
+      await wrapper.findAll('.pp-trigger .pp-tag-close')[0].trigger('click')
+      await wrapper.find('.pp-clear').trigger('click')
+      expect(validations()).toEqual([['change'], ['change']])
+    })
+
+    it('表单项校验不过(比如清空了必填的): 它给的是一个被拒绝的 Promise, 接住, 不留未处理的拒绝', async () => {
+      // validate 这里不用替身函数: 替身函数会自己去接返回的那个 Promise(为了记下它的结果), 未处理的拒绝就观察不到了
+      const calls = []
+      formItem.validate = (/** @type {string} */ trigger) => {
+        calls.push(trigger)
+        return Promise.reject(new Error('请选择'))
+      }
+      echoRows = PEOPLE
+      await mountInFormItem({ modelValue: 12, clearable: true })
+      const unhandled = []
+      const onUnhandled = (/** @type {any} */ reason) => unhandled.push(reason)
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        await wrapper.find('.pp-clear').trigger('click')
+        await flushPromises()
+        expect(calls).toEqual(['change'])
+        expect(unhandled).toEqual([])
+      } finally {
+        process.off('unhandledRejection', onUnhandled)
+      }
     })
   })
 

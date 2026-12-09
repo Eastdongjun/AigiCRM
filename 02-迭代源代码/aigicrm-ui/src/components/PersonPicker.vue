@@ -143,8 +143,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { ElMessage, formItemContextKey } from 'element-plus'
 import { ArrowDown, Check, CircleClose, Close, Search } from '@element-plus/icons-vue'
 import { getPickerContext, getPickerUsers, recordPickerRecent } from '@/api/picker'
 
@@ -190,6 +190,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
+
+// 放在组件库的表单项里用的时候, 值一变就请表单项校验一次: 必填的「请选择…」红字才会在选了人之后当场消掉
+// (组件库自己的输入类控件都是这么做的)。不在表单项里时取不到, 什么都不做
+const formItem = inject(formItemContextKey, undefined)
 
 const POPOVER_WIDTH = 440
 const PAGE_SIZE = 50
@@ -513,6 +517,8 @@ const flushSearch = () => {
 const emitChange = (/** @type {number | number[] | null} */ value) => {
   emit('update:modelValue', value)
   emit('change', value)
+  // 校验不过的时候表单项给的是一个被拒绝的 Promise, 接住(组件库自己的控件也是这么做的)
+  Promise.resolve(formItem?.validate?.('change')).catch(() => {})
 }
 
 const close = () => {

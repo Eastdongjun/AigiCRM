@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
+import { PickerStub } from '@/test-helpers/picker-stubs'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '1' }, query: {} }),
@@ -52,6 +53,8 @@ const stubs = {
   'el-select': { template: '<div />' },
   'el-option': true,
   'el-icon': true,
+  // 【P4】页里的选人控件用替身(控件自己的行为见 PersonPicker.spec.js)
+  PersonPicker: PickerStub,
 }
 
 function mockHappyPath() {
