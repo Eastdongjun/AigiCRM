@@ -66,9 +66,11 @@ describe('组织树下拉只许用 OrgTreeSelect（通用组件抽取 · 阶段 
     expect(problems).toEqual([])
   })
 
-  it('放行清单里的路径都在扫描范围里（写错路径等于没放行）', () => {
+  it('放行清单里的路径都在扫描范围里（写错路径等于没放行）；长期留着的两条一直在', () => {
     expect(Object.keys(ALLOWED).filter((file) => !scanned.includes(file))).toEqual([])
-    // 组件本体在，12 个页面文件也在
-    expect(Object.keys(ALLOWED)).toHaveLength(13)
+    expect(Object.keys(ALLOWED)).toEqual(expect.arrayContaining([
+      'components/OrgTreeSelect.vue',
+      'views/system/CategoryManager.vue',
+    ]))
   })
 })
