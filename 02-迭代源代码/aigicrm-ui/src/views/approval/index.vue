@@ -245,16 +245,15 @@
     </el-drawer>
 
     <!-- 【P3 修复】转交弹窗：openTransfer 置 transferVisible 后此前无对应 UI，功能不可用；append-to-body 保证浮于详情抽屉之上 -->
+    <!-- 【PERSON-PICKER-DELTA-20261208 P4】转交给谁用统一选人组件(单选、含本人): 候选、搜索在组件里, 不再借用人员管理接口 -->
     <el-dialog v-model="transferVisible" title="转交审批节点" width="440px" append-to-body>
       <div class="transfer-node-info" v-if="transferNode">
         当前审批人：{{ transferNode.approverName || '待分配' }}（第 {{ transferNode.nodeOrder || '-' }} 级）
       </div>
-      <el-radio-group v-model="transferTargetId" class="transfer-candidates">
-        <el-radio v-for="u in transferCandidates" :key="u.id" :value="u.id" class="transfer-candidate">
-          {{ u.realName || u.username }}
-        </el-radio>
-      </el-radio-group>
-      <el-empty v-if="!transferCandidates.length" description="暂无可转交候选人" :image-size="60" />
+      <div class="transfer-field">
+        <div class="transfer-label">转交给</div>
+        <PersonPicker v-model="transferTargetId" include-self placeholder="选择新的审批人" />
+      </div>
       <template #footer>
         <el-button @click="transferVisible = false">取消</el-button>
         <el-button type="primary" :disabled="!transferTargetId" :loading="transferLoading" @click="confirmTransfer">确认转交</el-button>
@@ -293,6 +292,7 @@ import { pageSizes } from '@/utils/pagination'
 // 【C9 二轮 2026-10-08】深蓝指标条全局组件
 import MetricStrip from '@/components/MetricStrip.vue'
 import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 // 【C9 三轮 2026-10-09】审批状态映射收口到 utils/status-maps.js 唯一来源（pending=warning 橙，与页签/时间线同色）；
 // 【A2/C10 三轮】表格空值占位唯一口径 dashIfEmpty
 import { APPROVAL_STATUS, statusOf } from '@/utils/status-maps'
@@ -312,16 +312,12 @@ const transferVisible = ref(false)
 const transferNode = ref(null)
 const transferTargetId = ref(null)
 const transferLoading = ref(false)
-const transferCandidates = ref([])
 
-const openTransfer = async (node) => {
+// 【P4】候选由选人组件自己取(统一选人接口, 只列在用账号), 页面不再拉人员管理列表
+const openTransfer = (node) => {
   transferNode.value = node
   transferTargetId.value = null
   transferVisible.value = true
-  try {
-    const res = await import('@/api/system').then(m => m.getUserList({ current: 1, size: 200 }))
-    transferCandidates.value = (res.data?.records || []).filter(u => u.status === 1)
-  } catch { transferCandidates.value = [] }
 }
 
 const confirmTransfer = async () => {
@@ -708,7 +704,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   gap: 8px;
 }
-/* 【P3】转交弹窗：当前审批人提示 + 候选人纵向单选列表 */
+/* 【P3】转交弹窗：当前审批人提示 + 转交给谁（【P4】统一选人组件） */
 .transfer-node-info {
   margin-bottom: 12px;
   padding: 8px 12px;
@@ -717,8 +713,8 @@ onBeforeUnmount(() => {
   color: #606266;
   font-size: 13px;
 }
-.transfer-candidates { display: flex; flex-direction: column; gap: 4px; }
-.transfer-candidate { height: auto; padding: 6px 0; margin-right: 0; }
+.transfer-field { display: flex; flex-direction: column; gap: 8px; }
+.transfer-label { color: #606266; font-size: 14px; }
 /* 【UI 整改 2026-10-08】空态定制：语境文案 + 入口按钮（替换表格默认"暂无数据"整屏空白） */
 .ap-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 0; }
 .ap-empty-text { margin: 0; color: var(--el-text-color-secondary, #606266); font-size: 13px; }

@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { PickerStub, pickerStubs } from '@/test-helpers/picker-stubs'
+import { PickerStub, pickerStubs, pick } from '@/test-helpers/picker-stubs'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】审批中心的「转交审批节点」选人(单选)与部门树筛选。
-// 钉的是页面怎么接线(候选人从人员管理接口来、选了谁、确认时带哪个节点与目标用户编号), 控件本身用替身。
-// 已知待修项(不钉死): 候选人借用 /system/users 接口, 无该权限的账号是空列表——换实现后本文件应一行不改照样全绿。
+// 【P4 已替换】转交给谁换成 PersonPicker(单选、含本人): 候选、搜索在组件和统一选人接口里, 页面不再借用人员管理接口
+// (旧写法打开弹窗要拉一遍人员管理列表, 没有人员查看权限的账号打开是空的)。
+// 这里钉的是页面怎么接线(用的是组件、传了什么、选了谁、确认时带哪个节点与目标用户编号), 控件本身用替身
+// (见 test-helpers/picker-stubs.js)。「候选人从哪来」那条按单子第四节的例外, 改成了「用的是组件、页面不再自己取候选人」。
 
 const state = vi.hoisted(() => ({
   store: { hasPermission: vi.fn(), isAdmin: vi.fn(), refreshBadges: vi.fn() },
@@ -34,33 +36,18 @@ vi.mock('@/api/approval', () => ({
   getApprovalStatistics: state.api.getApprovalStatistics,
   transferApprovalNode: state.api.transferApprovalNode,
 }))
+// 页面已经不引这个模块了; 留着替身是为了断言「不再借用人员管理接口取候选人」
 vi.mock('@/api/system', () => ({ getUserList: state.api.getUserList }))
 vi.mock('@/utils/request', () => ({ default: { get: state.http.get } }))
 
 import ApprovalIndex from './index.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
-// Element Plus 桩: 渲染插槽; 单选组替身把所选值写到 data-value 上
+// Element Plus 桩: 渲染插槽
 const SLOT = { template: '<div class="el-stub"><slot name="header" /><slot /><slot name="footer" /></div>' }
 const BUTTON = {
   props: ['disabled', 'loading', 'type', 'size', 'link', 'circle', 'plain'],
   template: '<button class="btn-stub" :disabled="disabled"><slot /></button>',
-}
-const RadioGroupStub = {
-  name: 'RadioGroupStub',
-  props: { modelValue: { type: null, default: null } },
-  emits: ['update:modelValue', 'change'],
-  provide() {
-    const self = this
-    return { transferPick: (v) => { self.$emit('update:modelValue', v); self.$emit('change', v) } }
-  },
-  template: '<div class="radio-group" :data-value="modelValue === null || modelValue === undefined ? \'\' : String(modelValue)"><slot /></div>',
-}
-const RadioStub = {
-  name: 'RadioStub',
-  props: { value: { type: null, default: null } },
-  inject: { transferPick: { default: null } },
-  emits: ['update:modelValue', 'change'],
-  template: '<label class="radio-item" @click="transferPick && transferPick(value)"><slot /></label>',
 }
 const stubs = {
   ...pickerStubs,
@@ -72,26 +59,20 @@ const stubs = {
   'el-descriptions': SLOT, 'el-descriptions-item': { props: ['label'], template: '<div class="desc-item">{{ label }}<slot /></div>' },
   'el-timeline': SLOT, 'el-timeline-item': { props: ['timestamp', 'type'], template: '<div class="node"><slot /></div>' },
   'el-button': BUTTON, 'el-icon': { template: '<i><slot /></i>' }, 'el-dialog': SLOT,
-  'el-radio-group': RadioGroupStub, 'el-radio': RadioStub,
-  'el-empty': { props: ['description', 'imageSize'], template: '<div class="empty">{{ description }}</div>' },
   'el-form': SLOT, 'el-form-item': SLOT, 'el-input-number': { template: '<div />' },
   // 模板里的图标走全局注册, 测试里没人注册, 统一给桩
   CircleCheck: { template: '<i />' }, Check: { template: '<i />' }, Close: { template: '<i />' },
 }
 
-// 夹具: 人名/客户名都是编的; 候选人形状照 /system/users 应答(含 status, 页面按 status===1 过滤)
+// 夹具: 人名/客户名都是编的
 const APPROVAL = { id: 501, approvalCode: 'P2026-001', approvalType: 'transfer', customerName: '测试客户丙', status: 'pending' }
 const NODE = { id: 7, approvalId: 501, nodeOrder: 2, status: 'pending', approverName: '成员甲', operatedAt: null }
-const USERS = [
-  { id: 21, realName: '成员甲', username: 't021', status: 1 },
-  { id: 22, realName: '成员乙', username: 't022', status: 1 },
-  { id: 23, realName: '成员丙', username: 't023', status: 0 },
-]
 const DEPTS = [{ id: 11, deptName: '部门A', children: [{ id: 12, deptName: '办事处B' }] }]
 
 const findTree = (wrapper) => wrapper.findAllComponents(PickerStub)
   .find((w) => w.attributes('data-placeholder') === '选择部门（含全部子部门）')
 const btnByText = (wrapper, text) => wrapper.findAll('.btn-stub').find((b) => b.text() === text)
+const transferTarget = (wrapper) => wrapper.findComponent(PersonPicker)
 
 /** 挂载审批页并等首屏请求返回 */
 async function openPage() {
@@ -119,11 +100,10 @@ describe('approval/index.vue 转交审批节点的接线', () => {
     state.api.getApprovalStatistics.mockResolvedValue({ data: { pending: 0, mine: 0 } })
     state.api.getApprovalDetail.mockResolvedValue({ data: { approval: APPROVAL, nodes: [NODE] } })
     state.api.transferApprovalNode.mockResolvedValue({ data: true })
-    state.api.getUserList.mockResolvedValue({ data: { records: USERS } })
     state.http.get.mockResolvedValue({ data: DEPTS })
   })
 
-  it('转交弹窗渲染出候选单选列表, 部门树筛选来自 approval 模块的范围接口', async () => {
+  it('转交弹窗里是单选的选人组件(含本人), 刚打开没选人; 部门树筛选来自 approval 模块的范围接口', async () => {
     const wrapper = await openPage()
     // 部门树筛选: 选项来自 /common/scope/depts?module=approval(与列表同一次范围解析)
     expect(state.http.get).toHaveBeenCalledWith('/common/scope/depts', { params: { module: 'approval' } })
@@ -132,23 +112,42 @@ describe('approval/index.vue 转交审批节点的接线', () => {
     expect(tree.attributes('data-value')).toBe('null')
 
     await openTransferDialog(wrapper)
-    // 候选来自人员管理接口(整页取 200 条), 停用人员被过滤
-    expect(state.api.getUserList).toHaveBeenCalledWith({ current: 1, size: 200 })
-    const labels = wrapper.findAll('.transfer-candidate').map((o) => o.text())
-    expect(labels).toEqual(['成员甲', '成员乙'])
+    expect(transferTarget(wrapper).exists()).toBe(true)
+    expect(transferTarget(wrapper).props('multiple')).toBe(false)
+    expect(transferTarget(wrapper).props('includeSelf')).toBe(true)
     expect(wrapper.text()).toContain('当前审批人：成员甲（第 2 级）')
     // 刚打开没选任何人
-    expect(wrapper.find('.radio-group').attributes('data-value')).toBe('')
+    expect(transferTarget(wrapper).props('modelValue')).toBeNull()
+    wrapper.unmount()
   })
 
-  it('选候选人后确认转交: 以所选目标用户与当前节点调转交接口, 提示成功并刷新列表与详情', async () => {
+  it('页面不再借用人员管理接口取候选人(候选由组件自己取)', async () => {
+    const wrapper = await openPage()
+    await openTransferDialog(wrapper)
+    expect(state.api.getUserList).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('没选人就点确认: 按钮不可用, 转交接口不被调', async () => {
+    const wrapper = await openPage()
+    await openTransferDialog(wrapper)
+    const confirm = btnByText(wrapper, '确认转交')
+    expect(confirm.attributes('disabled')).toBe('')
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(state.api.transferApprovalNode).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('选人后确认转交: 以所选目标用户与当前节点调转交接口, 提示成功并刷新列表与详情', async () => {
     const wrapper = await openPage()
     await openTransferDialog(wrapper)
 
-    // 点「成员乙」→ 单选值回填
-    await wrapper.findAll('.transfer-candidate').find((o) => o.text() === '成员乙').trigger('click')
+    // 选「成员乙」→ 值回填, 确认按钮可点
+    pick(transferTarget(wrapper), 22)
     await flushPromises()
-    expect(wrapper.find('.radio-group').attributes('data-value')).toBe('22')
+    expect(transferTarget(wrapper).props('modelValue')).toBe(22)
+    expect(btnByText(wrapper, '确认转交').attributes('disabled')).toBeUndefined()
 
     await btnByText(wrapper, '确认转交').trigger('click')
     await flushPromises()
@@ -159,19 +158,21 @@ describe('approval/index.vue 转交审批节点的接线', () => {
     // 转交成功后刷新列表与详情轨迹(挂载时各一次 + 成功后各一次)
     expect(state.api.getApprovalList).toHaveBeenCalledTimes(2)
     expect(state.api.getApprovalDetail).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
   })
 
-  it('取候选人接口失败: 显示空态、确认按钮不可用, 不抛错', async () => {
-    state.api.getUserList.mockRejectedValueOnce(new Error('500'))
+  it('关掉转交弹窗再打开: 上一次选的人清掉', async () => {
     const wrapper = await openPage()
     await openTransferDialog(wrapper)
-
-    expect(wrapper.find('.empty').text()).toContain('暂无可转交候选人')
-    const confirm = btnByText(wrapper, '确认转交')
-    expect(confirm.attributes('disabled')).toBe('')
-    // 确认不可用 → 转交接口不被调
-    await confirm.trigger('click')
+    pick(transferTarget(wrapper), 22)
     await flushPromises()
-    expect(state.api.transferApprovalNode).not.toHaveBeenCalled()
+    expect(transferTarget(wrapper).props('modelValue')).toBe(22)
+
+    const vm = /** @type {any} */ (wrapper.vm)
+    vm.transferVisible = false
+    await flushPromises()
+    await openTransferDialog(wrapper)
+    expect(transferTarget(wrapper).props('modelValue')).toBeNull()
+    wrapper.unmount()
   })
 })
