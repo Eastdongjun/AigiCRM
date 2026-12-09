@@ -3,6 +3,7 @@ package com.aigicrm.module.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.enums.DataScopeType;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.common.scope.GroupScopeUtil;
 import com.aigicrm.module.system.entity.SysMenu;
 import com.aigicrm.module.system.entity.SysRole;
@@ -28,7 +29,6 @@ import java.util.Set;
 public class SysRoleService {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";
-    private static final String LIT_ADMIN = "admin";
     private static final String LIT_X = "角色不存在";
 
 
@@ -90,8 +90,8 @@ public class SysRoleService {
     }
 
     private void requireNotAdminRole(SysRole role, SysRole existing) {
-        if (LIT_ADMIN.equals(role.getRoleCode())
-                || (existing != null && LIT_ADMIN.equals(existing.getRoleCode()))) {
+        if (RoleCode.ADMIN.getCode().equals(role.getRoleCode())
+                || (existing != null && RoleCode.ADMIN.getCode().equals(existing.getRoleCode()))) {
             throw new BusinessException(403, "无权操作系统管理员角色");
         }
     }
@@ -431,7 +431,7 @@ public class SysRoleService {
     private void assertNoAdminOnlyCodes(Long roleId, java.util.Set<String> includedCodes) {
         if (includedCodes.isEmpty()) return;
         SysRole target = roleMapper.selectById(roleId);
-        boolean targetAdmin = target != null && LIT_ADMIN.equals(target.getRoleCode());
+        boolean targetAdmin = target != null && RoleCode.ADMIN.getCode().equals(target.getRoleCode());
         if (targetAdmin) return;
         for (String code : includedCodes) {
             if (PermissionMetadataService.ADMIN_ONLY.contains(code)) {

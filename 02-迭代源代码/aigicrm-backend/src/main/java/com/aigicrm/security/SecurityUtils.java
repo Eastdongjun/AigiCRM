@@ -2,6 +2,7 @@ package com.aigicrm.security;
 
 import com.aigicrm.common.engine.PermissionRuleEngine;
 import com.aigicrm.common.enums.DataScopeType;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.module.system.entity.SysPosition;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -108,7 +109,7 @@ public class SecurityUtils {
     /** 是否系统管理员（admin角色） */
     public static boolean isAdmin() {
         SecurityUser user = getCurrentUser();
-        return user != null && user.hasRole("admin");
+        return user != null && user.hasRole(RoleCode.ADMIN.getCode());
     }
 
     /** 【2026-08-14 RBAC 收敛】isSalesDirector 已删除——角色码硬编码替代权限点的偏离。

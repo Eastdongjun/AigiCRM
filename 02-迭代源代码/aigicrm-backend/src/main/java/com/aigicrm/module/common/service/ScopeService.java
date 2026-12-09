@@ -1,6 +1,7 @@
 package com.aigicrm.module.common.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.common.scope.GroupScopeUtil;
 import com.aigicrm.common.scope.ModuleScopeModels;
 import com.aigicrm.common.scope.OrgScopeResolver;
@@ -162,7 +163,7 @@ public class ScopeService {
      * 非 admin 必须套集团成员边界（sys_user 非租户表，拦截器管不到），取不到集团归属直接空集。
      */
     private List<Map<String, Object>> allEnabledUsers(SecurityUser user, java.util.Set<Long> deptScope) {
-        if (user == null || !user.hasRole("admin")) {
+        if (user == null || !user.hasRole(RoleCode.ADMIN.getCode())) {
             Long g = GroupScopeUtil.currentGroupOrNull();
             List<Long> inGroup = g == null ? List.of() : GroupScopeUtil.userIdsInGroup(jdbc, g);
             if (inGroup.isEmpty()) return List.of();

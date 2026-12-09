@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.service;
 
 import com.aigicrm.common.auth.AuthorizationService;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.common.scope.OrgScopeResolver;
 import com.aigicrm.common.scope.ScopeDecision;
 import com.aigicrm.common.scope.ScopeRequest;
@@ -197,7 +198,7 @@ public class PermReconcileService {
     }
 
     private boolean hasAdminRole(SecurityUser su) {
-        return su != null && su.hasRole("admin");
+        return su != null && su.hasRole(RoleCode.ADMIN.getCode());
     }
 
     /** 避免直接注入 UserDetailsService 类型(实现类注入), 经 provider 惰性取 */

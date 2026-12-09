@@ -1,5 +1,6 @@
 package com.aigicrm.module.system.service;
 
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.common.scope.OrgScopeResolver;
 import com.aigicrm.common.scope.ScopeDecision;
 import com.aigicrm.common.scope.ScopeRequest;
@@ -129,7 +130,7 @@ public class PermCenterService {
         userInfo.put("scopeModelShortLabels", com.aigicrm.common.scope.ModuleScopeModels.shortLabels());
         userInfo.put("scopeTiers", com.aigicrm.common.scope.ModuleScopeModels.tiers());
         userInfo.put("scopeDefault", com.aigicrm.common.scope.ModuleScopeModels.defaultTier());
-        userInfo.put("admin", target.hasRole("admin"));
+        userInfo.put("admin", target.hasRole(RoleCode.ADMIN.getCode()));
         return userInfo;
     }
 

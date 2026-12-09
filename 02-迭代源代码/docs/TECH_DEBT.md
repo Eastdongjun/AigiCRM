@@ -226,6 +226,9 @@ cd aigicrm-backend && mvn -q -Dtest=ArchitectureTest test
 | R3-06 | `java:S6863` | 2 | 命中点 `FileController:316/373` 是 `ResponseEntity.notFound().build()`——**明确 404，规则与语义不符**，为消红改 HTTP 语义会伤前端 |
 | R3-07 | 项目 key 收敛 / 新增代码基线 | — | 三处 key 并存（`Eastdongjun_AigiCRM` @SonarCloud、`Eastdongjun_AigiCRM-local` @本地、`aigicrm-backend-local` 陈旧）；且 `new_code_period=PREVIOUS_VERSION` 却从未设 `sonar.projectVersion`，导致全项目存量被算作「新增」 |
 | R3-08 | `java:S1874` `selectBatchIds` | 69 | 机械替换但需同步约 40 处测试 mock（否则 `when(...)` 打不中静默返回 null）；MINOR 不阻断 |
+| R3-09 | `java:S6813` | 1（同一写法共 10 处字段） | 可选依赖用字段注入：`SysUserService:93` 的 `recycleBinService` 随 2026-12-10 优化批次 2b 进了新代码窗口，已在本机 Sonar 标「接受」。同一写法另有 9 处字段（`FileController:46`、`FolderPermissionService:80`、`IncentiveService:63`、`ReminderService:78`、`LifecycleService:57` 与 `:61`、`RecycleService:101` 与 `:105`、`TaskService:51`）。项目里已有先例是改成 setter 注入（`ApprovalConfigService.setPermEpochService`、`FileGrantService.setJdbc`），要逐类改装配、改到哪修到哪，不在等值替换的批次里动 |
+
+**2026-12-10 追加 R3-09**（优化执行计划批次 2b 带出来的）：动到的文件整份算新代码，上面这条既有问题跟着进了窗口；同文件里能顺手安全修掉的嵌套三目（`java:S3358`）已经单独一笔摊平，字段注入这条按「改到哪修到哪」留着。
 
 **关闭条件**：逐条给出「已修 / 确认误报并写明理由 / 升为独立需求」的结论后，从本表删除。
 

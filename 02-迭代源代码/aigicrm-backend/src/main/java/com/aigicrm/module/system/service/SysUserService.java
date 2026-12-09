@@ -12,6 +12,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.enums.DataScopeType;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.customer.mapper.BizCustomerShareMapper;
@@ -314,7 +315,7 @@ public class SysUserService {
         if (roleId != null) {
             SysRole role = roleMapper.selectById(roleId);
             if (role == null) throw new BusinessException("角色不存在");
-            if ("admin".equals(role.getRoleCode())) throw new BusinessException(403, "无权授予系统管理员角色");
+            if (RoleCode.ADMIN.getCode().equals(role.getRoleCode())) throw new BusinessException(403, "无权授予系统管理员角色");
             DataScopeType grantScope = DataScopeType.fromCode(role.getDataScope());
             if (grantScope.rank() < callerScope.rank()) {
                 throw new BusinessException(403, "无权授予超出自身数据范围的角色");
