@@ -8,8 +8,9 @@ import { findInFiles, findInSource, listSourceFiles } from '../test-helpers/sour
 //
 // 清单里两类：
 //   长期留着——组件本体（里面就是 el-tree-select）、类目树（字段是 categoryName，不是组织树）；
-//   换一处删一条——还没换成 OrgTreeSelect 的页面，最后一页换完时清空。
-// 逐页替换的经过见 00-治理/项目执行/01-AIGICRM/runs/ 下的 report-2c.md。
+//   等用户定——剩下 3 个页面。它们原来是「漏了节点值」的那种写法，换成组件之后会有看得见的变化，
+//             不在本批「只搬不改」的范围里，用户定了再换（换一处删一条）。
+// 其余 8 个文件 9 处已经换成 OrgTreeSelect。逐页替换的经过见 00-治理/项目执行/01-AIGICRM/runs/ 下的 report-2c.md。
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -21,10 +22,10 @@ const ALLOWED = {
   // —— 长期留着 ——
   'components/OrgTreeSelect.vue': '组件本体，里面就是 el-tree-select',
   'views/system/CategoryManager.vue': '类目树里选上级类目，字段是 categoryName，不是组织树',
-  // —— 还没换成 OrgTreeSelect，换一处删一条 ——
-  'views/system/position.vue': '还没换',
-  'views/system/dept.vue': '还没换',
-  'views/incentive/search.vue': '还没换',
+  // —— 等用户定 ——
+  'views/system/position.vue': '等用户定：换成组件后，编辑时下拉会自动展开并高亮已选组织的上级（现在是收着的）',
+  'views/system/dept.vue': '等用户定：同岗位表单',
+  'views/incentive/search.vue': '等用户定：现在的写法多选取不到值（选了两个得到两个空值），换成组件就修好了，属于行为变化',
 }
 
 const scanned = listSourceFiles(SRC)
