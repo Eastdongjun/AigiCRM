@@ -68,7 +68,9 @@ const stubs = {
   'el-option': { props: ['value', 'disabled', 'label'], template: '<option class="option" :value="value" :data-disabled="String(!!disabled)">{{ label }}</option>' },
   'el-input': { template: '<input />' },
   'el-switch': true,
-  'el-date-picker': true
+  'el-date-picker': true,
+  // 【P4】主体 = 人员时是统一选人组件: 这份用例不测它, 换成空壳
+  PersonPicker: { template: '<div />' }
 }
 
 beforeEach(() => {

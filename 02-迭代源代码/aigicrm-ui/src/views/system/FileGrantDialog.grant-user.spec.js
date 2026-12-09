@@ -3,13 +3,16 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { PickerStub, pickerStubs, pick } from '@/test-helpers/picker-stubs'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】选人组件要替换的第 11 处:
-// 权限中心「统一授权」内层「新增统一授权」弹窗的主体=人员下拉(取人员管理列表, size 1000)。
-// 这里钉的是页面怎么接线(人员选项从哪个接口来、选了谁、保存时主体带不带所选编号),
-// 控件本身用替身(见 test-helpers/picker-stubs.js)。换成 PersonPicker 之后, 这个文件一行不改, 应该照样全绿。
+// 文件空间默认设置里「文件统一授权」的内层「新增统一授权」弹窗, 主体 = 人员。
+// 【P4 已替换】换成 PersonPicker(单选、含本人): 候选、搜索在组件和统一选人接口里, 页面不再为此调人员管理列表
+// (旧写法一次取 1000 条, 超过后端一页的上限, 人多了取不全)。
+// 这里钉的是页面怎么接线(用的是组件、传了什么、选了谁、保存时主体带不带所选编号), 控件本身用替身
+// (见 test-helpers/picker-stubs.js)。「人员选项从哪个接口来」那条按单子第四节的例外, 改成了「用的是组件、页面不再自己取人」。
 
 const state = vi.hoisted(() => ({
   req: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
   fileApi: { getAclRoles: vi.fn() },
+  // 页面已经不调它了; 留着替身是为了断言「不再借人员管理列表取人」
   systemApi: { getUserList: vi.fn() },
   message: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -23,12 +26,9 @@ vi.mock('element-plus', () => ({
 }))
 
 import FileGrantDialog from './FileGrantDialog.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
-// 夹具: 人员管理列表行带账号, 授权行主体标签用「姓名（账号）」。名字与账号都是编的
-const USERS = [
-  { id: 21, realName: '成员甲', username: 't001' },
-  { id: 22, realName: '成员乙', username: 't002' },
-]
+// 夹具: 角色行的形状照接口应答, 名字是编的
 const ACL_ROLES = [{ id: 5, roleName: '销售员' }]
 
 const stubs = {
@@ -48,12 +48,11 @@ const stubs = {
   'el-date-picker': true,
 }
 
-/** 打开外层授权弹窗(走真实暴露的 open, 触发授权行与角色/人员选项加载) */
-async function mountGrantDialog(users = () => Promise.resolve({ data: { records: USERS } })) {
+/** 打开外层授权弹窗(走真实暴露的 open, 触发授权行与角色选项加载) */
+async function mountGrantDialog() {
   state.req.get.mockResolvedValue({ data: [] })
   state.req.post.mockResolvedValue({})
   state.fileApi.getAclRoles.mockResolvedValue({ data: ACL_ROLES })
-  state.systemApi.getUserList.mockImplementation(users)
   const wrapper = mount(FileGrantDialog, { props: { modelValue: true, canEdit: true }, global: { stubs } })
   const vm = /** @type {any} */ (wrapper.vm)
   vm.open()
@@ -68,6 +67,12 @@ const openAddDialog = async (wrapper) => {
 }
 const itemContent = (wrapper, label) =>
   wrapper.findAll('.form-item').find(w => w.find('.label').text() === label)
+/** 「主体 ID」那一项里的选人组件; 没有就当场报错, 用例算红 */
+function subjectPicker(wrapper) {
+  const found = itemContent(wrapper, '主体 ID')?.findComponent(PersonPicker)
+  if (!found || !found.exists()) throw new Error('「主体 ID」里没有选人组件')
+  return found
+}
 const pickerByPlaceholder = (wrapper, placeholder) =>
   wrapper.findAllComponents(PickerStub).find(w => w.attributes('data-placeholder') === placeholder)
 const saveButton = (wrapper) => wrapper.findAll('.btn-stub').find(b => b.text() === '保存')
@@ -77,24 +82,36 @@ describe('system/FileGrantDialog.vue 内层「新增统一授权」的人员接�
     vi.clearAllMocks()
   })
 
-  it('内层弹窗渲染且人员选项已加载: 请求人员管理列表(页长 1000), 选项是「姓名（账号）」', async () => {
+  it('内层弹窗: 主体类型是「人员」时, 主体是单选的 PersonPicker(含本人); 页面不再借人员管理列表取人', async () => {
     const wrapper = await mountGrantDialog()
     await openAddDialog(wrapper)
     const titles = wrapper.findAll('.dialog-title').map(t => t.text())
     expect(titles).toContain('新增统一授权')
-    expect(state.systemApi.getUserList).toHaveBeenCalledWith({ current: 1, size: 1000 })
-    const subjectPicker = itemContent(wrapper, '主体 ID')?.findComponent(PickerStub)
-    expect(subjectPicker?.findAll('.opt').map(o => o.text())).toEqual(['成员甲（t001）', '成员乙（t002）'])
+    expect(state.systemApi.getUserList).not.toHaveBeenCalled()
+    const subject = subjectPicker(wrapper)
+    expect(subject.props('multiple')).toBe(false)
+    expect(subject.props('includeSelf')).toBe(true)
+    expect(subject.props('modelValue')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('主体类型切到「角色」: 选人组件收起, 换成角色的下拉, 选项照常来自角色接口', async () => {
+    const wrapper = await mountGrantDialog()
+    await openAddDialog(wrapper)
+    const vm = /** @type {any} */ (wrapper.vm)
+    vm.form.subjectType = 'ROLE'
+    await flushPromises()
+    expect(wrapper.findAllComponents(PersonPicker)).toHaveLength(0)
+    expect(itemContent(wrapper, '主体 ID')?.findAll('.opt').map(o => o.text())).toEqual(['销售员'])
     wrapper.unmount()
   })
 
   it('选人后主体回填所选编号, 随保存一起提交给授权接口', async () => {
     const wrapper = await mountGrantDialog()
     await openAddDialog(wrapper)
-    const subjectPicker = itemContent(wrapper, '主体 ID')?.findComponent(PickerStub)
-    pick(subjectPicker, 21)
+    pick(subjectPicker(wrapper), 21)
     await flushPromises()
-    expect(subjectPicker?.attributes('data-value')).toBe('21')
+    expect(subjectPicker(wrapper).props('modelValue')).toBe(21)
     // 默认对象类型=空间: 空间类型必选, 选「公共」
     pick(pickerByPlaceholder(wrapper, 'public/incentive/fabushi'), 'public')
     await flushPromises()
@@ -109,12 +126,9 @@ describe('system/FileGrantDialog.vue 内层「新增统一授权」的人员接�
     wrapper.unmount()
   })
 
-  it('人员接口失败: 主体下拉为空、不抛错, 内层弹窗照常可用且保存被空主体拦住', async () => {
-    const wrapper = await mountGrantDialog(() => Promise.reject(new Error('500')))
+  it('没选主体就保存: 被拦住、不发请求', async () => {
+    const wrapper = await mountGrantDialog()
     await openAddDialog(wrapper)
-    expect(state.systemApi.getUserList).toHaveBeenCalledTimes(1)
-    const subjectPicker = itemContent(wrapper, '主体 ID')?.findComponent(PickerStub)
-    expect(subjectPicker?.findAll('.opt') || []).toHaveLength(0)
     await saveButton(wrapper)?.trigger('click')
     await flushPromises()
     expect(state.message.warning).toHaveBeenCalledWith('请选择主体与动作')

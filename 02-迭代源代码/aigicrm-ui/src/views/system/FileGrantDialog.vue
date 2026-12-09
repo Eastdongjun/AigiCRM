@@ -49,9 +49,8 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="主体 ID" required>
-          <el-select v-if="form.subjectType === 'USER'" v-model="form.subjectId" filterable style="width:100%">
-            <el-option v-for="u in users" :key="u.id" :label="`${u.realName}（${u.username}）`" :value="u.id" />
-          </el-select>
+          <!-- 【PERSON-PICKER-DELTA-20261208 P4】主体是人员时用统一选人组件(单选、含本人): 候选、搜索在组件里 -->
+          <PersonPicker v-if="form.subjectType === 'USER'" v-model="form.subjectId" include-self />
           <el-select v-else-if="form.subjectType === 'ROLE'" v-model="form.subjectId" filterable style="width:100%">
             <el-option v-for="r in roles" :key="r.id" :label="r.roleName" :value="r.id" />
           </el-select>
@@ -112,12 +111,11 @@ import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 import { getAclRoles } from '@/api/file'
-import { getUserList } from '@/api/system'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 const visible = defineModel({ type: Boolean, default: false })
 defineProps({ canEdit: { type: Boolean, default: false } })
 const rows = ref([])
-const users = ref([])
 const roles = ref([])
 const formVisible = ref(false)
 const saving = ref(false)
@@ -132,9 +130,8 @@ const load = async () => {
     rows.value = res.data || []
   } catch (e) { /* 拦截器提示 */ }
 }
-const loadRefs = async () => {
+const loadRoles = async () => {
   try { roles.value = (await getAclRoles()).data || [] } catch (e) { roles.value = [] }
-  try { users.value = (await getUserList({ current: 1, size: 1000 })).data?.records || [] } catch (e) { users.value = [] }
 }
 const openAdd = () => {
   Object.assign(form, emptyForm())
@@ -162,6 +159,6 @@ const remove = async (row) => {
   ElMessage.success('已删除')
   load()
 }
-const open = () => { visible.value = true; load(); loadRefs() }
+const open = () => { visible.value = true; load(); loadRoles() }
 defineExpose({ open })
 </script>

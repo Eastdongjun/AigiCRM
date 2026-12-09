@@ -25,13 +25,14 @@ const OLD_SOURCES = [
 
 /** 还留着旧数据源的文件 → 原因 */
 const ALLOWED = {
-  // —— 还没换成 PersonPicker(P4): 换一处删一条 ——
-  'src/views/system/FileGrantDialog.vue': '授权弹窗, P4 管理页选人',
-  'src/views/system/FileSpaceDefaults.vue': '文件夹默认授权的可申请人员, P4 管理页选人',
-  'src/views/system/PermCenter.vue': '权限中心选人, P4 管理页选人',
-  'src/views/system/PermScopeManager.vue': '权限中心选人, P4 管理页选人',
+  // —— 两处人员复选树(接入清单第 12、13 处): 等用户定「选中本部门全部」怎么保留, 再换成组件多选。
+  //    这两份文件还拿人员列表做「角色与成员」的换算(不是选人), 换完这两条也留 ——
+  'src/views/system/FileSpaceDefaults.vue': '文件夹默认授权的「按人员」复选树(第 12 处, 等裁决); 另有角色与成员的换算',
   // 激励授权的人员树(直接写路径调人员管理接口)。按函数名盘点时漏过它, 是这颗钉第一遍跑出来的
-  'src/composables/usePermissionData.js': '激励授权的人员树, P4 管理页选人(复选树换成组件多选)',
+  'src/composables/usePermissionData.js': '激励授权的人员复选树(第 13 处, 等裁决); 另有角色与成员的换算',
+  // —— 按人筛选、不是选人(单子第八节明确不动)。原来写的是「权限中心选人」, 写错了, 原因改正 ——
+  'src/views/system/PermCenter.vue': '权限中心「生效预览」: 挑一个人看他的权限',
+  'src/views/system/PermScopeManager.vue': '权限中心「选择岗位 / 用户」的混合下拉',
   // —— 列人、不是选人(P4 之后留下的) ——
   'src/composables/useUserList.js': '人员管理页的列表(列人, 不是选人)',
 }
