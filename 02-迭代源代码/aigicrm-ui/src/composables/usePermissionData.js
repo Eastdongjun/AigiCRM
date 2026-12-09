@@ -1,7 +1,7 @@
 // 权限相关共享状态（C4 架构重构 2026-08-09）
 // **模块级单例**：状态定义在模块作用域，多个组件(settings 页各 tab)调用 usePermissionData()
 // 拿到的是同一份 ref——跨组件共享 allRoles/allUsers/permList/showPermDialog 等，授权弹窗可跨组件联动。
-//   allUsers 供权限矩阵按角色展开成员（基本设置的「可申请人员」已换成统一选人组件, 不再从这里取人）；permList/openPermDialog 被激励类别+权限共用。
+//   allUsers 供激励授权按角色展开成员（「可申请人员」和激励授权的选人都已换成统一选人组件, 不再从这里取人）；permList/openPermDialog 被激励类别+权限共用。
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getRoleList, getMenuTree, updateRole, getPermissionMeta } from '@/api/system'
@@ -237,93 +237,40 @@ const grantRoleIds = ref([])
 const permOpenSections = ref([])
 const editRoleIds = ref([])
 const deleteRoleIds = ref([])
-const editUserTreeRef = ref(null)
-const deleteUserTreeRef = ref(null)
-const editUserCount = ref(0)
-const deleteUserCount = ref(0)
+// 【PERSON-PICKER-DELTA-20261208 P4】三个区各自选的人(统一选人组件, 多选)。原来各是一棵「组织 → 人员」复选树
+const grantUserIds = ref([])
+const editUserIds = ref([])
+const deleteUserIds = ref([])
+const selectedUserCount = computed(() => grantUserIds.value.length)
+const editUserCount = computed(() => editUserIds.value.length)
+const deleteUserCount = computed(() => deleteUserIds.value.length)
 const allUsers = ref([])
-// 层级人员树：大区 → 办事处 → 部门 → 人员（节点 key: 'd'+orgId / 'u'+userId）
-const orgUserTree = ref([])
-const userTreeRef = ref(null)
-const selectedUserCount = ref(0)
 const loadPermList = async () => {
   try { const res = await request.get('/incentive/permission/list'); permList.value = res.data || [] } catch(e) {}
 }
 const loadAllUsers = async () => {
   try { const res = await request.get('/system/users', { params: { current:1, size:500 }}); allUsers.value = res.data?.records || [] } catch(e) {}
 }
-// 构建层级人员树（人员挂到 deptId 匹配的组织节点，其次 officeId，其余归"未分部门"）
-const loadOrgUserTree = async () => {
-  try {
-    const [dRes, uRes] = await Promise.all([
-      request.get('/common/scope/depts'),
-      allUsers.value.length ? Promise.resolve({ data: { records: allUsers.value } }) : request.get('/system/users', { params: { current: 1, size: 500 } }),
-    ])
-    const depts = dRes.data || []
-    const users = uRes.data?.records || allUsers.value || []
-    const nodeIds = new Set()
-    const collect = (nodes) => { for (const n of nodes) { nodeIds.add(n.id); collect(n.children || []) } }
-    collect(depts)
-    const attach = {}
-    const orphans = []
-    for (const u of users) {
-      if (u.deptId && nodeIds.has(u.deptId)) (attach[u.deptId] ||= []).push(u)
-      else if (u.officeId && nodeIds.has(u.officeId)) (attach[u.officeId] ||= []).push(u)
-      else orphans.push(u)
-    }
-    const walk = (nodes) => nodes.map(n => {
-      const children = [
-        ...(attach[n.id] || []).map(u => ({ key: 'u' + u.id, label: `${u.realName} (${u.username})`, isUser: true })),
-        ...walk(n.children || []),
-      ]
-      if (!children.length) return null
-      return { key: 'd' + n.id, label: n.deptName || n.orgName || ('组织' + n.id), children }
-    }).filter(Boolean)
-    const tree = walk(depts)
-    if (orphans.length) {
-      tree.push({ key: 'd-orphan', label: '未分部门', children: orphans.map(u => ({ key: 'u' + u.id, label: `${u.realName} (${u.username})`, isUser: true })) })
-    }
-    orgUserTree.value = tree
-  } catch (e) {}
-}
-const checkAllUsers = () => {
-  if (!userTreeRef.value) return
-  const keys = []
-  const collect = (nodes) => { for (const n of nodes) { if (n.isUser) keys.push(n.key); collect(n.children || []) } }
-  collect(orgUserTree.value)
-  userTreeRef.value.setCheckedKeys(keys)
-  selectedUserCount.value = keys.length
-}
-const clearUsers = () => {
-  userTreeRef.value?.setCheckedKeys([])
-  selectedUserCount.value = 0
-}
-const onTreeCheck = () => {
-  selectedUserCount.value = (userTreeRef.value?.getCheckedKeys() || []).filter(k => String(k).startsWith('u')).length
-}
-// 【2026-11-05 公海式分区授权】编辑/删除区树计数与清空(仅统计人员节点, u 前缀; 部门节点勾选=级联其下人员)
-const sectionUserIds = (treeRef) =>
-  ((treeRef.value?.getCheckedKeys()) || []).filter(k => String(k).startsWith('u')).map(k => Number(String(k).slice(1)))
-const onEditTreeCheck = () => { editUserCount.value = sectionUserIds(editUserTreeRef).length }
-const onDeleteTreeCheck = () => { deleteUserCount.value = sectionUserIds(deleteUserTreeRef).length }
-const clearEditUsers = () => { editUserTreeRef.value?.setCheckedKeys([]); editUserCount.value = 0 }
-const clearDeleteUsers = () => { deleteUserTreeRef.value?.setCheckedKeys([]); deleteUserCount.value = 0 }
+const clearUsers = () => { grantUserIds.value = [] }
+const clearEditUsers = () => { editUserIds.value = [] }
+const clearDeleteUsers = () => { deleteUserIds.value = [] }
 const openPermDialog = async () => {
-  showPermDialog.value = true
-  // allUsers 供角色→成员前端展开(分区提交不发 roleIds, 见 grantPerm)
-  await Promise.all([loadOrgUserTree(), loadAllUsers()])
+  // 每次打开从头来: 三份名单、角色、折叠区都清掉
   clearUsers()
   editRoleIds.value = []
   deleteRoleIds.value = []
   clearEditUsers()
   clearDeleteUsers()
   permOpenSections.value = []
+  showPermDialog.value = true
+  // allUsers 供角色→成员前端展开(分区提交不发 roleIds, 见 grantPerm)。【P4】选人换成了统一选人组件, 这里不再拼树
+  await loadAllUsers()
 }
 const grantPerm = async () => {
   // ---- 三个区块的名单(可见性=角色批量+人员; 编辑/删除=独立折叠区名单) ----
-  const sharedUsers = sectionUserIds(userTreeRef)
-  const editUsers = sectionUserIds(editUserTreeRef)
-  const deleteUsers = sectionUserIds(deleteUserTreeRef)
+  const sharedUsers = [...grantUserIds.value]
+  const editUsers = [...editUserIds.value]
+  const deleteUsers = [...deleteUserIds.value]
   const sharedRoles = [...(grantRoleIds.value || [])]
   const editRoles = [...(editRoleIds.value || [])]
   const deleteRoles = [...(deleteRoleIds.value || [])]
@@ -392,10 +339,9 @@ export function usePermissionData() {
   return {
     activeTab,
     permOverview, allRoles, menuTree, rolePermMap, permissionMeta, metaByCode, permModules, hasPerm, togglePerm, loadPermData,
-    permList, showPermDialog, permForm, grantRoleIds, allUsers, orgUserTree, userTreeRef, selectedUserCount,
-    permOpenSections, editRoleIds, deleteRoleIds, editUserTreeRef, deleteUserTreeRef, editUserCount, deleteUserCount,
-    loadPermList, loadAllUsers, loadOrgUserTree, checkAllUsers, clearUsers, onTreeCheck, openPermDialog, grantPerm, revokePerm,
-    onEditTreeCheck, onDeleteTreeCheck, clearEditUsers, clearDeleteUsers,
+    permList, showPermDialog, permForm, grantRoleIds, allUsers, grantUserIds, selectedUserCount,
+    permOpenSections, editRoleIds, deleteRoleIds, editUserIds, deleteUserIds, editUserCount, deleteUserCount,
+    loadPermList, loadAllUsers, clearUsers, openPermDialog, grantPerm, revokePerm, clearEditUsers, clearDeleteUsers,
     permLoadError,
   }
 }

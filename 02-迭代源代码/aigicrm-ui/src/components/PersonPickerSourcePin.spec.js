@@ -11,7 +11,7 @@ import { join, relative, resolve } from 'node:path'
 // 哪怕没有下拉, 只要又去调这两个旧接口, 也算。
 //
 // 放行清单每一条都写明为什么还留着。P4 把 14 处换成 PersonPicker 时换一处删一条;
-// 最后只留「人员管理页」和「按人筛选」两类(那是列人、不是选人)。
+// 最后留三类, 都不是选人: 人员管理页(列人)、按人筛选、拿人员列表做「人员与角色」换算的两份文件。
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -27,8 +27,8 @@ const OLD_SOURCES = [
 const ALLOWED = {
   // —— 还调人员管理列表、但不是选人的文件: 拿人员列表做「人员 → 角色」「角色 → 成员」的换算, 换算不是为了选人 ——
   'src/views/system/FileSpaceDefaults.vue': '授权后拿目标人员的角色自检全局功能码(人员 → 角色)',
-  // 激励授权的人员树(直接写路径调人员管理接口)。按函数名盘点时漏过它, 是这颗钉第一遍跑出来的
-  'src/composables/usePermissionData.js': '激励授权的人员复选树(第 13 处, 等裁决); 另有角色与成员的换算',
+  // 这一处直接写路径调人员管理接口, 按函数名盘点时漏过它, 是这颗钉第一遍跑出来的
+  'src/composables/usePermissionData.js': '激励授权按角色批量时在前端把角色展开成成员(角色 → 成员)',
   // —— 按人筛选、不是选人(单子第八节明确不动)。原来写的是「权限中心选人」, 写错了, 原因改正 ——
   'src/views/system/PermCenter.vue': '权限中心「生效预览」: 挑一个人看他的权限',
   'src/views/system/PermScopeManager.vue': '权限中心「选择岗位 / 用户」的混合下拉',

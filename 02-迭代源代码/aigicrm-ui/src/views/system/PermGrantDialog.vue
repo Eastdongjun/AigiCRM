@@ -10,7 +10,7 @@
       </div>
     </template>
     <div class="perm-grant-body">
-      <!-- ① 可见性权限(共享区): 角色批量+人员树+两个查看开关 -->
+      <!-- ① 可见性权限(共享区): 角色批量+人员+两个查看开关 -->
       <!-- 【2026-11-03 权限中心 P3】按角色批量: 勾角色=其启用成员全体获得下方开关(提交时前端展开) -->
       <div class="perm-grant-sec">
         <div class="perm-grant-sec-title"><el-icon><View /></el-icon> 可见性权限</div>
@@ -18,19 +18,17 @@
                    placeholder="如「全员互看」= 勾销售员+行政+销售总监；人员与角色可同时勾选（并集）" style="width:100%">
           <el-option v-for="r in sectionRoleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
         </el-select>
+        <!-- 【PERSON-PICKER-DELTA-20261208 P4】人员用统一选人组件(多选、含本人、小号、带全选)。
+             原来「勾一个部门节点 = 选中它下面所有人」在组件的「组织」页签里(选中本部门全部), 「全选」在组件底部 -->
         <div class="perm-tree-wrap" style="margin-top:10px">
           <div class="perm-tree-tools">
-            <el-button size="small" :icon="Plus" @click="checkAllUsers">全选</el-button>
             <el-button size="small" @click="clearUsers">清空</el-button>
             <span class="perm-tree-count">已选 <b>{{ selectedUserCount }}</b> 人</span>
           </div>
-          <el-scrollbar height="200px" class="perm-tree-scroll">
-            <el-tree ref="userTreeRef" :data="orgUserTree" show-checkbox node-key="key"
-              :props="{ label: 'label', children: 'children' }"
-              :expand-on-click-node="false" default-expand-all
-              @check="onTreeCheck" />
-          </el-scrollbar>
-          <div class="perm-tree-hint">按 大区 → 办事处 → 部门 → 人员 勾选，勾选上级自动选中其下所有人</div>
+          <div style="padding:8px 10px">
+            <PersonPicker v-model="grantUserIds" multiple include-self select-all size="small" placeholder="选择人员（可搜索；按部门整体选在「组织」页签）" />
+          </div>
+          <div class="perm-tree-hint">按部门整体选：在「组织」页签里点到大区 / 办事处 / 部门，再点「选中本部门全部」（含下级）</div>
         </div>
         <div class="perm-grant-opts" style="margin-top:10px">
           <div class="perm-grant-opt">
@@ -69,12 +67,10 @@
               <span class="perm-tree-count">已选 <b>{{ editUserCount }}</b> 人</span>
               <el-button size="small" link type="danger" style="margin-left:auto" @click="clearEditUsers">清空</el-button>
             </div>
-            <el-scrollbar height="180px" class="perm-tree-scroll">
-              <el-tree ref="editUserTreeRef" :data="orgUserTree" show-checkbox node-key="key"
-                :props="{ label: 'label', children: 'children' }"
-                :expand-on-click-node="false" default-expand-all
-                @check="onEditTreeCheck" />
-            </el-scrollbar>
+            <!-- 【PERSON-PICKER-DELTA-20261208 P4】人员用统一选人组件(多选、含本人、小号); 这个区原来就没有全选, 照旧不带 -->
+            <div style="padding:8px 10px">
+              <PersonPicker v-model="editUserIds" multiple include-self size="small" placeholder="选择人员（可搜索；按部门整体选在「组织」页签）" />
+            </div>
           </div>
           <div class="perm-grant-hint">可追加/修改他人上传的激励记录（只加不减：已授予的查看权限不受影响）</div>
         </el-collapse-item>
@@ -93,12 +89,10 @@
               <span class="perm-tree-count">已选 <b>{{ deleteUserCount }}</b> 人</span>
               <el-button size="small" link type="danger" style="margin-left:auto" @click="clearDeleteUsers">清空</el-button>
             </div>
-            <el-scrollbar height="180px" class="perm-tree-scroll">
-              <el-tree ref="deleteUserTreeRef" :data="orgUserTree" show-checkbox node-key="key"
-                :props="{ label: 'label', children: 'children' }"
-                :expand-on-click-node="false" default-expand-all
-                @check="onDeleteTreeCheck" />
-            </el-scrollbar>
+            <!-- 【PERSON-PICKER-DELTA-20261208 P4】同编辑区 -->
+            <div style="padding:8px 10px">
+              <PersonPicker v-model="deleteUserIds" multiple include-self size="small" placeholder="选择人员（可搜索；按部门整体选在「组织」页签）" />
+            </div>
           </div>
           <div class="perm-grant-hint">可删除他人上传的激励记录（只加不减：已授予的查看/编辑权限不受影响）</div>
         </el-collapse-item>
@@ -117,16 +111,16 @@
 // 【2026-11-05 公海式分区授权】可见性共享区 + 编辑/删除独立折叠区(各自角色+人员名单);
 //   提交侧逐人合并终态再分组调用(后端 grant 为四 flag 全量覆盖 upsert, 见 usePermissionData.grantPerm)
 import { ref, computed, onMounted } from 'vue'
-import { Plus, Key, View, EditPen, Delete, Check } from '@element-plus/icons-vue'
+import { Key, View, EditPen, Delete, Check } from '@element-plus/icons-vue'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { getRoleList } from '@/api/system'
+import PersonPicker from '@/components/PersonPicker.vue'
 import './perm-common.css'
 
 const {
-  showPermDialog, permForm, grantRoleIds, orgUserTree, userTreeRef, selectedUserCount,
-  permOpenSections, editRoleIds, deleteRoleIds, editUserTreeRef, deleteUserTreeRef, editUserCount, deleteUserCount,
-  checkAllUsers, clearUsers, onTreeCheck, grantPerm,
-  onEditTreeCheck, onDeleteTreeCheck, clearEditUsers, clearDeleteUsers,
+  showPermDialog, permForm, grantRoleIds, grantUserIds, selectedUserCount,
+  permOpenSections, editRoleIds, deleteRoleIds, editUserIds, deleteUserIds, editUserCount, deleteUserCount,
+  clearUsers, grantPerm, clearEditUsers, clearDeleteUsers,
 } = usePermissionData()
 
 // 【2026-11-03 P3】按角色批量的数据源(角色列表, 挂载时一次拉取)
