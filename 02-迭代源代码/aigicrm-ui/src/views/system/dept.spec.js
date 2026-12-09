@@ -118,6 +118,29 @@ describe('system/dept.vue 组织管理的选人/部门树接线', () => {
     wrapper.unmount()
   })
 
+  it('编辑时改选上级部门再保存: 组织树来自 getDeptTree, 提交的上级是新选的组织', async () => {
+    // 办事处(1)现在挂在大区乙(3)下。页面保存前有自己的层级校验(办事处只能挂在大区下), 所以改挂到另一个大区(4)
+    state.api.getDeptTree.mockResolvedValue({ data: [
+      { ...DEPT, deptName: '办事处甲', deptType: 3, parentId: 3 },
+      { ...DEPT, id: 3, deptName: '大区乙', deptType: 2, parentId: 0, leaderId: null, leaderName: '' },
+      { ...DEPT, id: 4, deptName: '大区丙', deptType: 2, parentId: 0, leaderId: null, leaderName: '' },
+    ] })
+    const wrapper = await mountPage()
+    await btn(wrapper, '编辑').trigger('click')
+    await flushPromises()
+    const parent = pickerByPlaceholder(wrapper, '根节点')
+    if (!parent) throw new Error('页面上没有占位文字是「根节点」的组织树下拉')
+    const treeData = /** @type {any} */ (parent.vm).$attrs.data
+    expect(treeData.map((d) => d.deptName)).toEqual(['办事处甲', '大区乙', '大区丙'])
+    expect(parent.props('modelValue')).toBe(3)
+    pick(parent, 4)
+    await flushPromises()
+    await btn(wrapper, '保存').trigger('click')
+    await flushPromises()
+    expect(state.api.updateDept).toHaveBeenCalledWith(1, expect.objectContaining({ deptName: '办事处甲', parentId: 4 }))
+    wrapper.unmount()
+  })
+
   it('页面不再借人员管理列表取人: 打开编辑、管理两个弹窗都不调它(候选由组件自己取)', async () => {
     const wrapper = await mountPage()
     await btn(wrapper, '编辑').trigger('click')
