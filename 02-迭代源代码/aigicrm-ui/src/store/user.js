@@ -5,6 +5,7 @@ import { getApprovalStatistics } from '@/api/approval'
 import { getPublicConfig } from '@/api/system'
 // 【B1 安全修复 2026-10-21】登录页共享的"记住账号/口令"键常量与清理函数
 import { clearRememberedPassword } from '@/views/login/remembered-auth'
+import { ROLE_CODES } from '@/utils/role-codes'
 
 /** 【P4.3 2026-11-27】epoch 拉新单飞：WS/轮询/响应头可能同时触发，只允许一个在途。 */
 let permRefreshPromise = null
@@ -224,7 +225,7 @@ export const useUserStore = defineStore('user', {
       return this.orgAdmin
     },
     isAdmin() {
-      return this.roles.includes('admin') || this.username === 'admin'
+      return this.roles.includes(ROLE_CODES.ADMIN) || this.username === 'admin'
     },
     logout() {
       // 【工作流复核确认修复】先调后端 /auth/logout 注销拉黑当前 token(原只本地清除,

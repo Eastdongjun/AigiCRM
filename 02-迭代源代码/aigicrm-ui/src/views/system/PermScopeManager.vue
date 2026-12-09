@@ -196,6 +196,7 @@ import {
   getPositionList, getUserList, updateRole, getRoleOrgs, updateRoleOrgs,
 } from '@/api/system'
 import { PICKER_PAGE_SIZE } from '@/utils/pagination'
+import { ROLE_CODES } from '@/utils/role-codes'
 import request from '@/utils/request'
 import './perm-common.css'
 
@@ -341,14 +342,19 @@ const scopeOwnerOf = (item) => {
 // 附属/字段码依赖: 父功能码未勾选时子码不可勾(防“勾了不生效”的死配置)
 const codeIdMap = computed(() => {
   const m = {}
-  const walk = (ns) => { for (const n of (ns || [])) { if (n.permission) m[n.permission] = n.id; walk(n.children) } }
+  const walk = (ns) => {
+    for (const n of (ns || [])) {
+      if (n.permission) m[n.permission] = n.id
+      walk(n.children)
+    }
+  }
   walk(menuTree.value)
   return m
 })
 const adminOnlyBlocked = (item) => {
   if (!item?.adminOnly || !currentRole.value) return false
   // 仅管理员可用的码不允许授给非 admin 角色(授了也是运行期 403, 属于死配置)
-  return currentRole.value.roleCode !== 'admin'
+  return currentRole.value.roleCode !== ROLE_CODES.ADMIN
 }
 const dependencyMissing = (item) => {
   if (!item?.dependsOn || !currentRole.value) return false
