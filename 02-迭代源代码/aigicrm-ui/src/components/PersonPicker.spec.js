@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { h, watch } from 'vue'
+import { h, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 
 // 【PERSON-PICKER-DELTA-20261208 P3】统一选人组件的行为。
@@ -634,6 +634,127 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       await flushPromises()
       expect(isOpen()).toBe(false)
       expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+  })
+
+  describe('浮层的高度', () => {
+    // 测试环境里量不出大小、位置。按类名给元素记上: 触发框摆在窗口的哪里(getBoundingClientRect),
+    // 浮层、列表各有多高(offsetHeight / scrollHeight)
+    const heights = new Map()
+    const tops = new Map()
+    const known = ['pp-trigger', 'pp-panel', 'pp-body', 'pp-list']
+    const kindOf = (/** @type {Element} */ el) => known.find((c) => el.classList.contains(c))
+    /** @type {import('vitest').Mock} */
+    let raf
+    let restore = () => {}
+    beforeEach(() => {
+      raf = vi.fn((/** @type {() => void} */ cb) => setTimeout(cb, 0))
+      vi.stubGlobal('requestAnimationFrame', raf)
+      vi.stubGlobal('cancelAnimationFrame', (/** @type {any} */ id) => clearTimeout(id))
+      const spies = [
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+          const top = tops.get(kindOf(this)) || 0
+          return /** @type {DOMRect} */ ({ top, bottom: top + 32, left: 0, right: 0, width: 0, height: 32, x: 0, y: top })
+        }),
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
+          return heights.get(kindOf(this)) || 0
+        }),
+        vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function () {
+          return heights.get(kindOf(this)) || 0
+        }),
+      ]
+      restore = () => {
+        spies.forEach((s) => s.mockRestore())
+        vi.unstubAllGlobals()
+      }
+    })
+    afterEach(() => { restore() })
+
+    /** 摆好窗口和浮层各部分的大小(像素), 再打开浮层。多选的浮层 444 高、其中列表 320, 是真实浏览器里量到的 */
+    const layout = async ({ innerHeight, triggerTop, panel = 444, body = 320, content = 600, multiple = true }) => {
+      vi.stubGlobal('innerHeight', innerHeight)
+      tops.set('pp-trigger', triggerTop)
+      heights.set('pp-panel', panel)
+      heights.set('pp-body', body)
+      heights.set('pp-list', content)
+      await mountPicker({ multiple })
+      await openPicker()
+    }
+    const bodyMaxOf = () => /** @type {HTMLElement} */ (wrapper.find('.pp-body').element).style.maxHeight
+    /** 等几帧过去 */
+    const settleFrames = () => new Promise((resolve) => setTimeout(resolve, 40))
+
+    it('触发框下面放不下: 取上、下两边里宽裕的一边, 扣掉搜索、页签、底部, 剩下的给列表', async () => {
+      await layout({ innerHeight: 800, triggerTop: 357 })
+      // 下面 411、上面 357, 取 411; 搜索、页签、底部 444 - 320 = 124; 411 - 124 - 20 = 267
+      expect(bodyMaxOf()).toBe('267px')
+    })
+    it('触发框在窗口下半: 按上面的空当算', async () => {
+      await layout({ innerHeight: 800, triggerTop: 600 })
+      // 下面 168、上面 600, 取 600; 600 - 124 - 20 = 456, 列表到顶 320 就够
+      expect(bodyMaxOf()).toBe('320px')
+    })
+    it('窗口够高: 列表保持最高的 320', async () => {
+      await layout({ innerHeight: 950, triggerTop: 100 })
+      expect(bodyMaxOf()).toBe('320px')
+    })
+    it('怎么都放不下: 列表保底 120(在里面滚动)', async () => {
+      await layout({ innerHeight: 500, triggerTop: 250 })
+      // 下面 218、上面 250, 取 250; 250 - 124 - 20 = 106, 不到保底
+      expect(bodyMaxOf()).toBe('120px')
+    })
+    it('单选没有底部: 同样的空当, 列表比多选高', async () => {
+      await layout({ innerHeight: 800, triggerTop: 357, panel: 401, multiple: false })
+      // 411 - (401 - 320) - 20 = 310
+      expect(bodyMaxOf()).toBe('310px')
+    })
+    it('列表本来就矮、放得下: 不收窄', async () => {
+      await layout({ innerHeight: 800, triggerTop: 357, content: 200 })
+      // 列表里的内容只要 200, 空当 267 够用
+      expect(bodyMaxOf()).toBe('320px')
+    })
+    it('开着的时候窗口变矮、页面滚动: 跟着重量', async () => {
+      await layout({ innerHeight: 950, triggerTop: 100 })
+      expect(bodyMaxOf()).toBe('320px')
+      // 窗口变矮(触发框在弹窗里, 跟着落到 357)
+      vi.stubGlobal('innerHeight', 700)
+      tops.set('pp-trigger', 357)
+      await settleFrames()
+      // 下面 311、上面 357, 取 357; 357 - 124 - 20 = 213
+      expect(bodyMaxOf()).toBe('213px')
+      // 弹窗里滚动了一格, 触发框挪到 300
+      tops.set('pp-trigger', 300)
+      await settleFrames()
+      // 下面 368、上面 300, 取 368; 368 - 124 - 20 = 224
+      expect(bodyMaxOf()).toBe('224px')
+    })
+    it('关掉以后不再一帧一帧地量', async () => {
+      await layout({ innerHeight: 800, triggerTop: 357 })
+      expect(bodyMaxOf()).toBe('267px')
+      await wrapper.find('.pop-reference').trigger('click')
+      await flushPromises()
+      expect(isOpen()).toBe(false)
+      await settleFrames()
+      const frames = raf.mock.calls.length
+      await settleFrames()
+      expect(raf.mock.calls.length).toBe(frames)
+    })
+    it('组件卸载以后不再一帧一帧地量', async () => {
+      // 装在一个能把它撤掉的壳里: 壳不渲染它了, 组件就卸载
+      const shown = ref(true)
+      wrapper = mount(
+        { setup: () => () => (shown.value ? h(PersonPicker, { multiple: true }) : null) },
+        { attachTo: document.body, global: { stubs } },
+      )
+      await flushPromises()
+      await openPicker()
+      await settleFrames()
+      shown.value = false
+      await flushPromises()
+      await settleFrames()
+      const frames = raf.mock.calls.length
+      await settleFrames()
+      expect(raf.mock.calls.length).toBe(frames)
     })
   })
 

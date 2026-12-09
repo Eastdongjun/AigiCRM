@@ -43,7 +43,7 @@
         </button>
       </template>
 
-      <div :id="panelId" class="pp-panel" @keydown="onKeydown" @focusout="onFocusOut">
+      <div ref="panelRef" :id="panelId" class="pp-panel" @keydown="onKeydown" @focusout="onFocusOut">
         <div class="pp-search">
           <el-input ref="searchRef" v-model="keyword" :placeholder="searchPlaceholder" clearable>
             <template #prefix><el-icon><Search /></el-icon></template>
@@ -67,7 +67,7 @@
           </template>
         </div>
 
-        <div class="pp-body">
+        <div ref="bodyRef" class="pp-body" :style="{ maxHeight: bodyMax + 'px' }">
           <div v-if="tab === ORG_TAB" class="pp-tree-wrap">
             <el-tree
               class="pp-tree"
@@ -315,6 +315,52 @@ watch(tagsRef, (el, old) => {
   }
   resetFit()
 })
+
+// 浮层里列表的高度上限。平时到顶; 窗口矮、或者触发框落在窗口中间的时候按窗口里的空当收窄, 见 fitPanel
+const panelRef = /** @type {import('vue').Ref<HTMLElement | null>} */ (ref(null))
+const bodyRef = /** @type {import('vue').Ref<HTMLElement | null>} */ (ref(null))
+/** 列表最高多少(和样式里 .pp-body 的 max-height 一致) */
+const BODY_MAX = 320
+/** 窗口再矮, 列表也留这么高、在里面滚动(和样式里 .pp-body 的 min-height 一致) */
+const BODY_MIN = 120
+/** 浮层和窗口边之间留的空, 含浮层离开触发框的那一段 */
+const PANEL_MARGIN = 20
+const bodyMax = ref(BODY_MAX)
+
+/**
+ * 浮层开在触发框下面, 下面放不下会翻到上面; 两边都放不下(触发框落在窗口中间、窗口又矮)的时候, 底部会被窗口
+ * 下沿截掉——多选的「确定」按不到, 弹窗开着时页面又不能滚动。所以按上、下两边里宽裕的那一边算: 扣掉搜索、
+ * 页签、底部占的高度, 剩下的给列表(列表在里面滚动)。列表本来就这么矮、放得下的不动。
+ */
+const fitPanel = () => {
+  const trigger = triggerRef.value
+  const panel = panelRef.value
+  const body = bodyRef.value
+  if (!trigger || !panel || !body) return
+  const triggerRect = trigger.getBoundingClientRect()
+  const room = Math.max(window.innerHeight - triggerRect.bottom, triggerRect.top)
+  // 搜索、页签、底部一共占多少 = 浮层的高度 - 列表的高度
+  const rest = panel.offsetHeight - body.offsetHeight
+  // 列表里的内容一共要多高(不是现在被限住以后的那个高度)
+  let wanted = 0
+  for (const el of body.children) wanted = Math.max(wanted, el.scrollHeight)
+  const fit = room - rest - PANEL_MARGIN
+  bodyMax.value = fit >= Math.min(BODY_MAX, wanted) ? BODY_MAX : Math.max(BODY_MIN, Math.round(fit))
+}
+
+// 开着的时候每帧对一次: 浮层自己会变高变矮(候选到了、底部已选的标签变多), 触发框也会挪(页面滚动、窗口变大小、
+// 弹窗打开时带着表单动、上面晚到的内容把表单往下挤)。只是读几个数, 算出来和现在一样就不动
+let panelFrame = /** @type {any} */ (0)
+let fitting = false
+const fitLoop = () => {
+  if (!fitting) return
+  fitPanel()
+  panelFrame = nextFrame(fitLoop)
+}
+const stopFit = () => {
+  fitting = false
+  cancelFrame(panelFrame)
+}
 
 const tabs = computed(() => {
   const out = [ALL_TAB]
@@ -610,11 +656,15 @@ watch(opened, (/** @type {boolean} */ open) => {
     document.addEventListener('pointerdown', onPointerDown, true)
     resetPanel()
     reloadAll()
+    // 打开以后每帧量一次, 关掉的时候停(见 fitLoop)
+    fitting = true
+    nextTick(fitLoop)
     return
   }
   clearTimeout(searchTimer)
   searchTimer = null
   document.removeEventListener('pointerdown', onPointerDown, true)
+  stopFit()
   keyword.value = ''
   // 键盘关掉、或者在里面选完关掉：焦点回到触发框。点外面关掉的、焦点已经走到别处的，不抢焦点
   if (!focusMovedAway) triggerRef.value?.focus()
@@ -649,6 +699,7 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
   cancelFrame(fitFrame)
   if (tagsObserver) tagsObserver.disconnect()
+  stopFit()
   document.removeEventListener('pointerdown', onPointerDown, true)
 })
 
@@ -894,6 +945,7 @@ defineExpose({
   cursor: pointer;
 }
 
+/* 最高 320、最矮 120, 和脚本里的 BODY_MAX、BODY_MIN 一致; 窗口里放不下时由 fitPanel 按空当收窄(列表在里面滚动) */
 .pp-body {
   display: flex;
   min-height: 120px;
