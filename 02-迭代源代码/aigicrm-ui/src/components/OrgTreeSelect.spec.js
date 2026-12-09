@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest'
-import { h } from 'vue'
+import { h, toRaw } from 'vue'
 import { mount } from '@vue/test-utils'
 import OrgTreeSelect from './OrgTreeSelect.vue'
 
 // 【通用组件抽取合并计划 · 阶段 1b，2026-12-10】组织树下拉的用例。
 // 12 个页面换用它的时候页面用例一行不改（那里的 el-tree-select 替身照样接得到）；这里只管组件自己的约定：
 // 组织树的字段映射收在一处、v-model 和 change 照常通到页面、其余用法原样透传。
+// 组件自己的样子（浮层、展开、筛选、清空）单测里看不出，是在仓外的样例页上用真实浏览器对着旧写法比过的，
+// 经过见 00-治理/项目执行/01-AIGICRM/runs/ 下的 report-2c.md。
 
 /** 里面的下拉的替身：记下收到的属性。模拟用户选值时对着它 $emit（和页面用例对下拉替身的做法一样） */
 const TreeSelectStub = {
@@ -63,12 +65,9 @@ describe('OrgTreeSelect（组织树下拉）', () => {
     }
   })
 
-  it('数据原样交给里面的下拉，不复制、不改（外面加了节点，里面跟着多）；没传就是空树', () => {
-    /** @type {Array<{ id: number, deptName: string, children: any[] }>} */
-    const tree = [{ id: 1, deptName: '总部', children: [] }]
-    const inner = innerOf(mountIt({ data: tree }))
-    tree[0].children.push({ id: 2, deptName: '华东大区' })
-    expect(inner.props('data')).toEqual([{ id: 1, deptName: '总部', children: [{ id: 2, deptName: '华东大区' }] }])
+  it('数据原样交给里面的下拉（就是页面传来的那个数组，不复制）；没传就是空树', () => {
+    // 属性在 Vue 里是包了一层响应式的，要去掉那一层才是页面给的那个数组
+    expect(toRaw(innerOf(mountIt({ data: ORG_TREE })).props('data'))).toBe(ORG_TREE)
     expect(innerOf(mountIt()).props('data')).toEqual([])
   })
 
