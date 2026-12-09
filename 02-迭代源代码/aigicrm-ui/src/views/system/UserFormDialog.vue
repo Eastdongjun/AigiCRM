@@ -54,10 +54,9 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
+          <!-- 【PERSON-PICKER-DELTA-20261208 P4】用统一选人组件: 候选、搜索在组件里; 编辑时把正在编辑的人排除掉 -->
           <el-form-item label="直接上级">
-            <el-select v-model="editForm.managerId" style="width:100%" placeholder="选择上级" clearable filterable>
-              <el-option v-for="u in userOptions" :key="u.id" :label="u.realName" :value="u.id" />
-            </el-select>
+            <PersonPicker v-model="editForm.managerId" include-self :exclude-ids="managerExcluded" placeholder="选择上级" clearable />
           </el-form-item>
         </el-col>
       </el-row>
@@ -97,13 +96,17 @@
 <script setup>
 import { computed } from 'vue'
 import { injectUserList } from '@/composables/useUserList'
+import PersonPicker from '@/components/PersonPicker.vue'
 import { useUserStore } from '@/store/user'
 
 const {
   dialogVisible, editForm, formRules, formRef, orgPath, deptTree, cascaderProps,
-  onOrgChange, orgHintText, latestAccountHint, roles, userOptions, handleSave, saving,
+  onOrgChange, orgHintText, latestAccountHint, roles, handleSave, saving,
   allPositions,
 } = injectUserList()
+
+// 【PERSON-PICKER-DELTA-20261208 P4】直接上级可以是任何人; 编辑时把正在编辑的这个人排除掉——上级不能是自己
+const managerExcluded = computed(() => (editForm.id == null ? [] : [editForm.id]))
 
 // 【2026-11-08 审计修复】岗位指派对齐后端超管门槛（携带权限规则的岗位仅 admin 可指派）
 const userStore = useUserStore()

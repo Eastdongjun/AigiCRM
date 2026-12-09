@@ -19,6 +19,7 @@ import { getUserList, getDeptList, getRoleList } from '@/api/system'
 import { getSimpleUserList } from '@/api/customer'
 // C4 拆组件后 search/descendantIds/buildTree 移入共享态 composable，逻辑测试直接测 composable
 import { useUserList } from '@/composables/useUserList'
+import { PickerStub } from '@/test-helpers/picker-stubs'
 
 const stubs = {
   'el-button': { template: '<button><slot /></button>' },
@@ -35,6 +36,8 @@ const stubs = {
   'el-form-item': { template: '<div><slot /></div>' },
   'el-cascader': { template: '<div class="cascader" />' },
   'el-progress': true,
+  // 【P4】人员表单里的选人控件用替身(控件自己的行为见 PersonPicker.spec.js)
+  PersonPicker: PickerStub,
 }
 
 const users = [
