@@ -36,7 +36,6 @@ const ALLOWED = {
   'src/views/system/dept.vue': '组织管理页的负责人等, P4 管理页选人',
   // 激励授权的人员树(直接写路径调人员管理接口)。按函数名盘点时漏过它, 是这颗钉第一遍跑出来的
   'src/composables/usePermissionData.js': '激励授权的人员树, P4 管理页选人(复选树换成组件多选)',
-  'src/composables/useCustomerDetail.js': '客户详情的分享, P4 业务选人',
   'src/composables/useCustomerForm.js': '客户表单的负责人 / 管理上级, P4 业务选人',
   // —— 选人和「列人」混在同一批文件里, P4 替换完收窄 ——
   'src/composables/useUserList.js': '人员管理页列表 + 人员筛选条(列人, 不在本钉范围); 其中借作选人的部分随 P4 处理',

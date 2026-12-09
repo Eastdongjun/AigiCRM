@@ -16,7 +16,7 @@ import {
   getPayments, getPaymentSummary,
   getContacts, addContact, updateContact, deleteContact,
   getIndicator, saveIndicator, saveRelationship,
-  getShares, addShares, removeShare, getSimpleUserList,
+  getShares, addShares, removeShare,
   getStageAmounts, saveStageAmount,
 } from '@/api/customer'
 import { getDictData } from '@/api/system'
@@ -56,7 +56,7 @@ export function useCustomerDetail() {
   const customer = ref(null); const logs = ref([]); const newLog = ref(''); const invoices = ref([])
   const invoiceSummary = ref({ totalCount: 0, totalAmount: 0 }); const payments = ref([])
   const paymentSummary = ref({ totalCount: 0, totalAmount: 0 }); const contacts = ref([])
-  const indicator = ref(null); const shares = ref([]); const allUsers = ref([]); const incentiveScore = ref(0)
+  const indicator = ref(null); const shares = ref([]); const incentiveScore = ref(0)
   const incentiveRecords = ref([])
   const catMap = ref({})
 
@@ -205,7 +205,6 @@ export function useCustomerDetail() {
     if (!canViewIncentive.value) return
     try { const res = await getCategoryTree(); catMap.value = (res.data||[]).reduce((m,c)=>{ m[c.id]=c; (c.children||[]).forEach(s=>m[s.id]=s); return m },{}) } catch(e) {}
   }
-  const loadUsers = async () => { try { allUsers.value = (await getSimpleUserList()).data||[] } catch(e) {} }
   const loadIncentiveRecords = async () => {
     if (!canViewIncentive.value) return // 无 incentive:view 不发请求(与后端 @PreAuthorize 同口径)
     try {
@@ -321,13 +320,12 @@ export function useCustomerDetail() {
 
   const loadAllFn = loadAll
   const loadDictsFn = loadDicts
-  const loadUsersFn = loadUsers
 
   return {
     customerId, route, router, userStore, isAdmin, readonly, readonlyTag,
     loading, activeTab, customer, logs, newLog, invoices, invoiceSummary, payments, paymentSummary, canViewFinance, canViewContacts, canViewIncentive, expireDaysLeft, latestLog,
     loadError, sectionErrors,
-    contacts, indicator, shares, allUsers, incentiveScore, incentiveRecords, catMap,
+    contacts, indicator, shares, incentiveScore, incentiveRecords, catMap,
     showContactDialog, showShareDialog, shareUserIds, editingContact,
     showTransferDialog, transferUserId,
     stageSummary, showStageDialog, stageForm, openStageDialog, handleSaveStageAmount,
@@ -335,7 +333,7 @@ export function useCustomerDetail() {
     avatarColor, relationshipOptions, indicatorDefs, indicatorTotal, invoiceThresholdMet,
     paymentThresholdMet, bothThresholdMet, isCore, coreType, coreTypeLabel, coreMinorWan, coreMajorWan,
     annualInvoiceAmount, annualPaymentAmount, totalScore, expireLevel, statusLabel,
-    loadAll: loadAllFn, loadDicts: loadDictsFn, loadUsers: loadUsersFn, loadIncentiveRecords,
+    loadAll: loadAllFn, loadDicts: loadDictsFn, loadIncentiveRecords,
     getMainCategory, getSubCategory, parentCodeOf, detailLabelOf, isTrialRec, scoreColor,
     parseId, getFiles, detectType, fmtDate, downloadIncentiveFile,
     filePreviewVisible, filePreviewUrl, filePreviewType, filePreviewName, previewIncentiveFile, fileUrl, thumbUrl,

@@ -151,9 +151,8 @@
       <div v-if="shares.length" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px">
         <el-tag v-for="s in shares" :key="s.id" closable size="small" @close="handleRemoveShare(s)">{{ s.sharedToUserName }}</el-tag>
       </div>
-      <el-select v-model="shareUserIds" multiple filterable placeholder="选择用户..." style="width:100%">
-        <el-option v-for="u in allUsers" :key="u.id" :label="u.realName" :value="u.id" />
-      </el-select>
+      <!-- 【PERSON-PICKER-DELTA-20261208 P4】候选人、搜索在统一选人接口和组件里；分享给「其他」用户，所以不含本人 -->
+      <PersonPicker v-model="shareUserIds" multiple placeholder="选择用户..." />
       <template #footer><el-button @click="showShareDialog=false">取消</el-button><el-button type="primary" @click="handleAddShare">确认分享</el-button></template>
     </el-dialog>
     </template>
@@ -183,6 +182,7 @@ import IndicatorTab from './detail/IndicatorTab.vue'
 import IncentiveTab from './detail/IncentiveTab.vue'
 import LogsTab from './detail/LogsTab.vue'
 import EventsTab from './detail/EventsTab.vue'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 // 共享上下文: 父级实例化一次并 provide,各 tab 子组件 inject
 const detail = useCustomerDetail()
@@ -196,7 +196,7 @@ const canShareCustomer = computed(() => userStore.hasPermission('customer:edit')
 
 const {
   customer, loading, loadError, sectionErrors, activeTab, readonly, readonlyTag, handleEdit,
-  showShareDialog, shares, shareUserIds, allUsers, handleAddShare, handleRemoveShare,
+  showShareDialog, shares, shareUserIds, handleAddShare, handleRemoveShare,
   expireLevel, statusLabel, incentiveScore, indicator, totalScore, expireDaysLeft, latestLog,
   avatarColor, indicatorTotal, incentiveRecords,
   coreType, coreTypeLabel, stageSummary, annualInvoiceAmount, annualPaymentAmount,
@@ -204,7 +204,7 @@ const {
   canViewContacts,
   canViewIncentive,
   route, router,
-  loadAll, loadDicts, loadUsers, loadIncentiveRecords,
+  loadAll, loadDicts, loadIncentiveRecords,
 } = detail
 
 // 年度金额短格式: 130.50 → "130.5"; 无数据时 computed 已兜底 0
@@ -231,7 +231,7 @@ const goBack = () => {
 
 usePermissionRefresh(loadAll)
 
-onMounted(() => { loadAll(); loadDicts(); loadUsers() })
+onMounted(() => { loadAll(); loadDicts() })
 watch(customer, (v) => { if (v?.customerName) loadIncentiveRecords() })
 </script>
 

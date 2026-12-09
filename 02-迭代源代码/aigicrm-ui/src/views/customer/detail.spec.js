@@ -23,7 +23,7 @@ vi.mock('@/api/customer', () => ({
   getPayments: vi.fn(), getPaymentSummary: vi.fn(), addPayment: vi.fn(), deletePayment: vi.fn(),
   getContacts: vi.fn(), addContact: vi.fn(), updateContact: vi.fn(), deleteContact: vi.fn(),
   getIndicator: vi.fn(), saveIndicator: vi.fn(), saveRelationship: vi.fn(),
-  getShares: vi.fn(), addShares: vi.fn(), removeShare: vi.fn(), getSimpleUserList: vi.fn(),
+  getShares: vi.fn(), addShares: vi.fn(), removeShare: vi.fn(),
   getStageAmounts: vi.fn(), saveStageAmount: vi.fn(),
 }))
 vi.mock('@/api/system', () => ({ getDictData: vi.fn() }))
