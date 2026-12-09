@@ -834,7 +834,9 @@ defineExpose({
   transition: border-color 0.2s;
 }
 
-.pp-trigger--small { min-height: 24px; padding: 1px 26px 1px 7px; }
+/* 小号要真的 24 高(组件库的小号输入框就是 24): 内容行高 22 + 上下边框各 1, 上下内边距不能再加。
+   原来上下各 1 像素, 实际 26: 第一次在真实页面里用小号(文件权限面板)时, 比旁边的小号下拉高出 2 像素 */
+.pp-trigger--small { min-height: 24px; padding: 0 26px 0 7px; }
 .pp-trigger--large { min-height: 40px; padding: 1px 32px 1px 13px; }
 
 /* 触发框里放内容的那一格：占满、可以缩，文字超长时出省略号 */

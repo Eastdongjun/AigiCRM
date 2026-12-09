@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { h, ref, watch } from 'vue'
+import { readFileSync } from 'node:fs'
 import { ElMessage, formItemContextKey } from 'element-plus'
 
 // 【PERSON-PICKER-DELTA-20261208 P3】统一选人组件的行为。
 // 候选集、搜索、各页签的范围都在服务端定(/common/picker/*), 这里钉的是组件自己怎么做:
 //   单选点一下即选定并关闭; 多选先记草稿、点「确定」才发出去; 上限; 含不含本人、排除谁只负责传参;
 //   搜索防抖; 空的快捷页签不显示; 回显不丢值; 接口失败有提示而不是静默变成空列表; 键盘可用; 焦点;
-//   多选时按部门整体选、全选只动草稿。
+//   多选时按部门整体选、全选只动草稿; 小号触发框 24 高。
 // 测试里的人名都是占位的, 不对应真实人员。
 
 vi.mock('@/api/picker', () => ({
@@ -1056,6 +1057,33 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       await flushPromises()
       expect(footerTagTexts()).toEqual(['赵一', '钱二'])
       expect(warning).toHaveBeenCalledWith('最多只能选择 2 个')
+    })
+  })
+
+  describe('尺寸', () => {
+    it('小号触发框真的 24 高(组件库的小号输入框就是 24); 默认、大号的内容也不会把框撑得比标称的高', () => {
+      // 按样式规则算: 内容行高 + 上下边框 + 上下内边距。真实浏览器里量出来的数见运行记录
+      const source = readFileSync('src/components/PersonPicker.vue', 'utf-8')
+      /** 某条规则里的一项声明, 按空白拆开后逐个取数值(像素) */
+      const px = (/** @type {string} */ selector, /** @type {string} */ name) => {
+        const start = source.indexOf(selector + ' {')
+        if (start < 0) throw new Error(`样式里找不到 ${selector}`)
+        // 声明可能跟选择器写在同一行, 从大括号后面开始取
+        const open = source.indexOf('{', start)
+        const rule = source.slice(open + 1, source.indexOf('}', open)).split(';').map((d) => d.trim()).find((d) => d.startsWith(name + ':'))
+        if (!rule) throw new Error(`${selector} 里找不到 ${name}`)
+        return rule.slice(name.length + 1).trim().split(/\s+/).map((v) => parseFloat(v))
+      }
+      /** 这一号触发框的内容要占多高 */
+      const contentHeight = (/** @type {string} */ selector) => {
+        const pad = px(selector, 'padding')
+        return px('.pp-trigger', 'line-height')[0] + px('.pp-trigger', 'border')[0] * 2 + pad[0] + pad[2]
+      }
+      expect(px('.pp-trigger--small', 'min-height')[0]).toBe(24)
+      expect(contentHeight('.pp-trigger--small')).toBe(24)
+      for (const selector of ['.pp-trigger', '.pp-trigger--large']) {
+        expect(contentHeight(selector)).toBeLessThanOrEqual(px(selector, 'min-height')[0])
+      }
     })
   })
 
