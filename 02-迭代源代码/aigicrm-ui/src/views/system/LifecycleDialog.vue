@@ -42,7 +42,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="目标部门" required>
-            <el-tree-select v-model="move.toDeptId" :data="deptTree" :props="{ label: 'deptName', value: 'id', children: 'children' }" check-strictly default-expand-all filterable placeholder="选择目标部门/办事处" style="width:100%" />
+            <OrgTreeSelect v-model="move.toDeptId" :data="deptTree" :clearable="false" default-expand-all filterable placeholder="选择目标部门/办事处" style="width:100%" />
           </el-form-item>
           <el-form-item label="原因">
             <el-input v-model="move.reason" type="textarea" :rows="2" maxlength="500" show-word-limit />
@@ -128,6 +128,7 @@ import request from '@/utils/request'
 import { injectUserList } from '@/composables/useUserList'
 import { getUserList } from '@/api/system'
 import { PICKER_PAGE_SIZE } from '@/utils/pagination'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const { userStore, userOptions, deptTree } = injectUserList()
 
