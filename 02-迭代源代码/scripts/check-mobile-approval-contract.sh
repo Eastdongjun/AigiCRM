@@ -197,10 +197,13 @@ grep -Fq "if (getApp().globalData.demoMode)" "$ROOT/aigicrm-miniprogram/pages/ap
 grep -Fq "'/api/approval/' + id + '/approve'" "$ROOT/aigicrm-miniprogram/api/approval.js" || fail 'mobile approve route is missing'
 grep -Fq "'/api/approval/' + id + '/reject'" "$ROOT/aigicrm-miniprogram/api/approval.js" || fail 'mobile reject route is missing'
 # 【PR-02 2026-09-19】审计留痕改为条件流转持久化(pending→approved/rejected 条件更新,防重复点击)
-grep -Fq '.set(BizApprovalNode::getAction, "approve")' "$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java" || fail 'approve audit action persistence is missing'
-grep -Fq '.set(BizApprovalNode::getAction, "reject")' "$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java" || fail 'reject audit action persistence is missing'
-grep -Fq '.set(BizApprovalNode::getComment, comment)' "$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java" || fail 'approval audit comment persistence is missing'
-grep -Fq '.set(BizApprovalNode::getOperatedAt, LocalDateTime.now())' "$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalService.java" || fail 'approval audit timestamp persistence is missing'
+# 【2026-12-09 钉随代码】通过 / 驳回的条件流转持久化从 ApprovalService 原样搬进 ApprovalStateMachine(门面只做委托, 事务边界不变);
+# 「审计留痕靠条件流转持久化」这条约束跟着代码走, 钉随代码改指新位置, 断言语义不降
+APPROVAL_STATE_MACHINE="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalStateMachine.java"
+grep -Fq '.set(BizApprovalNode::getAction, "approve")' "$APPROVAL_STATE_MACHINE" || fail 'approve audit action persistence is missing'
+grep -Fq '.set(BizApprovalNode::getAction, "reject")' "$APPROVAL_STATE_MACHINE" || fail 'reject audit action persistence is missing'
+grep -Fq '.set(BizApprovalNode::getComment, comment)' "$APPROVAL_STATE_MACHINE" || fail 'approval audit comment persistence is missing'
+grep -Fq '.set(BizApprovalNode::getOperatedAt, LocalDateTime.now())' "$APPROVAL_STATE_MACHINE" || fail 'approval audit timestamp persistence is missing'
 
 grep -Fq "url: '/api/sea/claim-records'" "$SEA_API" || fail 'mobile sea API does not target claim records'
 grep -Fq "type: 'claim'" "$SEA_PAGE" || fail 'mobile sea page does not submit claim approval'
