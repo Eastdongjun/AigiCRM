@@ -54,7 +54,7 @@ export function findInFiles(root, files, rules) {
  * @returns {number}
  */
 export function countInSource(source, rule) {
-  return (source.match(new RegExp(rule.re.source, 'g')) || []).length
+  return [...source.matchAll(new RegExp(rule.re.source, 'g'))].length
 }
 
 /**
