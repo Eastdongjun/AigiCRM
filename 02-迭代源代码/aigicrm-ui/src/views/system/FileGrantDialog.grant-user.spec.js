@@ -70,7 +70,7 @@ const itemContent = (wrapper, label) =>
 /** 「主体 ID」那一项里的选人组件; 没有就当场报错, 用例算红 */
 function subjectPicker(wrapper) {
   const found = itemContent(wrapper, '主体 ID')?.findComponent(PersonPicker)
-  if (!found || !found.exists()) throw new Error('「主体 ID」里没有选人组件')
+  if (!found?.exists()) throw new Error('「主体 ID」里没有选人组件')
   return found
 }
 const pickerByPlaceholder = (wrapper, placeholder) =>

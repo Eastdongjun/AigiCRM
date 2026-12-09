@@ -50,7 +50,7 @@ const treeSelectStub = {
     const keyField = computed(() => props.nodeKey || props.valueKey || 'value')
     const nodes = computed(() => {
       const out = []
-      const children = (props.props || {}).children || 'children'
+      const children = props.props?.children || 'children'
       const walk = (/** @type {any[]} */ list) => {
         for (const n of list || []) { out.push(n); walk(n[children]) }
       }
@@ -67,7 +67,7 @@ const treeSelectStub = {
     return () => {
       const rows = []
       for (const n of nodes.value) {
-        rows.push(h('div', { class: 'tree-node', 'data-key': n[keyField.value], onClick: () => toggle(n) }, String(n[(props.props || {}).label || 'label'])))
+        rows.push(h('div', { class: 'tree-node', 'data-key': n[keyField.value], onClick: () => toggle(n) }, String(n[props.props?.label || 'label'])))
       }
       return h('div', { class: 'tree' }, rows)
     }
@@ -177,9 +177,8 @@ describe('incentive/search.vue 分页与搜索测试', () => {
   it('高级筛选「组织筛选」勾两个: 交给查询的是组织编号(节点键取不到时会变成空值, 等于没筛)', async () => {
     // 这份用例文件里页面实例和请求替身都没有类型, 新写的这几行自己标清楚, 不往类型基线里加错
     const get = /** @type {any} */ (request.get)
-    get.mockImplementation((url) => Promise.resolve({ data: url === '/system/depts'
-      ? [{ id: 10, parentId: 1, deptName: '华东大区', deptType: 2 }, { id: 201, parentId: 10, deptName: '上海办事处', deptType: 3 }]
-      : url === '/incentive/customer-records' ? records : [] }))
+    const depts = [{ id: 10, parentId: 1, deptName: '华东大区', deptType: 2 }, { id: 201, parentId: 10, deptName: '上海办事处', deptType: 3 }]
+    get.mockImplementation((url) => Promise.resolve({ data: url === '/system/depts' ? depts : records }))
     const wrapper = mount(SearchView, { global: mountGlobal })
     const vm = /** @type {any} */ (wrapper.vm)
     vm.showFilter = true
