@@ -11,6 +11,10 @@ import java.util.List;
 
 public class SecurityUtils {
 
+    /** 只放静态方法，不该被实例化 */
+    private SecurityUtils() {
+    }
+
     public static SecurityUser getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof SecurityUser) {
