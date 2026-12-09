@@ -604,9 +604,14 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       expect(wrapper.emitted('update:modelValue')).toBeUndefined()
       expect(document.activeElement).toBe(outside)
     })
-    it('焦点还在选人控件里挪(浮层和触发框之间): 不关', async () => {
+    it('焦点还在选人控件里挪(浮层里、触发框上): 不关', async () => {
       await mountPicker()
       await openPicker()
+      // 打开后焦点在浮层的搜索框里
+      expect(wrapper.find('.pp-panel').element.contains(document.activeElement)).toBe(true)
+      await wrapper.find('.pp-panel').trigger('focusout')
+      await settleFocus()
+      expect(isOpen()).toBe(true)
       triggerElement().focus()
       await wrapper.find('.pp-panel').trigger('focusout')
       await settleFocus()
