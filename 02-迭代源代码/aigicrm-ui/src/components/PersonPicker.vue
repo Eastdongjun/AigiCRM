@@ -85,6 +85,14 @@
             </el-tree>
           </div>
           <div class="pp-list">
+            <!-- 【PERSON-PICKER-P4】按部门整体选(多选): 当前部门(含下级)的人一页一页取齐, 全部选上 / 全部取消。
+                 正在搜索时不显示: 搜索是挑单个人用的, 这两个操作不看搜索框里的字 -->
+            <div v-if="multiple && tab === ORG_TAB && !keyword.trim()" class="pp-dept-tools">
+              <!-- 取人期间不用 disabled：按钮一被禁用，浏览器会把焦点从它上面拿走，组件会以为焦点走出了控件而关掉浮层。
+                   改成变灰，连点由 setBulk 自己挡 -->
+              <button type="button" class="pp-link" :class="{ 'is-busy': bulkBusy }" @mousedown.prevent @click="setBulk('dept', true)">选中本部门全部</button>
+              <button type="button" class="pp-link" :class="{ 'is-busy': bulkBusy }" @mousedown.prevent @click="setBulk('dept', false)">取消本部门全部</button>
+            </div>
             <!-- 候选行也是原生按钮, 但不进 Tab 顺序(在搜索框里用上下键走); 点下去不抢搜索框的焦点 -->
             <button
               v-for="(p, i) in rows"
@@ -132,6 +140,8 @@
           <div class="pp-footer-bar">
             <span class="pp-footer-count">已选 {{ draft.length }}<template v-if="max"> / {{ max }}</template></span>
             <div class="pp-footer-actions">
+              <!-- 【PERSON-PICKER-P4】开了 selectAll 才有: 全部候选(不分页签、不看搜索框里的字)加进草稿 -->
+              <el-button v-if="selectAll" size="small" :class="{ 'is-busy': bulkBusy }" @click="setBulk('all', true)">全选</el-button>
               <el-button size="small" @click="clearDraft">清空</el-button>
               <el-button size="small" type="primary" @click="confirmDraft">确定</el-button>
             </div>
@@ -151,10 +161,12 @@ import { getPickerContext, getPickerUsers, recordPickerRecent } from '@/api/pick
 /**
  * 统一选人组件。【PERSON-PICKER-DELTA-20261208 P3】
  * 候选集、搜索、各页签的范围都在服务端定（/common/picker/*），这里不带任何业务条件；
- * 使用点只定四件事：单选还是多选（multiple）、最多几个（max）、含不含本人（includeSelf）、排除谁（excludeIds）。
+ * 使用点只定五件事：单选还是多选（multiple）、最多几个（max）、含不含本人（includeSelf）、排除谁（excludeIds），
+ * 多选时要不要底部的「全选」（selectAll）。
  *
  * 契约：v-model 单选是人员编号（清空给 null），多选是编号数组（清空给 []）；选定的瞬间发 change（单选点一下、多选点「确定」）。
  * 多选在浮层里先记草稿，点「确定」才发出去；直接关掉等于放弃。
+ * 【PERSON-PICKER-P4】多选时「组织」页签里可以把当前部门（含下级）的人整体选上 / 取消，开了 selectAll 时底部有「全选」；都只动草稿。
  * 「最近」只在发 change 且选了人时记一次，点开浮层不记。
  *
  * 注意：组件库是按模板自动引入的，这里只能写 <el-xxx> 标签，不要在脚本里显式引入组件，否则样式不会跟着注入。
@@ -186,6 +198,8 @@ const props = defineProps({
   /** 多选时触发框只摆前几个标签，其余折成「+N」（鼠标停上去看名单） */
   collapseTags: { type: Boolean, default: true },
   maxCollapseTags: { type: Number, default: 3 },
+  /** 多选时底部多一个「全选」：把全部候选（不分页签、不看搜索框里的字）加进草稿。要整公司、整部门授权的地方用 */
+  selectAll: { type: Boolean, default: false },
   size: { type: String, default: 'default', validator: (/** @type {string} */ v) => ['default', 'small', 'large'].includes(v) },
 })
 
@@ -560,6 +574,69 @@ const removeOne = (/** @type {number} */ id) => {
 
 const clearSelection = () => {
   emitChange(props.multiple ? [] : null)
+}
+
+/** 成批取人的时候一次要一页多少（接口一页的上限） */
+const BULK_PAGE_SIZE = 200
+/** 正在成批取人：这几个操作先灰掉，连点由 setBulk 自己挡住（不用 disabled，见模板里的说明） */
+const bulkBusy = ref(false)
+
+/**
+ * 把某一范围内的候选取齐，返回编号。列表是一页一页给的，这里一页一页取到没有下一页为止；不看搜索框里的字。
+ * @param {{ tab: string, deptId?: number }} range 页签、部门
+ * @returns {Promise<number[]>}
+ */
+const fetchAllIds = async (range) => {
+  const out = []
+  let current = 1
+  for (;;) {
+    const res = await getPickerUsers({ ...scopeParams(), ...range, current, size: BULK_PAGE_SIZE })
+    const data = res.data || {}
+    const list = /** @type {PickerPerson[]} */ (data.records || [])
+    remember(list)
+    // 不能再选的人（回显时标出来的，比如已停用）照常记下姓名，但不往草稿里加
+    for (const p of list) if (p.selectable !== false) out.push(p.id)
+    // 接口说还有下一页却又没给东西：就此打住，不死循环
+    if (!data.hasMore || !list.length) return out
+    current++
+  }
+}
+
+/**
+ * 【PERSON-PICKER-P4】多选时成批地改草稿（对应原来两处「组织 → 人员」复选树的「勾一个部门选中全部门」「全选」）：
+ * 「组织」页签里把当前部门（含下级）的人全部选上 / 全部取消；开了 selectAll 时底部的「全选」是全部候选。
+ * 只动草稿，点「确定」才发出去；选的时候受上限约束
+ * @param {'dept' | 'all'} scope
+ * @param {boolean} select true 是选上，false 是取消
+ */
+const setBulk = async (scope, select) => {
+  if (bulkBusy.value) return
+  bulkBusy.value = true
+  try {
+    const range = scope === 'dept' ? { tab: ORG_TAB, deptId: deptId.value || undefined } : { tab: ALL_TAB.key }
+    const ids = await fetchAllIds(range)
+    // 取的时候浮层关掉了：草稿下次打开会从已选的值重新开始，不用再动
+    if (!opened.value) return
+    if (select) {
+      const fresh = ids.filter((/** @type {number} */ id) => !draft.value.includes(id))
+      const room = props.max > 0 ? Math.max(0, props.max - draft.value.length) : fresh.length
+      const add = fresh.slice(0, room)
+      draft.value = [...draft.value, ...add]
+      if (room < fresh.length) ElMessage.warning(`最多只能选择 ${props.max} 个`)
+      else if (add.length) ElMessage.success(`已选中 ${add.length} 人`)
+      else ElMessage.info(scope === 'dept' ? '这个部门里的人都已经选上了' : '能选的人都已经选上了')
+      return
+    }
+    const inScope = new Set(ids)
+    const removed = draft.value.filter((/** @type {number} */ id) => inScope.has(id)).length
+    draft.value = draft.value.filter((/** @type {number} */ id) => !inScope.has(id))
+    if (removed) ElMessage.success(`已取消 ${removed} 人`)
+    else if (scope === 'dept') ElMessage.info('这个部门里的人都没有选')
+  } catch (e) {
+    ElMessage.error('取人失败了，请重试')
+  } finally {
+    bulkBusy.value = false
+  }
 }
 
 const enabledIndexes = computed(() => rows.value.map((p, i) => (isRowEnabled(p) ? i : -1)).filter((/** @type {number} */ i) => i >= 0))
@@ -990,6 +1067,31 @@ defineExpose({
   min-width: 0;
   padding: 4px 6px;
   overflow-y: auto;
+}
+
+/* 「组织」页签里按部门整体选的那一行：贴在列表顶上，列表滚动时不动。
+   右边这一栏只有 250 像素左右宽(浮层 440 减去左边的部门树), 这一行只放得下两个按钮, 别再加文字 */
+.pp-dept-tools {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px -6px 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+  background: var(--el-bg-color, #fff);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 成批取人期间：变灰、鼠标点不进去，键盘和程序触发的连点由脚本挡。
+   不用 disabled —— 按钮一被禁用，浏览器会把焦点从它上面拿走，组件会以为焦点走出了控件而关掉浮层 */
+.is-busy {
+  color: var(--el-text-color-placeholder, #a8abb2);
+  cursor: progress;
+  pointer-events: none;
 }
 
 /* 候选行：原生按钮，先把按钮自己的样式清掉 */

@@ -6,7 +6,8 @@ import { ElMessage, formItemContextKey } from 'element-plus'
 // 【PERSON-PICKER-DELTA-20261208 P3】统一选人组件的行为。
 // 候选集、搜索、各页签的范围都在服务端定(/common/picker/*), 这里钉的是组件自己怎么做:
 //   单选点一下即选定并关闭; 多选先记草稿、点「确定」才发出去; 上限; 含不含本人、排除谁只负责传参;
-//   搜索防抖; 空的快捷页签不显示; 回显不丢值; 接口失败有提示而不是静默变成空列表; 键盘可用; 焦点。
+//   搜索防抖; 空的快捷页签不显示; 回显不丢值; 接口失败有提示而不是静默变成空列表; 键盘可用; 焦点;
+//   多选时按部门整体选、全选只动草稿。
 // 测试里的人名都是占位的, 不对应真实人员。
 
 vi.mock('@/api/picker', () => ({
@@ -817,6 +818,244 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       } finally {
         process.off('unhandledRejection', onUnhandled)
       }
+    })
+  })
+
+  describe('按部门整体选、全选（PERSON-PICKER-P4 第 12、13 处用）', () => {
+    /** @type {import('vitest').Mock} */
+    let success
+    /** @type {import('vitest').Mock} */
+    let info
+    /** @type {import('vitest').Mock} */
+    let error
+    beforeEach(() => {
+      success = /** @type {any} */ (vi.spyOn(ElMessage, 'success'))
+      info = /** @type {any} */ (vi.spyOn(ElMessage, 'info'))
+      error = /** @type {any} */ (vi.spyOn(ElMessage, 'error'))
+      success.mockImplementation(() => {})
+      info.mockImplementation(() => {})
+      error.mockImplementation(() => {})
+    })
+
+    /** 假数据服务: 「组织」页签按部门给人, 「全部」页签给 listRows; 一页最多给 cap 个(比要的少), 模拟人多的部门要翻页 */
+    const serveByDept = (/** @type {Record<number, any[]>} */ byDept, /** @type {number} */ cap = 2) => {
+      usersMock.mockImplementation((/** @type {any} */ params) => {
+        if (params.ids) return Promise.resolve(pageOf(echoRows))
+        const all = params.tab === 'org' ? (byDept[params.deptId] || []) : listRows
+        const size = Math.min(cap, params.size || 50)
+        const from = (params.current - 1) * size
+        const records = all.slice(from, from + size)
+        return Promise.resolve({ data: { records, total: all.length, current: params.current, size, hasMore: from + records.length < all.length } })
+      })
+    }
+    /** 多选打开浮层、切到「组织」页签(默认看第一个部门 100) */
+    const openOrgTab = async (props = {}) => {
+      await mountPicker({ multiple: true, ...props })
+      await openPicker()
+      await findTab('组织').trigger('click')
+      await flushPromises()
+    }
+    const toolButtons = () => wrapper.findAll('.pp-dept-tools button')
+    const toolButton = (/** @type {string} */ label) => toolButtons().find((b) => b.text() === label)
+    const footerTagTexts = () => wrapper.findAll('.pp-footer-tags .pp-tag-text').map((t) => t.text())
+    /** 成批取人的那几次请求(一次要一页 200) */
+    const bulkCalls = () => usersMock.mock.calls.map((c) => c[0]).filter((/** @type {any} */ p) => p.size === 200)
+
+    it('多选的「组织」页签里有「选中本部门全部」「取消本部门全部」; 别的页签、正在搜索时不显示; 没开 selectAll 就没有底部的「全选」', async () => {
+      await mountPicker({ multiple: true })
+      await openPicker()
+      expect(wrapper.find('.pp-dept-tools').exists()).toBe(false)
+      expect(findButton(wrapper, '全选')).toBeUndefined()
+      await findTab('组织').trigger('click')
+      await flushPromises()
+      expect(toolButtons().map((b) => b.text())).toEqual(['选中本部门全部', '取消本部门全部'])
+
+      // 搜索是挑单个人用的, 这两个操作不看搜索框里的字: 搜索时不显示
+      await wrapper.find('.pop-body input').setValue('赵')
+      await flushPromises()
+      expect(wrapper.find('.pp-dept-tools').exists()).toBe(false)
+      await wrapper.find('.pop-body input').setValue('')
+      await flushPromises()
+      expect(wrapper.find('.pp-dept-tools').exists()).toBe(true)
+    })
+
+    it('单选没有这两个操作, 开了 selectAll 也不显示底部的「全选」', async () => {
+      await mountPicker({ selectAll: true })
+      await openPicker()
+      await findTab('组织').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.pp-dept-tools').exists()).toBe(false)
+      expect(findButton(wrapper, '全选')).toBeUndefined()
+    })
+
+    it('「选中本部门全部」: 当前部门(含下级)的人一页一页取齐, 全部加进草稿, 已经选过的不重复; 点「确定」才发出去', async () => {
+      serveByDept({ 100: [PEOPLE[0], PEOPLE[1], PEOPLE[2]] })
+      await openOrgTab()
+      // 先手动选一个
+      await rowAt(0).trigger('click')
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      // 一页最多给 2 个, 取了两页才取齐
+      expect(bulkCalls()).toEqual([
+        expect.objectContaining({ tab: 'org', deptId: 100, current: 1, size: 200 }),
+        expect.objectContaining({ tab: 'org', deptId: 100, current: 2, size: 200 }),
+      ])
+      // 不带搜索框里的字
+      expect(bulkCalls().every((/** @type {any} */ p) => p.keyword === undefined)).toBe(true)
+      expect(footerTagTexts()).toEqual(['赵一', '钱二', '孙三'])
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 3')
+      expect(success).toHaveBeenCalledWith('已选中 2 人')
+      // 只动草稿
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+      expect(recentMock).not.toHaveBeenCalled()
+
+      await findButton(wrapper, '确定').trigger('click')
+      expect(wrapper.emitted('update:modelValue')).toEqual([[[11, 12, 13]]])
+      expect(recentMock).toHaveBeenCalledWith([11, 12, 13])
+    })
+
+    it('这个部门里的人都已经选上了: 不重复加, 如实说明', async () => {
+      serveByDept({ 100: [PEOPLE[0]] })
+      await openOrgTab({ modelValue: [11] })
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      expect(success).not.toHaveBeenCalled()
+      expect(info).toHaveBeenCalledWith('这个部门里的人都已经选上了')
+    })
+
+    it('不能再选的人(回显时标了不可选的, 比如已停用)不加进去', async () => {
+      serveByDept({ 100: [PEOPLE[0], { id: 14, realName: '李四', deptId: 100, deptName: '总部', selectable: false }] })
+      await openOrgTab()
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      expect(footerTagTexts()).toEqual(['赵一'])
+    })
+
+    it('有上限时选到上限为止, 并提示最多能选几个', async () => {
+      serveByDept({ 100: PEOPLE })
+      await openOrgTab({ max: 3 })
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      expect(footerTagTexts()).toEqual(['赵一', '钱二', '孙三'])
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 3 / 3')
+      expect(warning).toHaveBeenCalledWith('最多只能选择 3 个')
+    })
+
+    it('「取消本部门全部」: 把当前部门的人从草稿里去掉, 别的部门选的不受影响', async () => {
+      serveByDept({ 101: [PEOPLE[0], PEOPLE[1]] })
+      echoRows = PEOPLE
+      await openOrgTab({ modelValue: [11, 15] })
+      await wrapper.find('.tree-node[data-key="101"]').trigger('click')
+      await flushPromises()
+      await toolButton('取消本部门全部').trigger('click')
+      await flushPromises()
+      expect(bulkCalls()[0]).toEqual(expect.objectContaining({ tab: 'org', deptId: 101, size: 200 }))
+      expect(bulkCalls().every((/** @type {any} */ p) => p.keyword === undefined)).toBe(true)
+      expect(footerTagTexts()).toEqual(['周五'])
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      expect(success).toHaveBeenCalledWith('已取消 1 人')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('这个部门里的人都没有选: 取消不改草稿, 如实说明', async () => {
+      serveByDept({ 101: [] })
+      echoRows = PEOPLE
+      await openOrgTab({ modelValue: [15] })
+      await wrapper.find('.tree-node[data-key="101"]').trigger('click')
+      await flushPromises()
+      await toolButton('取消本部门全部').trigger('click')
+      await flushPromises()
+      expect(footerTagTexts()).toEqual(['周五'])
+      expect(info).toHaveBeenCalledWith('这个部门里的人都没有选')
+    })
+
+    it('取人失败: 提示失败, 草稿不变, 按钮恢复可点', async () => {
+      usersMock.mockImplementation((/** @type {any} */ params) => (params.size === 200
+        ? Promise.reject(new Error('network'))
+        : Promise.resolve(pageOf(listRows))))
+      await openOrgTab()
+      await rowAt(0).trigger('click')
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      expect(error).toHaveBeenCalledWith('取人失败了，请重试')
+      expect(footerTagTexts()).toEqual(['赵一'])
+      expect(toolButton('选中本部门全部').classes()).not.toContain('is-busy')
+    })
+
+    it('取齐之前浮层关掉了: 不动草稿、不发值', async () => {
+      let release = () => {}
+      usersMock.mockImplementation((/** @type {any} */ params) => {
+        if (params.size !== 200) return Promise.resolve(pageOf(listRows))
+        return new Promise((resolve) => { release = () => resolve(pageOf([PEOPLE[1], PEOPLE[2]])) })
+      })
+      await openOrgTab()
+      await toolButton('选中本部门全部').trigger('click')
+      // 取人还没回来就关掉浮层(等于放弃草稿), 再打开时草稿从已选的值重新开始
+      await wrapper.find('.pop-reference').trigger('click')
+      await flushPromises()
+      release()
+      await flushPromises()
+      // 浮层已经关了: 草稿不动, 也不提示「已选中」
+      expect(success).not.toHaveBeenCalled()
+      await openPicker()
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 0')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('连点不重复发请求: 取人没回来之前这几个操作都是灰的', async () => {
+      let release = () => {}
+      usersMock.mockImplementation((/** @type {any} */ params) => {
+        if (params.size !== 200) return Promise.resolve(pageOf(listRows))
+        return new Promise((resolve) => { release = () => resolve(pageOf([PEOPLE[0]])) })
+      })
+      await openOrgTab({ selectAll: true })
+      await toolButton('选中本部门全部').trigger('click')
+      await flushPromises()
+      expect(toolButton('选中本部门全部').classes()).toContain('is-busy')
+      expect(toolButton('取消本部门全部').classes()).toContain('is-busy')
+      expect(findButton(wrapper, '全选').classes()).toContain('is-busy')
+      // 只是变灰, 不是 disabled: 按钮一被禁用, 浏览器会把焦点从它上面拿走, 组件会以为焦点走出了控件而关掉浮层
+      // (jsdom 里禁用不会让焦点离开, 这条在 jsdom 里看不出来, 真实浏览器里的核对见运行记录)
+      expect(toolButton('选中本部门全部').attributes('disabled')).toBeUndefined()
+      expect(findButton(wrapper, '全选').attributes('disabled')).toBeUndefined()
+      // 取人没回来之前再点: setBulk 自己挡住, 不会再发请求
+      await toolButton('选中本部门全部').trigger('click')
+      await toolButton('取消本部门全部').trigger('click')
+      await findButton(wrapper, '全选').trigger('click')
+      await flushPromises()
+      expect(bulkCalls()).toHaveLength(1)
+      release()
+      await flushPromises()
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 1')
+      expect(toolButton('选中本部门全部').classes()).not.toContain('is-busy')
+    })
+
+    it('开了 selectAll: 底部多一个「全选」, 把全部候选(不分页签、不看搜索框里的字)加进草稿', async () => {
+      serveByDept({})
+      await openOrgTab({ selectAll: true })
+      await wrapper.find('.pop-body input').setValue('赵')
+      await flushPromises()
+      expect(findButton(wrapper, '全选')).toBeTruthy()
+      await findButton(wrapper, '全选').trigger('click')
+      await flushPromises()
+      // 全部 4 个人, 一页最多给 2 个, 取了两页; 不限部门、不带搜索框里的字
+      expect(bulkCalls()).toEqual([
+        expect.objectContaining({ tab: 'all', current: 1, size: 200 }),
+        expect.objectContaining({ tab: 'all', current: 2, size: 200 }),
+      ])
+      expect(bulkCalls().every((/** @type {any} */ p) => p.deptId === undefined && p.keyword === undefined)).toBe(true)
+      expect(footerTagTexts()).toEqual(['赵一', '钱二', '孙三', '周五'])
+      expect(wrapper.find('.pp-footer-count').text()).toBe('已选 4')
+    })
+
+    it('全选受上限约束', async () => {
+      serveByDept({})
+      await openOrgTab({ selectAll: true, max: 2 })
+      await findButton(wrapper, '全选').trigger('click')
+      await flushPromises()
+      expect(footerTagTexts()).toEqual(['赵一', '钱二'])
+      expect(warning).toHaveBeenCalledWith('最多只能选择 2 个')
     })
   })
 
