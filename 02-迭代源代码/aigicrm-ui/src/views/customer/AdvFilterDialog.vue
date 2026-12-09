@@ -22,29 +22,21 @@
       <el-tab-pane label="组织/人员" name="org">
         <el-form label-width="70px">
           <el-form-item label="所属部门" v-if="canFilterByOrg">
-            <el-tree-select
+            <OrgTreeSelect
               v-model="advFilter.deptId"
               :data="filterOrgTree"
-              clearable
-              check-strictly
-              node-key="id"
-              :props="deptTreeProps"
               placeholder="选择部门（含全部子部门）"
               style="width:100%"
               @change="onDeptFilterChange" />
           </el-form-item>
           <el-form-item label="组织" v-if="canFilterByOrg">
-            <el-tree-select
+            <OrgTreeSelect
               v-model="advFilter.orgIds"
               :data="filterOrgTree"
               multiple
-              check-strictly
               show-checkbox
-              node-key="id"
-              :props="deptTreeProps"
               placeholder="选择组织（可多选）"
               style="width:100%"
-              clearable
               collapse-tags
             />
             <div class="form-tip">选中组织后，将显示该组织下所有人员的客户</div>
@@ -68,6 +60,7 @@
 
 <script setup>
 import { injectCustomerList } from '@/composables/useCustomerList'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const {
   showAdvFilter, advFilterTab, advFilter, allIndustries,
@@ -75,9 +68,7 @@ const {
   onDeptFilterChange, clearAdvFilter,
 } = injectCustomerList()
 
-// 【M3 2026-10-04】部门树与组织树同源，label 统一取 deptName：后端 SysDept 无 orgName 字段，此前组织树按 orgName 取 label 节点全部空白。
-// 两棵树 props 相同，合并为一个常量去重。
 // 【FILTER-OPTIONS-DELTA-20261207】filterOrgTree 改取 /common/scope/depts?module=customer（客户数据范围内的部门）；
 // 「负责人」与「人员」同一组选项（范围内的人），只有本人可选时两个下拉都不显示（canFilterByUsers）。
-const deptTreeProps = { label: 'deptName', children: 'children' }
+// 部门、组织两个下拉的字段映射并进了 OrgTreeSelect（名称取 deptName：后端 SysDept 没有 orgName 字段）。
 </script>

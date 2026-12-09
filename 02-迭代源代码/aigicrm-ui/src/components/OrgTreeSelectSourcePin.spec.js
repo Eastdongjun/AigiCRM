@@ -24,7 +24,6 @@ const ALLOWED = {
   // —— 还没换成 OrgTreeSelect，换一处删一条 ——
   'views/system/position.vue': '还没换',
   'views/system/dept.vue': '还没换',
-  'views/customer/AdvFilterDialog.vue': '还没换（这个文件里有两处）',
   'views/approval/index.vue': '还没换',
   'views/incentive/search.vue': '还没换',
 }
