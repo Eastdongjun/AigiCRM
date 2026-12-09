@@ -34,13 +34,9 @@
         <span :class="['sea-tab',{active:statusFilter==='claimed'}]" @click="setStatus('claimed')">已捞取</span>
       </div>
       <div class="sea-filters">
-        <el-tree-select
+        <OrgTreeSelect
           v-model="query.deptId"
           :data="deptTree"
-          check-strictly
-          clearable
-          node-key="id"
-          :props="{ label: 'deptName', children: 'children' }"
           placeholder="选择部门（含全部子部门）"
           class="f-dept"
           @change="search"
@@ -154,6 +150,7 @@ import { submitApproval } from '@/api/approval'
 import { useUserStore } from '@/store/user'
 import { pageSizes } from '@/utils/pagination'
 import { confirmAction } from '@/utils/confirm'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 // 【B7/C9 2026-10-08】公海状态映射收敛到 utils/status-maps.js 唯一来源，删除本地副本
 import { SEA_CLAIM_STATUS, statusOf } from '@/utils/status-maps'
 // 【C9 二轮 2026-10-08】深蓝指标条全局组件
