@@ -9,13 +9,9 @@
     <div class="toolbar">
       <div class="toolbar-left">
         <el-input v-model="query.keyword" placeholder="搜索客户名称..." clearable prefix-icon="Search" style="width: 200px" @change="search" />
-        <el-tree-select
+        <OrgTreeSelect
           v-model="query.deptId"
           :data="offices"
-          check-strictly
-          clearable
-          node-key="id"
-          :props="{ label: 'deptName', children: 'children' }"
           placeholder="选择部门（含全部子部门）"
           style="width: 190px"
           @change="search"
@@ -120,6 +116,7 @@ import { buildReminderDetailLocation, remainingDaysTagType, remainingDaysText } 
 import { confirmAction } from '@/utils/confirm'
 // 【C10 三轮 2026-10-09】表格空值占位唯一 formatter
 import { dashIfEmpty } from '@/utils/format'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const userStore = useUserStore()
 const router = useRouter()
