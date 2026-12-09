@@ -14,6 +14,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SysLogService {
 
+    // P0-5 batch A: duplicated string literals (Sonar java:S1192)
+    private static final String LIT_UNKNOWN = "Unknown";
+    private static final String LIT_CHROME = "Chrome";
+
     private final SysLogMapper logMapper;
     private final com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
 
@@ -80,6 +84,41 @@ public class SysLogService {
             log.setIp(getClientIp(request));
         }
         logMapper.insert(log);
+    }
+
+    /**
+     * 【2026-12-09 分层收口】登录日志。原先在 AuthController 里直接拼 SysLog 写库，原样搬到这儿：
+     * 记下登录名、浏览器与系统、可信 IP。尽力而为——写不进去不影响登录主流程，异常在这里吞掉。
+     * 登录时还没有登录态，所以不记操作人编号（与搬之前相同）。
+     */
+    public void recordLogin(String username, String clientIp, String userAgent) {
+        try {
+            SysLog log = new SysLog();
+            log.setUsername(username);
+            log.setModule("登录");
+            log.setAction("登录");
+            log.setDetail(parseUserAgent(userAgent));
+            log.setIp(clientIp);
+            logMapper.insert(log);
+        } catch (Exception ignored) {
+            // 尽力而为:登录审计日志落库失败不影响登录主流程
+        }
+    }
+
+    private String parseUserAgent(String ua) {
+        if (ua == null) return LIT_UNKNOWN;
+        String browser = LIT_UNKNOWN;
+        String os = LIT_UNKNOWN;
+        if (ua.contains(LIT_CHROME) && !ua.contains("Edg")) browser = LIT_CHROME;
+        else if (ua.contains("Edg")) browser = "Edge";
+        else if (ua.contains("Firefox")) browser = "Firefox";
+        else if (ua.contains("Safari") && !ua.contains(LIT_CHROME)) browser = "Safari";
+        if (ua.contains("Windows")) os = "Windows";
+        else if (ua.contains("Mac OS")) os = "macOS";
+        else if (ua.contains("Linux")) os = "Linux";
+        else if (ua.contains("Android")) os = "Android";
+        else if (ua.contains("iPhone") || ua.contains("iOS")) os = "iOS";
+        return browser + " / " + os;
     }
 
     private String getClientIp(HttpServletRequest request) {

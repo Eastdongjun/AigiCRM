@@ -28,7 +28,7 @@ public class ArchitectureTest {
 
     /** 仍直接查 Mapper、也直接用实体的控制器 */
     private static final List<String> STILL_SKIP_BOTH_LAYERS = List.of(
-            "AuthController", "ApprovalController", "ApprovalConfigController",
+            "ApprovalController", "ApprovalConfigController",
             "CustomerController", "FileController", "IncentiveController",
             "ReminderController", "ScoreController",
             "SysConfigController", "SysDeptController", "SysDictController",
@@ -38,7 +38,8 @@ public class ArchitectureTest {
 
     /**
      * 仍直接查 Mapper 的控制器。
-     * 2026-12-09 清掉一个，不再放行：SeaController（捞取记录搬进 SeaClaimRecordService）。
+     * 2026-12-09 清掉两个，不再放行：AuthController（登录日志写库搬进 SysLogService）、
+     * SeaController（捞取记录搬进 SeaClaimRecordService）。
      */
     static final Set<String> TECH_DEBT_MAPPER = Set.copyOf(STILL_SKIP_BOTH_LAYERS);
 

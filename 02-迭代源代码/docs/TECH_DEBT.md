@@ -6,6 +6,8 @@
 ## 标准答案（已重构）
 
 - **StatisticsController**（624 行 → 62 行薄壳 + StatisticsQueryService 602 行）✅ 已合规，作为后续重构模板
+- **AuthController**（2026-12-09）✅ 已合规：登录日志的拼行与写库原样搬进 `SysLogService.recordLogin`，
+  控制器不再查 Mapper、也不再直接用实体，两条分层规则都不再放行它
 
 ## 只清掉一半的
 
@@ -13,33 +15,32 @@
   （搬过去的 125 行与原来逐行相同，只有返回值由控制器包一层）；入参和出参仍是实体类（`BizSeaConfig` / `BizSeaPool`），
   所以「不得直用 Entity」那条规则还放行它
 
-## 待重构清单（19 个，2026-12-09 核对）
+## 待重构清单（18 个，2026-12-09 核对）
 
 > SysOrgController 已删除（2026-08-09 sys_dept/sys_org 双表收口）、
 > SysLegalEntityController 已删除（2026-08-13 孤儿端点清理），从清单移除。
-> SeaController 还在表里，它只剩实体那一半。
+> AuthController 已于 2026-12-09 重构完成，移到上面「标准答案」。SeaController 还在表里，它只剩实体那一半。
 
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
-| 1 | AuthController | auth | 高（登录/权限相关） |
-| 2 | ApprovalController | approval | 高（审批流） |
-| 3 | ApprovalConfigController | approval | 中 |
-| 4 | CustomerController | customer | 高（核心业务） |
-| 5 | FileController | file | 中（历史出过路径穿越漏洞 REV-01） |
-| 6 | IncentiveController | incentive | 高（积分规则） |
-| 7 | ReminderController | reminder | 中 |
-| 8 | ScoreController | score | 高（积分/权限 403 事故相关） |
-| 9 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
-| 10 | SysConfigController | system | 中 |
-| 11 | SysDeptController | system | 中 |
-| 12 | SysDictController | system | 中 |
-| 13 | SysGroupController | system | 中 |
-| 14 | SysLogController | system | 中 |
-| 15 | SysMenuController | system | 中 |
-| 16 | SysPermissionRuleController | system | 中 |
-| 17 | SysPositionController | system | 中 |
-| 18 | SysRoleController | system | 中 |
-| 19 | SysUserController | system | 高（用户管理） |
+| 1 | ApprovalController | approval | 高（审批流） |
+| 2 | ApprovalConfigController | approval | 中 |
+| 3 | CustomerController | customer | 高（核心业务） |
+| 4 | FileController | file | 中（历史出过路径穿越漏洞 REV-01） |
+| 5 | IncentiveController | incentive | 高（积分规则） |
+| 6 | ReminderController | reminder | 中 |
+| 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
+| 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
+| 9 | SysConfigController | system | 中 |
+| 10 | SysDeptController | system | 中 |
+| 11 | SysDictController | system | 中 |
+| 12 | SysGroupController | system | 中 |
+| 13 | SysLogController | system | 中 |
+| 14 | SysMenuController | system | 中 |
+| 15 | SysPermissionRuleController | system | 中 |
+| 16 | SysPositionController | system | 中 |
+| 17 | SysRoleController | system | 中 |
+| 18 | SysUserController | system | 高（用户管理） |
 
 ## 重构模板（照 StatisticsController 做）
 

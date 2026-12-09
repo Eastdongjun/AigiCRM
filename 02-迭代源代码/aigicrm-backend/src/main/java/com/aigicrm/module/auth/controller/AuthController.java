@@ -6,8 +6,7 @@ import com.aigicrm.common.util.AuthHeaders;
 import com.aigicrm.common.util.ClientIpUtils;
 import com.aigicrm.module.auth.dto.*;
 import com.aigicrm.module.auth.service.AuthService;
-import com.aigicrm.module.system.entity.SysLog;
-import com.aigicrm.module.system.mapper.SysLogMapper;
+import com.aigicrm.module.system.service.SysLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,13 +16,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
-    // P0-5 batch A: duplicated string literals (Sonar java:S1192)
-    private static final String LIT_UNKNOWN = "Unknown";
-    private static final String LIT_CHROME = "Chrome";
-
 
     private final AuthService authService;
-    private final SysLogMapper logMapper;
+    /** 【2026-12-09 分层收口】登录日志的拼行与写库原在控制器里直接查 Mapper，已原样搬进 SysLogService */
+    private final SysLogService logService;
     private final com.aigicrm.security.SecurityAuditService securityAudit;
 
     @PostMapping("/login")
@@ -31,36 +27,9 @@ public class AuthController {
         // 客户端 IP 只取可信源（防伪造头绕过限流），限流与审计日志同源
         String ip = ClientIpUtils.getClientIp(httpRequest);
         LoginResponse resp = authService.login(request, ip);
-        try {
-            SysLog log = new SysLog();
-            log.setUsername(request.getUsername());
-            log.setModule("登录");
-            log.setAction("登录");
-            String ua = httpRequest.getHeader("User-Agent");
-            log.setDetail(parseUserAgent(ua));
-            String ipLog = ClientIpUtils.getClientIp(httpRequest);
-            log.setIp(ipLog);
-            logMapper.insert(log);
-        } catch (Exception ignored) {
-            // 尽力而为:登录审计日志落库失败不影响登录主流程
-            }
+        // 登录日志尽力而为：写不进去不影响登录主流程（在 SysLogService.recordLogin 里兜住）
+        logService.recordLogin(request.getUsername(), ip, httpRequest.getHeader("User-Agent"));
         return Result.ok(resp);
-    }
-
-    private String parseUserAgent(String ua) {
-        if (ua == null) return LIT_UNKNOWN;
-        String browser = LIT_UNKNOWN;
-        String os = LIT_UNKNOWN;
-        if (ua.contains(LIT_CHROME) && !ua.contains("Edg")) browser = LIT_CHROME;
-        else if (ua.contains("Edg")) browser = "Edge";
-        else if (ua.contains("Firefox")) browser = "Firefox";
-        else if (ua.contains("Safari") && !ua.contains(LIT_CHROME)) browser = "Safari";
-        if (ua.contains("Windows")) os = "Windows";
-        else if (ua.contains("Mac OS")) os = "macOS";
-        else if (ua.contains("Linux")) os = "Linux";
-        else if (ua.contains("Android")) os = "Android";
-        else if (ua.contains("iPhone") || ua.contains("iOS")) os = "iOS";
-        return browser + " / " + os;
     }
 
     @GetMapping("/info")

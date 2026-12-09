@@ -105,8 +105,8 @@ public class PermissionMatrixTest {
      * 这样反向规则只提示真正的“字典有码但代码和设计均无归属”的漂移。
      */
     private static final Set<String> DOCUMENTED_NON_RUNTIME_PERMISSION_CODES = Set.of(
-            // 【N8 2026-11-11】用户裁决的纯前端导出门码(前端 CSV 导出, 无后端端点;
-            // 与 check-permission-code-consumption.sh 白名单同口径)
+            // 【N8 2026-11-11】用户裁决的纯前端导出门码（前端 CSV 导出，无后端端点），
+            // 与 check-permission-code-consumption.sh 白名单同口径
             "incentive:rank:export",
             "incentive:person-rank:export",
             "customer:share",
@@ -925,8 +925,15 @@ public class PermissionMatrixTest {
                         && controllerBody.contains("ClientIpUtils.getClientIp(httpRequest)")
                         && controllerBody.contains("authService.login(request, ip)"),
                 "AuthController.login 必须用可信客户端 IP 调 AuthService.login，防伪造头绕过限流");
-        assertTrue(controllerBody.contains("logMapper.insert(log)")
-                        && controllerBody.contains("catch (Exception ignored)"),
+        // 【2026-12-09 分层收口】写库这一步搬进了 SysLogService.recordLogin，控制器只把登录名、可信 IP、
+        // 浏览器标识交给它。尽力而为的约定跟着搬过去，钉在新位置上。
+        Path logServiceSrc = Paths.get("src/main/java/com/aigicrm/module/system/service/SysLogService.java")
+                .toAbsolutePath().normalize();
+        String logServiceBody = readSource(logServiceSrc, "SysLogService");
+        assertTrue(controllerBody.contains(
+                        "logService.recordLogin(request.getUsername(), ip, httpRequest.getHeader(\"User-Agent\"))")
+                        && logServiceBody.contains("logMapper.insert(log)")
+                        && logServiceBody.contains("catch (Exception ignored)"),
                 "登录审计日志应尽力而为，日志落库失败不能阻断登录主流程");
         assertTrue(controllerBody.contains("AuthHeaders.bearerTokenOf(httpRequest)")
                         && controllerBody.contains("authService.logout(token)"),
@@ -947,7 +954,7 @@ public class PermissionMatrixTest {
         assertTrue(serviceBody.contains("LOGIN_FAIL_PREFIX") && serviceBody.contains("LOGIN_FAIL_IP_PREFIX")
                         && serviceBody.contains("MAX_LOGIN_FAILS") && serviceBody.contains("MAX_IP_LOGIN_FAILS"),
                 "AuthService.login 必须保留账号+IP 与 IP 级失败限流");
-        // 【DeepSeek四审 P1 2026-09-22】新契约: 成功只清用户名维度 failKey(正常用户解锁);
+        // 【DeepSeek四审 P1 2026-09-22】新契约：成功只清用户名维度的失败计数（正常用户解锁），
         // IP 维度计数保留至 TTL 过期——穿插正确登录不再能清掉同 IP 对其他账号的爆破计数
         assertTrue(serviceBody.contains("redisTemplate.delete(failKey)")
                         && !serviceBody.contains("redisTemplate.delete(ipFailKey)"),
