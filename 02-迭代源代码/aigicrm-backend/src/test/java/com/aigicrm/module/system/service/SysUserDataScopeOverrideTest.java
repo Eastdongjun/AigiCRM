@@ -223,4 +223,24 @@ class SysUserDataScopeOverrideTest {
         verify(userMapper).updateById(any(SysUser.class));
         assertNull(existing.getDataScopeOverride(), "空白覆盖应归一为 null(跟随角色)");
     }
+
+    // ===== 【2026-12-10 补】没有「角色授予」权限的人，不能重置系统管理员角色账号的口令（服务层独立兜底） =====
+    // 角色码经绑定参数传进 SQL：这条同时钉住「查的是不是 admin」这个参数（删除那道守卫另有 SysUserDeleteOrderTest）
+
+    @Test
+    void resetPassword_rejectsAdminRoleTargetForCallerWithoutRoleGrant() {
+        SysUser adminTarget = new SysUser();
+        adminTarget.setId(99L);
+        adminTarget.setUsername("target99");
+        when(userMapper.selectById(99L)).thenReturn(adminTarget);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(99L), eq("admin"))).thenReturn(1);
+        SysUserService service = newService();
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(() -> SecurityUtils.hasAuthority("system:role:grant")).thenReturn(false);
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.resetPassword(99L),
+                    "没有角色授予权限的人不能重置 admin 角色账号的口令");
+            assertEquals("无权操作该用户", ex.getMessage());
+        }
+        verify(userMapper, never()).updateById(any(SysUser.class));
+    }
 }

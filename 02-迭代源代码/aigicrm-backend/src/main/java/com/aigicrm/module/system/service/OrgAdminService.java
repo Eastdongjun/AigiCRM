@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.aigicrm.common.enums.RoleCode;
 import com.aigicrm.module.system.entity.SysOrgAdmin;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysOrgAdminMapper;
@@ -112,12 +113,12 @@ public class OrgAdminService {
         return SecurityUtils.getCurrentManagedOrgIds().contains(target.getOrgId());
     }
 
-    /** 目标用户是否持有 admin 角色(角色码 sys_role.role_code='admin', 经 sys_user_role 关联查询) */
+    /** 目标用户是否持有系统管理员角色（角色码经绑定参数传入，走 sys_user_role 关联查询） */
     private boolean hasAdminRole(Long userId) {
         if (userId == null) return false;
         Integer cnt = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM sys_role r JOIN sys_user_role ur ON ur.role_id = r.id " +
-                        "WHERE ur.user_id = ? AND r.role_code = 'admin'", Integer.class, userId);
+                        "WHERE ur.user_id = ? AND r.role_code = ?", Integer.class, userId, RoleCode.ADMIN.getCode());
         return cnt != null && cnt > 0;
     }
 

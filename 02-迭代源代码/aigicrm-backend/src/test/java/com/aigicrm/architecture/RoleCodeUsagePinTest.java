@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 【优化执行计划 S4-2，2026-12-10】角色码判定的单源钉（INV-ROLE-001）：代码拿角色码做判定，必须读 RoleCode 枚举，不散写字面量。
  * 批次 2b 把七处散写的管理员判定换成了枚举，值不变。这一颗钉让以后再散写时在构建期变红，分两层：
  * 一、按判定的写法查，凡是「按角色判断」或「拿角色编码去比」的调用里直接放了字符串字面量的，都算违规；
+ *    SQL 语句里按角色码比较也一样（写在 Java 字符串里、用单引号），角色码要用绑定参数传进去；
  * 二、管理员这个角色码的字面量，在主代码里只允许出现在枚举的定义里，另有两处登记过的非判定用途除外。
  * 扫的是去掉注释和文本块之后的代码，说明注释里举例不算。
  */
@@ -37,13 +38,15 @@ class RoleCodeUsagePinTest {
             "PermCenterService.java", "userInfo.put(\"admin\", target.hasRole(RoleCode.ADMIN.getCode()))",
             "FabushiBookService.java", "\"管理员删除书目\", \"admin\")");
 
-    /** 按角色判定的写法：调用括号里直接放了字符串字面量 */
+    /** 按角色判定的写法：调用括号里直接放了字符串字面量；SQL 语句里用单引号写了角色码 */
     private static final Pattern BARE_ROLE_CHECK = Pattern.compile(
             "hasRole\\(\\s*\""
                     + "|getRoleCode\\(\\)\\s*\\.\\s*equals\\(\\s*\""
                     + "|\"[^\"]*\"\\s*\\.\\s*equals\\(\\s*[\\w.]*getRoleCode\\("
                     + "|Objects\\.equals\\(\\s*[\\w.]*getRoleCode\\(\\)\\s*,\\s*\""
-                    + "|Objects\\.equals\\(\\s*\"[^\"]*\"\\s*,\\s*[\\w.]*getRoleCode\\(");
+                    + "|Objects\\.equals\\(\\s*\"[^\"]*\"\\s*,\\s*[\\w.]*getRoleCode\\("
+                    + "|role_code\\s*=\\s*'"
+                    + "|role_code\\s+[iI][nN]\\s*\\(\\s*'");
 
     /**
      * 一次匹配一个记号：文本块、字符串、字符、行注释、块注释。字符串排在注释前面，字符串里的两个斜杠不会被当成注释。
@@ -64,7 +67,7 @@ class RoleCodeUsagePinTest {
         List<String> violations = linesWhere((name, line) -> BARE_ROLE_CHECK.matcher(line).find());
         assertTrue(violations.isEmpty(),
                 "INV-ROLE-001 违规，按角色判定时散写了角色码字面量: " + violations
-                        + " —— 改读 RoleCode 枚举的 getCode，新的角色码先在枚举里登记");
+                        + " —— 改读 RoleCode 枚举的 getCode（SQL 里改成绑定参数），新的角色码先在枚举里登记");
     }
 
     @Test

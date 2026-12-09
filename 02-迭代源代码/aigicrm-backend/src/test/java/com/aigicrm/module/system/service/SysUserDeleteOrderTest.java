@@ -80,7 +80,7 @@ class SysUserDeleteOrderTest {
         target.setId(1L);
         when(userMapper.selectById(1L)).thenReturn(target);
         // 非-admin 操作者 + 目标持 admin 角色 → hasAdminRole 经 jdbc 计数为 1
-        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(1L))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("admin"))).thenReturn(1);
         SysUserService service = newService();
 
         try (MockedStatic<com.aigicrm.security.SecurityUtils> m = mockStatic(com.aigicrm.security.SecurityUtils.class)) {

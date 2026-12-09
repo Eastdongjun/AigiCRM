@@ -108,7 +108,8 @@ class OrgAdminServiceSecurityTest {
             when(userMapper.selectById(9L)).thenReturn(user(9L, 3L)); // 目标在本组织
             when(jdbc.queryForObject(org.mockito.ArgumentMatchers.anyString(),
                     org.mockito.ArgumentMatchers.eq(Integer.class),
-                    org.mockito.ArgumentMatchers.any())).thenReturn(1); // 但持 admin 角色
+                    org.mockito.ArgumentMatchers.eq(9L),
+                    org.mockito.ArgumentMatchers.eq("admin"))).thenReturn(1); // 但持 admin 角色(角色码是绑定参数)
             assertFalse(svc.canManageUser(9L));
         }
     }
