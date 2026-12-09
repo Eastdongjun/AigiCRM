@@ -12,7 +12,7 @@
     </div>
     <div class="filter-row">
       <el-input v-model="query.keyword" placeholder="搜索姓名 / 账号 / 手机号..." clearable prefix-icon="Search" class="filter-search" @keyup.enter="search" />
-      <el-tree-select v-model="query.deptId" :data="deptTree" :props="{ label: 'deptName', value: 'id', children: 'children' }" check-strictly :render-after-expand="false" default-expand-all clearable filterable placeholder="全部部门" class="filter-select" @change="onDeptFilterChange" />
+      <OrgTreeSelect v-model="query.deptId" :data="deptTree" :render-after-expand="false" default-expand-all filterable placeholder="全部部门" class="filter-select" @change="onDeptFilterChange" />
       <el-select v-model="query.status" placeholder="全部状态" clearable class="filter-select filter-status" @change="search">
         <el-option label="正常" :value="1" /><el-option label="禁用" :value="0" />
       </el-select>
@@ -26,6 +26,7 @@ import { ref } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { injectUserList } from '@/composables/useUserList'
 import LifecycleDialog from './LifecycleDialog.vue'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 
 const { userStore, query, total, deptTree, search, onDeptFilterChange, openDialog } = injectUserList()
 const lifecycleRef = ref(null)
