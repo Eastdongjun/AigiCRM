@@ -1,5 +1,5 @@
-// 给「扫源码找某种写法」的防复发钉用的小工具（比如 utils/role-codes.spec.js 里那一颗）。只做三件事：
-// 列出要扫的文件、在一段源码里按行跑规则、把一组文件的命中汇总起来。
+// 给「扫源码找某种写法」的防复发钉用的小工具（utils/role-codes.spec.js、components/OrgTreeSelectSourcePin.spec.js 里各有一颗）。
+// 做四件事：列出要扫的文件、在一段源码里按行跑规则、把一组文件的命中汇总起来、数某个写法出现了几处。
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -45,4 +45,32 @@ export function findInFiles(root, files, rules) {
     if (hits.length > 0) found[file] = hits
   }
   return found
+}
+
+/**
+ * 一段源码里某个写法出现了几次（整段里数，一行里出现两次也算两次）
+ * @param {string} source 一段源码
+ * @param {{ re: RegExp }} rule 只用它的写法
+ * @returns {number}
+ */
+export function countInSource(source, rule) {
+  return (source.match(new RegExp(rule.re.source, 'g')) || []).length
+}
+
+/**
+ * 一组文件里某个写法一共几处、出现在几个文件里
+ * @param {string} root 目录的绝对路径
+ * @param {string[]} files 相对 root 的路径
+ * @param {{ re: RegExp }} rule
+ * @returns {{ tags: number, files: number }}
+ */
+export function countInFiles(root, files, rule) {
+  let tags = 0
+  let withTag = 0
+  for (const file of files) {
+    const found = countInSource(readFileSync(join(root, file), 'utf8'), rule)
+    tags += found
+    if (found > 0) withTag += 1
+  }
+  return { tags, files: withTag }
 }
