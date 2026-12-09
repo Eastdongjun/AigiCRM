@@ -142,8 +142,12 @@ class SysUserDataScopeOverrideTest {
         user.setRoleId(99L);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
-            assertThrows(BusinessException.class, () -> service.create(user),
+            // 【2026-12-10 收紧】只断言「抛了 BusinessException」不够：把「不许动系统管理员角色」这道拦拆掉，
+            // 下一条「数据范围不得宽于自身」照样抛同类异常，用例还是绿的（批次 2b 变异自证带出来的）。
+            // 改成连拒绝的理由一起断言。
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.create(user),
                     "非超管不可授予系统管理员角色");
+            assertEquals("无权授予系统管理员角色", ex.getMessage());
         }
         verify(userMapper, never()).insert(any(SysUser.class));
     }

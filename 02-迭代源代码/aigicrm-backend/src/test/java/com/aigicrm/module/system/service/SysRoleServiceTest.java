@@ -873,8 +873,12 @@ class SysRoleServiceTest {
         SysRoleService service = newServiceWith(mock(SysRoleMapper.class));
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
-            assertThrows(BusinessException.class, () -> service.create(role),
+            // 【2026-12-10 收紧】只断言「抛了 BusinessException」不够：把「不许动系统管理员角色」这道拦拆掉，
+            // 下一条「数据范围不得宽于自身」照样抛同类异常，用例还是绿的（批次 2b 变异自证带出来的）。
+            // 改成连拒绝的理由一起断言。
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.create(role),
                     "非超管不可创建系统管理员角色");
+            assertEquals("无权操作系统管理员角色", ex.getMessage());
         }
     }
 
@@ -908,6 +912,46 @@ class SysRoleServiceTest {
             // 改成 assertDoesNotThrow，让它真的能红。
             assertDoesNotThrow(() -> service.create(role), "超管创建 admin 角色不应抛异常");
         }
+    }
+
+    /** 【2026-12-10 补】非超管修改已有的系统管理员角色（哪怕只是改个名字）→ 拒绝，且不写库 */
+    @Test
+    void update_rejectsModifyingAdminRoleForNonAdmin() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRole adminRole = roleOf(5L, 1L);
+        adminRole.setRoleCode("admin");
+        when(roleMapper.selectById(5L)).thenReturn(adminRole);
+        SysRoleService service = newServiceWith(roleMapper);
+        SysRole payload = roleOf(5L, null);
+        payload.setRoleName("换个名字");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L)); // 目标角色的集团在调用者可访问范围内
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.update(payload),
+                    "非超管不可修改系统管理员角色");
+            assertEquals("无权操作系统管理员角色", ex.getMessage());
+        }
+        verify(roleMapper, never()).updateById(any(SysRole.class));
+    }
+
+    /** 【2026-12-10 补】仅管理员可用的码：可以授给系统管理员角色，不能授给别的角色（直接调那个判定，钉的是判定本身） */
+    @Test
+    void adminOnlyCodes_allowedForAdminRole_rejectedForOtherRoles() {
+        SysRoleMapper roleMapper = mock(SysRoleMapper.class);
+        SysRole adminRole = roleOf(5L, 1L);
+        adminRole.setRoleCode("admin");
+        SysRole salesRole = roleOf(6L, 1L);
+        salesRole.setRoleCode("06");
+        when(roleMapper.selectById(5L)).thenReturn(adminRole);
+        when(roleMapper.selectById(6L)).thenReturn(salesRole);
+        SysRoleService service = newServiceWith(roleMapper);
+        java.util.Set<String> codes = java.util.Set.of("system:group:add");
+
+        assertDoesNotThrow(() -> org.springframework.test.util.ReflectionTestUtils
+                .invokeMethod(service, "assertNoAdminOnlyCodes", 5L, codes), "系统管理员角色可以被授予仅管理员可用的码");
+        BusinessException ex = assertThrows(BusinessException.class, () -> org.springframework.test.util.ReflectionTestUtils
+                .invokeMethod(service, "assertNoAdminOnlyCodes", 6L, codes), "别的角色不可以");
+        assertTrue(ex.getMessage().contains("仅系统管理员角色可授予"), "实际: " + ex.getMessage());
     }
 
     // ===== 安全 2026-08-12：祖先闭包只补 menu_type=1 目录行，不注入带权限码的 type=2 父菜单（P0 提权旁路） =====
