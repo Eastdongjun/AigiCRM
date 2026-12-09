@@ -302,7 +302,7 @@ export function useCustomerDetail() {
   const selectRelationship = async (score) => { try { await saveRelationship(customerId.value,score); indicator.value = (await getIndicator(customerId.value)).data } catch(e) { notifyActionFailure(e, '客情关系保存失败') } }
   const handleAddShare = async () => { if(!shareUserIds.value.length) return; try { await addShares(customerId.value,shareUserIds.value); ElMessage.success('已分享'); shareUserIds.value=[]; showShareDialog.value=false; shares.value = (await getShares(customerId.value)).data||[] } catch(e) { notifyActionFailure(e, '客户分享失败') } }
   // 【PR-09 残余】客户转移入口: 选接收人→提交 transfer 审批(审批通过后负责人/部门/转移日由后端落库)
-  const openTransfer = () => { if (!allUsers.value.length) loadUsers(); showTransferDialog.value = true }
+  const openTransfer = () => { showTransferDialog.value = true }
   const confirmTransfer = async () => {
     if (!transferUserId.value) return ElMessage.warning('请选择接收人')
     if (customer.value && String(transferUserId.value) === String(customer.value.ownerId)) return ElMessage.warning('接收人不能是当前负责人')

@@ -84,14 +84,12 @@
       <div class="remark-body">{{ customer.remark || '—' }}</div>
     </div>
 
-    <!-- 【PR-09】客户转移弹窗: 接收人候选=可分享用户列表, 排除当前负责人 -->
+    <!-- 【PR-09】客户转移弹窗: 接收人用统一选人组件(P4), 排除当前负责人 -->
     <el-dialog v-model="showTransferDialog" title="转移客户" width="420px" :close-on-click-modal="false">
       <el-form label-width="80px">
         <el-form-item label="客户">{{ customer.customerName }}</el-form-item>
         <el-form-item label="接收人">
-          <el-select v-model="transferUserId" filterable placeholder="选择新负责人" style="width:100%">
-            <el-option v-for="u in transferCandidates" :key="u.id" :label="u.realName || u.username" :value="u.id" />
-          </el-select>
+          <PersonPicker v-model="transferUserId" include-self :exclude-ids="transferExcluded" placeholder="选择新负责人" />
         </el-form-item>
         <div class="transfer-hint">提交后进入审批;审批通过后客户负责人与归属部门同步变更(保护期规则不变)。</div>
       </el-form>
@@ -167,12 +165,13 @@ import { ElMessage } from 'element-plus'
 import { injectCustomerDetail } from '@/composables/useCustomerDetail'
 import { updateCustomer } from '@/api/customer'
 import { terminalLabel } from '@/utils/customer-fields'
+import PersonPicker from '@/components/PersonPicker.vue'
 
 const {
   customer, readonly, contacts, editingContact, contactForm, showContactDialog, canViewContacts,
   openEditContact, handleSaveContact, handleDeleteContact, relationshipOptions,
   indicator, selectRelationship, expireLevel, statusLabel, handleExtend,
-  openTransfer, confirmTransfer, showTransferDialog, transferUserId, allUsers,
+  openTransfer, confirmTransfer, showTransferDialog, transferUserId,
   indicatorDefs, indicatorForm, indicatorTotal, coreType, coreMajorWan, userStore, isAdmin, loadAll,
 } = injectCustomerDetail()
 
@@ -206,9 +205,11 @@ const indicatorOptionLabel = (ind) => {
   return opt ? `${opt.dictLabel} · ${v}分` : v ? `${v}分` : '未评'
 }
 
-// 转移候选 = 可选用户列表排除当前负责人
-const transferCandidates = computed(() =>
-  (allUsers.value || []).filter((u) => !customer.value || String(u.id) !== String(customer.value.ownerId)))
+// 转移接收人排除现任负责人（【P4】候选不再由页面取，只把要排除的人告诉组件）
+const transferExcluded = computed(() => {
+  const ownerId = customer.value?.ownerId
+  return ownerId == null ? [] : [ownerId]
+})
 </script>
 
 <style scoped>
