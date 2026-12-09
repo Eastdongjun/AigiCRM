@@ -26,7 +26,6 @@ const OLD_SOURCES = [
 /** 还留着旧数据源的文件 → 原因 */
 const ALLOWED = {
   // —— 还没换成 PersonPicker(P4): 换一处删一条 ——
-  'src/views/file/ShareDialog.vue': '分享接收人, P4 业务选人',
   'src/views/system/LifecycleDialog.vue': '离职交接的目标审批人, P4 业务选人',
   'src/views/approval/index.vue': '审批转交, P4 业务选人',
   'src/views/system/approvalConfig.vue': '审批流程配置的审批人, P4 管理页选人',

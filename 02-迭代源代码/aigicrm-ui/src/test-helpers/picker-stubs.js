@@ -18,6 +18,12 @@ export const PickerStub = {
     multiple: { type: Boolean, default: false },
     disabled: { type: Boolean, default: false },
     filterable: { type: Boolean, default: false },
+    // 【P4】组件的参数在这里也声明了, 页面测试可以断言页面传了什么(含不含本人、排除谁、最多几个)
+    includeSelf: { type: Boolean, default: false },
+    excludeIds: { type: Array, default: () => [] },
+    max: { type: Number, default: 0 },
+    clearable: { type: Boolean, default: false },
+    size: { type: String, default: 'default' },
   },
   emits: ['update:modelValue', 'change'],
   template: '<div class="el-stub el-picker" :data-placeholder="placeholder" :data-multiple="multiple ? \'\' : null" :data-value="JSON.stringify(modelValue ?? null)"><slot /></div>',
