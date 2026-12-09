@@ -117,6 +117,16 @@ const triggerTagTexts = () => wrapper.findAll('.pp-trigger .pp-tag').map((t) => 
 /** 触发框是普通元素（带 tabindex），聚焦要用 DOM 的方法 */
 const triggerElement = () => /** @type {HTMLElement} */ (wrapper.find('.pp-trigger').element)
 
+/** 一个先欠着、以后再兑现的结果(给要等一等的接口应答用) */
+const deferred = () => {
+  const box = {
+    resolve: /** @type {(value: any) => void} */ (() => {}),
+    promise: /** @type {Promise<any>} */ (Promise.resolve(/** @type {any} */ (null))),
+  }
+  box.promise = new Promise((resolve) => { box.resolve = resolve })
+  return box
+}
+
 describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）', () => {
   describe('单选', () => {
     it('点一下即选定并关闭: 发 update:modelValue 和 change, 记一次「最近」; 点开浮层本身不记', async () => {
@@ -666,7 +676,7 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
         }),
       ]
       restore = () => {
-        spies.forEach((s) => s.mockRestore())
+        for (const s of spies) s.mockRestore()
         vi.unstubAllGlobals()
       }
     })
@@ -741,13 +751,11 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
       await settleFrames()
       expect(raf.mock.calls.length).toBe(frames)
     })
+    /** 一个能把它撤掉的壳: shown 为假时壳不渲染它, 组件就卸载。渲染函数单独定义, 不和 setup 的箭头函数套在一起 */
+    const shellRender = (/** @type {import('vue').Ref<boolean>} */ shown) => () => (shown.value ? h(PersonPicker, { multiple: true }) : null)
     it('组件卸载以后不再一帧一帧地量', async () => {
-      // 装在一个能把它撤掉的壳里: 壳不渲染它了, 组件就卸载
       const shown = ref(true)
-      wrapper = mount(
-        { setup: () => () => (shown.value ? h(PersonPicker, { multiple: true }) : null) },
-        { attachTo: document.body, global: { stubs } },
-      )
+      wrapper = mount({ setup: () => shellRender(shown) }, { attachTo: document.body, global: { stubs } })
       await flushPromises()
       await openPicker()
       await settleFrames()
@@ -861,6 +869,12 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
     const footerTagTexts = () => wrapper.findAll('.pp-footer-tags .pp-tag-text').map((t) => t.text())
     /** 成批取人的那几次请求(一次要一页 200) */
     const bulkCalls = () => usersMock.mock.calls.map((c) => c[0]).filter((/** @type {any} */ p) => p.size === 200)
+    /** 让「成批取人」的请求(一次要一页 200 的那种)悬着, 等到返回的函数被调用才把 page 交出去; 其余请求照常给一页候选 */
+    const holdBulk = (/** @type {any[]} */ page) => {
+      const held = deferred()
+      usersMock.mockImplementation((/** @type {any} */ params) => (params.size === 200 ? held.promise : Promise.resolve(pageOf(listRows))))
+      return () => held.resolve(pageOf(page))
+    }
 
     it('多选的「组织」页签里有「选中本部门全部」「取消本部门全部」; 别的页签、正在搜索时不显示; 没开 selectAll 就没有底部的「全选」', async () => {
       await mountPicker({ multiple: true })
@@ -985,11 +999,7 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
     })
 
     it('取齐之前浮层关掉了: 不动草稿、不发值', async () => {
-      let release = () => {}
-      usersMock.mockImplementation((/** @type {any} */ params) => {
-        if (params.size !== 200) return Promise.resolve(pageOf(listRows))
-        return new Promise((resolve) => { release = () => resolve(pageOf([PEOPLE[1], PEOPLE[2]])) })
-      })
+      const release = holdBulk([PEOPLE[1], PEOPLE[2]])
       await openOrgTab()
       await toolButton('选中本部门全部').trigger('click')
       // 取人还没回来就关掉浮层(等于放弃草稿), 再打开时草稿从已选的值重新开始
@@ -1005,11 +1015,7 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
     })
 
     it('连点不重复发请求: 取人没回来之前这几个操作都是灰的', async () => {
-      let release = () => {}
-      usersMock.mockImplementation((/** @type {any} */ params) => {
-        if (params.size !== 200) return Promise.resolve(pageOf(listRows))
-        return new Promise((resolve) => { release = () => resolve(pageOf([PEOPLE[0]])) })
-      })
+      const release = holdBulk([PEOPLE[0]])
       await openOrgTab({ selectAll: true })
       await toolButton('选中本部门全部').trigger('click')
       await flushPromises()
@@ -1070,9 +1076,15 @@ describe('PersonPicker 统一选人组件（PERSON-PICKER-DELTA-20261208 P3）',
         if (start < 0) throw new Error(`样式里找不到 ${selector}`)
         // 声明可能跟选择器写在同一行, 从大括号后面开始取
         const open = source.indexOf('{', start)
-        const rule = source.slice(open + 1, source.indexOf('}', open)).split(';').map((d) => d.trim()).find((d) => d.startsWith(name + ':'))
+        let rule = ''
+        for (const d of source.slice(open + 1, source.indexOf('}', open)).split(';')) {
+          if (d.trim().startsWith(name + ':')) rule = d.trim()
+        }
         if (!rule) throw new Error(`${selector} 里找不到 ${name}`)
-        return rule.slice(name.length + 1).trim().split(/\s+/).map((v) => parseFloat(v))
+        const values = rule.slice(name.length + 1).trim().split(/\s+/)
+        const out = /** @type {number[]} */ ([])
+        for (const v of values) out.push(parseFloat(v))
+        return out
       }
       /** 这一号触发框的内容要占多高 */
       const contentHeight = (/** @type {string} */ selector) => {
