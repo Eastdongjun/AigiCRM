@@ -246,4 +246,29 @@ describe('user store 数据范围元数据（后端单一源）', () => {
     expect(store.dataScope).toBe('')
     expect(store.moduleScope('customer')).toBe('')
   })
+
+  // 【优化执行计划 S4-2，2026-12-10 先测后换】isAdmin 的口径此前没有用例钉。把散写的角色码换成常量之前先钉住：
+  // 有 admin 角色、或登录名是 admin，都算管理员（登录名那一条是账号名的兜底，不是角色码）。
+  describe('isAdmin', () => {
+    it('角色里有 admin：是管理员', () => {
+      const store = useUserStore()
+      store.username = 'u'
+      store.roles = ['admin']
+      expect(store.isAdmin()).toBe(true)
+    })
+
+    it('没有 admin 角色、登录名是 admin：也是管理员（既有的账号名兜底）', () => {
+      const store = useUserStore()
+      store.username = 'admin'
+      store.roles = ['06']
+      expect(store.isAdmin()).toBe(true)
+    })
+
+    it('既没有 admin 角色、登录名也不是 admin：不是管理员', () => {
+      const store = useUserStore()
+      store.username = 'u'
+      store.roles = ['06']
+      expect(store.isAdmin()).toBe(false)
+    })
+  })
 })

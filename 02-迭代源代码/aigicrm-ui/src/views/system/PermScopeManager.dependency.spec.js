@@ -11,7 +11,9 @@ import { createPinia, setActivePinia } from 'pinia'
  *   file:* → goto-panel='file'(C2b); 走范围控件的码(task:view)不得渲染直达按钮(C2c)
  * - C3 保存反馈: 勾选行 → togglePerm 成功 → ElMessage.success 含『已保存并生效』(C3a);
  *   togglePerm 返回 false → 不得出现 success(C3b, 失败提示由 composable 内部负责)
- * 双向覆盖: C1a/C1b、C3a/C3b 互为正负例——实现若移除提示/反馈, 对应用例必红。
+ * - C4 仅管理员可用的码: adminOnly 行对非管理员角色 checkbox 禁用并带『仅管理员』标记(C4a);
+ *   当前角色是管理员时可勾(C4b)。【2026-12-10 先测后换补】
+ * 双向覆盖: C1a/C1b、C3a/C3b、C4a/C4b 互为正负例——实现若移除提示/反馈/拦截, 对应用例必红。
  */
 
 // vi.mock 工厂无法引用外部变量(提升)——常量内联于工厂, 断言经 __test 句柄取值
@@ -32,6 +34,7 @@ vi.mock('@/composables/usePermissionData', async () => {
         { id: 200, label: '激励查询', permission: 'incentive:view' },
         { id: 201, label: '文件分享', permission: 'file:share' },
         { id: 202, label: '任务查看', permission: 'task:view' },
+        { id: 203, label: '运行任务', permission: 'system:task:run', adminOnly: true },
       ],
     },
   ])
@@ -43,6 +46,7 @@ vi.mock('@/composables/usePermissionData', async () => {
     'incentive:view': { name: '激励查询' },
     'file:share': { name: '文件分享' },
     'task:view': { name: '任务查看' },
+    'system:task:run': { name: '运行任务' },
   })
   const permLoadError = ref(false)
   return {
@@ -58,7 +62,7 @@ vi.mock('@/composables/usePermissionData', async () => {
       hasPerm: (role, item) => (rolePermMap.value[role.id] || new Set()).has(item.id),
     }),
     // __test 句柄经 hoisted 传递(替代模块导出), 供断言读取工厂内部状态
-    __test: Object.assign(handle, { state, togglePermMock, rolePermSet, metaByCode, ROLE_ID, PARENT_ID: 174 }),
+    __test: Object.assign(handle, { state, togglePermMock, rolePermSet, metaByCode, ROLE_ID, PARENT_ID: 174, allRoles }),
   }
 })
 
@@ -230,6 +234,32 @@ describe('PermScopeManager 保存反馈契约(一期 C3)', () => {
     await row.find('.psm-row-check').trigger('click')
     await flushPromises()
     expect(ElMessage.success).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('PermScopeManager 仅管理员可用的码(一期 C4 · 2026-12-10 先测后换补)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    handle.allRoles.value[0].roleCode = '06'
+  })
+
+  it('C4a 当前角色不是管理员: 仅管理员可用的码 checkbox 禁用, 并带「仅管理员」标记', async () => {
+    const wrapper = await mountMgr()
+    const row = rowOf(wrapper, 'system:task:run')
+    expect(row).toBeTruthy()
+    expect(row.find('.el-tag--danger').text()).toBe('仅管理员')
+    expect(row.find('.checkbox').attributes('data-disabled')).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('C4b 当前角色是管理员: 同一个码可以勾', async () => {
+    handle.allRoles.value[0].roleCode = 'admin'
+    const wrapper = await mountMgr()
+    const row = rowOf(wrapper, 'system:task:run')
+    expect(row).toBeTruthy()
+    expect(row.find('.el-tag--danger').text()).toBe('仅管理员')
+    expect(row.find('.checkbox').attributes('data-disabled')).toBe('0')
     wrapper.unmount()
   })
 })
