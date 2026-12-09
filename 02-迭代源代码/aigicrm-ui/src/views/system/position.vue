@@ -55,12 +55,10 @@
           <el-input v-model="editForm.description" type="textarea" :rows="2" placeholder="岗位职责说明" />
         </el-form-item>
         <el-form-item label="所属组织">
-          <el-tree-select
+          <!-- 【2026-12-10】组织树下拉改用 OrgTreeSelect: 节点键在组件里定了, 编辑时下拉会展开并高亮已选组织 -->
+          <OrgTreeSelect
             v-model="editForm.orgId"
             :data="orgOptions"
-            :props="{ label: 'deptName', value: 'id', children: 'children' }"
-            check-strictly
-            clearable
             placeholder="选择组织（可选）"
             style="width:100%"
           />
@@ -86,6 +84,7 @@ import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { confirmAction } from '@/utils/confirm'
+import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 import { getPositionList, createPosition, updatePosition, deletePosition, getRuleList, getPositionRules, updatePositionRules, getDeptTree } from '@/api/system'
 import { useUserStore } from '@/store/user'
 

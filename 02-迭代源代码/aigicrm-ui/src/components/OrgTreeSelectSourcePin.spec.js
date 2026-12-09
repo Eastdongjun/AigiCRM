@@ -23,8 +23,7 @@ const ALLOWED = {
   'components/OrgTreeSelect.vue': '组件本体，里面就是 el-tree-select',
   'views/system/CategoryManager.vue': '类目树里选上级类目，字段是 categoryName，不是组织树',
   // —— 等用户定 ——
-  'views/system/position.vue': '等用户定：换成组件后，编辑时下拉会自动展开并高亮已选组织的上级（现在是收着的）',
-  'views/system/dept.vue': '等用户定：同岗位表单',
+  'views/system/dept.vue': '等用户定：换成组件后，编辑时下拉会自动展开并高亮已选组织（现在是收着的）',
 }
 
 const scanned = listSourceFiles(SRC)
