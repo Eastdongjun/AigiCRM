@@ -323,29 +323,31 @@ public class PermissionMatrixTest {
         assertPreAuthorize(controller.getDeclaredMethod("statistics"),
                 "hasAuthority('approval:view')");
 
-        Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalService.java")
+        // 【2026-12-09 钉随代码】列表、详情、可见性的实现从 ApprovalService 原样搬进 ApprovalQuery(门面只做委托);
+        // 「读取链路必须保留数据范围和详情可见性守卫」这条约束跟着代码走, 钉随代码改指新位置, 断言语义不降
+        Path serviceSrc = Paths.get("src/main/java/com/aigicrm/module/approval/service/ApprovalQuery.java")
                 .toAbsolutePath().normalize();
-        assertTrue(Files.exists(serviceSrc), "ApprovalService 源文件不存在: " + serviceSrc);
+        assertTrue(Files.exists(serviceSrc), "ApprovalQuery 源文件不存在: " + serviceSrc);
         String serviceBody;
         try {
             serviceBody = SourceNormalizer.read(serviceSrc);
         } catch (IOException e) {
-            throw new IllegalStateException("读取 ApprovalService 源码失败", e);
+            throw new IllegalStateException("读取 ApprovalQuery 源码失败", e);
         }
         assertTrue(serviceBody.contains("\"pending\".equals(tab)") && serviceBody.contains("BizApprovalNode::getApproverId"),
-                "ApprovalService.page 的 pending 标签必须只返回当前审批人的待审批节点");
+                "ApprovalQuery.page 的 pending 标签必须只返回当前审批人的待审批节点");
         assertTrue(serviceBody.contains("\"mine\".equals(tab)") && serviceBody.contains("BizApproval::getApplicantId"),
-                "ApprovalService.page 的 mine 标签必须按当前申请人过滤");
+                "ApprovalQuery.page 的 mine 标签必须按当前申请人过滤");
         assertTrue(serviceBody.contains("applyDataScope(wrapper, userId)"),
-                "ApprovalService.page 必须对非 admin 历史/全量列表应用数据范围");
+                "ApprovalQuery.page 必须对非 admin 历史/全量列表应用数据范围");
         assertTrue(serviceBody.contains("applyKeywordFilter(wrapper, keyword)"),
-                "ApprovalService.page 必须保留审批号/客户/申请人关键字过滤");
+                "ApprovalQuery.page 必须保留审批号/客户/申请人关键字过滤");
         assertTrue(serviceBody.contains("canViewApproval(approval, userId)"),
-                "ApprovalService.detail 必须保留详情可见性校验");
+                "ApprovalQuery.detail 必须保留详情可见性校验");
         assertTrue(serviceBody.contains("approvalNodeMapper.selectCount") && serviceBody.contains("scopeResolver.resolve"),
-                "ApprovalService.canViewApproval 必须允许申请人/审批人查看，并回退到组织数据范围");
+                "ApprovalQuery.canViewApproval 必须允许申请人/审批人查看，并回退到组织数据范围");
         assertTrue(serviceBody.contains("result.put(\"approval\", approval)") && serviceBody.contains("result.put(\"nodes\", nodes)"),
-                "ApprovalService.detail 必须返回审批主记录和节点时间线");
+                "ApprovalQuery.detail 必须返回审批主记录和节点时间线");
     }
 
     /** 组织架构入口必须区分基础参考数据读取、组织管理员读取和部门管理写操作。 */
