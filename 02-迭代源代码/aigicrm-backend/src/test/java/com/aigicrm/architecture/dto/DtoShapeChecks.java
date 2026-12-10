@@ -24,8 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 三枚钉的判定（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）。
  * 测试类 {@link DtoShapePinTest} 对登记簿里每一对调用它们；同一组判定也拿 {@link ShapeSamples} 里
  * 那些「错的」试，证明钉改坏了会红。判定只写在这里一处，测试类里不重复。
+ * 类公开只为了 {@link #assertNoEntityInside(Object, Class)}（各模块的门面用例要用）；三枚钉的判定是包内可见。
  */
-final class DtoShapeChecks {
+public final class DtoShapeChecks {
 
     private static final int WALK_LIMIT = 6;
     private static final String JACKSON_ANNOTATIONS = "com.fasterxml.jackson.annotation.";
@@ -107,6 +108,11 @@ final class DtoShapeChecks {
                 .filter(name -> name.startsWith(JACKSON_ANNOTATIONS))
                 .sorted()
                 .toList();
+    }
+
+    /** 给门面用例用：转换出来的整棵对象（列表、分页对象、树都行）里不能再有实体实例 */
+    public static void assertNoEntityInside(Object converted, Class<?> entity) {
+        assertNoEntityInside(converted, entity, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
     /** 转换出来的对象里不能再藏着实体实例（比如 children 只换了类型名、里面放的还是实体） */

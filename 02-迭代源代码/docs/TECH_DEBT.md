@@ -8,6 +8,9 @@
 - **StatisticsController**（624 行 → 62 行薄壳 + StatisticsQueryService 602 行）✅ 已合规，作为后续重构模板
 - **AuthController**（2026-12-09）✅ 已合规：登录日志的拼行与写库原样搬进 `SysLogService.recordLogin`，
   控制器不再查 Mapper、也不再直接用实体，两条分层规则都不再放行它
+- **SysMenuController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  出参由实体换成同字段的 `SysMenuResponse`，转换放在 `SysMenuFacade`（原 `SysMenuService` 不动）；
+  URL、权限码、方法名、发出去的 JSON 都没变（`SysMenuControllerShapeTest` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -15,7 +18,7 @@
   （搬过去的 125 行与原来逐行相同，只有返回值由控制器包一层）；入参和出参仍是实体类（`BizSeaConfig` / `BizSeaPool`），
   所以「不得直用 Entity」那条规则还放行它
 
-## 待重构清单（18 个，2026-12-09 核对）
+## 待重构清单（2026-12-09 核对 18 个；此后按 CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 清一个减一个，行号不重排）
 
 > SysOrgController 已删除（2026-08-09 sys_dept/sys_org 双表收口）、
 > SysLegalEntityController 已删除（2026-08-13 孤儿端点清理），从清单移除。
@@ -36,7 +39,6 @@
 | 11 | SysDictController | system | 中 |
 | 12 | SysGroupController | system | 中 |
 | 13 | SysLogController | system | 中 |
-| 14 | SysMenuController | system | 中 |
 | 15 | SysPermissionRuleController | system | 中 |
 | 16 | SysPositionController | system | 中 |
 | 17 | SysRoleController | system | 中 |

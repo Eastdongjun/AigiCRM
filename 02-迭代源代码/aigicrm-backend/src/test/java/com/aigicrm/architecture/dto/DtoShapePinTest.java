@@ -26,6 +26,11 @@ class DtoShapePinTest {
         return DtoPairs.all().stream();
     }
 
+    /** 入参绑定钉只跑有请求体的那些登记行（只做出参的实体没有 Request） */
+    static Stream<DtoPair> registeredWithRequest() {
+        return DtoPairs.all().stream().filter(pair -> pair.request() != null);
+    }
+
     @ParameterizedTest(name = "出参形状 · {0}")
     @MethodSource("registered")
     void responseJson_matchesTheEntity(DtoPair pair) {
@@ -33,7 +38,7 @@ class DtoShapePinTest {
     }
 
     @ParameterizedTest(name = "入参绑定 · {0}")
-    @MethodSource("registered")
+    @MethodSource("registeredWithRequest")
     void requestBinding_matchesTheEntity(DtoPair pair) {
         assertDoesNotThrow(() -> DtoShapeChecks.requestBindingMatchesEntity(pair));
     }
@@ -85,8 +90,10 @@ class DtoShapePinTest {
 
     @Test
     void registry_neverShrinks() {
-        assertTrue(DtoPairs.all().size() >= DtoPairs.AT_LEAST,
-                "登记簿变短了（现在 " + DtoPairs.all().size() + " 行，下限 " + DtoPairs.AT_LEAST + "）");
+        List<DtoPair> all = DtoPairs.all();
+        assertTrue(all.size() >= DtoPairs.AT_LEAST,
+                "登记簿变短了（现在 " + all.size() + " 行，下限 " + DtoPairs.AT_LEAST + "）");
+        assertTrue(all.stream().anyMatch(pair -> pair.request() != null), "登记簿里一行带请求体的都没有，入参绑定钉就是空跑");
     }
 
     @Test

@@ -9,12 +9,16 @@ import java.util.List;
  */
 public final class DtoPairs {
 
-    /** 已登记的条数下限：现在是 1（只有自检用的那一行）；样板三个控制器清掉后是 4 */
-    static final int AT_LEAST = 1;
+    /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
+    static final int AT_LEAST = 2;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
-            ShapeSamples.correct()
+            ShapeSamples.correct(),
+            // 每清掉一个控制器加一行；类和转换方法都在门面类上，公开静态
+            DtoPair.of(com.aigicrm.module.system.entity.SysMenu.class, null,
+                    com.aigicrm.module.system.dto.SysMenuResponse.class, null,
+                    com.aigicrm.module.system.service.SysMenuFacade::toResponse)
     );
 
     private DtoPairs() {
