@@ -88,10 +88,17 @@ const { chromium } = require('@playwright/test');
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.goto(process.env.BASE + '/', { waitUntil: 'load', timeout: 30000 });
-  const m = await p.evaluate(() => {
-    const paint = performance.getEntriesByType('paint');
+  // 【2026-12-10】load 事件一发生就读首绘, 偶发还没登记(测试服 55 次里 1 次), 读到空就被下面的断言判成「采集失败」。
+  // 读到空就等一下再读(每 100ms 一次, 最多 2 秒); 取的是浏览器登记下来的时间戳, 等一会儿不影响数值。
+  // 等满 2 秒还是没有, 照样输出 -1、照样判失败。
+  const m = await p.evaluate(async () => {
+    const readFcp = () => (performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint') || {}).startTime;
+    let fcp = readFcp();
+    for (let i = 0; fcp === undefined && i < 20; i++) {
+      await new Promise(r => setTimeout(r, 100));
+      fcp = readFcp();
+    }
     const nav = performance.getEntriesByType('navigation')[0] || {};
-    const fcp = (paint.find(e => e.name === 'first-contentful-paint') || {}).startTime;
     return { fcp: Math.round(fcp || -1), load: Math.round(nav.loadEventEnd || nav.duration || -1) };
   });
   await b.close();
