@@ -50,11 +50,13 @@ U_APP="pmxa_app$TS"; U_A1="pmxa_a1$TS"; U_A2="pmxa_a2$TS"; U_INTR="pmxa_intr$TS"
 ROLE_CODE="pmxa_role$TS"
 
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE ar FROM biz_approval_node ar WHERE ar.approval_id IN (SELECT id FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxa_%'));
       DELETE FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxa_%');
       DELETE FROM biz_customer_event WHERE customer_id IN (SELECT id FROM biz_customer WHERE customer_name LIKE 'pmxa-c-%');
       DELETE FROM biz_customer WHERE customer_name LIKE 'pmxa-c-%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxa_%');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxa_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxa_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE_CODE');
       DELETE FROM sys_role WHERE role_code='$ROLE_CODE';

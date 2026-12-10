@@ -218,6 +218,7 @@ U_A="pmxs_a$TS"; U_B="pmxs_b$TS"; U_X="pmxs_x$TS"; U_V="pmxs_v$TS"; U_P="pmxs_p$
 ROLE_CODE="pmxs_role$TS"; POOL_NAME="pmxs-pool$TS"; C1_NAME="pmxs-c1-$TS"; C2_NAME="pmxs-c2-$TS"
 
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE n FROM biz_approval_node n JOIN biz_approval a ON a.id=n.approval_id WHERE a.applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxs\_%');
       DELETE FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxs\_%');
       DELETE FROM biz_sea_pool WHERE customer_id IN (SELECT id FROM biz_customer WHERE customer_name LIKE 'pmxs-c%');
@@ -225,6 +226,7 @@ cleanup() {
       DELETE FROM biz_customer WHERE customer_name LIKE 'pmxs-c%';
       DELETE FROM biz_sea_config WHERE pool_name LIKE 'pmxs-pool%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxs\_%');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxs\_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxs\_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code LIKE 'pmxs\_role%');
       DELETE FROM sys_role WHERE role_code LIKE 'pmxs\_role%';" >/dev/null

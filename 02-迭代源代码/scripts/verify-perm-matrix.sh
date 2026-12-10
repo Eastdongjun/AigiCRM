@@ -40,8 +40,10 @@ login_token() {
 cleanup() {
   # 【2026-11-25 修正】先删机器人名下的 pmx7 客户再删机器人: biz_customer.owner_id 外键指向 sys_user(NO ACTION),
   # 顺序反了删除用户会报 1451, 同一批后面的语句不再执行, 临时角色和菜单绑定就留下来了
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE FROM biz_customer WHERE customer_name LIKE 'pmx7-c-%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username='$TMP_USER');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username='$TMP_USER');
       DELETE FROM sys_user WHERE username='$TMP_USER';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='perm_matrix_tmp');
       DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';
@@ -52,6 +54,7 @@ cleanup() {
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
       DELETE FROM role_perm_scope WHERE assignee_type='USER' AND CAST(assignee_key AS UNSIGNED) IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
       DELETE FROM sys_org_admin WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmx7\_%');
       DELETE FROM sys_user WHERE username LIKE 'pmx7\_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='pmx7_stack');
       DELETE FROM sys_role WHERE role_code='pmx7_stack';

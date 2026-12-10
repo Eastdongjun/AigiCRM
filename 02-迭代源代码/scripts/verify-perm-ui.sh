@@ -32,7 +32,9 @@ TS="$(date +%s)"
 HASH=$(PM_PW="PMxu$TS" python3 -c 'import bcrypt,os; print(bcrypt.hashpw(os.environ["PM_PW"].encode(), bcrypt.gensalt(10, prefix=b"2a")).decode())')
 TMP_PW="PMxu$TS"; ROLE="pmxu_role$TS"; U1="pmxu_u$TS"
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   q1 "DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxu_%');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxu_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxu_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE');
       DELETE FROM sys_role WHERE role_code='$ROLE';" >/dev/null

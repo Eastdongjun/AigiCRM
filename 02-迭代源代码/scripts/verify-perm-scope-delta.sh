@@ -31,11 +31,13 @@ db() {
     | $SSH 'set -a; . ~/aigicrm/.env; docker exec -e MYSQL_PWD="$DB_PASSWORD" -i shared-mysql mysql -uroot -N -B "$DB_NAME"' 2>/dev/null
 }
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE FROM biz_customer WHERE customer_name LIKE '${PFX}%';
        DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmd12\_%');
        DELETE FROM sys_org_admin WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmd12\_%');
        DELETE FROM role_perm_scope WHERE role_code='$ROLE' OR assignee_key='$ROLE' OR assignee_key='pmd12_bot';
        DELETE FROM sys_perm_grant WHERE subject_id='$ROLE' OR subject_id='pmd12_bot' OR subject_id LIKE 'pmd12\_admrole%';
+       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmd12\_%');
        DELETE FROM sys_user WHERE username LIKE 'pmd12\_%';
        DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE' OR role_code LIKE 'pmd12\_admrole%');
        DELETE FROM sys_role WHERE role_code='$ROLE' OR role_code LIKE 'pmd12\_admrole%';

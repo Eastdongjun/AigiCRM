@@ -30,8 +30,9 @@ TMP_PW="PMxs$TS"
 ROLE="pmxs_role$TS"; U1="pmxs_u1$TS"; U2="pmxs_u2$TS"
 
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   ssh aigicrm-test 'C=$(docker ps --format "{{.Names}}" | grep -i redis | head -1); docker exec "$C" redis-cli --scan --pattern "login_fail:*" | xargs -r docker exec -i "$C" redis-cli DEL' >/dev/null 2>&1
-  printf 'SET NAMES utf8mb4;\nDELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE "pmxs_%%");\nDELETE FROM sys_user WHERE username LIKE "pmxs_%%";\nDELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code="%s");\nDELETE FROM sys_role WHERE role_code="%s";\n' "$ROLE" "$ROLE" \
+  printf 'SET NAMES utf8mb4;\nDELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE "pmxs_%%");\nDELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE "pmxs_%%");\nDELETE FROM sys_user WHERE username LIKE "pmxs_%%";\nDELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code="%s");\nDELETE FROM sys_role WHERE role_code="%s";\n' "$ROLE" "$ROLE" \
     | ssh aigicrm-test 'set -a; . ~/aigicrm/.env; docker exec -e MYSQL_PWD="$DB_PASSWORD" -i shared-mysql mysql -uroot "$DB_NAME"' >/dev/null 2>&1
 }
 trap cleanup EXIT

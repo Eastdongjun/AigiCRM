@@ -48,10 +48,12 @@ ROLE_CODE="pmxd_role$TS"; U1="pmxd_u1$TS"; U2="pmxd_u2$TS"
 CNAME="pmxd-c-华东密封件·试验${TS}✓"
 
 cleanup() {
+  # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE ar FROM biz_approval_node ar WHERE ar.approval_id IN (SELECT id FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%'));
       DELETE FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
       DELETE FROM biz_customer WHERE customer_name LIKE 'pmxd-c-%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
+      DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxd_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE_CODE');
       DELETE FROM sys_role WHERE role_code='$ROLE_CODE';
