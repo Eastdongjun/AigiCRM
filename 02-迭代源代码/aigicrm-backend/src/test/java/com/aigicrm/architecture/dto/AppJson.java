@@ -41,9 +41,13 @@ public final class AppJson {
         return mapper;
     }
 
-    /** 对象 → JSON 树；传 null 得到的是「值为 null」的节点 */
+    /**
+     * 对象 → JSON 树；传 null 得到的是「值为 null」的节点。
+     * 经文本往返一次：接口发出去的是文本，解析回来的数字节点类型和直接从对象生成的不同（1031 一个是整型、一个是长整型），
+     * 不往返的话「应该发的」和「实际发的」文本一样也比不相等。
+     */
     public static JsonNode tree(Object value) {
-        return mapper().valueToTree(value);
+        return mapper().readValue(text(value), JsonNode.class);
     }
 
     public static String text(Object value) {
