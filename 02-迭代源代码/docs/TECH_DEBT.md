@@ -14,6 +14,9 @@
 - **SysLogController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
   列表出参换成同字段的 `SysLogResponse`，在服务给的分页对象上换记录（分页对象本身原样发出）；转换放在 `SysLogFacade`
   （原 `SysLogService` 不动）；URL、权限码、方法名、发出去的 JSON 都没变（`SysLogControllerShapeTest` 同上）
+- **SysGroupController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  入参换成同字段的 `SysGroupRequest`、出参换成 `SysGroupResponse`；新增时的校验逐字从控制器搬进 `SysGroupFacade`
+  （原 `SysGroupService` 不动）；URL、权限码、方法名、发出去的 JSON、被拒绝时的响应都没变（`SysGroupControllerShapeTest` 同上）
 
 ## 只清掉一半的
 
@@ -40,7 +43,6 @@
 | 9 | SysConfigController | system | 中 |
 | 10 | SysDeptController | system | 中 |
 | 11 | SysDictController | system | 中 |
-| 12 | SysGroupController | system | 中 |
 | 15 | SysPermissionRuleController | system | 中 |
 | 16 | SysPositionController | system | 中 |
 | 17 | SysRoleController | system | 中 |

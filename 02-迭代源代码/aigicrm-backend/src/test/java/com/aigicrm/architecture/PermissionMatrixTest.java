@@ -438,11 +438,12 @@ public class PermissionMatrixTest {
                 com.aigicrm.module.system.controller.SysGroupController.class;
         assertPreAuthorize(groupController.getDeclaredMethod("list"),
                 "hasAuthority('system:group:view')");
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】入参由实体换成 SysGroupRequest；这里核对的是 @PreAuthorize，没动
         assertPreAuthorize(groupController.getDeclaredMethod("create",
-                        com.aigicrm.module.system.entity.SysGroup.class),
+                        com.aigicrm.module.system.dto.SysGroupRequest.class),
                 "hasAuthority('system:group:add')");
         assertPreAuthorize(groupController.getDeclaredMethod("update", Long.class,
-                        com.aigicrm.module.system.entity.SysGroup.class),
+                        com.aigicrm.module.system.dto.SysGroupRequest.class),
                 "hasAuthority('system:group:edit')");
         assertPreAuthorize(groupController.getDeclaredMethod("delete", Long.class),
                 "hasAuthority('system:group:delete')");
