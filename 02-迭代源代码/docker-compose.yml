@@ -28,10 +28,14 @@ services:
       OSS_ENDPOINT: ${OSS_ENDPOINT:-oss-cn-beijing.aliyuncs.com}
       # jjwt 0.13.0 强制 HMAC 密钥 ≥256 位(32 字符), 短密钥启动后登录会抛 WeakKeyException
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 未设置（必须注入 ≥256 位随机密钥）}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://111.229.37.220,http://localhost,http://localhost:3000,http://localhost:5173}
-      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-your-key}
-      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-your-secret}
-      OSS_BUCKET_NAME: ${OSS_BUCKET_NAME:-aigicrm-files}
+      # 【S1-3 2026-12-10】默认值不带测试服地址：测试服 nginx 把 Host 原样转给后端，站点请求是同源、不靠这份名单；
+      # 要跨源访问的环境在 .env 里配 CORS_ORIGINS
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:5173}
+      # 【S1-3 2026-12-10】OSS 三项默认留空（与 docker-compose.prod.yml 一致）：占位值会让开了 OSS 存储的后端带着假密钥起来，
+      # 留空则启动时就报错；本地存储下这三项不参与
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_BUCKET_NAME: ${OSS_BUCKET_NAME:-}
       # 【A2 2026-11-18】biz_file_grant 主链切换模式（用户拍板 #4：env + 重启生效，默认 legacy）
       # legacy=完全旧链 / dual=新引擎先判+ABSTAIN 回落旧表 / new=不再回落旧表
       FILE_GRANT_MODE: ${FILE_GRANT_MODE:-legacy}

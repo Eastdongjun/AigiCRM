@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_CONFIG="$ROOT/aigicrm-backend/src/main/resources/application.yml"
 COMPOSE="$ROOT/docker-compose.prod.yml"
+BASE_COMPOSE="$ROOT/docker-compose.yml"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -45,5 +46,18 @@ grep -Fq '"127.0.0.1:3306:3306"' "$COMPOSE" \
   || fail 'production MySQL port must bind to loopback only'
 grep -Fq '"127.0.0.1:8080:8080"' "$COMPOSE" \
   || fail 'production backend port must bind to loopback only'
+
+# 基础 compose（测试服 / 本地开发）：默认值同样不得带占位密钥，来源名单的默认值里不得写死 IP 地址。
+# 空默认的断言带上收尾的 "}"：不带的话，"${X:-占位值}" 也算匹配，钉不住。
+grep -Fq 'OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}' "$BASE_COMPOSE" \
+  || fail 'base compose must not ship an OSS access key placeholder default'
+grep -Fq 'OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}' "$BASE_COMPOSE" \
+  || fail 'base compose must not ship an OSS access secret placeholder default'
+grep -Fq 'OSS_BUCKET_NAME: ${OSS_BUCKET_NAME:-}' "$BASE_COMPOSE" \
+  || fail 'base compose must not ship an OSS bucket placeholder default'
+! grep -Eq 'your-(key|secret|bucket)' "$BASE_COMPOSE" \
+  || fail 'base compose must not contain OSS placeholder defaults'
+! grep -Eq '^[[:space:]]*CORS_ORIGINS:.*[0-9]{1,3}(\.[0-9]{1,3}){3}' "$BASE_COMPOSE" \
+  || fail 'base compose must not hardcode an IP address in the CORS_ORIGINS default'
 
 echo 'PASS: production config requires explicit secrets and loopback-only internal ports.'
