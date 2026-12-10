@@ -26,8 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class ArchitectureTest {
 
-    /** 仍直接查 Mapper、也直接用实体的控制器 */
-    private static final List<String> STILL_SKIP_BOTH_LAYERS = List.of(
+    /**
+     * 仍直接用实体的控制器。【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】清一个移除一个，移除后再犯就会红；
+     * 方法名的冻结另见 ControllerMethodPinTest。
+     */
+    private static final List<String> STILL_USE_ENTITY = List.of(
             "ApprovalController", "ApprovalConfigController",
             "CustomerController", "FileController", "IncentiveController",
             "ReminderController", "ScoreController",
@@ -37,14 +40,16 @@ public class ArchitectureTest {
             "SysPositionController", "SysRoleController", "SysUserController");
 
     /**
-     * 仍直接查 Mapper 的控制器。
-     * 2026-12-09 清掉两个，不再放行：AuthController（登录日志写库搬进 SysLogService）、
+     * 仍直接查 Mapper 的控制器：已经清零，不再放行。
+     * 2026-12-09 清掉最后两个：AuthController（登录日志写库搬进 SysLogService）、
      * SeaController（捞取记录搬进 SeaClaimRecordService）。
+     * 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】清单清空：以前它和实体清单是同一份，
+     * 现在谁再直查 Mapper 就直接红。
      */
-    static final Set<String> TECH_DEBT_MAPPER = Set.copyOf(STILL_SKIP_BOTH_LAYERS);
+    static final Set<String> TECH_DEBT_MAPPER = Set.of();
 
     /** 仍直接用实体的控制器：上面那些，加上入参和出参还是实体类的 SeaController */
-    static final Set<String> TECH_DEBT_ENTITY = Stream.concat(STILL_SKIP_BOTH_LAYERS.stream(), Stream.of("SeaController"))
+    static final Set<String> TECH_DEBT_ENTITY = Stream.concat(STILL_USE_ENTITY.stream(), Stream.of("SeaController"))
             .collect(Collectors.toUnmodifiableSet());
 
     private static List<String> newViolations(EvaluationResult result, Set<String> knownDebt) {

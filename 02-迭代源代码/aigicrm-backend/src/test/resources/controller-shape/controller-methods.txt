@@ -1,0 +1,22 @@
+# 守卫钉用（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210，见 ControllerMethodPinTest）
+# 18 个控制器各自的公开方法名，按类名排序；一行一个：全类名: 方法名, 方法名
+# 动作守卫按「控制器类名 + 方法名前缀」匹配、操作日志切面按方法上的映射注解匹配，
+# 所以清实体、换入参出参类型的时候，控制器类名和方法名一个都不能动。清掉一个控制器后它仍留在这里。
+com.aigicrm.module.approval.controller.ApprovalConfigController: create, delete, list, update
+com.aigicrm.module.approval.controller.ApprovalController: approve, detail, page, reject, statistics, submit, transferNode
+com.aigicrm.module.customer.controller.CustomerController: addContact, addLog, addShares, archive, checkName, countsByFilter, create, createFull, delete, deleteContact, downloadTemplate, export, getById, getContacts, getEvents, getIndicator, getInvoiceSummary, getInvoices, getLogs, getPaymentSummary, getPayments, getShares, getStageAmounts, groupNames, importCustomers, listCounts, page, release, removeShare, restore, saveIndicator, saveRelationship, saveStageAmount, simpleUserList, statistics, update, updateContact, updateFull
+com.aigicrm.module.file.controller.FileController: batchDelete, batchDownload, chunkComplete, chunkInit, chunkPut, createFolder, deleteFile, deleteFolder, download, downloadById, downloadPublic, downloadToken, downloadVersion, getFolderTree, getStorageInfo, listVersions, pageFiles, preview, renameFile, renameFolder, replaceFile, rollbackToVersion, shareFile, sharedToMe, sharedToMeCount, storageApplyInfo, upload
+com.aigicrm.module.incentive.controller.IncentiveController: addRecord, categoryStats, createCategory, customerRecords, deleteCategory, deleteRecord, getCategoryTree, getRecords, getScoreByCustomer, markRead, ranking, readRanking, readStats, removeFile, scoreboard, updateCategory, updateRecord, userList
+com.aigicrm.module.reminder.controller.ReminderController: delete, detail, ensureExpiring, expiringList, page, pendingCount, process
+com.aigicrm.module.score.controller.ScoreController: addItem, batchSave, deleteItem, deptMembers, exportGrid, getGrid, ranking, rankingStats, updateItem
+com.aigicrm.module.sea.controller.SeaController: claimRecords, createConfig, deleteConfig, deletePool, export, importToSea, listConfigs, listVisibleConfigs, orgTree, page, statistics, updateConfig
+com.aigicrm.module.system.controller.SysConfigController: batchUpdate, list, logo, publicConfig
+com.aigicrm.module.system.controller.SysDeptController: addAdmin, create, delete, getAdmins, list, removeAdmin, tree, update
+com.aigicrm.module.system.controller.SysDictController: createData, createType, deleteData, deleteType, listData, listDataByTypeId, listTypes, modules, updateData, updateType
+com.aigicrm.module.system.controller.SysGroupController: create, delete, list, update
+com.aigicrm.module.system.controller.SysLogController: counts, page
+com.aigicrm.module.system.controller.SysMenuController: tree
+com.aigicrm.module.system.controller.SysPermissionRuleController: create, delete, list, update
+com.aigicrm.module.system.controller.SysPositionController: assignUserPositions, create, delete, getRules, getUserPositions, list, update, updateRules
+com.aigicrm.module.system.controller.SysRoleController: create, delete, getById, getOrgs, list, update, updateOrgs
+com.aigicrm.module.system.controller.SysUserController: changePassword, create, delete, getById, page, resetPassword, update
