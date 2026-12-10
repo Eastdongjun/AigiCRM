@@ -11,7 +11,7 @@ import java.util.function.Function;
 /**
  * 钉自己灵不灵，拿这一组「对的」和「错的」试（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）。
  * 结构照着要清的实体来：普通字段、一个 @JsonIgnore 字段、一个递归的子节点列表。
- * 每个「错的」对应一种真实会犯的错；{@link DtoShapePinTest} 断言三枚钉对它们都会红。
+ * 每个「错的」对应一种真实会犯的错；{@link DtoShapePinTest} 断言钉对它们都会红。
  */
 final class ShapeSamples {
 

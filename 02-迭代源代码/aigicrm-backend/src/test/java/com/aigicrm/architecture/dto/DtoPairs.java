@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * 「实体 ↔ Request / Response」的登记簿（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）。
- * 每清掉一个控制器，就在 {@link #REGISTERED} 里加一行，{@link DtoShapePinTest} 的三枚钉逐行跑。
+ * 每清掉一个控制器，就在 {@link #REGISTERED} 里加一行，{@link DtoShapePinTest} 的四枚钉逐行跑。
  * 加一行就把 {@link #AT_LEAST} 加一：它只增不减，免得哪一行被悄悄删掉、钉变成空跑。
  */
 public final class DtoPairs {

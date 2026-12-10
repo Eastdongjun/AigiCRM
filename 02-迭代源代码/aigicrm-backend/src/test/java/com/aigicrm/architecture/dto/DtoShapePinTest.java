@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 三枚钉（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：登记簿里每一对「实体 ↔ Request / Response」都要过
- * 出参形状、入参绑定、字段对账。判定写在 {@link DtoShapeChecks} 一处；这里逐对调用，
+ * 四枚钉（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：登记簿里每一对「实体 ↔ Request / Response」都要过
+ * 出参形状、入参绑定、字段对账、字段过滤那一路。判定写在 {@link DtoShapeChecks} 一处；这里逐对调用，
  * 并且每次都先拿 {@link ShapeSamples} 里那些「错的」证明钉会红。
  */
 class DtoShapePinTest {
@@ -49,11 +49,18 @@ class DtoShapePinTest {
         assertDoesNotThrow(() -> DtoShapeChecks.fieldsMatch(pair));
     }
 
+    @ParameterizedTest(name = "字段过滤 · {0}")
+    @MethodSource("registered")
+    void fieldFilter_keepsTheSameJson(DtoPair pair) {
+        assertDoesNotThrow(() -> DtoShapeChecks.fieldFilterKeepsTheSameJson(pair));
+    }
+
     @Test
-    void theSampleThatIsWrittenCorrectly_passesAllThree() {
+    void theSampleThatIsWrittenCorrectly_passesAllFour() {
         assertDoesNotThrow(() -> DtoShapeChecks.responseJsonMatchesEntity(ShapeSamples.correct()));
         assertDoesNotThrow(() -> DtoShapeChecks.requestBindingMatchesEntity(ShapeSamples.correct()));
         assertDoesNotThrow(() -> DtoShapeChecks.fieldsMatch(ShapeSamples.correct()));
+        assertDoesNotThrow(() -> DtoShapeChecks.fieldFilterKeepsTheSameJson(ShapeSamples.correct()));
     }
 
     @Test
@@ -86,6 +93,20 @@ class DtoShapePinTest {
     void nullMustStayNull_aConverterThatBlowsUpOnNullIsCaught() {
         DtoPair pair = ShapeSamples.nullNotSafe();
         assertThrows(NullPointerException.class, () -> DtoShapeChecks.responseJsonMatchesEntity(pair));
+    }
+
+    @Test
+    void fieldFilterPin_goesRedWhenTheConversionIsWrong() {
+        assertGoesRed(ShapeSamples.responseMissingField(), DtoShapeChecks::fieldFilterKeepsTheSameJson);
+        assertGoesRed(ShapeSamples.responseWithExtraField(), DtoShapeChecks::fieldFilterKeepsTheSameJson);
+        assertGoesRed(ShapeSamples.responseCopiedFromWrongField(), DtoShapeChecks::fieldFilterKeepsTheSameJson);
+        assertGoesRed(ShapeSamples.responseExposesIgnoredField(), DtoShapeChecks::fieldFilterKeepsTheSameJson);
+        assertGoesRed(ShapeSamples.childrenDropped(), DtoShapeChecks::fieldFilterKeepsTheSameJson);
+    }
+
+    @Test
+    void fieldFilterPin_goesRedWhenTheRuleIsNotApplied() {
+        assertGoesRed(ShapeSamples.correct(), DtoShapeChecks::fieldFilterPin_goesRedWhenTheRuleIsNotApplied);
     }
 
     @Test

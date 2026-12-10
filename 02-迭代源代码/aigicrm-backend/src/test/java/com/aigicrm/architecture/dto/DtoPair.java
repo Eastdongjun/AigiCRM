@@ -5,7 +5,7 @@ import java.util.function.Function;
 
 /**
  * 一对「实体 ↔ Request / Response」的登记（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）。
- * 每清掉一个控制器，就在 {@link DtoPairs} 里登记一行，三枚钉逐行跑。
+ * 每清掉一个控制器，就在 {@link DtoPairs} 里登记一行，四枚钉逐行跑。
  * request / toEntity 都填 null 表示这个实体只做出参；response / toResponse 都填 null 表示只做入参。
  */
 public final class DtoPair {
