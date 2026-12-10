@@ -15,6 +15,8 @@
 
 ## 二、后端环境变量(容器必需)
 
+> 〔2026-12-10〕第 26～30 行已按实际配置更正（出处：`docker-compose.prod.yml`、`scripts/deploy-lib.sh`、`scripts/deploy-backend.sh`、应用的 `application.yml` 与 `OssConfig`、测试服实况）。**其余各行没有逐格复核**，仍是 8 月写的内容，用之前先对一遍实际配置。
+
 | 变量 | 生产值 | 测试值 | 缺失后果 |
 |---|---|---|---|
 | DB_HOST | mysql | shared-mysql | 连不上库 |
@@ -23,16 +25,16 @@
 | REDIS_HOST / PORT | redis / 6379 | shared-redis / 6379 | — |
 | STORAGE_TYPE | local | (无,默认) | local=本地存储 |
 | UPLOAD_DIR | /app/uploads | /app/uploads | — |
-| **OSS_ENDPOINT** | oss-cn-beijing.aliyuncs.com | 同 | **缺失则启动失败**(新版强制) |
-| **OSS_ACCESS_KEY_ID** | your-key(占位) | dummy | **同上** |
-| **OSS_ACCESS_KEY_SECRET** | your-secret(占位) | dummy | **同上** |
-| OSS_BUCKET_NAME | your-bucket | 占位 | 本地存储下不实际使用 |
-| **CORS_ORIGINS** | https://www.aigicrm.com,http://localhost:5173,http://localhost:3000 | (无) | **缺失则登录 403 Invalid CORS request** |
+| **OSS_ENDPOINT** | oss-cn-beijing.aliyuncs.com（`deploy-lib.sh` 启动参数里写死） | 同（基础 compose 的默认值） | 本地存储下不参与：OSS 客户端只在 `STORAGE_TYPE=oss` 时才创建 |
+| **OSS_ACCESS_KEY_ID** | 部署 env 里的阿里云访问密钥（短信服务用的是同一对）；为空或等于占位符时 `deploy-backend.sh` 拒绝部署 | 测试服务器 `.env` 里配了（基础 compose 的默认值是空） | 本地存储下不参与（短信客户端启动时只把值存起来）；**开了 OSS 存储而密钥为空则启动报错**（2026-12-10 起不再带占位值起来） |
+| **OSS_ACCESS_KEY_SECRET** | 同上,与 ID 成对 | 同上 | 同上 |
+| OSS_BUCKET_NAME | aigicrm-files（`deploy-backend.sh`：没配就用这个） | 空（`.env` 里没配；基础 compose 的默认值 2026-12-10 起是空） | 本地存储下不读。**变量设了但为空时就是空**,不会退回应用的默认值 aigicrm-files——开了 OSS 存储的环境要显式配桶名 |
+| **CORS_ORIGINS** | https://www.aigicrm.com（`deploy-lib.sh` 启动参数里写死;`docker-compose.prod.yml` 同） | `.env` 里没配,用基础 compose 的默认值：http://localhost,http://localhost:3000,http://localhost:5173（2026-12-10 起不含测试服地址） | **名单外的跨源请求 403 Invalid CORS request**。站点自己的请求是同源（nginx 把 `Host` 原样转给后端）,不靠这份名单 |
 | **JWT_SECRET** | 必配(256位随机,存 ~/.aigicrm-deploy.env) | 必配(测试服务器 .jwt-secret) | **缺失则启动失败**(安全失败,2026-08-02 H9 修复后无默认值) |
 | TRUSTED_PROXY_CIDRS | 默认 10/8,172.16/12,192.168/16 | 同 | 登录限流取真实 IP 的代理网段,默认私有网段即可 |
 | TZ | Asia/Shanghai | — | 时区 |
 
-> 说明:OSS 为 bean 初始化必需(非空即可),本地存储模式下不真正调用;CORS 白名单按环境配置,HTTPS 下后端同源判断依赖白名单(不依赖 X-Forwarded-Proto)。JWT_SECRET 变更后**全员需重新登录**(旧 token 失效)。
+> 说明:〔2026-12-10 更正〕OSS 客户端只在 `STORAGE_TYPE=oss` 时才创建（`OssConfig` 上的条件注解,2026-09-11 起）,本地存储模式下不创建;CORS 白名单按环境配置,HTTPS 下后端同源判断依赖白名单(不依赖 X-Forwarded-Proto)。JWT_SECRET 变更后**全员需重新登录**(旧 token 失效)。
 
 ## 三、数据库差异
 
@@ -66,3 +68,4 @@
 - 权限组 AIGICRM 规则需含服务器 IP(172.29.188.178/32)
 - 数据盘 /dev/vdb → /data;Docker 卷符号链接指向 /data/volumes/
 - 每日备份:02:30 crontab → NAS backup/daily/(保留 14 天)
+- 〔2026-12-10〕**测试服务器上的 `docker-compose.yml` 是服务器专用版**,与仓库不是同一份(16 行不同):上传目录是目录挂载 `/data/aigicrm/uploads-prod-20261016:/app/uploads`(仓库是命名卷 `upload-data`)、前端没有 `networks:`(仓库 11-19 起挂 `default` + `shopjoy-net`)、没有 `FILE_GRANT_MODE` 透传(值由 `docker-compose.r15-*.yml` 给)。把仓库的这份整份拷过去,后端重建后测试服的附件就看不到了——同步前先比对差异
