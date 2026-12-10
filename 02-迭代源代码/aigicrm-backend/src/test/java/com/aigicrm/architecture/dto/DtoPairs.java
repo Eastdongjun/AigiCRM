@@ -10,7 +10,7 @@ import java.util.List;
 public final class DtoPairs {
 
     /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
-    static final int AT_LEAST = 2;
+    static final int AT_LEAST = 3;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
@@ -18,7 +18,10 @@ public final class DtoPairs {
             // 每清掉一个控制器加一行；类和转换方法都在门面类上，公开静态
             DtoPair.of(com.aigicrm.module.system.entity.SysMenu.class, null,
                     com.aigicrm.module.system.dto.SysMenuResponse.class, null,
-                    com.aigicrm.module.system.service.SysMenuFacade::toResponse)
+                    com.aigicrm.module.system.service.SysMenuFacade::toResponse),
+            DtoPair.of(com.aigicrm.module.system.entity.SysLog.class, null,
+                    com.aigicrm.module.system.dto.SysLogResponse.class, null,
+                    com.aigicrm.module.system.service.SysLogFacade::toResponse)
     );
 
     private DtoPairs() {

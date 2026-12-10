@@ -11,6 +11,9 @@
 - **SysMenuController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
   出参由实体换成同字段的 `SysMenuResponse`，转换放在 `SysMenuFacade`（原 `SysMenuService` 不动）；
   URL、权限码、方法名、发出去的 JSON 都没变（`SysMenuControllerShapeTest` 在搬之前先钉、搬之后原样通过）
+- **SysLogController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  列表出参换成同字段的 `SysLogResponse`，在服务给的分页对象上换记录（分页对象本身原样发出）；转换放在 `SysLogFacade`
+  （原 `SysLogService` 不动）；URL、权限码、方法名、发出去的 JSON 都没变（`SysLogControllerShapeTest` 同上）
 
 ## 只清掉一半的
 
@@ -38,7 +41,6 @@
 | 10 | SysDeptController | system | 中 |
 | 11 | SysDictController | system | 中 |
 | 12 | SysGroupController | system | 中 |
-| 13 | SysLogController | system | 中 |
 | 15 | SysPermissionRuleController | system | 中 |
 | 16 | SysPositionController | system | 中 |
 | 17 | SysRoleController | system | 中 |
