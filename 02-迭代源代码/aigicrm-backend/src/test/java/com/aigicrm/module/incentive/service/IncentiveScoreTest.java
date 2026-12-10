@@ -9,6 +9,7 @@ import com.aigicrm.module.incentive.mapper.BizIncentiveRecordMapper;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.security.SecurityUser;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -133,6 +134,12 @@ class IncentiveScoreTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getPrincipal()).thenReturn(u);
         SecurityContextHolder.getContext().setAuthentication(auth);
+    }
+
+    /** 【2026-12-10】每条用例跑完清掉登录身份：不清会留给后面在同一个线程里跑的测试类（CI 上因此红过一次，有钉） */
+    @AfterEach
+    void clearLogin() {
+        SecurityContextHolder.clearContext();
     }
 
     /** 表 stub：无授权记录（查询抛 EmptyResult，走默认语义） */

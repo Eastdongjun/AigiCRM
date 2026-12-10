@@ -34,7 +34,36 @@ final class SourceNormalizer {
     private static final String[] ROOT_MARKERS = {"/src/main/java", "/src/test/java"};
     private static final String[] ROOT_KINDS = {"main", "test"};
 
+    /**
+     * 一次匹配一个记号：文本块、字符串、字符、行注释、块注释。字符串排在注释前面，字符串里的两个斜杠不会被当成注释。
+     */
+    private static final Pattern TOKEN = Pattern.compile(
+            "\"\"\"[\\s\\S]*?\"\"\""
+                    + "|\"(?:[^\"\\\\\n]|\\\\.)*\""
+                    + "|'(?:[^'\\\\\n]|\\\\.)*'"
+                    + "|//[^\\n]*"
+                    + "|/\\*[\\s\\S]*?\\*/");
+
     private SourceNormalizer() {
+    }
+
+    /** 注释和文本块换成等长的空格（换行保留，行号不变），字符串和字符字面量原样保留。源码钉按它扫，说明注释里举例不算。 */
+    static String withoutComments(String source) {
+        Matcher token = TOKEN.matcher(source);
+        StringBuilder out = new StringBuilder(source.length());
+        int copiedUpTo = 0;
+        while (token.find()) {
+            out.append(source, copiedUpTo, token.start());
+            String text = token.group();
+            boolean dropped = text.startsWith("/") || text.startsWith("\"\"\"");
+            out.append(dropped ? blanks(text) : text);
+            copiedUpTo = token.end();
+        }
+        return out.append(source, copiedUpTo, source.length()).toString();
+    }
+
+    private static String blanks(String text) {
+        return text.replaceAll("[^\\n]", " ");
     }
 
     static String read(Path path) throws IOException {

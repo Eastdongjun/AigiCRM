@@ -20,6 +20,7 @@ import com.aigicrm.module.system.mapper.SysUserRoleMapper;
 import com.aigicrm.module.system.service.SysUserService;
 import com.aigicrm.security.SecurityUser;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -84,6 +85,12 @@ class ApprovalApproveRejectSecurityTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getPrincipal()).thenReturn(u);
         SecurityContextHolder.getContext().setAuthentication(auth);
+    }
+
+    /** 【2026-12-10】每条用例跑完清掉登录身份：不清会留给后面在同一个线程里跑的测试类（CI 上因此红过一次，有钉） */
+    @AfterEach
+    void clearLogin() {
+        SecurityContextHolder.clearContext();
     }
 
     private BizApproval approval() {

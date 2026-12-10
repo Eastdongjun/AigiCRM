@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -47,16 +46,6 @@ class RoleCodeUsagePinTest {
                     + "|Objects\\.equals\\(\\s*\"[^\"]*\"\\s*,\\s*[\\w.]*getRoleCode\\("
                     + "|role_code\\s*=\\s*'"
                     + "|role_code\\s+[iI][nN]\\s*\\(\\s*'");
-
-    /**
-     * 一次匹配一个记号：文本块、字符串、字符、行注释、块注释。字符串排在注释前面，字符串里的两个斜杠不会被当成注释。
-     */
-    private static final Pattern TOKEN = Pattern.compile(
-            "\"\"\"[\\s\\S]*?\"\"\""
-                    + "|\"(?:[^\"\\\\\n]|\\\\.)*\""
-                    + "|'(?:[^'\\\\\n]|\\\\.)*'"
-                    + "|//[^\\n]*"
-                    + "|/\\*[\\s\\S]*?\\*/");
 
     private interface LineTest {
         boolean matches(String fileName, String line);
@@ -100,7 +89,7 @@ class RoleCodeUsagePinTest {
                 + "/* 块注释\n   还在块注释里 */ b();\n"
                 + "String t = \"\"\"\nhasRole(\"y\")\n\"\"\";\n"
                 + "char slash = '/'; d();\n";
-        String code = codeOnly(source);
+        String code = SourceNormalizer.withoutComments(source);
         List<String> lines = code.lines().toList();
         assertEquals(source.length(), code.length(), "替换成等长的空格");
         assertEquals(source.lines().count(), code.lines().count(), "行数不变");
@@ -122,7 +111,8 @@ class RoleCodeUsagePinTest {
         List<String> hits = new ArrayList<>();
         try (Stream<Path> files = Files.walk(BACKEND_ROOT.resolve("com/aigicrm"))) {
             for (Path file : files.filter(Files::isRegularFile).filter(f -> f.toString().endsWith(".java")).toList()) {
-                List<String> lines = codeOnly(file).lines().toList();
+                List<String> lines = SourceNormalizer.withoutComments(Files.readString(file, StandardCharsets.UTF_8))
+                        .lines().toList();
                 for (int i = 0; i < lines.size(); i++) {
                     if (test.matches(file.getFileName().toString(), lines.get(i))) {
                         hits.add(file.getFileName() + ":" + (i + 1));
@@ -131,28 +121,5 @@ class RoleCodeUsagePinTest {
             }
         }
         return hits;
-    }
-
-    private static String codeOnly(Path file) throws IOException {
-        return codeOnly(Files.readString(file, StandardCharsets.UTF_8));
-    }
-
-    /** 注释和文本块换成等长的空格（换行保留，行号不变），字符串和字符字面量原样保留 */
-    private static String codeOnly(String source) {
-        Matcher token = TOKEN.matcher(source);
-        StringBuilder out = new StringBuilder(source.length());
-        int copiedUpTo = 0;
-        while (token.find()) {
-            out.append(source, copiedUpTo, token.start());
-            String text = token.group();
-            boolean dropped = text.startsWith("/") || text.startsWith("\"\"\"");
-            out.append(dropped ? blanks(text) : text);
-            copiedUpTo = token.end();
-        }
-        return out.append(source, copiedUpTo, source.length()).toString();
-    }
-
-    private static String blanks(String text) {
-        return text.replaceAll("[^\n]", " ");
     }
 }

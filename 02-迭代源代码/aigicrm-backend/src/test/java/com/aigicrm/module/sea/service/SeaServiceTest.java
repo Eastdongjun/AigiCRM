@@ -18,6 +18,7 @@ import com.aigicrm.module.sea.mapper.BizSeaPoolMapper;
 import com.aigicrm.module.system.mapper.SysDeptMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.security.SecurityUser;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -54,6 +55,12 @@ class SeaServiceTest {
     private void setCurrentUser(SecurityUser u) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(u, null, List.of()));
+    }
+
+    /** 【2026-12-10】每条用例跑完清掉登录身份：不清会留给后面在同一个线程里跑的测试类（CI 上因此红过一次，有钉） */
+    @AfterEach
+    void clearLogin() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
