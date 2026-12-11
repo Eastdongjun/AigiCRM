@@ -73,6 +73,8 @@ class PermissionBehaviorMatrixTest {
             com.aigicrm.module.reminder.service.ReminderFacade.class,
             // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】文件控制器改依赖门面：门面要装配进来，它用的服务还是下面那两个替身
             com.aigicrm.module.file.service.FileFacade.class,
+            // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 高风险批】审批控制器改依赖门面：门面要装配进来，它用的服务还是下面那个替身
+            com.aigicrm.module.approval.service.ApprovalFacade.class,
             // 【法布施一期 2026-11-15】统计+书目+内容端点入行为矩阵(401/403/200 + 错码负例)
             com.aigicrm.module.fabushi.controller.FabushiStatsController.class,
             com.aigicrm.module.fabushi.controller.FabushiBookController.class,

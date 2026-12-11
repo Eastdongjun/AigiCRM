@@ -31,7 +31,6 @@ public class ArchitectureTest {
      * 方法名的冻结另见 ControllerMethodPinTest。
      */
     private static final List<String> STILL_USE_ENTITY = List.of(
-            "ApprovalController",
             "CustomerController", "IncentiveController");
 
     /**

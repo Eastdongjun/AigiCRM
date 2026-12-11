@@ -3,7 +3,8 @@ package com.aigicrm.module.approval.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
 import com.aigicrm.common.annotation.AigicrmLog;
-import com.aigicrm.module.approval.entity.BizApproval;
+import com.aigicrm.module.approval.dto.ApprovalResponse;
+import com.aigicrm.module.approval.service.ApprovalFacade;
 import com.aigicrm.module.approval.service.ApprovalService;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -20,18 +21,20 @@ public class ApprovalController {
     private static final String LIT_EXTENDDAYS = "extendDays";
 
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】只有分页的记录要换成出参，经门面转；其余接口照旧直接问服务 */
+    private final ApprovalFacade approvalFacade;
     private final ApprovalService approvalService;
 
     @PreAuthorize("hasAuthority('approval:view')")
     @GetMapping("/list")
-    public Result<IPage<BizApproval>> page(
+    public Result<IPage<ApprovalResponse>> page(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "15") int size,
             @RequestParam(defaultValue = "all") String tab,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long deptId) {
-        return Result.ok(approvalService.page(current, size, tab, type, keyword, SecurityUtils.getCurrentUserId(), deptId));
+        return Result.ok(approvalFacade.page(current, size, tab, type, keyword, SecurityUtils.getCurrentUserId(), deptId));
     }
 
     @PreAuthorize("hasAuthority('approval:view')")

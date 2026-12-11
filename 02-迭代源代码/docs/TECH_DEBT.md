@@ -77,6 +77,12 @@
   入口上「新增只许平台管理员或组织管理员」「编辑 / 重置密码 / 删除先看管不管得了这个人」两道判定原样留在控制器（权限矩阵有读源码的钉）；
   重置密码、本人改密、删除本来就不碰实体，经门面原样转给服务；URL、权限码、方法名、发出去的 JSON、操作日志、
   被动作守卫拦下时的响应都没变（`SysUserControllerShapeTest`、`SysUserControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+- **ApprovalController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
+  七个接口里只有分页的记录是实体，换成同字段的 `ApprovalResponse`（不入库的申请人姓名、客户姓名、「当前该不该我审」也在），
+  就在服务给的分页对象上把记录换掉（分页对象本身原样发出），转换放在 `ApprovalFacade`（原 `ApprovalService` 不动）；
+  其余六个接口的入参出参本来就是 Map / 基本类型，照旧直接问服务；
+  URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`ApprovalControllerShapeTest`、`ApprovalControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -92,7 +98,6 @@
 
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
-| 1 | ApprovalController | approval | 高（审批流） |
 | 3 | CustomerController | customer | 高（核心业务） |
 | 5 | IncentiveController | incentive | 高（积分规则） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
