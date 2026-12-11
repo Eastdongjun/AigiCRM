@@ -199,10 +199,16 @@ final class ItFixtures {
     /** 【FIELD-FILTER-ADVICE-FIX-DELTA-20261211】一条启用的「字段可见性」规则，绑在岗位上——应用装载登录人时按岗位取规则。
      *  ruleValue 是规则取值的原样文本，比如 {"hidden":["address"]} */
     void fieldRule(long positionId, String ruleValue) {
+        rule(positionId, "field_visible", "customer", ruleValue);
+    }
+
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一条启用的权限规则，绑在岗位上。
+     *  type 是规则类型（field_visible / action_control …），entity 是 target_entity，ruleValue 是规则取值的原样文本 */
+    void rule(long positionId, String type, String entity, String ruleValue) {
         long ruleId = insert("sys_permission_rule",
                 "INSERT INTO sys_permission_rule (name, code, target_entity, rule_type, rule_value, status) "
                         + "VALUES (?, ?, ?, ?, ?, 1)",
-                "IT夹具-" + tag + "-字段规则", "it-" + tag + "-rule-" + next(), "customer", "field_visible", ruleValue);
+                "IT夹具-" + tag + "-" + type, "it-" + tag + "-rule-" + next(), entity, type, ruleValue);
         insert("sys_position_rule", "INSERT INTO sys_position_rule (position_id, rule_id) VALUES (?, ?)",
                 positionId, ruleId);
     }
