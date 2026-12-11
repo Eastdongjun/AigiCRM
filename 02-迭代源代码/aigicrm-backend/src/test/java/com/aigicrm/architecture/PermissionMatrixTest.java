@@ -423,11 +423,12 @@ public class PermissionMatrixTest {
                 "hasAuthority('system:role:view')");
         assertPreAuthorize(roleController.getDeclaredMethod("getOrgs", Long.class),
                 "hasAuthority('system:role:view')");
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】入参由实体换成 SysRoleRequest；这里核对的是 @PreAuthorize，没动
         assertPreAuthorize(roleController.getDeclaredMethod("create",
-                        com.aigicrm.module.system.entity.SysRole.class),
+                        com.aigicrm.module.system.dto.SysRoleRequest.class),
                 "hasAuthority('system:role:add')");
         assertPreAuthorize(roleController.getDeclaredMethod("update", Long.class,
-                        com.aigicrm.module.system.entity.SysRole.class),
+                        com.aigicrm.module.system.dto.SysRoleRequest.class),
                 "hasAuthority('system:role:edit')");
         assertPreAuthorize(roleController.getDeclaredMethod("updateOrgs", Long.class, List.class),
                 "hasAuthority('system:role:edit')");

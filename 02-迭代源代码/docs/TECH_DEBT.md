@@ -32,6 +32,10 @@
   公开配置的白名单留在控制器里（权限矩阵那条读源码的钉不用动），门面只多给一个不含实体的「键 → 值」；
   URL、权限码、方法名、发出去的 JSON、操作日志、匿名接口的边界都没变（`SysConfigControllerShapeTest`、
   `SysConfigControllerFullEnvIT` 同上）
+- **SysRoleController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  入参换成同字段的 `SysRoleRequest`、出参换成 `SysRoleResponse`；新增时的校验逐字从控制器搬进 `SysRoleFacade`
+  （原 `SysRoleService` 不动）；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`SysRoleControllerShapeTest`、`SysRoleControllerFullEnvIT` 同上）
 
 ## 只清掉一半的
 
@@ -57,7 +61,6 @@
 | 10 | SysDeptController | system | 中 |
 | 11 | SysDictController | system | 中 |
 | 16 | SysPositionController | system | 中 |
-| 17 | SysRoleController | system | 中 |
 | 18 | SysUserController | system | 高（用户管理） |
 
 ## 重构模板（照 StatisticsController 做）
