@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       守卫按「控制器类名 + 方法名前缀」匹配，所以方法名也是对外契约；</li>
  *   <li><b>读</b>：有权限的人调 → 成功，发出去的数据 = 以同一个人的身份直接问服务、服务给的对象按应用配置写成的 JSON；</li>
  *   <li><b>写</b>：有权限的人调 → 成功；请求体里填了的字段，库里那一行逐列相同；操作日志多一行（切面在场）；
- *       配了「禁止这个动作」规则的人调 → 被动作守卫拦下，动作不执行（响应现在是什么样见 {@link #assertDeniedByGuard}）；
+ *       配了「禁止这个动作」规则的人调 → 被动作守卫拦下，回 403，动作不执行、不进操作日志（{@link #assertDeniedByGuard}）；
  *       没有权限码的人调 → 403；</li>
  *   <li><b>字段规则</b>：配了「隐藏某字段」的人调读接口 → 照样成功，数据里（连嵌套的）不再有这个字段。</li>
  * </ul>
@@ -282,18 +282,15 @@ abstract class AbstractControllerFullEnvIT extends AbstractRealDbIT {
     }
 
     /**
-     * 动作守卫拒掉的调用现在是什么样（【既有缺陷，2026-12-11 登记，见 TECH_DEBT】）：守卫返回的是 {@code ResponseEntity}，
-     * 而控制器方法声明的返回类型是 {@code Result}——应用套在控制器上的代理往回转类型时抛 {@code ClassCastException}，
-     * 落到全局兜底：HTTP 500 + 「系统异常，支持编号 S-…」。设计上是 403 + 「操作被禁止: 动作 权限不足」。
-     * 被拦的动作确实没有执行，这一点由调用方自己断言（库没变）。
-     * 守卫修好之后，把这里改成断言 403 那一段。
+     * 被动作守卫拒掉的调用（ACTION-GUARD-403-FIX-DELTA-20261212）：HTTP 403、业务码 403、错误码 PERM_DENIED，
+     * 文案以「操作被禁止: 动作 权限不足」开头（后面那半句是全局异常处理给 403 的业务异常统一追加的权限中心指引），data 为空。
+     * 控制器方法声明的返回类型是 Result、void 还是 ResponseEntity，都是这一个样子——守卫抛的是业务异常，响应由全局异常处理统一生成。
+     * 修之前（2026-12-11 登记在 TECH_DEBT）是三种各样：Result 的回 500、void 的回空的 200、ResponseEntity 的才是 403。
+     * 被拦的动作没有执行、也没有进操作日志（守卫在日志切面的外层），这两点由调用方自己断言。
      */
     protected void assertDeniedByGuard(Reply reply, String action, String what) {
-        assertEquals(500, reply.status(), () -> what + "：被动作守卫拒掉的调用，现在的 HTTP 状态码不对"
-                + "（守卫修好后这里应改成 403），响应正文: " + reply.body());
-        assertTrue(reply.json().path("message").asString().startsWith("系统异常，支持编号 S-"),
-                () -> what + "：被动作守卫拒掉的调用，现在落到的是兜底的「系统异常」"
-                        + "（守卫修好后应是「" + GUARD_MESSAGE + action + " 权限不足」）");
+        assertBusinessError(reply, 403, 403, "PERM_DENIED", GUARD_MESSAGE + action + " 权限不足", what);
+        assertTrue(reply.json().path("data").isNull(), () -> what + "：被动作守卫拒掉的调用不应带数据，响应正文: " + reply.body());
     }
 
     /** 业务异常：全局异常处理把它变成了这个 HTTP 状态码 + 业务码；文案以这句开头（403 的文案后面还会接一句权限中心的指引）。

@@ -1,5 +1,6 @@
 package com.aigicrm.common.engine;
 
+import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.engine.PermissionRuleEngine.RuleResult;
 import com.aigicrm.security.SecurityUtils;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -19,6 +20,10 @@ import java.util.*;
  *   createXxx  → 需要 actions.create = true
  *   deleteXxx  → 需要 actions.delete = true
  *   exportXxx  → 需要 actions.export = true
+ *
+ * 【ACTION-GUARD-403-FIX-DELTA-20261212】拒绝时抛业务异常（403），由 GlobalExceptionHandler 统一生成响应——
+ * 控制器方法声明的返回类型是 Result、void 还是 ResponseEntity，回给调用方的都是同一个 403。
+ * 此前是直接 return 一个 ResponseEntity：声明类型不是它的接口接不住，Result 的回 500「系统异常」、void 的回空的 200。
  */
 @Aspect
 @Component
@@ -47,7 +52,7 @@ public class ActionGuardAspect {
         // 检查是否需要拦截（合并嵌套 if，SonarLint S1066：动作存在且显式禁止时拒绝）
         String action = extractAction(methodName);
         if (action != null && actions.containsKey(action) && Boolean.FALSE.equals(actions.get(action))) {
-            return buildDeniedResponse(action);
+            throw new BusinessException(403, "操作被禁止: " + action + " 权限不足");
         }
 
         return joinPoint.proceed();
@@ -79,14 +84,5 @@ public class ActionGuardAspect {
         if (lower.startsWith("upload"))
             return "upload";
         return null;
-    }
-
-    /** 构造权限拒绝响应（HTTP 403，与 GlobalExceptionHandler 语义一致） */
-    private Object buildDeniedResponse(String action) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("code", 403);
-        result.put("message", "操作被禁止: " + action + " 权限不足");
-        result.put("data", null);
-        return org.springframework.http.ResponseEntity.status(403).body(result);
     }
 }

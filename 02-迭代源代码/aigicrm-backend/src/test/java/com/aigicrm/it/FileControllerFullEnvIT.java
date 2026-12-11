@@ -51,8 +51,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 操作日志的动作取方法上的注解；批量删除逐个报结果；批量下载发一个压缩包；
  * 文件夹：建得出、套得住、改得了名、清空之后才删得掉；存储空间 = 服务给的，申请面板多一个「在途」标记；
  * 分片上传拼回原来的字节；下载令牌发得出；
- * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除被拦（回 500）、按存储键下载被拦（403）、
- * 按编号下载被拦（空的 200）——下载类的方法在守卫那里算「导出」；改名不在守卫的覆盖范围里（既有行为，见那条用例）；
+ * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除、下载都被拦，一律回 403
+ * （ACTION-GUARD-403-FIX-DELTA-20261212；修之前回 500、按编号下载是空的 200）——下载类的方法在守卫那里算「导出」；
+ * 改名不在守卫的覆盖范围里（既有行为，见那条用例）；
  * 配了「隐藏类型」字段规则的人 → 列表里没有这个字段。</p>
  *
  * <p>夹具：文件都是经接口上传的（收尾时删台账行；字节落在这个测试进程自己的上传目录里，跟着目录一起清）。
@@ -536,15 +537,12 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(foldersBefore, count("SELECT COUNT(*) FROM " + FOLDERS), "被守卫拦下的那次建夹没有执行");
         assertEquals(0, deletedOf(own), "被守卫拦下的那次删除没有执行");
 
-        // 下载类的三个方法在守卫那里算「导出」。按存储键下载的方法本来就回 ResponseEntity——守卫的 403 原样出去了，这是它设计上的样子
-        Reply blockedKeyed = call(denied, get(BASE + "/download/" + ossKeyOf(own)));
-        assertEquals(403, blockedKeyed.status(), "配了禁止导出的人按存储键下载：403");
-        assertTrue(blockedKeyed.json().path("message").asString().startsWith("操作被禁止: export 权限不足"), "守卫的文案");
-
-        // 按编号下载的方法返回 void：守卫塞回去的响应没人接，表现是一个空的 200——和「被拦却回 500」是同一个既有缺陷
-        MvcResult blocked = perform(denied, get(BASE + "/download/" + own));
-        assertEquals(200, blocked.getResponse().getStatus(), "被守卫拦下的那次按编号下载：空的 200（守卫修好后这里应改成 403）");
-        assertEquals(0, blocked.getResponse().getContentLength(), "没有发出任何字节");
+        // 下载类的三个方法在守卫那里算「导出」。按存储键下载的方法声明的是 ResponseEntity，按编号 / 按版本下载的两个声明的是 void——
+        // 修之前前一个是 403、后两个是空的 200；现在守卫抛业务异常、由全局异常处理统一回 403，三个是一样的
+        // （ACTION-GUARD-403-FIX-DELTA-20261212）。版本号给的是一个不存在的：守卫在方法体之前就拦了，到不了「版本不存在」那一步
+        assertDeniedByGuard(call(denied, get(BASE + "/download/" + ossKeyOf(own))), "export", "配了禁止导出的人按存储键下载");
+        assertDeniedByGuard(call(denied, get(BASE + "/download/" + own)), "export", "配了禁止导出的人按编号下载");
+        assertDeniedByGuard(call(denied, get(BASE + "/" + own + "/versions/1/download")), "export", "配了禁止导出的人按版本下载");
 
         // 【既有行为，2026-12-11 记下、没改】改名的方法名（rename…）不在守卫认的前缀里：配了守卫规则的人照样能给自己上传的文件改名
         assertOk(call(denied, rename(own, "守卫也改了名")), "配了守卫规则的人改名");
