@@ -30,6 +30,9 @@ final class ItFixtures {
     /** 集团 1 = 主集团：业务表的 tenant_id 默认就是 1，夹具都挂在它下面 */
     static final long GROUP = 1L;
 
+    /** 客户生命线事件的业务日期：夹具事件都落在这一天 */
+    private static final java.time.LocalDate EVENT_DATE = java.time.LocalDate.of(2026, 1, 1);
+
     private final JdbcTemplate jdbc;
     private final String tag;
     private final String password;
@@ -49,6 +52,8 @@ final class ItFixtures {
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
             "sys_org_admin", "sys_user", "sys_user_role", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
             "biz_sea_config", "biz_sea_pool", "biz_incentive_record", "biz_incentive_category", "biz_incentive_read",
+            "biz_customer_log", "biz_customer_indicator", "biz_customer_share", "biz_customer_event",
+            "biz_contact", "biz_invoice", "biz_payment", "biz_customer_stage_amount",
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
             "biz_score_item", "biz_score_entry", "biz_score_participant");
 
@@ -318,6 +323,41 @@ final class ItFixtures {
                 fileId, sharedToUserId, sharedByUserId);
     }
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一条客户的跟进日志：logType 是「IT夹具」，content 由调用方给 */
+    long customerLog(long customerId, long userId, String content) {
+        return insert("biz_customer_log",
+                "INSERT INTO biz_customer_log (customer_id, user_id, log_type, content) VALUES (?, ?, ?, ?)",
+                customerId, userId, "IT夹具-" + tag, content);
+    }
+
+    /** 同上：一条「客户分享给某人」的记录 */
+    long customerShare(long customerId, long sharedByUserId, long sharedToUserId) {
+        return insert("biz_customer_share",
+                "INSERT INTO biz_customer_share (customer_id, shared_to_user_id, shared_by_user_id) VALUES (?, ?, ?)",
+                customerId, sharedToUserId, sharedByUserId);
+    }
+
+    /** 同上：客户生命线上的一条事件（eventType 是 created / invoice_adv / released 这类码；createdBy 可以为空） */
+    long customerEvent(long customerId, String eventType, String detail, Long createdBy) {
+        return insert("biz_customer_event",
+                "INSERT INTO biz_customer_event (customer_id, event_type, event_date, detail, created_by) VALUES (?, ?, ?, ?, ?)",
+                customerId, eventType, EVENT_DATE, detail, createdBy);
+    }
+
+    /** 同上：客户的一条客情指标（各项评分、是否核心都由调用方给） */
+    long customerIndicator(long customerId, int relationshipScore, int isCore) {
+        return insert("biz_customer_indicator",
+                "INSERT INTO biz_customer_indicator (customer_id, relationship_score, is_core) VALUES (?, ?, ?)",
+                customerId, relationshipScore, isCore);
+    }
+
+    /** 同上：一个启用着的公海池，覆盖 officeId 这一个办事处（释放客户时按「客户的办事处在不在池的范围里」找池） */
+    long seaConfig(String poolName, long officeId) {
+        return insert("biz_sea_config",
+                "INSERT INTO biz_sea_config (pool_name, region_ids, status) VALUES (?, ?, 1)",
+                "IT夹具-" + tag + "-" + poolName, String.valueOf(officeId));
+    }
+
     /** 一条提醒：类型「到期」、状态「待处理」 */
     long reminder(long customerId, long ownerId, java.time.LocalDateTime createdAt) {
         return insert("biz_reminder",
@@ -469,6 +509,11 @@ final class ItFixtures {
                 // 已读标记是应用经接口替人写的：它带着指向记录的外键，得排在记录前面删（后登记的先删，所以用例里标记之后要登记一下）
                 case "biz_incentive_read" -> jdbc.update("DELETE FROM biz_incentive_read WHERE record_id = ?", step.value());
                 case "biz_incentive_grant" -> jdbc.update("DELETE FROM biz_incentive_grant WHERE user_id = ?", step.value());
+                // 客户名下这几张表带着指向客户的外键：得排在客户前面删（后登记的先删，所以用例里经接口写完客户名下的东西要登记一下）
+                case "biz_customer_log" -> jdbc.update("DELETE FROM biz_customer_log WHERE id = ?", step.value());
+                case "biz_customer_indicator" -> jdbc.update("DELETE FROM biz_customer_indicator WHERE id = ?", step.value());
+                case "biz_customer_share" -> jdbc.update("DELETE FROM biz_customer_share WHERE id = ?", step.value());
+                case "biz_customer_event" -> jdbc.update("DELETE FROM biz_customer_event WHERE id = ?", step.value());
                 case "biz_approval_config" -> jdbc.update("DELETE FROM biz_approval_config WHERE id = ?", step.value());
                 case "sys_dict_type" -> jdbc.update("DELETE FROM sys_dict_type WHERE id = ?", step.value());
                 case "sys_dict_data" -> jdbc.update("DELETE FROM sys_dict_data WHERE id = ?", step.value());
