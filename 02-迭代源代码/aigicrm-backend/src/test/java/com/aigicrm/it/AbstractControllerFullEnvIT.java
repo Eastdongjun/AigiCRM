@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -167,6 +168,25 @@ abstract class AbstractControllerFullEnvIT extends AbstractRealDbIT {
     /** 一个对象按应用的配置写成请求体文本 */
     protected String jsonBody(Object value) {
         return json.writeValueAsString(value);
+    }
+
+    /** 带一段 JSON 请求体的写请求（还要加 .param 之类就在返回值上接着写） */
+    protected MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, Object body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(jsonBody(body));
+    }
+
+    /** 一句计数查询（看「动作没执行」「多了 / 少了一行」） */
+    protected long count(String sql, Object... args) {
+        return appJdbc.queryForObject(sql, Long.class, args);
+    }
+
+    /** 一个 JSON 数组里每一项的编号 */
+    protected static List<Long> ids(JsonNode array) {
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode item : array) {
+            ids.add(item.path("id").asLong());
+        }
+        return ids;
     }
 
     private String tokenOf(long userId) throws Exception {

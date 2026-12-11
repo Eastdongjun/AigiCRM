@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -295,11 +294,5 @@ class SysGroupControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     private int statusOf(long groupId) {
         return appJdbc.queryForObject("SELECT status FROM sys_group WHERE id = ?", Integer.class, groupId);
-    }
-
-    private static List<Long> ids(JsonNode groups) {
-        List<Long> ids = new ArrayList<>();
-        groups.forEach(group -> ids.add(group.path("id").asLong()));
-        return ids;
     }
 }

@@ -151,12 +151,6 @@ class SysLogControllerFullEnvIT extends AbstractControllerFullEnvIT {
         return service().page(current, size, module, username, startDate, endDate, keyword);
     }
 
-    private static List<Long> ids(JsonNode records) {
-        List<Long> ids = new ArrayList<>();
-        records.forEach(row -> ids.add(row.path("id").asLong()));
-        return ids;
-    }
-
     /** 一个查询条件：带的参数、应当剩下的行、带着同样的条件问服务 */
     private record Filter(String what, String query, List<Long> expectedIds, Supplier<?> serviceCall) {
     }

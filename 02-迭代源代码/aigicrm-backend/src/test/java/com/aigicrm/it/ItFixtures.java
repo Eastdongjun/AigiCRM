@@ -44,6 +44,11 @@ final class ItFixtures {
     private record Undo(String table, long value) {
     }
 
+    /** 被测接口替用例建出来的行会落在的表：cleanup() 的分支里都要有，按编号删。加表时两处一起加 */
+    private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
+            "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule",
+            "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer");
+
     ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
         this.tag = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
@@ -381,6 +386,15 @@ final class ItFixtures {
         static final IncentiveSlots NONE = new IncentiveSlots(null, null, null, null, null);
     }
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】登记一行不是夹具插进去、而是被测接口替用例建出来的数据
+     *  （通过接口新建的审批配置、字典、角色……），cleanup() 一并删掉。只能登记 cleanup() 认识的表——登记时就查，晚报不如早报 */
+    void cleanupLater(String table, long id) {
+        if (!MADE_VIA_API.contains(table)) {
+            throw new IllegalStateException("cleanup() 还不认识这张表（或者它不是按编号删的）: " + table);
+        }
+        undo.add(new Undo(table, id));
+    }
+
     /** 按相反顺序删掉本次建的全部夹具。
      *
      *  <p>删不掉的只有日志：{@code sys_audit_log} 在库一级是只增的（触发器拒绝 DELETE，2026-12-08 实测错误码 1644），
@@ -420,6 +434,9 @@ final class ItFixtures {
                 case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
                 case "biz_incentive_record" -> jdbc.update("DELETE FROM biz_incentive_record WHERE id = ?", step.value());
                 case "biz_incentive_category" -> jdbc.update("DELETE FROM biz_incentive_category WHERE id = ?", step.value());
+                case "biz_approval_config" -> jdbc.update("DELETE FROM biz_approval_config WHERE id = ?", step.value());
+                case "sys_dict_type" -> jdbc.update("DELETE FROM sys_dict_type WHERE id = ?", step.value());
+                case "sys_dict_data" -> jdbc.update("DELETE FROM sys_dict_data WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());

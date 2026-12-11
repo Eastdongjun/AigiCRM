@@ -3,6 +3,8 @@ package com.aigicrm.architecture.dto;
 import com.aigicrm.common.GlobalExceptionHandler;
 import com.aigicrm.security.PermissionHintService;
 import com.aigicrm.security.SecurityAuditService;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.ResourceHttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -13,7 +15,10 @@ import tools.jackson.databind.JsonNode;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.mockito.Mockito.mock;
@@ -41,8 +46,22 @@ public final class ControllerHttpSupport {
     }
 
     public static MockMvc mockMvc(Class<?> controllerType, Map<Class<?>, Object> doubles) {
-        return MockMvcBuilders.standaloneSetup(build(controllerType, doubles))
-                .setMessageConverters(new StringHttpMessageConverter(StandardCharsets.UTF_8), AppJson.converter())
+        return mockMvc((Object) build(controllerType, doubles));
+    }
+
+    /** 给一个已经组装好的控制器搭环境（要先往它身上设字段的时候用） */
+    public static MockMvc mockMvc(Object controller) {
+        return mockMvc(controller, new HttpMessageConverter<?>[0]);
+    }
+
+    /** 同上，另外再挂几个消息转换器（接口要发文件的时候用：资源、字节数组） */
+    public static MockMvc mockMvc(Object controller, HttpMessageConverter<?>... extraConverters) {
+        List<HttpMessageConverter<?>> converters = new ArrayList<>();
+        converters.add(new StringHttpMessageConverter(StandardCharsets.UTF_8));
+        converters.add(AppJson.converter());
+        converters.addAll(Arrays.asList(extraConverters));
+        return MockMvcBuilders.standaloneSetup(controller)
+                .setMessageConverters(converters.toArray(new HttpMessageConverter<?>[0]))
                 .setControllerAdvice(
                         new GlobalExceptionHandler(mock(PermissionHintService.class), mock(SecurityAuditService.class)))
                 .build();
