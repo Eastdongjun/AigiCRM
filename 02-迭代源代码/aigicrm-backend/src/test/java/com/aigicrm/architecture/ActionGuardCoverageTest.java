@@ -13,7 +13,6 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 动作守卫的覆盖钉（ACTION-GUARD-COVERAGE-DELTA-20261212）。
@@ -24,17 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  *   <li>每个写接口（POST / PUT / DELETE / PATCH）都要被守卫认得，或者在下面两份清单里；清单和实际的必须<b>恰好相等</b>——
  *       新增一个没标的写接口会红，补上一个缺口却没从清单里删也会红（只许减不许增）；</li>
- *   <li>{@code @ActionGuard} 只能写规则认得的那 6 个动作；</li>
+ *   <li>标了 {@code @ActionGuard} 的接口各算什么动作，和 {@link #DECLARED_ACTIONS} 逐个相等（动作只能是规则认得的那 6 个）——
+ *       前一条只看「认不认得」，标错了动作它发现不了；</li>
  *   <li>GET 接口里会被守卫当成动作的（下载、导出，和名字像写操作的读接口）都在登记过的清单里，连算成的动作一起比。</li>
  * </ul>
  *
- * <p>清单怎么维护：补一个缺口 = 在方法上标 {@code @ActionGuard}、从 KNOWN_GAPS 里删一行、改 {@code docs/TECH_DEBT.md} 的登记。
- * 两份清单的每一行在 {@code docs/TECH_DEBT.md}「动作守卫盖不到的写接口」里都有归类建议。</p>
+ * <p>清单怎么维护：补一个缺口 = 在方法上标 {@code @ActionGuard}、从 KNOWN_GAPS 里删一行、在 DECLARED_ACTIONS 里加一行、
+ * 改 {@code docs/TECH_DEBT.md} 的登记。两份清单的每一行在 {@code docs/TECH_DEBT.md}「动作守卫盖不到的写接口」里都有归类建议。</p>
  */
 class ActionGuardCoverageTest {
-
-    private static final Set<String> KNOWN_ACTIONS = Set.of(
-            ActionGuard.CREATE, ActionGuard.EDIT, ActionGuard.DELETE, ActionGuard.EXPORT, ActionGuard.IMPORT, ActionGuard.UPLOAD);
 
     /** 不归守卫管的写接口：登录、改自己的密码这类自服务的入口，本来就不该按「实体的新建 / 编辑 / 删除」去禁 */
     private static final Set<String> OUTSIDE_THE_GUARD = Set.of(
@@ -90,6 +87,18 @@ class ActionGuardCoverageTest {
             "ApprovalController.submit", "ApprovalController.transferNode",
             "ApprovalController.approve", "ApprovalController.reject");
 
+    /** 标了 {@code @ActionGuard} 的接口各算什么动作：「控制器.方法」→ 动作。2026-12-12 定的 14 个；哪个接口算什么是逐个定下来的
+     *  （见 docs/TECH_DEBT.md），改一个词就要改这里 */
+    private static final Map<String, String> DECLARED_ACTIONS = Map.ofEntries(
+            Map.entry("FileController.renameFolder", ActionGuard.EDIT), Map.entry("FileController.renameFile", ActionGuard.EDIT),
+            Map.entry("FileController.replaceFile", ActionGuard.EDIT), Map.entry("FileController.rollbackToVersion", ActionGuard.EDIT),
+            Map.entry("FileController.shareFile", ActionGuard.EDIT), Map.entry("FileController.batchDelete", ActionGuard.DELETE),
+            Map.entry("FileController.batchDownload", ActionGuard.EXPORT), Map.entry("FileController.chunkInit", ActionGuard.UPLOAD),
+            Map.entry("FileController.chunkPut", ActionGuard.UPLOAD), Map.entry("FileController.chunkComplete", ActionGuard.UPLOAD),
+            Map.entry("SysPositionController.assignUserPositions", ActionGuard.EDIT),
+            Map.entry("ReminderController.process", ActionGuard.EDIT), Map.entry("ReminderController.ensureExpiring", ActionGuard.CREATE),
+            Map.entry("SysConfigController.batchUpdate", ActionGuard.EDIT));
+
     /** GET 接口里会被守卫当成动作的：「控制器.方法」→ 算成的动作。前 13 个是合理的（下载、导出、取票）；
      *  后 12 个是误伤——方法名以 deleted 开头的读接口被算成「删除」，等定（见 docs/TECH_DEBT.md） */
     private static final Map<String, String> GUARDED_READS = Map.ofEntries(
@@ -129,17 +138,10 @@ class ActionGuardCoverageTest {
     }
 
     @Test
-    void aDeclaredAction_isOneOfTheSixTheRulesKnow() {
-        Set<String> unknown = new TreeSet<>();
-        for (Method endpoint : ControllerEndpoints.endpoints()) {
-            ActionGuard declared = endpoint.getAnnotation(ActionGuard.class);
-            if (declared != null && !KNOWN_ACTIONS.contains(declared.value())) {
-                unknown.add(key(endpoint) + " 标的是「" + declared.value() + "」");
-            }
-        }
-
-        assertTrue(unknown.isEmpty(), () -> "@ActionGuard 只能标 create / edit / delete / export / import / upload：\n"
-                + String.join("\n", unknown));
+    void everyDeclaredAction_isRegistered_withItsAction() {
+        assertEquals(new TreeMap<>(DECLARED_ACTIONS), annotatedEndpoints(), () -> "标了 @ActionGuard 的接口、各算什么动作，和登记的不一样。"
+                + "动作只能是 create / edit / delete / export / import / upload。新标一个接口 = 在 DECLARED_ACTIONS 里加一行；"
+                + "改了动作 = 改那一行，并改 docs/TECH_DEBT.md");
     }
 
     @Test
@@ -156,6 +158,18 @@ class ActionGuardCoverageTest {
         assertEquals(new TreeMap<>(GUARDED_READS), guardedReads, () -> "GET 接口里会被守卫当成动作的和登记的不一样。"
                 + "新增的读接口要是名字像写操作（deleted…、download…），会被规则误拦：登记进来，或者标 @ActionGuard 说清楚；"
                 + "登记里有、实际没有的：从 GUARDED_READS 里删掉");
+    }
+
+    /** 全部接口里标了 @ActionGuard 的：「控制器.方法」→ 标的动作 */
+    private static Map<String, String> annotatedEndpoints() {
+        Map<String, String> declared = new TreeMap<>();
+        for (Method endpoint : ControllerEndpoints.endpoints()) {
+            ActionGuard annotation = endpoint.getAnnotation(ActionGuard.class);
+            if (annotation != null) {
+                declared.put(key(endpoint), annotation.value());
+            }
+        }
+        return declared;
     }
 
     private static String key(Method endpoint) {

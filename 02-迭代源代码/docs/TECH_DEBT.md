@@ -390,7 +390,7 @@ delete / remove、export / download、import、upload）。名字不在这些前
 - 标了 14 个：文件 10（改文件名、改文件夹名、替换、回滚版本、分享 → 编辑；批量删除 → 删除；批量下载 → 导出；分片上传三步 → 上传）、
   岗位指派 → 编辑、提醒处理 → 编辑、生成到期提醒 → 新建、系统配置整表保存 → 编辑。
 - 新增覆盖钉 `ActionGuardCoverageTest`（纯静态扫描）：每个写接口要么守卫认得、要么在登记过的清单里，清单与实际的缺口**必须恰好相等**
-  （只许减不许增）；`@ActionGuard` 只能标那 6 个动作；GET 接口里会被守卫当成动作的也冻在清单里。
+  （只许减不许增）；标了 `@ActionGuard` 的接口各算什么动作，逐个登记（动作只能是那 6 个）；GET 接口里会被守卫当成动作的也冻在清单里。
 
 **还欠的账**（覆盖钉的 `KNOWN_GAPS`，共 61 个；每条「建议」只是我的归类，等你定）：
 
@@ -413,4 +413,5 @@ delete / remove、export / download、import、upload）。名字不在这些前
 被算成「删除」）和法布施「已删帖子」页（`FabushiPostController.deletedPage`）。结果是：配了「禁止删除」规则的人**连回收站列表都看不了**，
 而回收站里真正的恢复、彻底删除反而不受管。建议让守卫明确不管它们，等你定。
 
-**怎么还一笔**：在方法上标 `@ActionGuard("…")` → 从 `ActionGuardCoverageTest.KNOWN_GAPS` 里删那一行 → 改这里的表格。三处缺一处，覆盖钉就红。
+**怎么还一笔**：在方法上标 `@ActionGuard("…")` → 从 `ActionGuardCoverageTest.KNOWN_GAPS` 里删那一行 → 在同一个类的 `DECLARED_ACTIONS` 里加一行
+（「哪个接口算什么动作」逐个登记；标错了动作，前两处发现不了）→ 改这里的表格。四处缺一处，覆盖钉就红。
