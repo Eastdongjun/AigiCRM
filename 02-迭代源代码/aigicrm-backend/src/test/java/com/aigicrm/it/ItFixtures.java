@@ -48,6 +48,7 @@ final class ItFixtures {
     private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
             "sys_org_admin", "sys_user", "sys_user_role", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
+            "biz_sea_config", "biz_sea_pool",
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
             "biz_score_item", "biz_score_entry", "biz_score_participant");
 
@@ -392,6 +393,16 @@ final class ItFixtures {
         jdbc.update("UPDATE biz_incentive_record SET tenant_id = ? WHERE id = ?", groupId, recordId);
     }
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一条公海池记录：客户、池、原负责人、进入原因、进入时间、状态
+     *  （available 待捞取 / claimed 已捞取 …）都由调用方给 */
+    long seaPool(long customerId, long poolId, long originalOwnerId, String enterReason,
+                 java.time.LocalDateTime enterDate, String status) {
+        return insert("biz_sea_pool",
+                "INSERT INTO biz_sea_pool (customer_id, pool_id, original_owner_id, enter_reason, enter_date, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                customerId, poolId, originalOwnerId, enterReason, enterDate, status);
+    }
+
     /** 一条激励记录的五个佐证槽位里存的原始字符串 */
     record IncentiveSlots(String fileId, String filePreId, String fileMidId, String filePostId, String fileTrackId) {
         static final IncentiveSlots NONE = new IncentiveSlots(null, null, null, null, null);
@@ -459,6 +470,8 @@ final class ItFixtures {
                 case "biz_score_item" -> jdbc.update("DELETE FROM biz_score_item WHERE id = ?", step.value());
                 case "biz_score_entry" -> jdbc.update("DELETE FROM biz_score_entry WHERE id = ?", step.value());
                 case "biz_score_participant" -> jdbc.update("DELETE FROM biz_score_participant WHERE id = ?", step.value());
+                case "biz_sea_pool" -> jdbc.update("DELETE FROM biz_sea_pool WHERE id = ?", step.value());
+                case "biz_sea_config" -> jdbc.update("DELETE FROM biz_sea_config WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());
