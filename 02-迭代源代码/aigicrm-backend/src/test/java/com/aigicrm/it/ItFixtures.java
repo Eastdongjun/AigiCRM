@@ -47,7 +47,7 @@ final class ItFixtures {
     /** 被测接口替用例建出来的行会落在的表：cleanup() 的分支里都要有，按编号删。加表时两处一起加 */
     private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
-            "sys_org_admin", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
+            "sys_org_admin", "sys_user", "sys_user_role", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
             "biz_score_item", "biz_score_entry", "biz_score_participant");
 
@@ -421,6 +421,8 @@ final class ItFixtures {
                     // 选人组件的「最近」是应用替这个人写的（PERSON-PICKER-DELTA-20261208），先清掉再删人
                     jdbc.update("DELETE FROM sys_user_pick_recent WHERE user_id = ? OR picked_user_id = ?",
                             step.value(), step.value());
+                    // 任职行（sys_employment）也是应用替这个人写的：经接口新建人员、改他的角色或部门时落行。人删了它不会跟着走，一并清掉
+                    jdbc.update("DELETE FROM sys_employment WHERE user_id = ?", step.value());
                     jdbc.update("DELETE FROM sys_user WHERE id = ?", step.value());
                 }
                 case "sys_role" -> jdbc.update("DELETE FROM sys_role WHERE id = ?", step.value());
