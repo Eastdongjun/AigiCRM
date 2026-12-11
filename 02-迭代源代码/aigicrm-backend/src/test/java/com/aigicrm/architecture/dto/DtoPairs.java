@@ -10,7 +10,7 @@ import java.util.List;
 public final class DtoPairs {
 
     /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
-    static final int AT_LEAST = 20;
+    static final int AT_LEAST = 22;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
@@ -99,7 +99,17 @@ public final class DtoPairs {
                     com.aigicrm.module.sea.dto.SeaConfigRequest.class,
                     com.aigicrm.module.sea.dto.SeaConfigResponse.class,
                     com.aigicrm.module.sea.service.SeaFacade::toEntity,
-                    com.aigicrm.module.sea.service.SeaFacade::toResponse)
+                    com.aigicrm.module.sea.service.SeaFacade::toResponse),
+            DtoPair.of(com.aigicrm.module.incentive.entity.BizIncentiveCategory.class,
+                    com.aigicrm.module.incentive.dto.IncentiveCategoryRequest.class,
+                    com.aigicrm.module.incentive.dto.IncentiveCategoryResponse.class,
+                    com.aigicrm.module.incentive.service.IncentiveFacade::toEntity,
+                    com.aigicrm.module.incentive.service.IncentiveFacade::toResponse),
+            DtoPair.of(com.aigicrm.module.incentive.entity.BizIncentiveRecord.class,
+                    com.aigicrm.module.incentive.dto.IncentiveRecordRequest.class,
+                    com.aigicrm.module.incentive.dto.IncentiveRecordResponse.class,
+                    com.aigicrm.module.incentive.service.IncentiveFacade::toEntity,
+                    com.aigicrm.module.incentive.service.IncentiveFacade::toResponse)
     );
 
     private DtoPairs() {

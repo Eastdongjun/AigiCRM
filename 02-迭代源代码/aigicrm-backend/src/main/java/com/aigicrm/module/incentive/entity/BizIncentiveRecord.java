@@ -67,9 +67,11 @@ public class BizIncentiveRecord {
     private Map<Long, FileRowAccess> fileAccess;
 
     // ===== JSON 工具方法 =====
+    // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】下面两个改成公开静态：IncentiveRecordRequest / Response 上同样的五对设值 / 取值方法
+    // （fileIds、filePreIds …）用这一份实现，编号串和编号列表怎么互转只写在这一处。
 
     /** 解析 JSON 数组为 Long 列表 */
-    private static List<Long> parseJsonArray(String json) {
+    public static List<Long> parseJsonArray(String json) {
         if (json == null || json.isBlank() || "[]".equals(json)) return List.of();
         try {
             // 格式: "[1,2,3]" 或 "1,2,3"
@@ -87,7 +89,7 @@ public class BizIncentiveRecord {
     }
 
     /** 将 Long 列表序列化为 JSON 数组字符串 */
-    private static String toJsonArray(List<Long> ids) {
+    public static String toJsonArray(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return null;
         return "[" + ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")) + "]";
     }

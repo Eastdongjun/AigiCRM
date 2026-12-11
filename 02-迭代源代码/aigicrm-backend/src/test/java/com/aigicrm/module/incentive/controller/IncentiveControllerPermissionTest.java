@@ -2,13 +2,15 @@ package com.aigicrm.module.incentive.controller;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
+import com.aigicrm.module.incentive.dto.IncentiveRecordRequest;
 import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
+import com.aigicrm.module.incentive.service.IncentiveFacade;
 import com.aigicrm.module.incentive.service.IncentiveService;
 import com.aigicrm.security.SecurityUser;
 import com.aigicrm.security.SecurityUtils;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,8 +39,13 @@ class IncentiveControllerPermissionTest {
     @Mock
     IncentiveService incentiveService;
 
-    @InjectMocks
     IncentiveController controller;
+
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 高风险批】控制器改依赖门面：门面用真的（它只做转换、读记录），服务还是替身 */
+    @BeforeEach
+    void setUp() {
+        controller = new IncentiveController(new IncentiveFacade(incentiveService), incentiveService);
+    }
 
     private SecurityUser plainUser(Long userId) {
         SecurityUser su = new SecurityUser();
@@ -73,7 +80,7 @@ class IncentiveControllerPermissionTest {
             when(incentiveService.canEdit()).thenReturn(false);
             when(incentiveService.getRecordById(79L)).thenReturn(recordOf(79L, 1L));
 
-            BusinessException ex = updateRecordRejected(new BizIncentiveRecord());
+            BusinessException ex = updateRecordRejected(new IncentiveRecordRequest());
 
             assertEquals(403, ex.getCode());
             assertEquals("无权编辑他人记录", ex.getMessage());
@@ -91,7 +98,7 @@ class IncentiveControllerPermissionTest {
             when(incentiveService.canEdit()).thenReturn(false);
             when(incentiveService.getRecordById(79L)).thenReturn(null);
 
-            BusinessException ex = updateRecordRejected(new BizIncentiveRecord());
+            BusinessException ex = updateRecordRejected(new IncentiveRecordRequest());
 
             assertEquals(403, ex.getCode());
             verify(incentiveService, never()).updateRecord(79L, new BizIncentiveRecord());
@@ -108,7 +115,7 @@ class IncentiveControllerPermissionTest {
             when(incentiveService.canEdit()).thenReturn(false);
             when(incentiveService.getRecordById(79L)).thenReturn(recordOf(79L, 2L));
 
-            Result<Void> result = controller.updateRecord(79L, new BizIncentiveRecord());
+            Result<Void> result = controller.updateRecord(79L, new IncentiveRecordRequest());
 
             assertEquals(200, result.getCode());
             verify(incentiveService).updateRecord(79L, new BizIncentiveRecord());
@@ -124,7 +131,7 @@ class IncentiveControllerPermissionTest {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             when(incentiveService.canEdit()).thenReturn(true);
 
-            Result<Void> result = controller.updateRecord(79L, new BizIncentiveRecord());
+            Result<Void> result = controller.updateRecord(79L, new IncentiveRecordRequest());
 
             assertEquals(200, result.getCode());
             verify(incentiveService).updateRecord(79L, new BizIncentiveRecord());
@@ -142,7 +149,7 @@ class IncentiveControllerPermissionTest {
             when(incentiveService.canEdit()).thenReturn(false);
             when(incentiveService.getRecordById(79L)).thenReturn(recordOf(79L, 1L));
 
-            BusinessException ex = updateRecordRejected(new BizIncentiveRecord());
+            BusinessException ex = updateRecordRejected(new IncentiveRecordRequest());
 
             assertEquals(403, ex.getCode());
             verify(incentiveService, never()).updateRecord(79L, new BizIncentiveRecord());
@@ -157,7 +164,7 @@ class IncentiveControllerPermissionTest {
             m.when(SecurityUtils::getCurrentUser).thenReturn(su);
             m.when(SecurityUtils::isAdmin).thenReturn(true);
 
-            Result<Void> result = controller.updateRecord(79L, new BizIncentiveRecord());
+            Result<Void> result = controller.updateRecord(79L, new IncentiveRecordRequest());
 
             assertEquals(200, result.getCode());
             verify(incentiveService).updateRecord(79L, new BizIncentiveRecord());
@@ -170,7 +177,7 @@ class IncentiveControllerPermissionTest {
     /** 上传新记录必须挂 incentive:add 独立权限码（设计 §3.2：上传语义从 edit 拆出） */
     @Test
     void addRecordRequiresIncentiveAddAuthority() throws Exception {
-        Method m = IncentiveController.class.getMethod("addRecord", BizIncentiveRecord.class);
+        Method m = IncentiveController.class.getMethod("addRecord", IncentiveRecordRequest.class);
         PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
         assertNotNull(pa, "POST /records 必须带 @PreAuthorize");
         assertTrue(pa.value().contains("incentive:add"),
@@ -180,7 +187,7 @@ class IncentiveControllerPermissionTest {
     /** 行为冒烟：有权限时走服务层（403 由 Spring Security @PreAuthorize 在集成层强制） */
     @Test
     void addRecordCallsService() {
-        Result<Void> result = controller.addRecord(new BizIncentiveRecord());
+        Result<Void> result = controller.addRecord(new IncentiveRecordRequest());
         assertEquals(200, result.getCode());
         verify(incentiveService).addRecord(any(BizIncentiveRecord.class));
     }
@@ -208,7 +215,7 @@ class IncentiveControllerPermissionTest {
     /** PUT /records/{id} 方法级仅允许 incentive:view 底线：已卸 edit 码的销售员改本人记录靠方法内归属守卫放行 */
     @Test
     void updateRecordHasNoMethodLevelPreAuthorize() throws Exception {
-        Method m = IncentiveController.class.getMethod("updateRecord", Long.class, BizIncentiveRecord.class);
+        Method m = IncentiveController.class.getMethod("updateRecord", Long.class, IncentiveRecordRequest.class);
         PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
         assertNotNull(pa, "PUT 必须保留 incentive:view 底线注解（N-03 第二道防线）");
         assertEquals("hasAuthority('incentive:view')", pa.value(),
@@ -296,7 +303,7 @@ class IncentiveControllerPermissionTest {
         }
     }
 
-    private BusinessException updateRecordRejected(BizIncentiveRecord rec) {
+    private BusinessException updateRecordRejected(IncentiveRecordRequest rec) {
         return assertThrows(BusinessException.class, () -> controller.updateRecord(79L, rec));
     }
 }

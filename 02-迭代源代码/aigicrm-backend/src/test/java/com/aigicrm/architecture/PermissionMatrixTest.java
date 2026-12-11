@@ -1144,10 +1144,10 @@ public class PermissionMatrixTest {
                         Long.class, String.class, Long.class, Long.class),
                 "hasAuthority('incentive:view')");
         assertPreAuthorize(controller.getDeclaredMethod("addRecord",
-                        com.aigicrm.module.incentive.entity.BizIncentiveRecord.class),
+                        com.aigicrm.module.incentive.dto.IncentiveRecordRequest.class),
                 "hasAuthority('incentive:add')");
         assertPreAuthorize(controller.getDeclaredMethod("updateRecord", Long.class,
-                        com.aigicrm.module.incentive.entity.BizIncentiveRecord.class),
+                        com.aigicrm.module.incentive.dto.IncentiveRecordRequest.class),
                 "hasAuthority('incentive:view')");
         assertPreAuthorize(controller.getDeclaredMethod("deleteRecord", Long.class),
                 "hasAuthority('incentive:view')");
@@ -1167,16 +1167,18 @@ public class PermissionMatrixTest {
                 "IncentiveController.updateRecord/deleteRecord 必须基于当前用户和显式 grant 做方法内守卫");
         // 【工作流复检修复 2026-10-10】updateRecord/removeFile 两段复制粘贴守卫收敛为共享
         // assertCanEditRecord（防单边改动造成两接口权限口径漂移）——契约钉同步重钉到共享形态
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 高风险批】钉随搬家重锚：请求体读成 IncentiveRecordRequest、经门面转成实体交给服务，
+        // 归属判定读的那条记录改从门面拿（转成出参）。判定、两处 403、授权快速通道都没动
         assertTrue(controllerBody.contains("private void assertCanEditRecord(Long id)")
                         && controllerBody.contains("if (SecurityUtils.isAdmin() || incentiveService.canEdit()) return;")
                         && controllerBody.contains("!existing.getUserId().equals(user.getUserId())")
                         && controllerBody.contains("throw new BusinessException(403, \"无权编辑他人记录\")")
                         && controllerBody.contains("assertCanEditRecord(id);")
-                        && controllerBody.contains("incentiveService.updateRecord(id, record)")
+                        && controllerBody.contains("incentiveFacade.updateRecord(id, request)")
                         && controllerBody.contains("incentiveService.removeFile(id, body.slot(), body.fileId())"),
                 "IncentiveController.updateRecord/removeFile 必须经共享 assertCanEditRecord 保留 can_edit/本人记录编辑守卫");
         assertTrue(controllerBody.contains("if (!isAdmin && !incentiveService.canDelete())")
-                        && controllerBody.contains("BizIncentiveRecord incRecord = incentiveService.getRecordById(id)")
+                        && controllerBody.contains("IncentiveRecordResponse incRecord = incentiveFacade.recordById(id)")
                         && controllerBody.contains("!incRecord.getUserId().equals(user.getUserId())")
                         && controllerBody.contains("throw new BusinessException(403, \"无权删除他人记录\")")
                         && controllerBody.contains("incentiveService.deleteRecord(id)"),

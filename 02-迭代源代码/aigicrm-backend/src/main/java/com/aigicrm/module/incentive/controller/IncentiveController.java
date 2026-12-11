@@ -2,9 +2,12 @@ package com.aigicrm.module.incentive.controller;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
-import com.aigicrm.module.incentive.entity.BizIncentiveCategory;
-import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
+import com.aigicrm.module.incentive.dto.IncentiveCategoryRequest;
+import com.aigicrm.module.incentive.dto.IncentiveCategoryResponse;
+import com.aigicrm.module.incentive.dto.IncentiveRecordRequest;
+import com.aigicrm.module.incentive.dto.IncentiveRecordResponse;
 import com.aigicrm.module.incentive.service.IncentiveCustomerRecordQuery;
+import com.aigicrm.module.incentive.service.IncentiveFacade;
 import com.aigicrm.module.incentive.service.IncentiveService;
 import com.aigicrm.security.SecurityUser;
 import com.aigicrm.security.SecurityUtils;
@@ -20,30 +23,26 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class IncentiveController {
 
+    private final IncentiveFacade incentiveFacade;
     private final IncentiveService incentiveService;
 
     @PreAuthorize("hasAuthority('incentive:view')")
     @GetMapping("/categories")
-    public Result<List<BizIncentiveCategory>> getCategoryTree() {
-        return Result.ok(incentiveService.getCategoryTree());
+    public Result<List<IncentiveCategoryResponse>> getCategoryTree() {
+        return Result.ok(incentiveFacade.getCategoryTree());
     }
 
     @PreAuthorize("hasAuthority('incentive:edit')")
     @PostMapping("/categories")
-    public Result<Void> createCategory(@RequestBody BizIncentiveCategory category) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名直达 DB NOT NULL 报 500，前置 400
-        if (category == null || category.getCategoryName() == null || category.getCategoryName().isBlank()) {
-            throw new BusinessException(400, "类别名称不能为空");
-        }
-        incentiveService.createCategory(category);
+    public Result<Void> createCategory(@RequestBody IncentiveCategoryRequest category) {
+        incentiveFacade.createCategory(category);
         return Result.ok();
     }
 
     @PreAuthorize("hasAuthority('incentive:edit')")
     @PutMapping("/categories/{id}")
-    public Result<Void> updateCategory(@PathVariable Long id, @RequestBody BizIncentiveCategory category) {
-        category.setId(id);
-        incentiveService.updateCategory(category);
+    public Result<Void> updateCategory(@PathVariable Long id, @RequestBody IncentiveCategoryRequest category) {
+        incentiveFacade.updateCategory(id, category);
         return Result.ok();
     }
 
@@ -56,7 +55,7 @@ public class IncentiveController {
 
     @PreAuthorize("hasAuthority('incentive:view')")
     @GetMapping("/records")
-    public Result<List<BizIncentiveRecord>> getRecords(
+    public Result<List<IncentiveRecordResponse>> getRecords(
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) String period,
             @RequestParam(required = false) Long parentCategoryId,
@@ -65,14 +64,14 @@ public class IncentiveController {
         // - 未传 userId → service 按数据范围过滤（含系统级开关，上级/负责人可见下级）
         // - 显式传 userId → service 内校验是否在可见范围内（防越权看任意人）
         // customerId 可选：客户详情 Tab 按客户过滤
-        return Result.ok(incentiveService.getRecords(userId, period, parentCategoryId, customerId));
+        return Result.ok(incentiveFacade.getRecords(userId, period, parentCategoryId, customerId));
     }
 
     /** 上传新记录：incentive:add 独立权限码（设计 §3.2：上传语义从 edit 拆出） */
     @PreAuthorize("hasAuthority('incentive:add')")
     @PostMapping("/records")
-    public Result<Void> addRecord(@RequestBody BizIncentiveRecord record) {
-        incentiveService.addRecord(record);
+    public Result<Void> addRecord(@RequestBody IncentiveRecordRequest request) {
+        incentiveFacade.addRecord(request);
         return Result.ok();
     }
 
@@ -86,9 +85,9 @@ public class IncentiveController {
     // 此前完全无注解，仅靠方法内单一守卫。
     @PreAuthorize("hasAuthority('incentive:view')")
     @PutMapping("/records/{id}")
-    public Result<Void> updateRecord(@PathVariable Long id, @RequestBody BizIncentiveRecord record) {
+    public Result<Void> updateRecord(@PathVariable Long id, @RequestBody IncentiveRecordRequest request) {
         assertCanEditRecord(id);
-        incentiveService.updateRecord(id, record);
+        incentiveFacade.updateRecord(id, request);
         return Result.ok();
     }
 
@@ -120,7 +119,7 @@ public class IncentiveController {
         SecurityUser user = SecurityUtils.getCurrentUser();
         // 【产品口径 2026-11-15】admin 默认拥有全部权限
         if (SecurityUtils.isAdmin() || incentiveService.canEdit()) return;
-        BizIncentiveRecord existing = incentiveService.getRecordById(id);
+        IncentiveRecordResponse existing = incentiveFacade.recordById(id);
         if (existing == null || existing.getUserId() == null || !existing.getUserId().equals(user.getUserId())) {
             throw new BusinessException(403, "无权编辑他人记录");
         }
@@ -141,7 +140,7 @@ public class IncentiveController {
         boolean isAdmin = SecurityUtils.isAdmin();
         if (!isAdmin && !incentiveService.canDelete()) {
             // 变量名避开受限标识符 record（SonarLint S6213）
-            BizIncentiveRecord incRecord = incentiveService.getRecordById(id);
+            IncentiveRecordResponse incRecord = incentiveFacade.recordById(id);
             if (incRecord == null || incRecord.getUserId() == null || !incRecord.getUserId().equals(user.getUserId())) {
                 throw new BusinessException(403, "无权删除他人记录");
             }

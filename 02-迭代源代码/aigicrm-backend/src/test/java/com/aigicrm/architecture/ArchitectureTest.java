@@ -29,7 +29,7 @@ public class ArchitectureTest {
      * 方法名的冻结另见 ControllerMethodPinTest。
      */
     private static final List<String> STILL_USE_ENTITY = List.of(
-            "CustomerController", "IncentiveController");
+            "CustomerController");
 
     /**
      * 仍直接查 Mapper 的控制器：已经清零，不再放行。
@@ -40,7 +40,7 @@ public class ArchitectureTest {
      */
     static final Set<String> TECH_DEBT_MAPPER = Set.of();
 
-    /** 仍直接用实体的控制器：就是上面那一份（2026-12-12 公海控制器也清了实体这一半，另外单列的那一个已经没有了） */
+    /** 仍直接用实体的控制器：就是上面那一份（2026-12-12 公海控制器清了实体这一半、激励控制器也清了，另外单列的那一个已经没有了，只剩客户） */
     static final Set<String> TECH_DEBT_ENTITY = Set.copyOf(STILL_USE_ENTITY);
 
     private static List<String> newViolations(EvaluationResult result, Set<String> knownDebt) {

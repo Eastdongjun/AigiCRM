@@ -89,6 +89,14 @@
   编辑时「公海池名称不能为空」的校验逐字从控制器搬进 `SeaFacade`（原 `SeaService`、`SeaConfigService` 不动；新建照旧不校验，这是既有行为）；
   其余接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`SeaControllerShapeTest`、`SeaControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+- **IncentiveController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
+  十八个接口里碰实体的六处换了类型：类别树换成同字段的 `IncentiveCategoryResponse`（子类别一层层也是它、角标记录数也在），
+  记录列表换成 `IncentiveRecordResponse`（服务回填的姓名、文件名、文件行级权限这些不入库的也在），类别和记录的新建 / 编辑的请求体换成
+  `IncentiveCategoryRequest`、`IncentiveRecordRequest`（实体上那五对「编号列表 ↔ 编号串」的设值 / 取值方法两边都有，读写用实体上同一份实现，
+  实体上那两个方法为此改成公开静态）；新建时「类别名称不能为空」的校验逐字从控制器搬进 `IncentiveFacade`（原 `IncentiveService` 不动）；
+  控制器判「是不是本人的记录」时读的那条记录改从门面拿（转成出参）——归属判定、两处 403、授权快速通道都还在控制器里，一行没动；
+  其余接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`IncentiveControllerShapeTest`、`IncentiveControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -103,7 +111,6 @@
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
 | 3 | CustomerController | customer | 高（核心业务） |
-| 5 | IncentiveController | incentive | 高（激励计分规则） |
 
 ## 重构模板（照 StatisticsController 做）
 
