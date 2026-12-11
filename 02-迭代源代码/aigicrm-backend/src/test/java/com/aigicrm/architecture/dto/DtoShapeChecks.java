@@ -12,7 +12,6 @@ import tools.jackson.databind.node.StringNode;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.time.temporal.Temporal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -83,15 +82,15 @@ public final class DtoShapeChecks {
     }
 
     /**
-     * 钉四 · 字段过滤那一路：登录人配了「隐藏字段」或「只可见字段」时，{@link FieldFilterAdvice} 会把响应对象
-     * 先经另一套 Jackson 2 转成 Map 再过滤，发出去的是那个 Map。同一条规则下，实体和它转出来的 Response
-     * 经这道过滤之后发出去的 JSON 必须一样（单个对象、列表、分页对象三种装法都比），并且这条规则必须真的生效了。
+     * 钉四 · 字段过滤那一路：登录人配了「隐藏字段」或「只可见字段」时，{@link FieldFilterAdvice} 会按规则
+     * 在响应的数据上增删字段。同一条规则下，实体和它转出来的 Response 经这道过滤之后发出去的 JSON 必须一样
+     * （单个对象、列表、分页对象三种装法都比），并且这条规则必须真的生效了。
      *
-     * 只比不带日期时间的数据：现有过滤器处理不了带日期时间字段的对象（Jackson 2 把日期时间写成数字数组，
-     * 它把数组里的数字当对象去转，抛「响应数据处理异常」）。这一层等过滤器修好再比，到时去掉 {@link #withoutDateTimes}。
+     * 带着日期时间字段一起比（样本里的日期时间是填了值的）：过滤器处理不了这种数据的那段时间
+     * （FIELD-FILTER-ADVICE-FIX-DELTA-20261211 修掉之前）这里只比不带日期时间的数据，漏掉了它。
      */
     static void fieldFilterKeepsTheSameJson(DtoPair pair) {
-        Object filled = withoutDateTimes(SampleValues.fill(pair.entity()));
+        Object filled = SampleValues.fill(pair.entity());
         Object converted = pair.toResponse().apply(filled);
         List<String> names = keys(AppJson.tree(filled));
         String hidden = names.get(Math.min(1, names.size() - 1));
@@ -111,7 +110,7 @@ public final class DtoShapeChecks {
     /** 自检用：规则是挂在登录人身上的。没登录就去比，{@link #assertSameFilteredJson} 里「规则生效了」那一句必须红 */
     static void fieldFilterPin_goesRedWhenTheRuleIsNotApplied(DtoPair pair) {
         SecurityContextHolder.clearContext();
-        Object filled = withoutDateTimes(SampleValues.fill(pair.entity()));
+        Object filled = SampleValues.fill(pair.entity());
         String hidden = keys(AppJson.tree(filled)).get(0);
         assertSameFilteredJson(filled, pair.toResponse().apply(filled),
                 RuleResult.builder().hiddenFields(Set.of(hidden)).build(), "没登录时");
@@ -136,14 +135,15 @@ public final class DtoShapeChecks {
                 label + "：规则没有生效（该看不见的字段还在），这道钉就是空跑");
     }
 
-    /** 同一个值按三种装法各过一遍真实的字段过滤器，再按应用发出去的那一套（Jackson 3）写成 JSON 树；被拒绝的记成一个字符串节点 */
+    /** 同一个值按三种装法各过一遍真实的字段过滤器，再按应用发出去的那一套写成 JSON 树；被拒绝的记成一个字符串节点 */
     private static List<JsonNode> outcomes(Object value) {
         List<Object> bodies = List.of(Result.ok(value), Result.ok(List.of(value)), Result.ok(pageOf(value)));
         List<JsonNode> results = new ArrayList<>();
+        FieldFilterAdvice advice = new FieldFilterAdvice(AppJson.mapper());
         for (Object body : bodies) {
             JsonNode result;
             try {
-                result = AppJson.tree(new FieldFilterAdvice().beforeBodyWrite(body, null, null, null, null, null));
+                result = AppJson.tree(advice.beforeBodyWrite(body, null, null, null, null, null));
             } catch (RuntimeException e) {
                 result = StringNode.valueOf("被拒绝 " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
@@ -164,39 +164,6 @@ public final class DtoShapeChecks {
         user.setRuleResult(rule);
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
-    }
-
-    /** 把对象里（连子节点）的日期时间字段置空，就地改 */
-    private static <T> T withoutDateTimes(T bean) {
-        blankDateTimes(bean, 0);
-        return bean;
-    }
-
-    private static void blankDateTimes(Object node, int depth) {
-        if (node == null || depth > WALK_LIMIT || isJdkType(node.getClass())) {
-            return;
-        }
-        for (Field field : fields(node.getClass()).values()) {
-            Object value = read(field, node);
-            if (Temporal.class.isAssignableFrom(field.getType())) {
-                write(field, node, null);
-            } else if (value instanceof Collection<?> items) {
-                for (Object item : items) {
-                    blankDateTimes(item, depth + 1);
-                }
-            } else {
-                blankDateTimes(value, depth + 1);
-            }
-        }
-    }
-
-    private static void write(Field field, Object target, Object value) {
-        try {
-            field.setAccessible(true);
-            field.set(target, value);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException("写不了字段 " + field, e);
-        }
     }
 
     private static List<String> keys(JsonNode object) {

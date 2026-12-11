@@ -196,6 +196,17 @@ final class ItFixtures {
                 "INSERT INTO sys_user_position (user_id, position_id, is_primary) VALUES (?, ?, 0)", userId, positionId);
     }
 
+    /** 【FIELD-FILTER-ADVICE-FIX-DELTA-20261211】一条启用的「字段可见性」规则，绑在岗位上——应用装载登录人时按岗位取规则。
+     *  ruleValue 是规则取值的原样文本，比如 {"hidden":["address"]} */
+    void fieldRule(long positionId, String ruleValue) {
+        long ruleId = insert("sys_permission_rule",
+                "INSERT INTO sys_permission_rule (name, code, target_entity, rule_type, rule_value, status) "
+                        + "VALUES (?, ?, ?, ?, ?, 1)",
+                "IT夹具-" + tag + "-字段规则", "it-" + tag + "-rule-" + next(), "customer", "field_visible", ruleValue);
+        insert("sys_position_rule", "INSERT INTO sys_position_rule (position_id, rule_id) VALUES (?, ?)",
+                positionId, ruleId);
+    }
+
     /** 「自定义组织」档位勾选的组织：includeChildren=true 时连同下级一起 */
     void customOrg(Role role, long orgId, boolean includeChildren) {
         insert("sys_role_org",
@@ -387,6 +398,8 @@ final class ItFixtures {
                 case "sys_role_org" -> jdbc.update("DELETE FROM sys_role_org WHERE id = ?", step.value());
                 case "sys_user_role" -> jdbc.update("DELETE FROM sys_user_role WHERE id = ?", step.value());
                 case "sys_user_position" -> jdbc.update("DELETE FROM sys_user_position WHERE id = ?", step.value());
+                case "sys_position_rule" -> jdbc.update("DELETE FROM sys_position_rule WHERE id = ?", step.value());
+                case "sys_permission_rule" -> jdbc.update("DELETE FROM sys_permission_rule WHERE id = ?", step.value());
                 case "biz_customer" -> jdbc.update("DELETE FROM biz_customer WHERE id = ?", step.value());
                 case "biz_contact" -> jdbc.update("DELETE FROM biz_contact WHERE id = ?", step.value());
                 case "biz_invoice" -> jdbc.update("DELETE FROM biz_invoice WHERE id = ?", step.value());
