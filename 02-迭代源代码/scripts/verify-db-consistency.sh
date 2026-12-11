@@ -49,8 +49,12 @@ CNAME="pmxd-c-华东密封件·试验${TS}✓"
 
 cleanup() {
   # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
+  # 【2026-12-11】接口建的两个夹具客户在客户动态表各有记录, 接口删掉的那个还进过回收站; 只删客户会留下「对应客户已不存在」的行(每跑一轮 3 行 + 1 条)。
+  # 所以放在删客户之前, 按同样的客户名条件删; 回收站只删客户类的条目
   db "DELETE ar FROM biz_approval_node ar WHERE ar.approval_id IN (SELECT id FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%'));
       DELETE FROM biz_approval WHERE applicant_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
+      DELETE e FROM biz_customer_event e JOIN biz_customer c ON c.id = e.customer_id WHERE c.customer_name LIKE 'pmxd-c-%';
+      DELETE r FROM biz_recycle_bin r JOIN biz_customer c ON c.id = r.biz_id AND r.biz_type = 'customer' WHERE c.customer_name LIKE 'pmxd-c-%';
       DELETE FROM biz_customer WHERE customer_name LIKE 'pmxd-c-%';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
