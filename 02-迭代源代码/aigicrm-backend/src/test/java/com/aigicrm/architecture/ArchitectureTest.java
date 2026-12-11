@@ -35,7 +35,7 @@ public class ArchitectureTest {
             "CustomerController", "FileController", "IncentiveController",
             "ReminderController", "ScoreController",
             "SysDictController",
-            "SysPositionController", "SysUserController");
+            "SysUserController");
 
     /**
      * 仍直接查 Mapper 的控制器：已经清零，不再放行。

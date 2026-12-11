@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.module.system.service.SysPositionFacade;
 import com.aigicrm.module.system.service.SysPositionService;
 import com.aigicrm.security.SecurityUtils;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,8 @@ import static org.mockito.Mockito.verify;
 class SysPositionRuleGuardControllerTest {
 
     private final SysPositionService positionService = mock(SysPositionService.class);
-    private final SysPositionController controller = new SysPositionController(positionService);
+    /** 控制器现在经门面调服务（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）：门面是真的，服务是替身 */
+    private final SysPositionController controller = new SysPositionController(new SysPositionFacade(positionService));
 
     private static Map<String, List<Long>> body(List<Long> ruleIds) {
         Map<String, List<Long>> m = new HashMap<>();
