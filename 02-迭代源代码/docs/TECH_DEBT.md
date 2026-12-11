@@ -438,7 +438,7 @@ delete / remove、export / download、import、upload）。名字不在这些前
 
 ## 视频预览接口对真的视频也回 503（2026-12-12 登记，没有修）
 
-> 证据：`00-治理/项目执行/01-AIGICRM/runs/20261212-operation-log-detail/report.md`（给视频预览补行为钉时在真实链路上碰到；
+> 证据：`00-治理/项目执行/01-AIGICRM/runs/20261212-file-preview-pins/report.md`（给视频预览补行为钉时在真实链路上碰到；
 > 本机 ffmpeg 6.0 上用应用同一条命令、同一个输出文件名复现）。
 
 `FileService.writeVideoPreview`（`GET /api/file/{id}/preview`，2026-11-17「阶段三」视频 5 秒预览）让 ffmpeg 把转码结果写进
