@@ -165,6 +165,18 @@ abstract class AbstractControllerFullEnvIT extends AbstractRealDbIT {
                 result.getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
+    /** 不带令牌发一个请求（匿名可读的接口、或者看「没登录会怎样」），返回状态码和正文 */
+    protected Reply callWithoutLogin(MockHttpServletRequestBuilder request) throws Exception {
+        MvcResult result = mockMvc.perform(request).andReturn();
+        return new Reply(json, result.getResponse().getStatus(),
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /** 不带令牌发一个请求，返回整个结果（要看响应头、内容类型的时候用：发文件的接口） */
+    protected MvcResult performAnonymously(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request).andReturn();
+    }
+
     /** 一个对象按应用的配置写成请求体文本 */
     protected String jsonBody(Object value) {
         return json.writeValueAsString(value);
