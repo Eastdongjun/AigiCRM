@@ -48,7 +48,8 @@ final class ItFixtures {
     private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
             "sys_org_admin", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
-            "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session");
+            "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
+            "biz_score_item", "biz_score_entry", "biz_score_participant");
 
     ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
@@ -453,6 +454,9 @@ final class ItFixtures {
                 case "biz_file_folder" -> jdbc.update("DELETE FROM biz_file_folder WHERE id = ?", step.value());
                 case "biz_file_version" -> jdbc.update("DELETE FROM biz_file_version WHERE id = ?", step.value());
                 case "biz_upload_session" -> jdbc.update("DELETE FROM biz_upload_session WHERE id = ?", step.value());
+                case "biz_score_item" -> jdbc.update("DELETE FROM biz_score_item WHERE id = ?", step.value());
+                case "biz_score_entry" -> jdbc.update("DELETE FROM biz_score_entry WHERE id = ?", step.value());
+                case "biz_score_participant" -> jdbc.update("DELETE FROM biz_score_participant WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());
