@@ -18,7 +18,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -159,21 +159,26 @@ abstract class AbstractControllerFullEnvIT extends AbstractRealDbIT {
     // ==================== 调接口 ====================
 
     /** 带这个人的令牌发一个请求，返回状态码和正文 */
-    protected Reply call(long userId, MockHttpServletRequestBuilder request) throws Exception {
-        MvcResult result = mockMvc.perform(request.header("Authorization", "Bearer " + tokenOf(userId))).andReturn();
+    protected Reply call(long userId, AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
+        MvcResult result = perform(userId, request);
         return new Reply(json, result.getResponse().getStatus(),
                 result.getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
+    /** 带这个人的令牌发一个请求，返回整个结果（要看响应头、或者响应体是文件字节的时候用） */
+    protected MvcResult perform(long userId, AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
+        return mockMvc.perform(request.header("Authorization", "Bearer " + tokenOf(userId))).andReturn();
+    }
+
     /** 不带令牌发一个请求（匿名可读的接口、或者看「没登录会怎样」），返回状态码和正文 */
-    protected Reply callWithoutLogin(MockHttpServletRequestBuilder request) throws Exception {
+    protected Reply callWithoutLogin(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         MvcResult result = mockMvc.perform(request).andReturn();
         return new Reply(json, result.getResponse().getStatus(),
                 result.getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
     /** 不带令牌发一个请求，返回整个结果（要看响应头、内容类型的时候用：发文件的接口） */
-    protected MvcResult performAnonymously(MockHttpServletRequestBuilder request) throws Exception {
+    protected MvcResult performAnonymously(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mockMvc.perform(request).andReturn();
     }
 
@@ -182,8 +187,8 @@ abstract class AbstractControllerFullEnvIT extends AbstractRealDbIT {
         return json.writeValueAsString(value);
     }
 
-    /** 带一段 JSON 请求体的写请求（还要加 .param 之类就在返回值上接着写） */
-    protected MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, Object body) {
+    /** 带一段 JSON 请求体的写请求（还要加 .param 之类就在返回值上接着写）。普通的和上传文件的请求都能给 */
+    protected <B extends AbstractMockHttpServletRequestBuilder<B>> B json(B request, Object body) {
         return request.contentType(MediaType.APPLICATION_JSON).content(jsonBody(body));
     }
 

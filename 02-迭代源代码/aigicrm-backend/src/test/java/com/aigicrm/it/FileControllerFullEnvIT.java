@@ -1,0 +1,694 @@
+package com.aigicrm.it;
+
+import com.aigicrm.module.file.controller.FileController;
+import com.aigicrm.module.file.service.FileChunkUploadService;
+import com.aigicrm.module.file.service.FileService;
+import com.aigicrm.module.system.service.SysUserService;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+/**
+ * 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 完整环境的钉】文件控制器在真应用上端到端打一遍（2026-12-11）。
+ * 底座和几类断言的说明见 {@link AbstractControllerFullEnvIT}。
+ *
+ * <p>二十七个接口，按「一个文件的一生」来钉。登记；
+ * 上传：台账那一行、磁盘上的字节、占的配额三处对得上，操作日志多一行；空文件、不认识的范围被拒、库里不写；
+ * 没有文件夹管理权限的人不能往公共根目录传，有权限的能，传上去的文件不登录也取得到、私人的取不到；
+ * 列表 = 以同一个人的身份直接问服务得到的，私人空间只看得到自己的（管理员也一样），按关键词搜和带同样条件问服务一样；
+ * 按编号下载：发的是磁盘上的字节、认 Range、没被分享的人 403、不存在的 404；按存储键下载：上传者取得到、别人 403；
+ * 改名：去空白、扩展名换不掉、名字留空 → 400、别人 → 403；替换：空文件 → 400，旧内容归档成一个版本（列得出、下载得到、回得去）；
+ * 分享：同事在「分享给我的」里看得到（带上传人姓名）、下载得到；删除：软删、进回收站台账、配额还回去、
+ * 操作日志的动作取方法上的注解；批量删除逐个报结果；批量下载发一个压缩包；
+ * 文件夹：建得出、套得住、改得了名、清空之后才删得掉；存储空间 = 服务给的，申请面板多一个「在途」标记；
+ * 分片上传拼回原来的字节；下载令牌发得出；
+ * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除被拦（回 500）、按存储键下载被拦（403）、
+ * 按编号下载被拦（空的 200）——下载类的方法在守卫那里算「导出」；改名不在守卫的覆盖范围里（既有行为，见那条用例）；
+ * 配了「隐藏类型」字段规则的人 → 列表里没有这个字段。</p>
+ *
+ * <p>夹具：文件都是经接口上传的（收尾时删台账行；字节落在这个测试进程自己的上传目录里，跟着目录一起清）。
+ * 只用只看自己的夹具账号上传、生成，碰不到库里别人的数据。</p>
+ */
+class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
+
+    private static final String BASE = "/api/file";
+    private static final String LIST = BASE + "/list";
+    private static final String VIEW = "file:view";
+    private static final String UPLOAD = "file:upload";
+    private static final String DOWNLOAD = "file:download";
+    private static final String EDIT = "file:edit";
+    private static final String REMOVE = "file:delete";
+    private static final String SHARE = "file:share";
+    private static final String FOLDER_CREATE = "file:folder:create";
+    private static final String FOLDER_RENAME = "file:folder:rename";
+    private static final String FOLDER_DELETE = "file:folder:delete";
+    private static final String FOLDER_MANAGE = "file:folder:manage";
+    private static final String TABLE = "biz_file";
+    private static final String FOLDERS = "biz_file_folder";
+    /** 动作守卫认的实体名：控制器类名去掉 Controller、首字母小写 */
+    private static final String GUARD_ENTITY = "file";
+    /** 被隐藏的字段 */
+    private static final String HIDDEN = "fileType";
+    /** 库里不会有的一个编号 */
+    private static final long UNKNOWN = 999_999_999L;
+
+    private long owner;
+    private long mate;
+    private long outsider;
+    private long admin;
+    private long denied;
+    private long ruleBound;
+    /** 经接口建出来的文件、文件夹（收尾时先清挂在它们身上的版本、分享、台账） */
+    private final List<Long> madeFiles = new ArrayList<>();
+
+    @BeforeAll
+    void seed() {
+        owner = userWith("文件-本人", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, SHARE, FOLDER_CREATE, FOLDER_RENAME, FOLDER_DELETE);
+        mate = userWith("文件-同事", VIEW, DOWNLOAD);
+        outsider = userWith("文件-无权限");
+        admin = adminIn(company, "文件-管理员", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, SHARE, FOLDER_CREATE, FOLDER_RENAME,
+                FOLDER_DELETE, FOLDER_MANAGE);
+        denied = userWith("文件-守卫", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, FOLDER_CREATE, FOLDER_DELETE);
+        // 下载类的三个方法（按编号、按存储键、按版本）在守卫那里按方法名前缀算「导出」
+        denyActions(denied, "文件-守卫", GUARD_ENTITY, "upload", "create", "delete", "export");
+        ruleBound = userWith("文件-隐藏类型", VIEW, UPLOAD);
+        bindRule(ruleBound, "文件-隐藏类型", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
+    }
+
+    /** 版本、分享、回收站台账、上传会话是接口替夹具建出来的：哪条用例半路断了，也别把它们留在库里（先于基类收尾执行） */
+    @AfterAll
+    void cleanWhatHangsOnTheMadeOnes() {
+        for (long file : madeFiles) {
+            for (long row : appJdbc.queryForList("SELECT id FROM biz_file_version WHERE file_id = ?", Long.class, file)) {
+                fx.cleanupLater("biz_file_version", row);
+            }
+            for (long row : appJdbc.queryForList("SELECT id FROM biz_file_share WHERE file_id = ?", Long.class, file)) {
+                fx.cleanupLater("biz_file_share", row);
+            }
+        }
+        for (long user : List.of(owner, admin, denied, ruleBound)) {
+            for (long row : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE deleted_by = ?", Long.class, user)) {
+                fx.cleanupLater("biz_recycle_bin", row);
+            }
+            for (long row : appJdbc.queryForList("SELECT id FROM biz_upload_session WHERE uploader_id = ?", Long.class, user)) {
+                fx.cleanupLater("biz_upload_session", row);
+            }
+        }
+    }
+
+    // ==================== 登记 ====================
+
+    @Test
+    void registeredEndpoints_areExactlyTheRecordedOnes() {
+        assertEndpoints(FileController.class,
+                "DELETE /api/file/{id}=deleteFile",
+                "DELETE /api/file/folders/{id}=deleteFolder",
+                "GET /api/file/{id}/preview=preview",
+                "GET /api/file/{id}/versions=listVersions",
+                "GET /api/file/{id}/versions/{versionNo}/download=downloadVersion",
+                "GET /api/file/download-token=downloadToken",
+                "GET /api/file/download/**=download",
+                "GET /api/file/download/{id}=downloadById",
+                "GET /api/file/download/public/**=downloadPublic",
+                "GET /api/file/folders=getFolderTree",
+                "GET /api/file/list=pageFiles",
+                "GET /api/file/shared-to-me=sharedToMe",
+                "GET /api/file/shared-to-me/count=sharedToMeCount",
+                "GET /api/file/storage=getStorageInfo",
+                "GET /api/file/storage/apply-info=storageApplyInfo",
+                "POST /api/file/batch-download=batchDownload",
+                "POST /api/file/batch-delete=batchDelete",
+                "POST /api/file/chunk/init=chunkInit",
+                "POST /api/file/chunk/{uploadId}=chunkPut",
+                "POST /api/file/chunk/{uploadId}/complete=chunkComplete",
+                "POST /api/file/folders=createFolder",
+                "POST /api/file/upload=upload",
+                "POST /api/file/{id}/replace=replaceFile",
+                "POST /api/file/{id}/share=shareFile",
+                "POST /api/file/{id}/versions/{versionNo}/rollback=rollbackToVersion",
+                "PUT /api/file/{id}/rename=renameFile",
+                "PUT /api/file/folders/{id}=renameFolder");
+    }
+
+    // ==================== 上传 ====================
+
+    @Test
+    void upload_landsTheRowAndTheBytes_takesStorage_andIsLogged() throws Exception {
+        long usedBefore = storageUsedOf(owner);
+        long logs = logCount(owner);
+
+        JsonNode file = uploadBytes(owner, "合同.txt", "第一版内容".getBytes(StandardCharsets.UTF_8), "private", null);
+
+        long id = file.path("id").asLong();
+        String key = file.path("ossKey").asString();
+        assertEquals("合同.txt", file.path("fileName").asString(), "文件名");
+        assertEquals("第一版内容".getBytes(StandardCharsets.UTF_8).length, file.path("fileSize").asLong(), "大小");
+        assertEquals("TXT", file.path("fileType").asString(), "类型按扩展名");
+        assertEquals("private", file.path("fileScope").asString(), "范围");
+        assertEquals(owner, file.path("uploaderId").asLong(), "上传人");
+        assertTrue(key.startsWith("private/"), "私人文件落在 private 下");
+        Map<String, Object> row = appJdbc.queryForMap("SELECT file_name, file_size, file_type, file_scope, uploader_id, oss_key "
+                + "FROM " + TABLE + " WHERE id = ?", id);
+        assertEquals("合同.txt", row.get("file_name"), "台账上的文件名");
+        assertEquals("TXT", row.get("file_type"), "台账上的类型");
+        assertEquals(owner, ((Number) row.get("uploader_id")).longValue(), "台账上的上传人");
+        assertEquals(key, row.get("oss_key"), "台账上的存储键");
+        Path stored = ENV.uploadDir().resolve(key);
+        assertTrue(Files.isRegularFile(stored), "磁盘上有这个文件");
+        assertEquals("第一版内容", Files.readString(stored, StandardCharsets.UTF_8), "内容一字不差");
+        assertEquals(usedBefore + file.path("fileSize").asLong(), storageUsedOf(owner), "占上传人的配额");
+        assertEquals(logs + 1, logCount(owner), "上传进操作日志");
+        assertLatestLog(owner, "文件", "上传", "合同.txt", "上传");
+    }
+
+    @Test
+    void upload_refusesAnEmptyFileAndAnUnknownScope_andThePublicRootNeedsTheFolderManageCode() throws Exception {
+        long before = count("SELECT COUNT(*) FROM " + TABLE + " WHERE uploader_id IN (?, ?)", owner, admin);
+
+        assertBusinessError(call(owner, uploadRequest("空的.txt", new byte[0], "private", null)),
+                400, 400, null, "请选择要上传的文件", "空文件");
+        assertBusinessError(call(owner, uploadRequest("范围.txt", "内容".getBytes(StandardCharsets.UTF_8), "shared", null)),
+                403, 403, null, "非法的文件范围", "不认识的范围");
+        assertBusinessError(call(owner, uploadRequest("公共的.txt", "内容".getBytes(StandardCharsets.UTF_8), "public", null)),
+                403, 403, null, "公共根目录上传需要 file:folder:manage 权限", "没有文件夹管理权限的人往公共根目录传");
+        assertEquals(before, count("SELECT COUNT(*) FROM " + TABLE + " WHERE uploader_id IN (?, ?)", owner, admin), "三次都被拒了，库里不写");
+
+        JsonNode made = uploadBytes(admin, "公共的.txt", "给大家的".getBytes(StandardCharsets.UTF_8), "public", null);
+
+        assertEquals("public", made.path("fileScope").asString(), "有权限的人可以往公共根目录传");
+        assertTrue(made.path("ossKey").asString().startsWith("public/"), "公共文件落在 public 下");
+    }
+
+    // ==================== 读 ====================
+
+    @Test
+    void theList_equalsWhatTheServiceGivesTheSameUser_andPrivateMeansOnlyYourOwn() throws Exception {
+        long mine = upload(owner, "列表里的.txt", "甲", "private", null);
+        long theirs = upload(admin, "别人的.txt", "乙", "private", null);
+
+        Reply reply = call(owner, get(LIST).param("scope", "private"));
+
+        assertDataEqualsService(owner, reply, () -> service().pageFiles(1, 10, null, "private", null, owner), "本人调私人文件列表");
+        List<Long> shown = ids(records(assertOk(reply, "私人文件列表")));
+        assertTrue(shown.contains(mine), "自己的在");
+        assertFalse(shown.contains(theirs), "别人的私人文件不在（私人空间只看得到自己的）");
+        assertFalse(ids(records(assertOk(call(admin, get(LIST).param("scope", "private")), "管理员调私人文件列表"))).contains(mine),
+                "管理员也看不到别人的私人文件");
+    }
+
+    @Test
+    void theList_withAKeyword_equalsWhatTheServiceGivesWithTheSameOne() throws Exception {
+        long apple = upload(owner, "苹果.txt", "甲", "private", null);
+        long banana = upload(owner, "香蕉.txt", "乙", "private", null);
+
+        Reply reply = call(owner, get(LIST).param("scope", "private").param("keyword", "苹果"));
+
+        assertDataEqualsService(owner, reply, () -> service().pageFiles(1, 10, null, "private", "苹果", owner), "按关键词搜");
+        List<Long> shown = ids(records(assertOk(reply, "按关键词搜")));
+        assertTrue(shown.contains(apple), "搜得到");
+        assertFalse(shown.contains(banana), "别的不在");
+    }
+
+    @Test
+    void aUserWithAHiddenFieldRule_getsTheListWithoutThatField() throws Exception {
+        upload(ruleBound, "隐藏类型的.txt", "甲", "private", null);
+
+        assertFilteredLikeService(ruleBound, call(ruleBound, get(LIST).param("scope", "private")), HIDDEN,
+                () -> service().pageFiles(1, 10, null, "private", null, ruleBound), "配了隐藏「类型」的人调文件列表");
+    }
+
+    // ==================== 下载 ====================
+
+    @Test
+    void downloadById_servesTheBytes_honoursARange_andOnlyToThoseWhoMay() throws Exception {
+        String text = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        long mine = upload(owner, "下载.txt", text, "private", null);
+
+        MvcResult whole = perform(owner, get(BASE + "/download/" + mine));
+
+        assertEquals(200, whole.getResponse().getStatus(), "上传者下载得到");
+        assertEquals(text, whole.getResponse().getContentAsString(StandardCharsets.UTF_8), "发的是磁盘上的字节");
+        assertTrue(String.valueOf(whole.getResponse().getHeader("Content-Disposition")).startsWith("attachment; "),
+                "文本文件只能下载");
+        MvcResult ranged = perform(owner, get(BASE + "/download/" + mine).header("Range", "bytes=4-7"));
+        assertEquals(206, ranged.getResponse().getStatus(), "带 Range 回 206");
+        assertEquals("4567", ranged.getResponse().getContentAsString(StandardCharsets.UTF_8), "认 Range");
+        MvcResult refused = perform(mate, get(BASE + "/download/" + mine));
+        assertEquals(403, refused.getResponse().getStatus(), "没被分享的人");
+        assertEquals(0, refused.getResponse().getContentLength(), "不发任何字节");
+        assertEquals(404, perform(owner, get(BASE + "/download/" + UNKNOWN)).getResponse().getStatus(), "不存在的文件");
+    }
+
+    @Test
+    void keyedDownload_isForTheUploader_andThePublicOneNeedsNoLogin() throws Exception {
+        long mine = upload(owner, "按键取的.txt", "私人的", "private", null);
+        long open = upload(admin, "公开的.txt", "大家的", "public", null);
+        String ownKey = ossKeyOf(mine);
+        String openKey = ossKeyOf(open);
+
+        MvcResult asOwner = perform(owner, get(BASE + "/download/" + ownKey));
+        assertEquals(200, asOwner.getResponse().getStatus(), "上传者按存储键取得到");
+        assertEquals("私人的", asOwner.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertEquals(403, perform(mate, get(BASE + "/download/" + ownKey)).getResponse().getStatus(), "别人取不到");
+        assertEquals(404, perform(owner, get(BASE + "/download/private/no-such-file.txt")).getResponse().getStatus(), "没有这个存储键");
+
+        MvcResult anonymous = performAnonymously(get(BASE + "/download/" + openKey));
+        assertEquals(200, anonymous.getResponse().getStatus(), "公开文件不登录也取得到");
+        assertEquals("大家的", anonymous.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertTrue(String.valueOf(anonymous.getResponse().getHeader("Content-Disposition")).startsWith("attachment; "),
+                "文本文件只能下载");
+        assertEquals(404, callWithoutLogin(get(BASE + "/download/public/no-such-file.txt")).status(), "没有这个公开文件");
+        // 越出根目录、落到 public 之外这两种地址，在最小调用环境那层钉（FileDownloadShapeTest）：这里的请求构造器会先把 ../ 规整掉
+        assertEquals(401, callWithoutLogin(get(BASE + "/download/" + ownKey)).status(), "不登录按存储键取私人的文件");
+    }
+
+    // ==================== 改名、替换、版本 ====================
+
+    @Test
+    void rename_trimsTheName_keepsTheOriginalExtension_andRefusesABlankNameAndOthers() throws Exception {
+        long mine = upload(owner, "原 名.txt", "内容", "private", null);
+
+        assertOk(call(owner, rename(mine, "  改过的名字  ")), "改名");
+        assertEquals("改过的名字.txt", fileNameOf(mine), "去空白，扩展名还是原来的");
+        assertOk(call(owner, rename(mine, "想换格式.png")), "想连扩展名一起换");
+        assertEquals("想换格式.txt", fileNameOf(mine), "扩展名换不掉");
+        assertBusinessError(call(owner, rename(mine, "  ")), 400, 400, null, "文件名不能为空", "名字留空");
+        assertBusinessError(call(owner, rename(UNKNOWN, "x")), 400, 400, null, "文件不存在", "改一个不存在的文件");
+        assertDeniedByPermission(call(mate, rename(mine, "x")), "没有权限码的人改名");
+        assertEquals("想换格式.txt", fileNameOf(mine), "被拒的几次都没动名字");
+    }
+
+    @Test
+    void replace_archivesTheOldContent_asAVersionThatCanBeListedDownloadedAndRolledBackTo() throws Exception {
+        long mine = upload(owner, "版本.txt", "第一版", "private", null);
+
+        assertBusinessError(call(owner, multipart(BASE + "/" + mine + "/replace").file(part("空的.txt", ""))),
+                400, 400, null, "请选择要替换的文件", "空文件替换");
+
+        JsonNode replaced = assertOk(call(owner, multipart(BASE + "/" + mine + "/replace").file(part("版本.txt", "第二版的内容"))),
+                "替换").path("data");
+        assertEquals(2, replaced.path("version").asInt(), "版本号加一");
+        assertEquals("第二版的内容".getBytes(StandardCharsets.UTF_8).length, replaced.path("fileSize").asLong(), "大小换成新的");
+        assertEquals("第二版的内容", downloaded(owner, BASE + "/download/" + mine), "现在下载到的是新内容");
+
+        Reply versions = call(owner, get(BASE + "/" + mine + "/versions"));
+        assertDataEqualsService(owner, versions, () -> service().listVersions(mine), "读版本列表");
+        JsonNode archived = assertOk(versions, "版本列表").path("data").get(0);
+        assertEquals(1, archived.path("versionNo").asInt(), "旧的那一版");
+        assertEquals("版本.txt", archived.path("fileName").asString(), "旧版本记着当时的文件名");
+        assertFalse(archived.has("ossKey"), "版本列表不带存储键");
+
+        assertEquals("第一版", downloaded(owner, BASE + "/" + mine + "/versions/1/download"), "旧版本的内容下载得到");
+
+        JsonNode rolled = assertOk(call(owner, post(BASE + "/" + mine + "/versions/1/rollback")), "回滚").path("data");
+        assertEquals(3, rolled.path("version").asInt(), "回滚也是新的一版");
+        assertEquals("第一版", downloaded(owner, BASE + "/download/" + mine), "内容回到第一版");
+    }
+
+    // ==================== 分享、删除、批量 ====================
+
+    @Test
+    void share_letsTheMateSeeItAndDownloadIt_andIsLogged() throws Exception {
+        long mine = upload(owner, "分享.txt", "给你看", "private", null);
+
+        assertDeniedByPermission(call(mate, json(post(BASE + "/" + mine + "/share"), Map.of("userIds", List.of(owner)))),
+                "没有分享权限码的人分享");
+        long logs = logCount(owner);
+
+        assertOk(call(owner, json(post(BASE + "/" + mine + "/share"), Map.of("userIds", List.of(mate)))), "分享给同事");
+
+        assertEquals(logs + 1, logCount(owner), "分享进操作日志");
+        assertLatestLog(owner, "文件", "分享", "ID:" + mine, "分享");
+        Reply sharedToMate = call(mate, get(BASE + "/shared-to-me"));
+        assertDataEqualsService(mate, sharedToMate, () -> service().pageSharedToMe(1, 10, null), "同事读「分享给我的」");
+        JsonNode mineRow = rowWhere(records(assertOk(sharedToMate, "分享给我的")), "id", mine);
+        assertEquals(realNameOf(owner), mineRow.path("uploaderName").asString(), "带着上传人姓名");
+        assertDataEqualsService(mate, call(mate, get(BASE + "/shared-to-me/count")), () -> service().countSharedToMe(),
+                "同事读「分享给我的」数量");
+        assertEquals("给你看", downloaded(mate, BASE + "/download/" + mine), "同事现在下载得到");
+    }
+
+    @Test
+    void delete_softDeletesTheFile_recordsItInTheRecycleBin_givesTheStorageBack_andIsLogged() throws Exception {
+        long mine = upload(owner, "要删的.txt", "再见", "private", null);
+        long usedBefore = storageUsedOf(owner);
+
+        assertDeniedByPermission(call(mate, delete(BASE + "/" + mine)), "没有删除权限码的人");
+        long logs = logCount(owner);
+
+        assertOk(call(owner, delete(BASE + "/" + mine)), "删自己的文件");
+
+        Map<String, Object> row = appJdbc.queryForMap("SELECT deleted, deleted_by, file_size FROM " + TABLE + " WHERE id = ?", mine);
+        assertEquals(1, ((Number) row.get("deleted")).intValue(), "删除是软删");
+        assertEquals(owner, ((Number) row.get("deleted_by")).longValue(), "记下是谁删的");
+        assertEquals(usedBefore - ((Number) row.get("file_size")).longValue(), storageUsedOf(owner), "配额还回去");
+        assertEquals(logs + 1, logCount(owner), "删除进操作日志");
+        assertLatestLog(owner, "文件", "删除文件", "ID:" + mine, "删除文件（动作取方法上的注解）");
+        assertEquals(404, perform(owner, get(BASE + "/download/" + mine)).getResponse().getStatus(), "删掉的下载不到");
+        assertBusinessError(call(owner, get(BASE + "/" + mine + "/versions")), 400, 400, null, "文件不存在", "删掉的读不了版本");
+        assertFalse(ids(records(assertOk(call(owner, get(LIST).param("scope", "private")), "删掉之后的列表"))).contains(mine),
+                "列表里也没有了");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ?", mine), "回收站台账里有一行");
+        assertOk(call(owner, delete(BASE + "/" + UNKNOWN)), "删一个不存在的：照样成功、什么都不做（既有行为）");
+    }
+
+    @Test
+    void batchDelete_reportsWhatHappenedToEachFile() throws Exception {
+        long mine = upload(owner, "批量删的.txt", "甲", "private", null);
+        long theirs = upload(admin, "批量删不到的.txt", "乙", "private", null);
+
+        JsonNode outcome = assertOk(call(owner, json(post(BASE + "/batch-delete"), Map.of("ids", List.of(mine, theirs)))),
+                "批量删除").path("data");
+
+        assertEquals("OK", outcome.path(String.valueOf(mine)).asString(), "自己的删掉了");
+        assertNotEquals("OK", outcome.path(String.valueOf(theirs)).asString(), "别人的私人文件删不掉，写明原因");
+        assertEquals(0L, count("SELECT COUNT(*) FROM " + TABLE + " WHERE id = ? AND deleted = 0", mine), "自己的没了");
+        assertEquals(1L, count("SELECT COUNT(*) FROM " + TABLE + " WHERE id = ? AND deleted = 0", theirs), "别人的还在");
+        assertOk(call(owner, json(post(BASE + "/batch-delete"), Map.of())), "不带编号");
+    }
+
+    @Test
+    void batchDownload_streamsOneZipWithEveryFileInIt() throws Exception {
+        long first = upload(owner, "打包甲.txt", "甲", "private", null);
+        long second = upload(owner, "打包乙.txt", "乙", "private", null);
+
+        MvcResult result = perform(owner, json(post(BASE + "/batch-download"), Map.of("ids", List.of(first, second))));
+
+        assertEquals(200, result.getResponse().getStatus(), "发一个压缩包");
+        assertEquals(2, zipEntries(result.getResponse().getContentAsByteArray()), "里面两个文件");
+    }
+
+    // ==================== 文件夹 ====================
+
+    @Test
+    void folders_canBeCreatedNestedRenamedAndDeletedOnceTheyAreEmpty() throws Exception {
+        assertBusinessError(call(owner, folderRequest("怪类型", "shared", 0L)),
+                400, 400, null, "不支持的文件夹类型", "类型不在白名单里");
+
+        long parent = createFolder(owner, "外层", 0L);
+        long child = createFolder(owner, "内层", parent);
+
+        Reply tree = call(owner, get(BASE + "/folders").param("scope", "private"));
+        assertDataEqualsService(owner, tree, () -> service().getFolderTree("private", owner), "本人读私人文件夹树");
+        assertEquals(List.of(child), ids(nodeOf(assertOk(tree, "文件夹树").path("data"), parent).path("children")), "子文件夹挂在外层下面");
+
+        long inside = upload(owner, "夹里的.txt", "丙", "private", parent);
+        Reply inFolder = call(owner, get(LIST).param("scope", "private").param("folderId", String.valueOf(parent)));
+        assertDataEqualsService(owner, inFolder, () -> service().pageFiles(1, 10, parent, "private", null, owner), "按文件夹列文件");
+        assertTrue(ids(records(assertOk(inFolder, "夹里的文件"))).contains(inside), "传进夹的文件在夹里");
+
+        assertOk(call(owner, json(put(BASE + "/folders/" + parent), Map.of("folderName", "  改过的夹  "))), "文件夹改名");
+        assertEquals("改过的夹", folderNameOf(parent), "去空白");
+        assertBusinessError(call(owner, json(put(BASE + "/folders/" + parent), Map.of("folderName", "  "))),
+                400, 400, null, "文件夹名称不能为空", "名字留空");
+        assertBusinessError(call(owner, json(put(BASE + "/folders/" + UNKNOWN), Map.of("folderName", "x"))),
+                400, 400, null, "文件夹不存在", "改一个不存在的文件夹");
+        assertBusinessError(call(owner, delete(BASE + "/folders/" + parent)), 400, 400, null, "文件夹内还有文件，请先清空后再删除",
+                "夹里还有文件");
+        assertOk(call(owner, delete(BASE + "/" + inside)), "先把文件删掉");
+        assertBusinessError(call(owner, delete(BASE + "/folders/" + parent)), 400, 400, null, "文件夹内还有子文件夹，请先清空后再删除",
+                "夹里还有子文件夹");
+        assertOk(call(owner, delete(BASE + "/folders/" + child)), "删子文件夹");
+        assertOk(call(owner, delete(BASE + "/folders/" + parent)), "删空了的文件夹");
+        assertFalse(ids(assertOk(call(owner, get(BASE + "/folders").param("scope", "private")), "删之后的文件夹树").path("data"))
+                .contains(parent), "树上没有了");
+    }
+
+    // ==================== 存储空间、分片上传、下载令牌 ====================
+
+    @Test
+    void storageInfo_equalsTheService_applyInfoAddsWhetherAnApplicationIsPending() throws Exception {
+        assertDataEqualsService(owner, call(owner, get(BASE + "/storage")), () -> service().getStorageInfo(owner), "读存储空间");
+
+        Map<String, Object> expected = new LinkedHashMap<>(asUser(owner, () -> userService().storageApplyInfo(owner)));
+        expected.put("pending", false);
+        assertSameJson(treeOf(expected), assertOk(call(owner, get(BASE + "/storage/apply-info")), "读申请面板").path("data"),
+                "申请面板 = 服务给的 + 「在途」标记");
+    }
+
+    @Test
+    void chunkUpload_piecesTheBytesBackTogether() throws Exception {
+        byte[] bytes = new byte[FileChunkUploadService.CHUNK_SIZE + 1000];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) (i * 31);
+        }
+        JsonNode init = assertOk(call(owner, json(post(BASE + "/chunk/init"), Map.of(
+                "fileName", "分片的.txt", "fileSize", bytes.length, "scope", "private"))), "开始分片上传").path("data");
+        String uploadId = init.path("uploadId").asString();
+        assertFalse(init.path("instant").asBoolean(), "第一次传，不是秒传");
+        assertEquals(2, init.path("totalChunks").asInt(), "按分片大小切成两片");
+        assertEquals(FileChunkUploadService.CHUNK_SIZE, init.path("chunkSize").asInt(), "每片多大");
+
+        assertBusinessError(call(owner, multipart(BASE + "/chunk/" + uploadId)
+                .file(new MockMultipartFile("chunk", "2.part", "application/octet-stream", new byte[]{1})).param("index", "2")),
+                400, 400, null, "分片序号越界", "序号超出片数");
+        assertBusinessError(call(owner, post(BASE + "/chunk/" + uploadId + "/complete")),
+                400, 400, null, "分片不完整，请继续上传", "一片都没传就想完成");
+
+        JsonNode put = assertOk(call(owner, multipart(BASE + "/chunk/" + uploadId)
+                .file(new MockMultipartFile("chunk", "0.part", "application/octet-stream",
+                        Arrays.copyOfRange(bytes, 0, FileChunkUploadService.CHUNK_SIZE)))
+                .param("index", "0")), "传第一片").path("data");
+        assertEquals(1, put.path("received").asInt(), "收到一片");
+        assertOk(call(owner, multipart(BASE + "/chunk/" + uploadId)
+                .file(new MockMultipartFile("chunk", "1.part", "application/octet-stream",
+                        Arrays.copyOfRange(bytes, FileChunkUploadService.CHUNK_SIZE, bytes.length)))
+                .param("index", "1")), "传第二片");
+
+        JsonNode made = assertOk(call(owner, post(BASE + "/chunk/" + uploadId + "/complete")), "完成").path("data");
+        long id = made.path("id").asLong();
+        rememberFile(id);
+        assertEquals("分片的.txt", made.path("fileName").asString(), "文件名取开始时给的那个");
+        assertEquals((long) bytes.length, made.path("fileSize").asLong(), "大小是整份的");
+        assertArrayEquals(bytes, downloadedBytes(owner, id), "拼回来的字节和原来一字不差");
+    }
+
+    @Test
+    void downloadToken_handsOutAToken_onlyToThoseWhoMayDownload() throws Exception {
+        JsonNode data = assertOk(call(owner, get(BASE + "/download-token")), "取下载令牌").path("data");
+
+        assertFalse(data.path("token").asString().isEmpty(), "发了一个令牌");
+        assertDeniedByPermission(call(outsider, get(BASE + "/download-token")), "没有权限码的人取下载令牌");
+    }
+
+    // ==================== 拒绝 ====================
+
+    @Test
+    void aUserWithoutThePermissionCode_isDenied_andWithoutALoginItIs401() throws Exception {
+        long mine = upload(owner, "无权限用例的.txt", "甲", "private", null);
+
+        assertDeniedByPermission(call(outsider, get(LIST).param("scope", "private")), "没有权限码的人调文件列表");
+        assertDeniedByPermission(call(outsider, get(BASE + "/folders").param("scope", "private")), "没有权限码的人读文件夹树");
+        assertDeniedByPermission(call(outsider, uploadRequest("无权限建不出.txt", new byte[]{1}, "private", null)), "没有权限码的人上传");
+        assertDeniedByPermission(call(outsider, get(BASE + "/download/" + mine)), "没有权限码的人按编号下载");
+        assertDeniedByPermission(call(outsider, get(BASE + "/" + mine + "/versions")), "没有权限码的人读版本列表");
+        assertDeniedByPermission(call(outsider, rename(mine, "x")), "没有权限码的人改名");
+        assertDeniedByPermission(call(outsider, json(post(BASE + "/" + mine + "/share"), Map.of("userIds", List.of(owner)))),
+                "没有权限码的人分享");
+        assertDeniedByPermission(call(outsider, folderRequest("无权限建不出", "private", 0L)), "没有权限码的人建文件夹");
+        assertDeniedByPermission(call(outsider, get(BASE + "/storage")), "没有权限码的人读存储空间");
+        assertDeniedByPermission(call(outsider, get(BASE + "/shared-to-me")), "没有权限码的人读「分享给我的」");
+
+        assertEquals(401, callWithoutLogin(get(LIST).param("scope", "private")).status(), "不登录：401");
+        assertEquals(401, callWithoutLogin(get(BASE + "/download/" + UNKNOWN)).status(), "不登录按编号下载：401");
+    }
+
+    @Test
+    void aUserWithDenyRules_isStoppedByTheActionGuardOnUploadCreateDeleteAndDownload_butNotOnRename() throws Exception {
+        long own = fixtureFileOf(denied, "IT夹具-" + fx.tag() + "-守卫的.txt", "守卫用例的内容");
+        long before = count("SELECT COUNT(*) FROM " + TABLE);
+        long foldersBefore = count("SELECT COUNT(*) FROM " + FOLDERS);
+
+        assertDeniedByGuard(call(denied, uploadRequest("守卫传不上.txt", new byte[]{1}, "private", null)), "upload", "配了禁止上传的人上传");
+        assertDeniedByGuard(call(denied, folderRequest("守卫建不出", "private", 0L)), "create", "配了禁止新建的人建文件夹");
+        assertDeniedByGuard(call(denied, delete(BASE + "/" + own)), "delete", "配了禁止删除的人删文件");
+
+        assertEquals(before, count("SELECT COUNT(*) FROM " + TABLE), "被守卫拦下的那次上传没有执行");
+        assertEquals(foldersBefore, count("SELECT COUNT(*) FROM " + FOLDERS), "被守卫拦下的那次建夹没有执行");
+        assertEquals(0, deletedOf(own), "被守卫拦下的那次删除没有执行");
+
+        // 下载类的三个方法在守卫那里算「导出」。按存储键下载的方法本来就回 ResponseEntity——守卫的 403 原样出去了，这是它设计上的样子
+        Reply blockedKeyed = call(denied, get(BASE + "/download/" + ossKeyOf(own)));
+        assertEquals(403, blockedKeyed.status(), "配了禁止导出的人按存储键下载：403");
+        assertTrue(blockedKeyed.json().path("message").asString().startsWith("操作被禁止: export 权限不足"), "守卫的文案");
+
+        // 按编号下载的方法返回 void：守卫塞回去的响应没人接，表现是一个空的 200——和「被拦却回 500」是同一个既有缺陷
+        MvcResult blocked = perform(denied, get(BASE + "/download/" + own));
+        assertEquals(200, blocked.getResponse().getStatus(), "被守卫拦下的那次按编号下载：空的 200（守卫修好后这里应改成 403）");
+        assertEquals(0, blocked.getResponse().getContentLength(), "没有发出任何字节");
+
+        // 【既有行为，2026-12-11 记下、没改】改名的方法名（rename…）不在守卫认的前缀里：配了守卫规则的人照样能给自己上传的文件改名
+        assertOk(call(denied, rename(own, "守卫也改了名")), "配了守卫规则的人改名");
+    }
+
+    // ==================== 夹具与取数 ====================
+
+    private static MockMultipartFile part(String name, String text) {
+        return new MockMultipartFile("file", name, "text/plain", text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static MockMultipartHttpServletRequestBuilder uploadRequest(String name, byte[] bytes, String scope, Long folderId) {
+        MockMultipartHttpServletRequestBuilder request = multipart(BASE + "/upload")
+                .file(new MockMultipartFile("file", name, "text/plain", bytes)).param("scope", scope);
+        if (folderId != null) {
+            request.param("folderId", String.valueOf(folderId));
+        }
+        return request;
+    }
+
+    private MockHttpServletRequestBuilder rename(long id, String fileName) {
+        return json(put(BASE + "/" + id + "/rename"), Map.of("fileName", fileName));
+    }
+
+    private MockHttpServletRequestBuilder folderRequest(String name, String type, long parentId) {
+        return json(post(BASE + "/folders"), Map.of("folderName", name, "folderType", type, "parentId", parentId));
+    }
+
+    /** 经接口上传一个文本文件（断言成功），登记收尾时删。返回它的编号 */
+    private long upload(long userId, String name, String text, String scope, Long folderId) throws Exception {
+        return uploadBytes(userId, name, text.getBytes(StandardCharsets.UTF_8), scope, folderId).path("id").asLong();
+    }
+
+    /** 经接口上传一个文件（断言成功），登记收尾时删。返回响应里的数据 */
+    private JsonNode uploadBytes(long userId, String name, byte[] bytes, String scope, Long folderId) throws Exception {
+        JsonNode data = assertOk(call(userId, uploadRequest(name, bytes, scope, folderId)), "上传").path("data");
+        rememberFile(data.path("id").asLong());
+        return data;
+    }
+
+    private void rememberFile(long id) {
+        fx.cleanupLater(TABLE, id);
+        madeFiles.add(id);
+    }
+
+    /** 夹具直接插一行文件台账，再把字节放到它指的位置（守卫用例要一个「这个人自己上传的」文件，而他传不了）。返回编号 */
+    private long fixtureFileOf(long userId, String name, String text) throws Exception {
+        long id = fx.file(userId, "private", name, LocalDateTime.of(2026, 1, 1, 0, 0));
+        Path stored = ENV.uploadDir().resolve(ossKeyOf(id));
+        Files.createDirectories(stored.getParent());
+        Files.writeString(stored, text, StandardCharsets.UTF_8);
+        return id;
+    }
+
+    /** 经接口建一个文件夹（断言成功），登记收尾时删。名字自动带上标记。返回它的编号——接口不带数据回传，按名字从库里找 */
+    private long createFolder(long userId, String name, long parentId) throws Exception {
+        String fullName = "IT夹具-" + fx.tag() + "-" + name;
+        assertOk(call(userId, folderRequest(fullName, "private", parentId)), "建一个文件夹");
+        long id = appJdbc.queryForObject("SELECT id FROM " + FOLDERS + " WHERE folder_name = ?", Long.class, fullName);
+        fx.cleanupLater(FOLDERS, id);
+        return id;
+    }
+
+    /** 这个人按地址取回来的字节（按编号） */
+    private byte[] downloadedBytes(long userId, long id) throws Exception {
+        return perform(userId, get(BASE + "/download/" + id)).getResponse().getContentAsByteArray();
+    }
+
+    /** 这个人按地址取回来的文本 */
+    private String downloaded(long userId, String path) throws Exception {
+        return perform(userId, get(path)).getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** 一个压缩包里有几个条目 */
+    private static int zipEntries(byte[] zip) throws Exception {
+        int entries = 0;
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                if (!entry.isDirectory()) {
+                    entries++;
+                }
+            }
+        }
+        return entries;
+    }
+
+    private String ossKeyOf(long id) {
+        return appJdbc.queryForObject("SELECT oss_key FROM " + TABLE + " WHERE id = ?", String.class, id);
+    }
+
+    private String fileNameOf(long id) {
+        return appJdbc.queryForObject("SELECT file_name FROM " + TABLE + " WHERE id = ?", String.class, id);
+    }
+
+    private int deletedOf(long id) {
+        return appJdbc.queryForObject("SELECT deleted FROM " + TABLE + " WHERE id = ?", Integer.class, id);
+    }
+
+    private String folderNameOf(long id) {
+        return appJdbc.queryForObject("SELECT folder_name FROM " + FOLDERS + " WHERE id = ?", String.class, id);
+    }
+
+    private long storageUsedOf(long userId) {
+        return appJdbc.queryForObject("SELECT storage_used FROM sys_user WHERE id = ?", Long.class, userId);
+    }
+
+    private String realNameOf(long userId) {
+        return appJdbc.queryForObject("SELECT real_name FROM sys_user WHERE id = ?", String.class, userId);
+    }
+
+    /** 一页数据里的记录（分页对象的 records） */
+    private static JsonNode records(JsonNode body) {
+        return body.path("data").path("records");
+    }
+
+    /** 记录里 field 这一栏等于 value 的那一条（没有的话是空节点） */
+    private static JsonNode rowWhere(JsonNode rows, String field, long value) {
+        for (JsonNode row : rows) {
+            if (row.path(field).asLong() == value) {
+                return row;
+            }
+        }
+        return tools.jackson.databind.node.MissingNode.getInstance();
+    }
+
+    /** 树里编号为 id 的那个节点（连嵌套的一起找） */
+    private static JsonNode nodeOf(JsonNode tree, long id) {
+        for (JsonNode node : tree) {
+            if (node.path("id").asLong() == id) {
+                return node;
+            }
+            JsonNode deeper = nodeOf(node.path("children"), id);
+            if (!deeper.isMissingNode()) {
+                return deeper;
+            }
+        }
+        return tools.jackson.databind.node.MissingNode.getInstance();
+    }
+
+    private FileService service() {
+        return applicationContext.getBean(FileService.class);
+    }
+
+    private SysUserService userService() {
+        return applicationContext.getBean(SysUserService.class);
+    }
+}
