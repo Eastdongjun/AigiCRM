@@ -17,6 +17,11 @@
 - **SysGroupController**（2026-12-10，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
   入参换成同字段的 `SysGroupRequest`、出参换成 `SysGroupResponse`；新增时的校验逐字从控制器搬进 `SysGroupFacade`
   （原 `SysGroupService` 不动）；URL、权限码、方法名、发出去的 JSON、被拒绝时的响应都没变（`SysGroupControllerShapeTest` 同上）
+- **ApprovalConfigController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  入参换成同字段的 `ApprovalConfigRequest`、出参换成 `ApprovalConfigResponse`，转换放在 `ApprovalConfigFacade`
+  （原 `ApprovalConfigService` 不动；控制器里原本没有校验，流程类型的白名单一直在服务里）；
+  URL、权限码、方法名、发出去的 JSON、操作日志都没变（`ApprovalConfigControllerShapeTest`、
+  `ApprovalConfigControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -33,7 +38,6 @@
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
 | 1 | ApprovalController | approval | 高（审批流） |
-| 2 | ApprovalConfigController | approval | 中 |
 | 3 | CustomerController | customer | 高（核心业务） |
 | 4 | FileController | file | 中（历史出过路径穿越漏洞 REV-01） |
 | 5 | IncentiveController | incentive | 高（积分规则） |
