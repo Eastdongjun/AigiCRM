@@ -48,7 +48,7 @@ final class ItFixtures {
     private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
             "sys_org_admin", "sys_user", "sys_user_role", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
-            "biz_sea_config", "biz_sea_pool",
+            "biz_sea_config", "biz_sea_pool", "biz_incentive_record", "biz_incentive_category", "biz_incentive_read",
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
             "biz_score_item", "biz_score_entry", "biz_score_participant");
 
@@ -393,6 +393,14 @@ final class ItFixtures {
         jdbc.update("UPDATE biz_incentive_record SET tenant_id = ? WHERE id = ?", groupId, recordId);
     }
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一个人的激励专项授权行：这张表按人一行、没有自增编号，
+     *  所以不走 {@link #insert}（它要拿自增编号），直接写、登记成「按人删」。canEdit / canDelete 是不是给了「编辑 / 删除他人记录」 */
+    void incentiveGrant(long userId, boolean canEdit, boolean canDelete) {
+        jdbc.update("INSERT INTO biz_incentive_grant (user_id, can_edit, can_delete) VALUES (?, ?, ?)",
+                userId, canEdit ? 1 : 0, canDelete ? 1 : 0);
+        undo.add(new Undo("biz_incentive_grant", userId));
+    }
+
     /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一条公海池记录：客户、池、原负责人、进入原因、进入时间、状态
      *  （available 待捞取 / claimed 已捞取 …）都由调用方给 */
     long seaPool(long customerId, long poolId, long originalOwnerId, String enterReason,
@@ -458,6 +466,9 @@ final class ItFixtures {
                 case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
                 case "biz_incentive_record" -> jdbc.update("DELETE FROM biz_incentive_record WHERE id = ?", step.value());
                 case "biz_incentive_category" -> jdbc.update("DELETE FROM biz_incentive_category WHERE id = ?", step.value());
+                // 已读标记是应用经接口替人写的：它带着指向记录的外键，得排在记录前面删（后登记的先删，所以用例里标记之后要登记一下）
+                case "biz_incentive_read" -> jdbc.update("DELETE FROM biz_incentive_read WHERE record_id = ?", step.value());
+                case "biz_incentive_grant" -> jdbc.update("DELETE FROM biz_incentive_grant WHERE user_id = ?", step.value());
                 case "biz_approval_config" -> jdbc.update("DELETE FROM biz_approval_config WHERE id = ?", step.value());
                 case "sys_dict_type" -> jdbc.update("DELETE FROM sys_dict_type WHERE id = ?", step.value());
                 case "sys_dict_data" -> jdbc.update("DELETE FROM sys_dict_data WHERE id = ?", step.value());
