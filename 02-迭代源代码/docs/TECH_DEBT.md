@@ -58,6 +58,14 @@
   就在服务给的分页对象上把记录换掉（分页对象本身原样发出），转换放在 `ReminderFacade`（原 `ReminderService` 不动）；
   其余六个接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、
   被动作守卫拦下时的响应都没变（`ReminderControllerShapeTest`、`ReminderControllerFullEnvIT` 同上）
+- **FileController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  上传、替换、回滚、分片上传完成、文件列表、「分享给我的」、按存储键取到的文件，出参换成同字段的 `BizFileResponse`；
+  文件夹树的出参换成 `BizFileFolderResponse`、建夹的入参换成 `BizFileFolderRequest`（子夹逐层换）；
+  上传时法布施空间的落夹规则、上传和替换的空文件兜底逐字从控制器搬进 `FileFacade`（原 `FileService` 不动），
+  控制器不再直接依赖 `FabushiFolderService`；按存储键取文件改成门面回一个不含实体的「文件 + 这个人能不能下载」，
+  下载和匿名下载里的路径校验、404 / 403 的判定原样留在控制器；其余接口本来就不碰实体，照旧直接问服务；
+  URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`FileControllerShapeTest`、`FileDownloadShapeTest`、`FileControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -75,7 +83,6 @@
 |---|-----------|------|---------|
 | 1 | ApprovalController | approval | 高（审批流） |
 | 3 | CustomerController | customer | 高（核心业务） |
-| 4 | FileController | file | 中（历史出过路径穿越漏洞 REV-01） |
 | 5 | IncentiveController | incentive | 高（积分规则） |
 | 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |

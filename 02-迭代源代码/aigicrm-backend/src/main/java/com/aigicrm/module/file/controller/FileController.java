@@ -2,9 +2,11 @@ package com.aigicrm.module.file.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
-import com.aigicrm.module.file.entity.BizFile;
-import com.aigicrm.module.file.entity.BizFileFolder;
+import com.aigicrm.module.file.dto.BizFileFolderRequest;
+import com.aigicrm.module.file.dto.BizFileFolderResponse;
+import com.aigicrm.module.file.dto.BizFileResponse;
 import com.aigicrm.module.file.service.FileBatchDeleteService;
+import com.aigicrm.module.file.service.FileFacade;
 import com.aigicrm.module.file.service.FileService;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,9 @@ public class FileController {
     private static final String LIT_FILENAME = "fileName";
 
 
+    /** 碰实体的那几个接口（文件夹树、文件列表、上传、替换、回滚、分片上传完成、建夹、按地址取文件）都经它 */
+    private final FileFacade fileFacade;
+    /** 其余接口本来就不碰实体，照旧直接问服务 */
     private final FileService fileService;
     /** 批量删除编排（S2229/S6809：逐条经 FileService 代理调用 deleteFile） */
     private final FileBatchDeleteService fileBatchDeleteService;
@@ -39,8 +44,6 @@ public class FileController {
     private final com.aigicrm.module.system.service.SysUserService userService;
     /** 【D1=A 2026-10-18】在途 storage 单判定(与提交侧同一口径) */
     private final com.aigicrm.module.approval.service.ApprovalService approvalService;
-    /** 【FILE-FABU-FOLDER-001】法布施系统夹解析(书籍/分享心得上传路由)。构造注入(S6813 裁决)。 */
-    private final com.aigicrm.module.file.service.FabushiFolderService fabushiFolderService;
 
     /** 【2026-11-17 阶段三】分片上传；旧单测构造器可缺省。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -63,57 +66,37 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:view')")
     @GetMapping("/folders")
-    public Result<List<BizFileFolder>> getFolderTree(
+    public Result<List<BizFileFolderResponse>> getFolderTree(
             @RequestParam(defaultValue = "public") String scope) {
-        return Result.ok(fileService.getFolderTree(scope, SecurityUtils.getCurrentUserId()));
+        return Result.ok(fileFacade.getFolderTree(scope, SecurityUtils.getCurrentUserId()));
     }
     // 【T2 2026-11-12】原"根目录类型授权"页级端点(type-perms)已由行级方案取代:
     // /file/list 每行返回 perms(permsForFiles 与 checkFile 同源), 前端 row.perms 优先消费。
 
     @PreAuthorize("hasAuthority('file:view')")
     @GetMapping("/list")
-    public Result<IPage<BizFile>> pageFiles(
+    public Result<IPage<BizFileResponse>> pageFiles(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) Long folderId,
             @RequestParam(required = false) String scope,
             @RequestParam(required = false) String keyword) {
-        return Result.ok(fileService.pageFiles(current, size, folderId, scope, keyword, SecurityUtils.getCurrentUserId()));
+        return Result.ok(fileFacade.pageFiles(current, size, folderId, scope, keyword, SecurityUtils.getCurrentUserId()));
     }
 
     @PreAuthorize("hasAuthority('file:upload')")
     @PostMapping("/upload")
-    public Result<BizFile> upload(
+    public Result<BizFileResponse> upload(
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) Long folderId,
             @RequestParam(defaultValue = "private") String scope) {
-        // 【六层验收 2026-11-08】空body 500 修复：非 multipart/缺 file part 由 GlobalExceptionHandler
-        // 统一回 400，此处再兜底空文件(防 0 字节/空 part 继续走落盘链路)
-        if (file == null || file.isEmpty()) {
-            throw new com.aigicrm.common.BusinessException(400, "请选择要上传的文件");
-        }
-        // FILE-FABU-FOLDER-001 法布施空间的上传落夹由服务端按通道决定。附件通道不带夹时落到
-        // 分享心得系统夹。书籍系统夹只开放给书目管理挂载动作对应的权限。法布施空间不接受
-        // 其他任何文件夹编号。
-        if ("fabushi".equals(scope)) {
-            if (folderId == null) {
-                folderId = fabushiFolderService.shareFolderId();
-            } else if (fabushiFolderService.isSystemFolder(folderId)) {
-                Long bookId = fabushiFolderService.bookFolderId();
-                if (bookId.equals(folderId) && !SecurityUtils.hasAuthority("fabushi:book:manage")) {
-                    throw new com.aigicrm.common.BusinessException(403, "书籍文件夹仅限书目管理挂载 PDF 上传");
-                }
-            } else {
-                throw new com.aigicrm.common.BusinessException(400, "法布施空间仅接受系统文件夹（书籍/分享心得）");
-            }
-        }
-        return Result.ok(fileService.upload(file, folderId, scope));
+        return Result.ok(fileFacade.upload(file, folderId, scope));
     }
 
     @PreAuthorize("hasAnyAuthority('file:folder:create','file:folder:manage')")
     @PostMapping("/folders")
-    public Result<Void> createFolder(@RequestBody BizFileFolder folder) {
-        fileService.createFolder(folder);
+    public Result<Void> createFolder(@RequestBody BizFileFolderRequest folder) {
+        fileFacade.createFolder(folder);
         return Result.ok();
     }
 
@@ -144,13 +127,8 @@ public class FileController {
     /** 【文件权限体系 Task 6】覆盖替换：multipart file，版本+1（【文件权限 v2】细粒度动作 replace 在 service 层 checkFile(P_REPLACE)） */
     @PreAuthorize("hasAuthority('file:edit')")
     @PostMapping("/{id}/replace")
-    public Result<BizFile> replaceFile(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
-        // 【六层验收 2026-11-08】空body 500 修复：非 multipart/缺 file part 由 GlobalExceptionHandler
-        // 统一回 400，此处再兜底空文件(防 0 字节/空 part 继续走替换落盘链路)
-        if (file == null || file.isEmpty()) {
-            throw new com.aigicrm.common.BusinessException(400, "请选择要替换的文件");
-        }
-        return Result.ok(fileService.replaceFile(id, file));
+    public Result<BizFileResponse> replaceFile(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
+        return Result.ok(fileFacade.replaceFile(id, file));
     }
 
     // ==================== 【V2026.11.14.1 版本历史 + 批量操作】(用户拍板 2026-11-14) ====================
@@ -173,8 +151,8 @@ public class FileController {
     /** 回滚到指定版本(当前内容先归档不丢); 权限=checkFile replace, 佐证文件禁回滚 */
     @PreAuthorize("hasAnyAuthority('file:edit','file:version:rollback')")
     @PostMapping("/{id}/versions/{versionNo}/rollback")
-    public Result<BizFile> rollbackToVersion(@PathVariable Long id, @PathVariable Integer versionNo) {
-        return Result.ok(fileService.rollbackToVersion(id, versionNo));
+    public Result<BizFileResponse> rollbackToVersion(@PathVariable Long id, @PathVariable Integer versionNo) {
+        return Result.ok(fileFacade.rollbackToVersion(id, versionNo));
     }
 
     /** 批量删除(ids[]): 逐条走单文件守卫链, 部分成功不回滚, 返回 {id:"OK"|"原因"} */
@@ -251,8 +229,8 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:upload')")
     @PostMapping("/chunk/{uploadId}/complete")
-    public Result<com.aigicrm.module.file.entity.BizFile> chunkComplete(@PathVariable String uploadId) {
-        return Result.ok(fileChunkUploadService.complete(uploadId));
+    public Result<BizFileResponse> chunkComplete(@PathVariable String uploadId) {
+        return Result.ok(FileFacade.toResponse(fileChunkUploadService.complete(uploadId)));
     }
 
     /** 【2026-11-17 阶段三】视频 5 秒预览；权限与下载同源（服务内 canDownloadFile）。 */
@@ -298,7 +276,7 @@ public class FileController {
             String fileKey = relative.toString().replace('\\', '/');
             // 【P0 2026-10-17】匿名请求无租户上下文，必须走忽略租户拦截器的 public 专用查询，
             // 否则 selectOne 被改写为 tenant_id=NULL 恒空 → 公共下载全部 404。
-            BizFile meta = fileService.getPublicFileByKey(fileKey);
+            BizFileResponse meta = fileFacade.publicFileByKey(fileKey);
             if (meta == null) {
                 return ResponseEntity.notFound().build();
             }
@@ -341,11 +319,11 @@ public class FileController {
             // 归属校验：按 oss_key 解析文件记录，与 /download/{id} 同权
             // （canDownloadFile = canAccessFile(上传者/被分享者/管理员/公共文件) 或夹内文件文件夹下载权限，
             //   非管理员还受夹内文件下载开关约束；biz_file 查不到的文件保持现状不阻断）
-            BizFile file = fileService.getFileByKey(rawKey);
-            if (file == null) {
+            FileFacade.KeyedFile keyed = fileFacade.keyedFileFor(rawKey, SecurityUtils.getCurrentUserId());
+            if (keyed == null) {
                 return ResponseEntity.notFound().build();
             }
-            if (!fileService.canDownloadFile(file, SecurityUtils.getCurrentUserId())) {
+            if (!keyed.downloadable()) {
                 return ResponseEntity.status(403).build();
             }
 
@@ -367,10 +345,10 @@ public class FileController {
 
             // 本地不存在，OSS 文件 302（已过归属校验）
             // 【安全加固】重定向仅限 http:// 或 https:// 域（原 startsWith("http") 可被 httpx://evil 绕过）
-            if (file.getOssUrl() != null
-                    && (file.getOssUrl().startsWith("http://") || file.getOssUrl().startsWith("https://"))) {
+            if (keyed.file().getOssUrl() != null
+                    && (keyed.file().getOssUrl().startsWith("http://") || keyed.file().getOssUrl().startsWith("https://"))) {
                 return ResponseEntity.status(302)
-                        .header(HttpHeaders.LOCATION, file.getOssUrl())
+                        .header(HttpHeaders.LOCATION, keyed.file().getOssUrl())
                         .build();
             }
 
@@ -391,11 +369,11 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:view')")
     @GetMapping("/shared-to-me")
-    public Result<IPage<BizFile>> sharedToMe(
+    public Result<IPage<BizFileResponse>> sharedToMe(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword) {
-        return Result.ok(fileService.pageSharedToMe(current, size, keyword));
+        return Result.ok(fileFacade.pageSharedToMe(current, size, keyword));
     }
 
     @PreAuthorize("hasAuthority('file:view')")

@@ -33,10 +33,12 @@ class FileStorageApplyInfoTest {
 
     @BeforeEach
     void setUp() {
-        controller = new FileController(fileService,
+        // 【2026-12-11 钉随重锚】控制器多了门面这一个依赖、不再直接依赖 FabushiFolderService；断言不动
+        controller = new FileController(new com.aigicrm.module.file.service.FileFacade(fileService,
+                        mock(com.aigicrm.module.file.service.FabushiFolderService.class)),
+                fileService,
                 mock(com.aigicrm.module.file.service.FileBatchDeleteService.class),
-                mock(JwtTokenProvider.class), userService, approvalService,
-                mock(com.aigicrm.module.file.service.FabushiFolderService.class));
+                mock(JwtTokenProvider.class), userService, approvalService);
     }
 
     @Test

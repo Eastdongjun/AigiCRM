@@ -582,8 +582,9 @@ public class PermissionMatrixTest {
         assertPreAuthorize(controller.getDeclaredMethod("shareFile", Long.class, java.util.Map.class),
                 "hasAuthority('file:share')");
 
+        // 【2026-12-11 钉随重锚】控制器不再直接用实体：按「方法名 + 参数类型」找 createFolder，参数类型由实体换成 BizFileFolderRequest
         assertPreAuthorize(controller.getDeclaredMethod("createFolder",
-                        com.aigicrm.module.file.entity.BizFileFolder.class),
+                        com.aigicrm.module.file.dto.BizFileFolderRequest.class),
                 "hasAnyAuthority('file:folder:create','file:folder:manage')");
         assertPreAuthorize(controller.getDeclaredMethod("renameFolder", Long.class, java.util.Map.class),
                 "hasAnyAuthority('file:folder:rename','file:folder:manage')");
