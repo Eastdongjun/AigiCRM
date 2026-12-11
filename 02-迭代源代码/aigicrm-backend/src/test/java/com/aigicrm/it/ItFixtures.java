@@ -47,7 +47,8 @@ final class ItFixtures {
     /** 被测接口替用例建出来的行会落在的表：cleanup() 的分支里都要有，按编号删。加表时两处一起加 */
     private static final java.util.Set<String> MADE_VIA_API = java.util.Set.of(
             "sys_dept", "sys_role", "sys_position", "sys_position_rule", "sys_permission_rule", "sys_config",
-            "sys_org_admin", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer");
+            "sys_org_admin", "biz_approval_config", "sys_dict_type", "sys_dict_data", "biz_reminder", "biz_customer",
+            "biz_recycle_bin");
 
     ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
@@ -448,6 +449,7 @@ final class ItFixtures {
                 case "sys_dict_data" -> jdbc.update("DELETE FROM sys_dict_data WHERE id = ?", step.value());
                 case "sys_config" -> jdbc.update("DELETE FROM sys_config WHERE id = ?", step.value());
                 case "sys_org_admin" -> jdbc.update("DELETE FROM sys_org_admin WHERE id = ?", step.value());
+                case "biz_recycle_bin" -> jdbc.update("DELETE FROM biz_recycle_bin WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删
                 case "sys_role_menu" -> jdbc.update("DELETE FROM sys_role_menu WHERE role_id = ?", step.value());
                 default -> throw new IllegalStateException("不认识的夹具表: " + step.table());
