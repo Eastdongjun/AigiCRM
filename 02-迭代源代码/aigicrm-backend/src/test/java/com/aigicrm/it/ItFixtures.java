@@ -218,6 +218,15 @@ final class ItFixtures {
                 positionId, ruleId);
     }
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 完整环境的钉】一条启用的权限规则，不绑给任何人——被测接口自己绑。
+     *  type 是规则类型，entity 是 target_entity，ruleValue 是规则取值的原样文本，priority 是「按优先级排」的读接口用的。返回规则编号 */
+    long freeRule(String type, String entity, String ruleValue, int priority) {
+        return insert("sys_permission_rule",
+                "INSERT INTO sys_permission_rule (name, code, target_entity, rule_type, rule_value, priority, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, 1)",
+                "IT夹具-" + tag + "-" + type, "it-" + tag + "-rule-" + next(), entity, type, ruleValue, priority);
+    }
+
     /** 「自定义组织」档位勾选的组织：includeChildren=true 时连同下级一起 */
     void customOrg(Role role, long orgId, boolean includeChildren) {
         insert("sys_role_org",
