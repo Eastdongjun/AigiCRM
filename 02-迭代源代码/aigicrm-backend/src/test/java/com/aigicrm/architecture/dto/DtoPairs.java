@@ -10,7 +10,7 @@ import java.util.List;
 public final class DtoPairs {
 
     /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
-    static final int AT_LEAST = 10;
+    static final int AT_LEAST = 12;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
@@ -56,7 +56,17 @@ public final class DtoPairs {
                     com.aigicrm.module.system.dto.SysPositionRequest.class,
                     com.aigicrm.module.system.dto.SysPositionResponse.class,
                     com.aigicrm.module.system.service.SysPositionFacade::toEntity,
-                    com.aigicrm.module.system.service.SysPositionFacade::toResponse)
+                    com.aigicrm.module.system.service.SysPositionFacade::toResponse),
+            DtoPair.of(com.aigicrm.module.system.entity.SysDictType.class,
+                    com.aigicrm.module.system.dto.SysDictTypeRequest.class,
+                    com.aigicrm.module.system.dto.SysDictTypeResponse.class,
+                    com.aigicrm.module.system.service.SysDictFacade::toEntity,
+                    com.aigicrm.module.system.service.SysDictFacade::toResponse),
+            DtoPair.of(com.aigicrm.module.system.entity.SysDictData.class,
+                    com.aigicrm.module.system.dto.SysDictDataRequest.class,
+                    com.aigicrm.module.system.dto.SysDictDataResponse.class,
+                    com.aigicrm.module.system.service.SysDictFacade::toEntity,
+                    com.aigicrm.module.system.service.SysDictFacade::toResponse)
     );
 
     private DtoPairs() {

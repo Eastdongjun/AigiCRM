@@ -47,6 +47,12 @@
   和「指派带规则的岗位要 `system:user:assign`」的提权防护逐字从控制器搬进 `SysPositionFacade`（原 `SysPositionService` 不动）；
   URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`SysPositionControllerShapeTest`、`SysPositionControllerFullEnvIT` 同上）
+- **SysDictController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  字典类型的入参换成 `SysDictTypeRequest`、出参换成 `SysDictTypeResponse`，字典数据的入参换成 `SysDictDataRequest`、
+  出参换成 `SysDictDataResponse`（字段都逐个同名同类型）；新建、编辑时名称 / 编码 / 所属类型 / 标签的校验逐字从控制器
+  搬进 `SysDictFacade`（原 `SysDictService` 不动）；模块下拉那一个接口不碰实体，照旧直接问服务；
+  URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`SysDictControllerShapeTest`、`SysDictControllerFullEnvIT` 同上）
 
 ## 只清掉一半的
 
@@ -69,7 +75,6 @@
 | 6 | ReminderController | reminder | 中 |
 | 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
-| 11 | SysDictController | system | 中 |
 | 18 | SysUserController | system | 高（用户管理） |
 
 ## 重构模板（照 StatisticsController 做）

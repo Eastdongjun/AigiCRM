@@ -1,8 +1,11 @@
 package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.Result;
-import com.aigicrm.module.system.entity.SysDictData;
-import com.aigicrm.module.system.entity.SysDictType;
+import com.aigicrm.module.system.dto.SysDictDataRequest;
+import com.aigicrm.module.system.dto.SysDictDataResponse;
+import com.aigicrm.module.system.dto.SysDictTypeRequest;
+import com.aigicrm.module.system.dto.SysDictTypeResponse;
+import com.aigicrm.module.system.service.SysDictFacade;
 import com.aigicrm.module.system.service.SysDictService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,14 +18,16 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysDictController {
 
+    private final SysDictFacade dictFacade;
+    /** 模块下拉不碰实体，照旧直接问服务 */
     private final SysDictService dictService;
 
     // ===== 字典类型 =====
 
     @GetMapping("/types")
     @PreAuthorize("hasAuthority('system:config:view')")
-    public Result<List<SysDictType>> listTypes() {
-        return Result.ok(dictService.listTypes());
+    public Result<List<SysDictTypeResponse>> listTypes() {
+        return Result.ok(dictFacade.listTypes());
     }
 
     /** 【2026-11-16】字典模块下拉：固定枚举，空模块也返回（新增类型时可选择） */
@@ -34,34 +39,22 @@ public class SysDictController {
 
     @PreAuthorize("hasAuthority('system:config:edit')")
     @PostMapping("/types")
-    public Result<Void> createType(@RequestBody SysDictType type) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名/编码直达 DB NOT NULL 报 500，前置 400
-        if (type == null || type.getDictName() == null || type.getDictName().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "字典名称不能为空");
-        }
-        if (type.getDictCode() == null || type.getDictCode().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "字典编码不能为空");
-        }
-        dictService.createType(type);
+    public Result<Void> createType(@RequestBody SysDictTypeRequest type) {
+        dictFacade.createType(type);
         return Result.ok();
     }
 
     @PreAuthorize("hasAuthority('system:config:edit')")
     @PutMapping("/types/{id}")
-    public Result<Void> updateType(@PathVariable Long id, @RequestBody SysDictType type) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象拼出空 SET 的 UPDATE(MybatisPlusException)报 500，前置 400
-        if (type == null || type.getDictName() == null || type.getDictName().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "字典名称不能为空");
-        }
-        type.setId(id);
-        dictService.updateType(type);
+    public Result<Void> updateType(@PathVariable Long id, @RequestBody SysDictTypeRequest type) {
+        dictFacade.updateType(id, type);
         return Result.ok();
     }
 
     @PreAuthorize("hasAuthority('system:config:edit')")
     @DeleteMapping("/types/{id}")
     public Result<Void> deleteType(@PathVariable Long id) {
-        dictService.deleteType(id);
+        dictFacade.deleteType(id);
         return Result.ok();
     }
 
@@ -76,46 +69,34 @@ public class SysDictController {
 
     @GetMapping("/data/{dictCode}")
     @PreAuthorize("isAuthenticated()")
-    public Result<List<SysDictData>> listData(@PathVariable String dictCode) {
-        return Result.ok(dictService.listDataByCode(dictCode));
+    public Result<List<SysDictDataResponse>> listData(@PathVariable String dictCode) {
+        return Result.ok(dictFacade.listDataByCode(dictCode));
     }
 
     @GetMapping("/data/type/{typeId}")
     @PreAuthorize("isAuthenticated()")
-    public Result<List<SysDictData>> listDataByTypeId(@PathVariable Long typeId) {
-        return Result.ok(dictService.listDataByTypeId(typeId));
+    public Result<List<SysDictDataResponse>> listDataByTypeId(@PathVariable Long typeId) {
+        return Result.ok(dictFacade.listDataByTypeId(typeId));
     }
 
     @PostMapping("/data")
     @PreAuthorize("hasAuthority('system:config:edit')")
-    public Result<Void> createData(@RequestBody SysDictData data) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺类型/标签直达 DB NOT NULL 报 500，前置 400
-        if (data == null || data.getDictTypeId() == null) {
-            throw new com.aigicrm.common.BusinessException(400, "所属字典类型不能为空");
-        }
-        if (data.getDictLabel() == null || data.getDictLabel().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "字典标签不能为空");
-        }
-        dictService.createData(data);
+    public Result<Void> createData(@RequestBody SysDictDataRequest data) {
+        dictFacade.createData(data);
         return Result.ok();
     }
 
     @PutMapping("/data/{id}")
     @PreAuthorize("hasAuthority('system:config:edit')")
-    public Result<Void> updateData(@PathVariable Long id, @RequestBody SysDictData data) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象拼出空 SET 的 UPDATE(MybatisPlusException)报 500，前置 400
-        if (data == null || data.getDictLabel() == null || data.getDictLabel().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "字典标签不能为空");
-        }
-        data.setId(id);
-        dictService.updateData(data);
+    public Result<Void> updateData(@PathVariable Long id, @RequestBody SysDictDataRequest data) {
+        dictFacade.updateData(id, data);
         return Result.ok();
     }
 
     @DeleteMapping("/data/{id}")
     @PreAuthorize("hasAuthority('system:config:edit')")
     public Result<Void> deleteData(@PathVariable Long id) {
-        dictService.deleteData(id);
+        dictFacade.deleteData(id);
         return Result.ok();
     }
 }
