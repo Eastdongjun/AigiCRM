@@ -26,6 +26,12 @@
   入参换成同字段的 `SysPermissionRuleRequest`、出参换成 `SysPermissionRuleResponse`；新增时四个必填项的校验逐字从控制器
   搬进 `SysPermissionRuleFacade`（原 `SysPermissionRuleService` 不动）；URL、权限码、方法名、发出去的 JSON、
   操作日志、被动作守卫拦下时的响应都没变（`SysPermissionRuleControllerShapeTest`、`SysPermissionRuleControllerFullEnvIT` 同上）
+- **SysConfigController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  入参换成同字段的 `SysConfigRequest`、出参换成 `SysConfigResponse`；整表保存的校验（改 logo 要管理员且只能指到 public 下的文件、
+  核心客户双门槛）逐字从控制器搬进 `SysConfigFacade`（原 `SysConfigService` 不动；上传目录仍由控制器持有、保存时传给门面）；
+  公开配置的白名单留在控制器里（权限矩阵那条读源码的钉不用动），门面只多给一个不含实体的「键 → 值」；
+  URL、权限码、方法名、发出去的 JSON、操作日志、匿名接口的边界都没变（`SysConfigControllerShapeTest`、
+  `SysConfigControllerFullEnvIT` 同上）
 
 ## 只清掉一半的
 
@@ -48,7 +54,6 @@
 | 6 | ReminderController | reminder | 中 |
 | 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
-| 9 | SysConfigController | system | 中 |
 | 10 | SysDeptController | system | 中 |
 | 11 | SysDictController | system | 中 |
 | 16 | SysPositionController | system | 中 |

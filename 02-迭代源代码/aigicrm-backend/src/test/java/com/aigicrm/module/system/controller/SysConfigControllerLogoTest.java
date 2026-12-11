@@ -2,7 +2,9 @@ package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.module.file.service.FileService;
+import com.aigicrm.module.system.dto.SysConfigRequest;
 import com.aigicrm.module.system.entity.SysConfig;
+import com.aigicrm.module.system.service.SysConfigFacade;
 import com.aigicrm.module.system.service.SysConfigService;
 import com.aigicrm.security.SecurityUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,12 +47,14 @@ class SysConfigControllerLogoTest {
     // 【2026-11-03 门槛配置化】控制器新增 CustomerService(双门槛保存变化后全量刷新核心标签), Logo 用例不触达
     private final com.aigicrm.module.customer.service.CustomerService customerService =
             mock(com.aigicrm.module.customer.service.CustomerService.class);
+    // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】保存的校验搬进了门面：这里用真门面（服务还是替身），校验才跑得到
+    private final SysConfigFacade configFacade = new SysConfigFacade(configService, customerService);
     private SysConfigController controller;
 
     @BeforeEach
     void setUp() {
         reset(configService, fileService);
-        controller = new SysConfigController(configService, fileService, customerService);
+        controller = new SysConfigController(configService, fileService, configFacade);
         ReflectionTestUtils.setField(controller, "uploadDir", root.toString());
     }
 
@@ -91,17 +95,17 @@ class SysConfigControllerLogoTest {
 
     @Test
     void batchUpdate_logoByAdminWithValidPublicPath_saved() {
-        SysConfig logo = logo("/api/file/download/public/1/logo.png");
+        SysConfigRequest logo = logo("/api/file/download/public/1/logo.png");
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(true);
             controller.batchUpdate(List.of(logo));
         }
-        verify(configService).batchUpdate(List.of(logo));
+        assertSavedAs(logo);
     }
 
     @Test
     void batchUpdate_logoByNonAdmin_rejected() {
-        SysConfig logo = logo("/api/file/download/public/1/logo.png");
+        SysConfigRequest logo = logo("/api/file/download/public/1/logo.png");
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(false);
             BusinessException ex = batchUpdateRejected(List.of(logo));
@@ -112,7 +116,7 @@ class SysConfigControllerLogoTest {
 
     @Test
     void batchUpdate_logoWithTraversal_rejected() {
-        SysConfig logo = logo("/api/file/download/public/../private/secret.png");
+        SysConfigRequest logo = logo("/api/file/download/public/../private/secret.png");
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(true);
             batchUpdateRejected(List.of(logo));
@@ -122,14 +126,14 @@ class SysConfigControllerLogoTest {
 
     @Test
     void batchUpdate_unchangedLogoDoesNotBlockNonAdminOtherConfigs() {
-        SysConfig logo = logo("/api/file/download/public/1/logo.png");
+        SysConfigRequest logo = logo("/api/file/download/public/1/logo.png");
         when(configService.getValue("system.logo"))
                 .thenReturn("/api/file/download/public/1/logo.png");
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(false);
             controller.batchUpdate(List.of(logo));
         }
-        verify(configService).batchUpdate(List.of(logo));
+        assertSavedAs(logo);
     }
 
     @Test
@@ -143,14 +147,23 @@ class SysConfigControllerLogoTest {
         verify(configService, never()).batchUpdate(anyList());
     }
 
-    private SysConfig logo(String value) {
-        SysConfig config = new SysConfig();
+    private SysConfigRequest logo(String value) {
+        SysConfigRequest config = new SysConfigRequest();
         config.setConfigKey("system.logo");
         config.setConfigValue(value);
         return config;
     }
 
-    private BusinessException batchUpdateRejected(List<SysConfig> configs) {
+    private BusinessException batchUpdateRejected(List<SysConfigRequest> configs) {
         return assertThrows(BusinessException.class, () -> controller.batchUpdate(configs));
+    }
+
+    /** 服务收到的那一列，和「请求体那一段按应用的配置写成 JSON」一模一样（断言的意图没变，只是类型换了） */
+    @SuppressWarnings("unchecked")
+    private void assertSavedAs(SysConfigRequest config) {
+        org.mockito.ArgumentCaptor<List<SysConfig>> captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(configService).batchUpdate(captor.capture());
+        assertEquals(com.aigicrm.architecture.dto.AppJson.tree(List.of(config)),
+                com.aigicrm.architecture.dto.AppJson.tree(captor.getValue()));
     }
 }

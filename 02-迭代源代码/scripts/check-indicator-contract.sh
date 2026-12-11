@@ -98,7 +98,10 @@ grep -Fq '五项评分满分 15 分' "$DOC" || fail 'operator documentation must
 CS="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerService.java"
 CSI="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/CustomerIndicatorService.java"
 CSDIR="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/customer/service"
-CONFCTL="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysConfigController.java"
+# 【2026-12-11 钉随重锚】CONTROLLER-ENTITY-CLEANUP-DELTA-20261210: 整表保存的校验与「门槛变了才全量刷新」从
+#   SysConfigController 逐字搬进 SysConfigFacade(控制器不再直接用实体)。这一条钉的是「保存门槛必须触发全量刷新」,
+#   正钉跟着指到门面; 断言本身没有放宽。
+CONFFACADE="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysConfigFacade.java"
 MIG="$ROOT/aigicrm-backend/src/main/resources/db/migration/V2026.11.03.1__core_threshold_config.sql"
 BASIC="$ROOT/aigicrm-ui/src/views/system/BasicSettings.vue"
 grep -Fq 'customer.core.minor.wan' "$MIG" || fail 'migration V2026.11.03.1 must seed customer.core.minor.wan'
@@ -108,8 +111,8 @@ grep -Fq 'CORE_MAJOR_WAN_KEY = "customer.core.major.wan"' "$CSI" || fail 'Custom
 grep -Fq 'configDecimal' "$CSI" || fail 'CustomerIndicatorService must read thresholds from sys_config (configDecimal)'
 grep -Fq 'configDecimal' "$STATS" || fail 'StatisticsQueryService must read thresholds from sys_config (configDecimal)'
 grep -Fq 'recalculateAllCoreStatuses' "$CSI" || fail 'CustomerIndicatorService must implement full core-status refresh (recalculateAllCoreStatuses)'
-grep -Fq 'recalculateAllCoreStatuses' "$CS" || fail 'CustomerService must expose full core-status refresh (recalculateAllCoreStatuses; SysConfigController calls it here)'
-grep -Fq 'recalculateAllCoreStatuses' "$CONFCTL" || fail 'SysConfigController must trigger full refresh after threshold change'
+grep -Fq 'recalculateAllCoreStatuses' "$CS" || fail 'CustomerService must expose full core-status refresh (recalculateAllCoreStatuses; SysConfigFacade calls it here)'
+grep -Fq 'recalculateAllCoreStatuses' "$CONFFACADE" || fail 'SysConfigFacade must trigger full refresh after threshold change (moved from SysConfigController)'
 grep -Fq 'customer.core.major.wan' "$BASIC" || fail 'admin UI (BasicSettings) must bind the major threshold config key'
 grep -Fq 'customer.core.minor.wan' "$BASIC" || fail 'admin UI (BasicSettings) must bind the minor threshold config key'
 # 反钉: 判定服务不得再出现写死门槛常量(配置化后唯一来源=sys_config, 脏值回退默认仅作兜底)
