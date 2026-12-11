@@ -53,6 +53,11 @@
   搬进 `SysDictFacade`（原 `SysDictService` 不动）；模块下拉那一个接口不碰实体，照旧直接问服务；
   URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`SysDictControllerShapeTest`、`SysDictControllerFullEnvIT` 同上）
+- **ReminderController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  提醒列表的出参换成同字段的 `BizReminderResponse`（不入库的客户名、负责人姓名、部门名、最近开票日期也在），
+  就在服务给的分页对象上把记录换掉（分页对象本身原样发出），转换放在 `ReminderFacade`（原 `ReminderService` 不动）；
+  其余六个接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、
+  被动作守卫拦下时的响应都没变（`ReminderControllerShapeTest`、`ReminderControllerFullEnvIT` 同上）
 
 ## 只清掉一半的
 
@@ -72,7 +77,6 @@
 | 3 | CustomerController | customer | 高（核心业务） |
 | 4 | FileController | file | 中（历史出过路径穿越漏洞 REV-01） |
 | 5 | IncentiveController | incentive | 高（积分规则） |
-| 6 | ReminderController | reminder | 中 |
 | 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
 | 18 | SysUserController | system | 高（用户管理） |

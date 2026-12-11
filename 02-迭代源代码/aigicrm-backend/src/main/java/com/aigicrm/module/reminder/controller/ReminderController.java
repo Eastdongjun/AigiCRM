@@ -2,7 +2,8 @@ package com.aigicrm.module.reminder.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
-import com.aigicrm.module.reminder.entity.BizReminder;
+import com.aigicrm.module.reminder.dto.BizReminderResponse;
+import com.aigicrm.module.reminder.service.ReminderFacade;
 import com.aigicrm.module.reminder.service.ReminderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,6 +16,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ReminderController {
 
+    private final ReminderFacade reminderFacade;
+    /** 其余六个接口不碰实体，照旧直接问服务 */
     private final ReminderService reminderService;
 
     @PreAuthorize("hasAuthority('reminder:view')")
@@ -31,7 +34,7 @@ public class ReminderController {
 
     @PreAuthorize("hasAuthority('reminder:view')")
     @GetMapping("/list")
-    public Result<IPage<BizReminder>> page(
+    public Result<IPage<BizReminderResponse>> page(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "15") int size,
             @RequestParam(required = false) String type,
@@ -40,7 +43,7 @@ public class ReminderController {
             @RequestParam(required = false) Long ownerId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long deptId) {
-        return Result.ok(reminderService.page(current, size, type, keyword, officeId, ownerId, status, deptId));
+        return Result.ok(reminderFacade.page(current, size, type, keyword, officeId, ownerId, status, deptId));
     }
 
     /** 提醒详情（提醒管理列表行点击下钻）；字面路径 /list、/expiring-list 匹配优先级高于本模板路径，不会冲突 */
