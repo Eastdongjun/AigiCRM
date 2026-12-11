@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 处理：状态改成已处理、记下处理时间，重复处理不改时间；别人负责的处理、删除、读详情 → 403；
  * 删除：软删（删的人、原因、时间都记下），进回收站台账，删掉的详情回「提醒不存在」、列表里也没有；
  * 不存在的提醒：详情 → 400「提醒不存在」，处理、删除照样成功、什么都不做（既有行为）；
- * 没有权限码 → 七个接口都 403；生成要另一个权限码；配了守卫规则 → 只有删除被拦（处理、生成的方法名不在守卫认的前缀里，
- * 既有行为，见那条用例）；字段规则把负责人姓名那一栏去掉。</p>
+ * 没有权限码 → 七个接口都 403；生成要另一个权限码；配了守卫规则 → 删除、处理、生成都被拦（处理、生成靠方法上的
+ * {@code @ActionGuard}，ACTION-GUARD-COVERAGE-DELTA-20261212）；字段规则把负责人姓名那一栏去掉。</p>
  *
  * <p>夹具：提醒没有「新建」接口，都是夹具直接插的（收尾时删）；经接口生成出来的提醒、写进回收站的台账，收尾时也删。
  * 「生成」只会由只看自己的夹具账号来调——它的可见范围里只有夹具客户，不会碰到库里别人的数据。</p>
@@ -80,7 +80,8 @@ class ReminderControllerFullEnvIT extends AbstractControllerFullEnvIT {
         outsider = userWith("提醒-无权限");
         admin = adminIn(company, "提醒-管理员", VIEW);
         denied = userWith("提醒-守卫", VIEW, ENSURE);
-        denyActions(denied, "提醒-守卫", GUARD_ENTITY, "delete");
+        // 删除按方法名前缀就能认出来；处理、生成靠方法上的 @ActionGuard（ACTION-GUARD-COVERAGE-DELTA-20261212）
+        denyActions(denied, "提醒-守卫", GUARD_ENTITY, "delete", "edit", "create");
         ruleBound = userWith("提醒-隐藏负责人", VIEW);
         bindRule(ruleBound, "提醒-隐藏负责人", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
         ownerCustomer = fx.customer("负责人的", owner, company, null, null);
@@ -292,16 +293,19 @@ class ReminderControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void aUserWithADenyRule_isStoppedByTheActionGuardOnDelete_butNotOnProcess() throws Exception {
+    void aUserWithADenyRule_isStoppedByTheActionGuardOnDeleteProcessAndGenerating() throws Exception {
         long own = reminder(deniedCustomer, denied);
+        expiringIn(deniedCustomer, 5);
 
         assertDeniedByGuard(call(denied, delete(BASE + "/" + own)), "delete", "配了禁止删除的人删提醒");
         assertEquals(0, deletedOf(own), "被守卫拦下的那次删除没有执行");
 
-        // 【既有行为，2026-12-11 记下、没改】处理（process…）、生成（ensureExpiring…）的方法名不在守卫认的前缀里：
-        // 配了守卫规则的人照样能处理自己负责的提醒。守卫哪天把这两个盖进来，把这一段改成「被拦」
-        assertOk(call(denied, post(BASE + "/" + own + "/process")), "配了守卫规则的人处理提醒");
-        assertEquals("processed", statusOf(own), "守卫没拦这次处理");
+        // 【ACTION-GUARD-COVERAGE-DELTA-20261212】处理（process…）、生成（ensureExpiring…）的方法名不在守卫认的前缀里，
+        // 12-11 钉的还是「配了规则也照样能处理」；现在方法上标了 @ActionGuard（处理算编辑、生成算新建）
+        assertDeniedByGuard(call(denied, post(BASE + "/" + own + "/process")), "edit", "配了禁止编辑的人处理提醒");
+        assertEquals("pending", statusOf(own), "被守卫拦下的那次处理没有执行");
+        assertDeniedByGuard(call(denied, post(BASE + "/ensure-expiring")), "create", "配了禁止新建的人生成到期提醒");
+        assertEquals(List.of(), generatedFor(deniedCustomer), "被守卫拦下的那次生成没有建出提醒（这个客户 5 天后到期，放行的话会建一条）");
     }
 
     // ==================== 夹具与取数 ====================

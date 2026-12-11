@@ -370,3 +370,47 @@ BLOCKER 1→0、S6809 11→10、new_bugs 3→2、new_major 290→289。
   钉：`AbstractControllerFullEnvIT.assertDeniedByGuard` 改成断言 403 那一段（9 个集成类里 34 处，含文件按编号 / 按版本 / 按存储键下载三个 void / ResponseEntity 的接口），
   新增单元 `ActionGuardAspectTest`。上面表格里「被守卫拦下时的实际表现」那一列是修之前的样子，留作对照。
   两条相邻的事没动、另议：守卫拒绝不留安全审计（`@PreAuthorize` 拒绝会留）；提示里的动作名是英文。
+
+---
+
+## 动作守卫盖不到的写接口（2026-12-12 登记 · 范围内的 14 个已标，其余 61 个等定）
+
+> 证据：`00-治理/项目执行/01-AIGICRM/runs/20261211-controller-cleanup-mid/` §7.2（给清控制器补「完整环境的钉」时实测到
+> 「配了守卫规则的人照样能改名 / 指派 / 处理」）；全量盘点、修复与验证 `00-治理/项目执行/01-AIGICRM/runs/20261212-action-guard-coverage/`。
+
+`common/engine/ActionGuardAspect` 判断一个接口算哪个动作，原来**只看方法名的前缀**（create / add / save / insert、update / edit / modify、
+delete / remove、export / download、import、upload）。名字不在这些前缀里的写接口，「操作控制」规则管不着——配了「禁止编辑」的人照样能改名、
+指派、处理。影响面同上一节：只有登录人配了 `action_control` 规则才会碰到，目前没人踩得到。
+
+**2026-12-12 的改动**（`ACTION-GUARD-COVERAGE-DELTA-20261212`）：
+
+- 新增注解 `common/annotation/ActionGuard`：方法上标 `@ActionGuard("edit")` 这种，守卫以注解为准；不标的照旧按方法名前缀推。
+  没有加新的方法名前缀——前缀对全部控制器生效，加一个 `rename → 编辑`，法布施的书架分组改名也跟着变。
+- 「这个接口算哪个动作」只在 `ActionGuardAspect.resolveAction(Method)` 一处判定。
+- 标了 14 个：文件 10（改文件名、改文件夹名、替换、回滚版本、分享 → 编辑；批量删除 → 删除；批量下载 → 导出；分片上传三步 → 上传）、
+  岗位指派 → 编辑、提醒处理 → 编辑、生成到期提醒 → 新建、系统配置整表保存 → 编辑。
+- 新增覆盖钉 `ActionGuardCoverageTest`（纯静态扫描）：每个写接口要么守卫认得、要么在登记过的清单里，清单与实际的缺口**必须恰好相等**
+  （只许减不许增）；`@ActionGuard` 只能标那 6 个动作；GET 接口里会被守卫当成动作的也冻在清单里。
+
+**还欠的账**（覆盖钉的 `KNOWN_GAPS`，共 61 个；每条「建议」只是我的归类，等你定）：
+
+| 在哪里 | 接口（方法名） | 数量 | 建议标成 |
+|---|---|---|---|
+| 回收站（系统管理员）`RecycleController` | `restoreCustomer` / `restoreUser` / `restoreTask` / `restoreReminder` / `restoreIncentive` / `restoreFile` / `restoreFolder` / `restoreBook`；`hardDeleteCustomer` / `hardDeleteUser` / `hardDeleteTask` / `hardDeleteReminder` / `hardDeleteIncentive` / `hardDeleteFile` / `hardDeleteFolder` / `hardDeleteBook`；`purgeFiles` | 17 | 恢复 → 编辑；彻底删除、清空 → 删除 |
+| 文件域的其余 | `FileRecycleController`：`restoreFile` / `restoreFolder` / `batchRestore`、`purgeFile` / `purgeFolder` / `batchPurge`；`FolderAclController`：`setDownloadable` / `renewTypeDefault` | 8 | 恢复、是否可下载、续期 → 编辑；彻底删除 → 删除 |
+| 审批 | `ApprovalController`：`submit`、`transferNode` / `approve` / `reject` | 4 | 提交 → 新建；其余 → 编辑 |
+| 离职交接、组织调动 | `LifecycleController`：`handover` / `orgMove` / `transferApprover` / `approve` / `reject` / `rollback` | 6 | **待定**（「交接」「审批」在规则里算哪个实体，要先看规则管理页怎么列） |
+| 法布施 | `FabushiActivityController`：`join` / `end`；`FabushiBookController`：`submit` / `approve` / `reject` / `disable` / `attachPdf`；`FabushiPostController`：`restoreDeleted` / `offline` / `restore` / `toggleLike`；`FabushiReadController`：`markRead`；`FabushiReadingController`：`batchShelf` / `renameGroup`；`FabushiSectionController`：`selfCreate` | 15 | 投稿、挂 PDF、自助建章节、上架 → 新建；审核、下架、恢复、报名、点赞、已读、结束活动、书架分组改名 → 编辑 |
+| 客户 | `CustomerController`：`archive` / `restore` / `release` | 3 | 归档、恢复 → 编辑；释放到公海 → 删除 |
+| 任务 | `TaskController`：`complete` / `cancel` / `transfer` | 3 | 编辑 |
+| 激励 / 评分 | `IncentiveController`：`markRead`；`IncentivePermissionController`：`grant` / `revoke`；`ScoreController`：`batchSave` | 4 | 授权 → 新建；撤销 → 删除；标记已读、批量保存 → 编辑 |
+| 其它 | `OnboardingController`：`seedDemo` | 1 | 新建 |
+
+**本来就不归守卫管的 10 个**（覆盖钉的 `OUTSIDE_THE_GUARD`）：登录、登出、切换集团、找回密码三步（`AuthController`）；改自己的密码、管理员给人重置密码
+（`SysUserController`）；草稿强制保存（`FormDraftController.forceSave`）；选人「最近」（`PersonPickerController.recordRecent`）。
+
+**被误伤的 12 个读接口**（覆盖钉的 `GUARDED_READS`，还没改）：`RecycleController` 的 11 个回收站列表 / 详情（`deletedCustomers` 这类方法名，
+被算成「删除」）和法布施「已删帖子」页（`FabushiPostController.deletedPage`）。结果是：配了「禁止删除」规则的人**连回收站列表都看不了**，
+而回收站里真正的恢复、彻底删除反而不受管。建议让守卫明确不管它们，等你定。
+
+**怎么还一笔**：在方法上标 `@ActionGuard("…")` → 从 `ActionGuardCoverageTest.KNOWN_GAPS` 里删那一行 → 改这里的表格。三处缺一处，覆盖钉就红。

@@ -2,6 +2,7 @@ package com.aigicrm.module.file.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
+import com.aigicrm.common.annotation.ActionGuard;
 import com.aigicrm.module.file.dto.BizFileFolderRequest;
 import com.aigicrm.module.file.dto.BizFileFolderResponse;
 import com.aigicrm.module.file.dto.BizFileResponse;
@@ -102,6 +103,7 @@ public class FileController {
 
     @PreAuthorize("hasAnyAuthority('file:folder:rename','file:folder:manage')")
     @PutMapping("/folders/{id}")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> renameFolder(@PathVariable Long id, @RequestBody Map<String, String> body) {
         fileService.renameFolder(id, body.get("folderName"));
         return Result.ok();
@@ -127,6 +129,7 @@ public class FileController {
     /** 【文件权限体系 Task 6】覆盖替换：multipart file，版本+1（【文件权限 v2】细粒度动作 replace 在 service 层 checkFile(P_REPLACE)） */
     @PreAuthorize("hasAuthority('file:edit')")
     @PostMapping("/{id}/replace")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<BizFileResponse> replaceFile(@PathVariable Long id, @RequestParam("file") MultipartFile file) {
         return Result.ok(fileFacade.replaceFile(id, file));
     }
@@ -151,6 +154,7 @@ public class FileController {
     /** 回滚到指定版本(当前内容先归档不丢); 权限=checkFile replace, 佐证文件禁回滚 */
     @PreAuthorize("hasAnyAuthority('file:edit','file:version:rollback')")
     @PostMapping("/{id}/versions/{versionNo}/rollback")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<BizFileResponse> rollbackToVersion(@PathVariable Long id, @PathVariable Integer versionNo) {
         return Result.ok(fileFacade.rollbackToVersion(id, versionNo));
     }
@@ -158,6 +162,7 @@ public class FileController {
     /** 批量删除(ids[]): 逐条走单文件守卫链, 部分成功不回滚, 返回 {id:"OK"|"原因"} */
     @PreAuthorize("hasAnyAuthority('file:delete','fabushi:file:delete')")
     @PostMapping("/batch-delete")
+    @ActionGuard(ActionGuard.DELETE)
     public Result<java.util.Map<Long, String>> batchDelete(@RequestBody Map<String, List<Long>> body) {
         return Result.ok(fileBatchDeleteService.batchDeleteFiles(body == null ? null : body.get("ids")));
     }
@@ -165,6 +170,7 @@ public class FileController {
     /** 批量下载(zip 流式打包, 逐个过下载权限, 无权限项静默剔除) */
     @PreAuthorize("hasAuthority('file:download')")
     @PostMapping("/batch-download")
+    @ActionGuard(ActionGuard.EXPORT)
     public void batchDownload(@RequestBody Map<String, List<Long>> body,
                               jakarta.servlet.http.HttpServletResponse response) {
         fileService.batchDownload(body == null ? null : body.get("ids"), response);
@@ -173,6 +179,7 @@ public class FileController {
     /** 【2026-11-06 用户令"加一个可以修改文件名称的"】文件重命名（【文件权限 v2】细粒度动作 rename，checkFile(P_RENAME)） */
     @PreAuthorize("hasAuthority('file:edit')")
     @PutMapping("/{id}/rename")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> renameFile(@PathVariable Long id, @RequestBody Map<String, String> body) {
         fileService.renameFile(id, body == null ? null : body.get(LIT_FILENAME));
         return Result.ok(null);
@@ -208,6 +215,7 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:upload')")
     @PostMapping("/chunk/init")
+    @ActionGuard(ActionGuard.UPLOAD)
     public Result<Map<String, Object>> chunkInit(@RequestBody Map<String, Object> body) {
         Long folderId = body.get("folderId") instanceof Number n ? n.longValue() : null;
         long size = body.get("fileSize") instanceof Number n ? n.longValue() : 0L;
@@ -221,6 +229,7 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:upload')")
     @PostMapping("/chunk/{uploadId}")
+    @ActionGuard(ActionGuard.UPLOAD)
     public Result<Map<String, Object>> chunkPut(@PathVariable String uploadId,
                                                 @RequestParam("index") int index,
                                                 @RequestParam("chunk") org.springframework.web.multipart.MultipartFile chunk) {
@@ -229,6 +238,7 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:upload')")
     @PostMapping("/chunk/{uploadId}/complete")
+    @ActionGuard(ActionGuard.UPLOAD)
     public Result<BizFileResponse> chunkComplete(@PathVariable String uploadId) {
         return Result.ok(FileFacade.toResponse(fileChunkUploadService.complete(uploadId)));
     }
@@ -362,6 +372,7 @@ public class FileController {
 
     @PreAuthorize("hasAuthority('file:share')")
     @PostMapping("/{id}/share")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> shareFile(@PathVariable Long id, @RequestBody Map<String, List<Long>> body) {
         fileService.shareFile(id, body.getOrDefault("userIds", List.of()));
         return Result.ok();

@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 保存：库里没有的键新建一行、已有的键改值（没带说明就不动说明）、操作日志多一行；
  * 门槛取值不对 → 400、库里不写；改 logo 要管理员、管理员也只能指到 public 下的文件；下线的两个权限开关不是管理员改不了；
  * 匿名读得到公开配置（只带公开名单里的键）和 logo（没配是占位图、指到 public 下的文件就发那个文件、库里存的是外链就跳过去）；
- * 没有权限码 → 403；没登录 → 401。</p>
+ * 没有权限码 → 403；配了守卫规则 → 整表保存被拦（靠方法上的 {@code @ActionGuard}，ACTION-GUARD-COVERAGE-DELTA-20261212）；没登录 → 401。</p>
  *
  * <p>夹具：只动本类自己经接口建的一个配置键（收尾时删）；logo 那一行用完按原样写回（库里原来没有这一行就删掉）。</p>
  */
@@ -52,11 +52,14 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private static final String PLACEHOLDER = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>";
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
     private static final String TABLE = "sys_config";
+    /** 动作守卫认的实体名：控制器类名去掉 Controller、首字母小写 */
+    private static final String GUARD_ENTITY = "sysConfig";
 
     private long editor;
     private long viewer;
     private long outsider;
     private long admin;
+    private long denied;
     private long ruleBound;
     /** 本类自己的两个配置键：一个反复改，一个只在「新建」那条用例里建（保证那条用例跑的时候库里没有它）。
      *  都不属于公开名单，也不是规则键（改了不会记版本） */
@@ -74,6 +77,8 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         admin = adminIn(company, "配置-管理员", VIEW, EDIT);
         ruleBound = userWith("配置-隐藏取值", VIEW);
         bindRule(ruleBound, "配置-隐藏取值", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
+        denied = userWith("配置-守卫", VIEW, EDIT);
+        denyActions(denied, "配置-守卫", GUARD_ENTITY, "edit");
         ownKey = "it-" + fx.tag() + "-setting";
         freshKey = "it-" + fx.tag() + "-fresh";
         rememberLogo();
@@ -286,6 +291,19 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
     void aUserWithoutThePermissionCode_isDeniedOnBothProtectedEndpoints() throws Exception {
         assertDeniedByPermission(call(outsider, get(COLLECTION)), "没有权限码的人调配置列表");
         assertDeniedByPermission(call(outsider, json(put(COLLECTION), List.of(config(ownKey, "x", null)))), "没有权限码的人保存配置");
+    }
+
+    @Test
+    void aUserWithADenyRule_isStoppedByTheActionGuard_onTheWholeTableSave() throws Exception {
+        long before = count("SELECT COUNT(*) FROM " + TABLE);
+
+        // 【ACTION-GUARD-COVERAGE-DELTA-20261212】整表保存的方法名（batchUpdate…）不在守卫认的前缀里，之前配了规则也管不着；
+        // 现在方法上标了 @ActionGuard("edit")
+        assertDeniedByGuard(call(denied, json(put(COLLECTION), List.of(config("it-" + fx.tag() + "-guard", "1", null)))),
+                "edit", "配了禁止编辑的人整表保存");
+
+        assertEquals(before, count("SELECT COUNT(*) FROM " + TABLE), "被守卫拦下的那次保存没有执行（库里不应多出行）");
+        assertOk(call(denied, get(COLLECTION)), "配了守卫规则的人调配置列表（读接口不受守卫影响）");
     }
 
     @Test

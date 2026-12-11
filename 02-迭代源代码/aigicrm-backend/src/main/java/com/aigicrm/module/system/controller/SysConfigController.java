@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.Result;
+import com.aigicrm.common.annotation.ActionGuard;
 import com.aigicrm.module.file.service.FileService;
 import com.aigicrm.module.system.dto.SysConfigRequest;
 import com.aigicrm.module.system.dto.SysConfigResponse;
@@ -46,6 +47,7 @@ public class SysConfigController {
 
     @PutMapping
     @PreAuthorize("hasAuthority('system:config:edit')")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> batchUpdate(@RequestBody List<SysConfigRequest> configs) {
         configFacade.batchUpdate(configs, uploadDir);
         return Result.ok();

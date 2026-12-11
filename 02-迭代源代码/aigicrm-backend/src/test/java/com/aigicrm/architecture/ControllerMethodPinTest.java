@@ -23,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 守卫钉（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：控制器对外的行为里有两样不看参数类型、只看名字——
  * <ul>
- *   <li>动作守卫 {@code ActionGuardAspect}：按「控制器类名 + 方法名前缀（create / update / delete / export / import / upload …）」匹配；</li>
+ *   <li>动作守卫 {@code ActionGuardAspect}：按「控制器类名 + 方法名前缀（create / update / delete / export / import / upload …）」匹配，
+ *       方法上标了 {@code @ActionGuard} 的以注解为准（2026-12-12 起）；</li>
  *   <li>操作日志切面 {@code LogAspect}：按方法上的 Post / Put / Delete 映射注解匹配。</li>
  * </ul>
  * 所以清实体、换入参出参类型的时候，控制器类名和方法名一个都不能动。这里把 18 个控制器各自的公开方法名

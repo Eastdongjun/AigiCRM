@@ -53,7 +53,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 分片上传拼回原来的字节；下载令牌发得出；
  * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除、下载都被拦，一律回 403
  * （ACTION-GUARD-403-FIX-DELTA-20261212；修之前回 500、按编号下载是空的 200）——下载类的方法在守卫那里算「导出」；
- * 改名不在守卫的覆盖范围里（既有行为，见那条用例）；
+ * 名字不在守卫认的前缀里的十个写接口（改名 ×2、替换、回滚、分享、批量删除、批量下载、分片上传 ×3）靠方法上的
+ * {@code @ActionGuard} 标了动作，一样被拦（ACTION-GUARD-COVERAGE-DELTA-20261212；之前规则管不着）；
  * 配了「隐藏类型」字段规则的人 → 列表里没有这个字段。</p>
  *
  * <p>夹具：文件都是经接口上传的（收尾时删台账行；字节落在这个测试进程自己的上传目录里，跟着目录一起清）。
@@ -98,9 +99,11 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         outsider = userWith("文件-无权限");
         admin = adminIn(company, "文件-管理员", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, SHARE, FOLDER_CREATE, FOLDER_RENAME,
                 FOLDER_DELETE, FOLDER_MANAGE);
-        denied = userWith("文件-守卫", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, FOLDER_CREATE, FOLDER_DELETE);
-        // 下载类的三个方法（按编号、按存储键、按版本）在守卫那里按方法名前缀算「导出」
-        denyActions(denied, "文件-守卫", GUARD_ENTITY, "upload", "create", "delete", "export");
+        // 权限码给全：这个账号被拦只该是因为守卫，不该混进「没有权限码」的 403
+        denied = userWith("文件-守卫", VIEW, UPLOAD, DOWNLOAD, EDIT, REMOVE, SHARE, FOLDER_CREATE, FOLDER_RENAME, FOLDER_DELETE);
+        // 上传、建夹、删除按方法名前缀就能认出来；下载类的三个方法（按编号、按存储键、按版本）按前缀算「导出」；
+        // 改名、替换、回滚、分享这些靠方法上的 @ActionGuard（ACTION-GUARD-COVERAGE-DELTA-20261212）
+        denyActions(denied, "文件-守卫", GUARD_ENTITY, "upload", "create", "delete", "export", "edit");
         ruleBound = userWith("文件-隐藏类型", VIEW, UPLOAD);
         bindRule(ruleBound, "文件-隐藏类型", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
     }
@@ -524,7 +527,7 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void aUserWithDenyRules_isStoppedByTheActionGuardOnUploadCreateDeleteAndDownload_butNotOnRename() throws Exception {
+    void aUserWithDenyRules_isStoppedByTheActionGuardOnUploadCreateDeleteAndDownload() throws Exception {
         long own = fixtureFileOf(denied, "IT夹具-" + fx.tag() + "-守卫的.txt", "守卫用例的内容");
         long before = count("SELECT COUNT(*) FROM " + TABLE);
         long foldersBefore = count("SELECT COUNT(*) FROM " + FOLDERS);
@@ -543,9 +546,44 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertDeniedByGuard(call(denied, get(BASE + "/download/" + ossKeyOf(own))), "export", "配了禁止导出的人按存储键下载");
         assertDeniedByGuard(call(denied, get(BASE + "/download/" + own)), "export", "配了禁止导出的人按编号下载");
         assertDeniedByGuard(call(denied, get(BASE + "/" + own + "/versions/1/download")), "export", "配了禁止导出的人按版本下载");
+    }
 
-        // 【既有行为，2026-12-11 记下、没改】改名的方法名（rename…）不在守卫认的前缀里：配了守卫规则的人照样能给自己上传的文件改名
-        assertOk(call(denied, rename(own, "守卫也改了名")), "配了守卫规则的人改名");
+    @Test
+    void aUserWithDenyRules_isAlsoStoppedOnTheTenWritesTheGuardUsedToMiss() throws Exception {
+        long own = fixtureFileOf(denied, "IT夹具-" + fx.tag() + "-守卫改名的.txt", "守卫用例的内容");
+        long folder = createFolder(owner, "守卫改不了名的夹", 0L);
+        long versions = count("SELECT COUNT(*) FROM biz_file_version");
+        long shares = count("SELECT COUNT(*) FROM biz_file_share");
+        long sessions = count("SELECT COUNT(*) FROM biz_upload_session");
+
+        // 【ACTION-GUARD-COVERAGE-DELTA-20261212】这十个方法的名字不在守卫认的前缀里，之前配了规则也管不着
+        // （改名那一条 12-11 钉的是「照样能改」）；现在方法上标了 @ActionGuard。该带的参数、请求体都带上了——参数解析在守卫之前，
+        // 缺了会先报 400；编号给一个不存在的没关系：守卫在方法体之前就拦了
+        assertDeniedByGuard(call(denied, rename(own, "守卫改不了名")), "edit", "配了禁止编辑的人改文件名");
+        assertDeniedByGuard(call(denied, json(put(BASE + "/folders/" + folder), Map.of("folderName", "守卫改不了名"))), "edit",
+                "配了禁止编辑的人改文件夹名");
+        assertDeniedByGuard(call(denied, multipart(BASE + "/" + own + "/replace").file(part("守卫换不上.txt", "新内容"))), "edit",
+                "配了禁止编辑的人替换文件");
+        assertDeniedByGuard(call(denied, post(BASE + "/" + own + "/versions/1/rollback")), "edit", "配了禁止编辑的人回滚版本");
+        assertDeniedByGuard(call(denied, json(post(BASE + "/" + own + "/share"), Map.of("userIds", List.of(mate)))), "edit",
+                "配了禁止编辑的人分享文件");
+        assertDeniedByGuard(call(denied, json(post(BASE + "/batch-delete"), Map.of("ids", List.of(own)))), "delete",
+                "配了禁止删除的人批量删除");
+        assertDeniedByGuard(call(denied, json(post(BASE + "/batch-download"), Map.of("ids", List.of(own)))), "export",
+                "配了禁止导出的人批量下载");
+        assertDeniedByGuard(call(denied, json(post(BASE + "/chunk/init"), Map.of("fileName", "守卫传不上.bin", "fileSize", 1))),
+                "upload", "配了禁止上传的人开始分片上传");
+        assertDeniedByGuard(call(denied, multipart(BASE + "/chunk/no-such-session")
+                .file(new MockMultipartFile("chunk", "1", "text/plain", new byte[]{1})).param("index", "0")),
+                "upload", "配了禁止上传的人传分片");
+        assertDeniedByGuard(call(denied, post(BASE + "/chunk/no-such-session/complete")), "upload", "配了禁止上传的人合并分片");
+
+        assertEquals("IT夹具-" + fx.tag() + "-守卫改名的.txt", fileNameOf(own), "被拦下的那次改文件名没有执行");
+        assertEquals("IT夹具-" + fx.tag() + "-守卫改不了名的夹", folderNameOf(folder), "被拦下的那次改文件夹名没有执行");
+        assertEquals(0, deletedOf(own), "被拦下的那次批量删除没有执行");
+        assertEquals(versions, count("SELECT COUNT(*) FROM biz_file_version"), "被拦下的替换、回滚没有留下版本");
+        assertEquals(shares, count("SELECT COUNT(*) FROM biz_file_share"), "被拦下的分享没有落库");
+        assertEquals(sessions, count("SELECT COUNT(*) FROM biz_upload_session"), "被拦下的分片上传没有开始");
     }
 
     // ==================== 夹具与取数 ====================

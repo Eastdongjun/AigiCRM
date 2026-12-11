@@ -1,6 +1,7 @@
 package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.Result;
+import com.aigicrm.common.annotation.ActionGuard;
 import com.aigicrm.module.system.dto.SysPermissionRuleResponse;
 import com.aigicrm.module.system.dto.SysPositionRequest;
 import com.aigicrm.module.system.dto.SysPositionResponse;
@@ -72,6 +73,7 @@ public class SysPositionController {
 
     @PutMapping("/users/{userId}")
     @PreAuthorize("hasAnyAuthority('system:user:edit','system:user:assign')")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> assignUserPositions(@PathVariable Long userId, @RequestBody Map<String, List<Long>> body) {
         positionFacade.assignUserPositions(userId, body.get("positionIds"));
         return Result.ok();

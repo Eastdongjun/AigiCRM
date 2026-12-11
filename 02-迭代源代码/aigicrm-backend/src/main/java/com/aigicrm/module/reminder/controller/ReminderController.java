@@ -2,6 +2,7 @@ package com.aigicrm.module.reminder.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
+import com.aigicrm.common.annotation.ActionGuard;
 import com.aigicrm.module.reminder.dto.BizReminderResponse;
 import com.aigicrm.module.reminder.service.ReminderFacade;
 import com.aigicrm.module.reminder.service.ReminderService;
@@ -64,6 +65,7 @@ public class ReminderController {
      *  (与 ScheduledTaskController 同模式); process 保留 view+对象守卫(仅本人范围内提醒可处理) */
     @PreAuthorize("hasAuthority('reminder:ensure')")
     @PostMapping("/ensure-expiring")
+    @ActionGuard(ActionGuard.CREATE)
     public Result<Void> ensureExpiring() {
         reminderService.ensureExpiring();
         return Result.ok();
@@ -71,6 +73,7 @@ public class ReminderController {
 
     @PreAuthorize("hasAuthority('reminder:view')")
     @PostMapping("/{id}/process")
+    @ActionGuard(ActionGuard.EDIT)
     public Result<Void> process(@PathVariable Long id) {
         reminderService.process(id);
         return Result.ok();

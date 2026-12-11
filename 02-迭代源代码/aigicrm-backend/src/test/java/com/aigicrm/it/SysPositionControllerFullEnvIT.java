@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 指派：没有「指派」权限码的人，不带规则的岗位照常、带规则的岗位 → 403（提权防护）；有这个权限码的照常；
  * 第一个指派的是主岗位；岗位不存在 → 400、原来的分配不动；
  * 只能看的人调写接口 → 403；没有权限码 → 403（「查看人员」那个权限码也能读用户的岗位，但列表、指派不行）；
- * 配了守卫规则 → 新建、编辑、保存规则、删除四个写接口都被拦，指派不在守卫的覆盖范围里（既有行为，见那条用例）；
+ * 配了守卫规则 → 新建、编辑、保存规则、删除、指派五个写接口都被拦（指派靠方法上的 @ActionGuard，ACTION-GUARD-COVERAGE-DELTA-20261212）；
  * 字段规则把说明那一栏去掉。</p>
  *
  * <p>夹具：岗位都是经接口建的（收尾时删）；规则用夹具直接插，只绑在夹具岗位上；指派只指给夹具账号。</p>
@@ -366,7 +366,7 @@ class SysPositionControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void aUserWithDenyRules_isStoppedByTheActionGuardOnFourWrites_butNotOnAssigning() throws Exception {
+    void aUserWithDenyRules_isStoppedByTheActionGuardOnAllFiveWrites() throws Exception {
         long target = create(editor, "守卫用例的", "guard");
         long before = count("SELECT COUNT(*) FROM " + TABLE);
 
@@ -375,15 +375,14 @@ class SysPositionControllerFullEnvIT extends AbstractControllerFullEnvIT {
         // 保存规则的方法名以 update 开头，守卫算它是「编辑」
         assertDeniedByGuard(saveRules(denied, target, List.of(ruleA)), "edit", "配了禁止编辑的人保存岗位的规则");
         assertDeniedByGuard(call(denied, delete(COLLECTION + "/" + target)), "delete", "配了禁止删除的人删除岗位");
+        // 【ACTION-GUARD-COVERAGE-DELTA-20261212】指派的方法名（assign…）不在守卫认的前缀里，12-11 钉的还是「配了规则也照样能指派」；
+        // 现在方法上标了 @ActionGuard("edit")
+        assertDeniedByGuard(assign(denied, denied, List.of(target)), "edit", "配了禁止编辑的人指派岗位");
 
         assertEquals(before, count("SELECT COUNT(*) FROM " + TABLE), "被守卫拦下的那次新建没有执行");
         assertEquals(1L, count("SELECT COUNT(*) FROM " + TABLE + " WHERE id = ?", target), "被守卫拦下的那次删除没有执行");
         assertEquals(List.of(), rulesOf(target), "被守卫拦下的那次保存规则没有执行");
-
-        // 【既有行为，2026-12-11 记下、没改】指派的方法名（assign…）不在守卫认的前缀里：
-        // 配了「禁止编辑」的人照样能给自己指派岗位。守卫哪天把指派盖进来，把这一段改成「被拦」
-        assertOk(assign(denied, denied, List.of(target)), "配了守卫规则的人指派岗位");
-        assertEquals(List.of(target + ":1"), positionsOf(denied, target), "守卫没拦这次指派");
+        assertEquals(List.of(), positionsOf(denied, target), "被守卫拦下的那次指派没有执行");
     }
 
     // ==================== 夹具与取数 ====================
