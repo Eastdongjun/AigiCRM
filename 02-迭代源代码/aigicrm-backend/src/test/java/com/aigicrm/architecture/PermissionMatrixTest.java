@@ -385,10 +385,10 @@ public class PermissionMatrixTest {
         assertPreAuthorize(userController.getDeclaredMethod("getById", Long.class),
                 "hasAnyAuthority('system:user:view','system:org:admin')");
         assertPreAuthorize(userController.getDeclaredMethod("create",
-                        com.aigicrm.module.system.entity.SysUser.class),
+                        com.aigicrm.module.system.dto.SysUserRequest.class),
                 "hasAnyAuthority('system:user:add','system:org:admin')");
         assertPreAuthorize(userController.getDeclaredMethod("update", Long.class,
-                        com.aigicrm.module.system.entity.SysUser.class),
+                        com.aigicrm.module.system.dto.SysUserRequest.class),
                 "hasAnyAuthority('system:user:edit','system:org:admin')");
         assertPreAuthorize(userController.getDeclaredMethod("resetPassword", Long.class),
                 "hasAnyAuthority('system:user:edit','system:org:admin')");

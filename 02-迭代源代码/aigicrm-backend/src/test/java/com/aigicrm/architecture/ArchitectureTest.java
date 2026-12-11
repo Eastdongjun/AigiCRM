@@ -32,8 +32,7 @@ public class ArchitectureTest {
      */
     private static final List<String> STILL_USE_ENTITY = List.of(
             "ApprovalController",
-            "CustomerController", "IncentiveController",
-            "SysUserController");
+            "CustomerController", "IncentiveController");
 
     /**
      * 仍直接查 Mapper 的控制器：已经清零，不再放行。
