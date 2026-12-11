@@ -93,6 +93,8 @@ abstract class AbstractRealDbIT {
         registry.add("file.storage-type", () -> "local");
         registry.add("file.upload-dir", () -> ENV.uploadDir().toString());
         registry.add("file.export-dir", () -> ENV.exportDir().toString());
+        // 缩略图、视频预览的转码缓存也落在测试进程自己的目录里（不设的话应用会放到系统临时目录下，用例跑完留着）
+        registry.add("file.thumbnail-cache-dir", () -> ENV.thumbnailDir().toString());
     }
 
     /** 新建一份夹具：每个测试类自己一份，用完调 cleanup()。口令经应用自己的加密器散列，登录时走真实的比对 */

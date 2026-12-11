@@ -7,6 +7,8 @@ import com.aigicrm.module.system.service.SysUserService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -14,6 +16,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 import tools.jackson.databind.JsonNode;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +54,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 分享：同事在「分享给我的」里看得到（带上传人姓名）、下载得到；删除：软删、进回收站台账、配额还回去、
  * 操作日志的动作取方法上的注解；批量删除逐个报结果；批量下载发一个压缩包；
  * 文件夹：建得出、套得住、改得了名、清空之后才删得掉；存储空间 = 服务给的，申请面板多一个「在途」标记；
+ * 视频预览：非视频 → 415、转码失败 → 503 且不把原文件发出去、权限和下载同源；真的视频现在也是 503——既有缺陷，只钉了现状
+ * （2026-12-12 补的行为钉；源片是仓库里一段 19 KB 的夹具视频）；
  * 分片上传拼回原来的字节；下载令牌发得出；
  * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除、下载都被拦，一律回 403
  * （ACTION-GUARD-403-FIX-DELTA-20261212；修之前回 500、按编号下载是空的 200）——下载类的方法在守卫那里算「导出」；
@@ -458,6 +464,59 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertLatestLog(owner, "文件", "创建", folderNameOf(folder), "新建文件夹");
     }
 
+    // ==================== 视频预览（2026-12-12 补的行为钉） ====================
+
+    @Test
+    void preview_refusesAFileThatIsNotAVideo_with415() throws Exception {
+        long txt = upload(owner, "不是视频.txt", "文字", "private", null);
+
+        MockHttpServletResponse response = perform(owner, get(BASE + "/" + txt + "/preview")).getResponse();
+
+        assertEquals(415, response.getStatus(), "非视频：415");
+        assertEquals(0, response.getContentAsByteArray().length, "415 不带正文");
+    }
+
+    @Test
+    void preview_refusesAFakeVideo_with503_andDoesNotLeakTheOriginal() throws Exception {
+        int cached = previewCacheFiles();
+        byte[] fake = "这只是一段文字，不是视频".getBytes(StandardCharsets.UTF_8);
+        long mp4 = uploadVideo(owner, "假视频.mp4", fake);
+
+        MockHttpServletResponse response = perform(owner, get(BASE + "/" + mp4 + "/preview")).getResponse();
+
+        // 扩展名对得上，所以走到了转码那一步；转码失败应用回 503，不把原文件发出去（PATH 里没有 ffmpeg 也是这个结果）
+        assertEquals(503, response.getStatus(), "转码失败：503");
+        assertEquals(0, response.getContentAsByteArray().length, "503 不带正文：原文件的字节没有泄露");
+        assertEquals(cached, previewCacheFiles(), "失败的转码不留缓存文件");
+    }
+
+    @Test
+    void preview_ofARealVideo_alsoEndsIn503_today_becauseTheTranscodedFileIsNamedTmp() throws Exception {
+        int cached = previewCacheFiles();
+        long mp4 = uploadVideo(owner, "预览源.mp4", Mp4Probe.previewSource());
+
+        MockHttpServletResponse response = perform(owner, get(BASE + "/" + mp4 + "/preview")).getResponse();
+
+        // 【既有缺陷，2026-12-12 补钉时在真实链路上发现、这里只钉现状、没有修】应用让 ffmpeg 把转码结果写进一个叫 preview-xxxx.tmp 的
+        // 临时文件，又没有指定输出格式；ffmpeg 按扩展名猜不出 .tmp 是什么格式，直接报错退出，应用回 503。所以视频预览到今天没有成功过
+        // （PATH 里没有 ffmpeg 的机器上也是这个结果）。修法见 docs/TECH_DEBT.md「视频预览」；修的时候把这条用例改成断言：
+        // 200 + video/mp4 + 不超过 5 秒 + 没有声音（Mp4Probe 量）+ 第二次发的是缓存的那一份
+        assertEquals(503, response.getStatus(), "现状：转码失败回 503");
+        assertEquals(0, response.getContentAsByteArray().length, "503 不带正文：原文件没有泄露");
+        assertEquals(cached, previewCacheFiles(), "没有留下缓存");
+    }
+
+    @Test
+    void preview_sharesTheDownloadPermission_andAMissingFileIs404() throws Exception {
+        long mp4 = uploadVideo(owner, "给不了别人的.mp4", new byte[]{1, 2, 3});   // 权限先于一切，字节是什么不要紧
+
+        assertDeniedByPermission(call(outsider, get(BASE + "/" + mp4 + "/preview")), "没有权限码的人取预览");
+        assertEquals(403, perform(mate, get(BASE + "/" + mp4 + "/preview")).getResponse().getStatus(),
+                "有权限码、但这个文件不是他的、也没分享给他：403（和下载同源）");
+        assertEquals(404, perform(owner, get(BASE + "/" + UNKNOWN + "/preview")).getResponse().getStatus(), "文件不存在：404");
+        assertEquals(401, callWithoutLogin(get(BASE + "/" + mp4 + "/preview")).status(), "没登录：401");
+    }
+
     // ==================== 存储空间、分片上传、下载令牌 ====================
 
     @Test
@@ -653,6 +712,24 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         long id = appJdbc.queryForObject("SELECT id FROM " + FOLDERS + " WHERE folder_name = ?", Long.class, fullName);
         fx.cleanupLater(FOLDERS, id);
         return id;
+    }
+
+    /** 经接口上传一个视频（断言成功），登记收尾时删。返回它的编号 */
+    private long uploadVideo(long userId, String name, byte[] bytes) throws Exception {
+        JsonNode data = assertOk(call(userId, multipart(BASE + "/upload")
+                .file(new MockMultipartFile("file", name, "video/mp4", bytes)).param("scope", "private")), "上传视频").path("data");
+        rememberFile(data.path("id").asLong());
+        return data.path("id").asLong();
+    }
+
+    /** 预览缓存目录里的预览文件数（缩略图缓存也在这个目录里，不数）。同一个进程里别的用例可能也生成过，所以只比前后的差 */
+    private static int previewCacheFiles() throws IOException {
+        try (Stream<Path> files = Files.list(ENV.thumbnailDir())) {
+            return (int) files.filter(path -> {
+                String name = path.getFileName().toString();
+                return name.startsWith("preview-") && name.endsWith(".mp4");
+            }).count();
+        }
     }
 
     /** 这个人按地址取回来的字节（按编号） */

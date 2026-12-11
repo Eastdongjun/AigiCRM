@@ -175,6 +175,11 @@ final class ItEnvironment {
         return workDir.resolve("exports");
     }
 
+    /** 缩略图、视频预览的转码缓存：也落在测试进程自己的目录里，跟着目录一起清（不设的话应用会放到系统临时目录下，用例跑完留着） */
+    Path thumbnailDir() {
+        return workDir.resolve("thumbnails");
+    }
+
     /** 管理连接（root）：只在准备库时用，应用和用例都走自己的连接 */
     JdbcTemplate admin() {
         return admin;
@@ -276,6 +281,7 @@ final class ItEnvironment {
             Path dir = Files.createTempDirectory("aigicrm-it-");
             Files.createDirectories(dir.resolve("uploads"));
             Files.createDirectories(dir.resolve("exports"));
+            Files.createDirectories(dir.resolve("thumbnails"));
             Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteRecursively(dir), "aigicrm-it-cleanup"));
             return dir;
         } catch (IOException e) {

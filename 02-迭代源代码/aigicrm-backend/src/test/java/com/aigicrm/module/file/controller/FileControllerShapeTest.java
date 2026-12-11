@@ -47,6 +47,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 搬之前，请求体直接读成实体交给服务、服务给的实体原样发出去；搬之后，请求体读成 Request、经门面转成实体，
  * 出参经门面转成 Response。这个文件在两种情况下都原样跑、一个字不改。
  * 完整环境里的那一层另见 {@code FileControllerFullEnvIT}。
+ * （清控制器之后、2026-12-12，补强了两个样例：文件夹树带一层子夹、「分享给我的」带一个非零的总数——原来这两个样例的
+ * children / total 都是默认值，钉不住这两栏。）
  */
 class FileControllerShapeTest {
 
@@ -89,7 +91,10 @@ class FileControllerShapeTest {
 
     @Test
     void getFolderTree_defaultsToThePublicScope_andPassesTheScopeThrough() {
-        List<BizFileFolder> tree = List.of(folder(1L, "样本夹"));
+        // 样例带一层子夹（2026-12-12 补强）：children 那一栏有东西，「树」的形状才钉得住
+        BizFileFolder parent = folder(1L, "样本夹");
+        parent.setChildren(List.of(folder(2L, "样本夹里的子夹")));
+        List<BizFileFolder> tree = List.of(parent);
         when(fileService.getFolderTree("public", null)).thenReturn(tree);
         when(fileService.getFolderTree("private", null)).thenReturn(List.of());
 
@@ -146,7 +151,9 @@ class FileControllerShapeTest {
 
     @Test
     void sharedToMe_andItsCount_areSentExactlyAsTheServiceGivesThem() {
+        // 总数给一个非零的值（2026-12-12 补强）：total / pages 是算出来的，默认的 0 看不出它们有没有被发对
         Page<BizFile> page = new Page<>(2, 5);
+        page.setTotal(23L);
         page.setRecords(List.of(file(3L, "a.png")));
         when(fileService.pageSharedToMe(2, 5, "关键")).thenReturn(page);
         when(fileService.countSharedToMe()).thenReturn(3L);
