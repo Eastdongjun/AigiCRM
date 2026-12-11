@@ -97,6 +97,17 @@
   控制器判「是不是本人的记录」时读的那条记录改从门面拿（转成出参）——归属判定、两处 403、授权快速通道都还在控制器里，一行没动；
   其余接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`IncentiveControllerShapeTest`、`IncentiveControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+- **CustomerController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批，清单里最后一个）✅ 已合规：只换类型、不改行为——
+  三十八个接口里碰实体的换了类型：列表（在服务给的分页对象上原地换记录）、详情和释放时读的那一条换成同字段的 `CustomerResponse`
+  （不入库的负责人、管理上级、办事处、大区、部门名称也在），跟进日志、生命线、客情指标、分享、联系人、开票记录、回款记录换成各自的 Response，
+  新建 / 编辑、组合提交（原来控制器里的嵌套类搬成 `CustomerWithIndicatorRequest`）、跟进日志、指标、联系人的请求体换成各自的 Request；
+  新建时「客户名称不能为空」的校验逐字从控制器搬进 `CustomerFacade`（原几个服务不动）；导出的查行、按字段码裁明细、字典转中文、写工作簿
+  四步也搬进门面（先后没变），留痕还在控制器；访问校验、归属判定、「跟进内容不能为空」那道校验（排在访问校验前面，先后不能变）、
+  没有财务码 / 联系人码时不问服务、幂等都原样留在控制器（权限矩阵和四个契约脚本有读源码的钉）；
+  其余接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`CustomerControllerShapeTest`、`CustomerControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+
+**到这里 2026-12-09 核对的 18 个控制器全部清完：`ArchitectureTest` 的两份放行清单都是空的，控制器再直接用实体或直查 Mapper 就会红。**
 
 ## 只清掉一半的
 
@@ -106,11 +117,12 @@
 
 > SysOrgController 已删除（2026-08-09 sys_dept/sys_org 双表收口）、
 > SysLegalEntityController 已删除（2026-08-13 孤儿端点清理），从清单移除。
-> AuthController 已于 2026-12-09、SeaController 已于 2026-12-12 重构完成，都移到上面「标准答案」。
+> AuthController 已于 2026-12-09、SeaController 已于 2026-12-12、CustomerController 已于 2026-12-12 重构完成，都移到上面「标准答案」。
 
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
-| 3 | CustomerController | customer | 高（核心业务） |
+
+（2026-12-12 起没有：客户控制器也清完了，清单清零。）
 
 ## 重构模板（照 StatisticsController 做）
 

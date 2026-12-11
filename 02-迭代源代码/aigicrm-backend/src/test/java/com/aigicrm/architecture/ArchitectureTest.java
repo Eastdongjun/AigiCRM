@@ -19,17 +19,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 【方法】ArchUnit 静态依赖分析，随 mvn test 执行；只扫描生产类(DO_NOT_INCLUDE_TESTS)，
  *           测试脚手架(如 controller 包内构造 entity 夹具的回归测试)不是分层规则的治理对象
  * 【业务规则】controller -> service -> mapper/entity；禁止跳层；
- *             已知技术债见 docs/TECH_DEBT.md，重构一个移除一个。
- *             两条规则各有一份放行清单：清掉哪一类债务，就从哪一份里移除，移除后再犯就会红
- */
+     *             已知技术债见 docs/TECH_DEBT.md，重构一个移除一个。
+     *             两条规则各有一份放行清单，2026-12-12 起都是空的：清完了，再犯就会红
+     */
 public class ArchitectureTest {
 
     /**
      * 仍直接用实体的控制器。【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】清一个移除一个，移除后再犯就会红；
      * 方法名的冻结另见 ControllerMethodPinTest。
+     * 2026-12-12 清零：最后一个（CustomerController，高风险批）的入参出参换成 Request / Response、转换放进 CustomerFacade。
      */
-    private static final List<String> STILL_USE_ENTITY = List.of(
-            "CustomerController");
+    private static final List<String> STILL_USE_ENTITY = List.of();
 
     /**
      * 仍直接查 Mapper 的控制器：已经清零，不再放行。
@@ -40,7 +40,10 @@ public class ArchitectureTest {
      */
     static final Set<String> TECH_DEBT_MAPPER = Set.of();
 
-    /** 仍直接用实体的控制器：就是上面那一份（2026-12-12 公海控制器清了实体这一半、激励控制器也清了，另外单列的那一个已经没有了，只剩客户） */
+    /**
+     * 仍直接用实体的控制器：已经清零，不再放行。2026-12-12 客户控制器也清了（高风险批最后一个），
+     * 谁再直接用实体就直接红。
+     */
     static final Set<String> TECH_DEBT_ENTITY = Set.copyOf(STILL_USE_ENTITY);
 
     private static List<String> newViolations(EvaluationResult result, Set<String> knownDebt) {

@@ -4,15 +4,24 @@ import com.alibaba.excel.EasyExcelFactory;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
+import com.aigicrm.module.customer.dto.ContactRequest;
+import com.aigicrm.module.customer.dto.ContactResponse;
+import com.aigicrm.module.customer.dto.CustomerEventResponse;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
-import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
-import com.aigicrm.module.customer.entity.*;
-import com.aigicrm.module.customer.service.CustomerDetailExportService;
-import com.aigicrm.module.customer.service.CustomerExportWorkbook;
+import com.aigicrm.module.customer.dto.CustomerIndicatorRequest;
+import com.aigicrm.module.customer.dto.CustomerIndicatorResponse;
+import com.aigicrm.module.customer.dto.CustomerLogRequest;
+import com.aigicrm.module.customer.dto.CustomerLogResponse;
+import com.aigicrm.module.customer.dto.CustomerRequest;
+import com.aigicrm.module.customer.dto.CustomerResponse;
+import com.aigicrm.module.customer.dto.CustomerShareResponse;
+import com.aigicrm.module.customer.dto.CustomerWithIndicatorRequest;
+import com.aigicrm.module.customer.dto.InvoiceResponse;
+import com.aigicrm.module.customer.dto.PaymentResponse;
+import com.aigicrm.module.customer.service.CustomerFacade;
 import com.aigicrm.module.customer.service.CustomerListFilter;
 import com.aigicrm.module.customer.service.CustomerService;
-import com.aigicrm.module.customer.service.FieldPermissionService;
 import com.aigicrm.module.sea.service.SeaService;
 import com.aigicrm.common.engine.CustomerAccessService;
 import com.aigicrm.common.engine.ExportAuditService;
@@ -38,12 +47,12 @@ public class CustomerController {
     private static final String LIT_CREATEDAT = "createdAt";
 
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】碰实体的那几处（列表 / 详情 / 新建 / 编辑 / 组合提交 / 跟进日志 / 生命线 / 指标 / 分享 / 联系人 / 开票 / 回款 / 导出）经这个门面换成 Request / Response */
+    private final CustomerFacade customerFacade;
     private final CustomerService customerService;
     private final SeaService seaService;
     private final com.aigicrm.common.idempotency.IdempotencyService idempotencyService;
     private final CustomerAccessService accessService;
-    private final com.aigicrm.module.customer.service.CustomerEventService customerEventService;
-    private final CustomerDetailExportService customerDetailExportService;
     /** 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕(操作日志) */
     private final ExportAuditService exportAuditService;
 
@@ -53,7 +62,7 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/list")
-    public Result<IPage<BizCustomer>> page(
+    public Result<IPage<CustomerResponse>> page(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "15") int size,
             @RequestParam(required = false) String keyword,
@@ -77,7 +86,7 @@ public class CustomerController {
             @RequestParam(required = false) String userIds,
             @RequestParam(required = false) String officeIds,
             @RequestParam(required = false) String ownerName) {
-        return Result.ok(customerService.pageList(buildListFilter(new CustomerListQuery(keyword, industry, officeId, regionId, status,
+        return Result.ok(customerFacade.page(buildListFilter(new CustomerListQuery(keyword, industry, officeId, regionId, status,
                 ownerId, scope, devType, groupName, deptId, protectionStatus, province, city,
                 regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)), current, size));
     }
@@ -174,28 +183,23 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}")
-    public Result<BizCustomer> getById(@PathVariable Long id) {
+    public Result<CustomerResponse> getById(@PathVariable Long id) {
         accessService.assertCanView(id);
-        return Result.ok(customerService.getById(id));
+        return Result.ok(customerFacade.getById(id));
     }
 
     @PreAuthorize("hasAuthority('customer:add')")
     @PostMapping("/add")
-    public Result<Long> create(@RequestBody BizCustomer customer) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名直达 DB NOT NULL 报 500，前置 400
-        if (customer == null || customer.getCustomerName() == null || customer.getCustomerName().isBlank()) {
-            throw new BusinessException(400, "客户名称不能为空");
-        }
-        customerService.create(customer);
-        return Result.ok(customer.getId());
+    public Result<Long> create(@RequestBody CustomerRequest customer) {
+        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名直达 DB NOT NULL 报 500，前置 400——这一道校验在门面里，位置不变（进服务之前）
+        return Result.ok(customerFacade.create(customer));
     }
 
     @PreAuthorize("hasAuthority('customer:edit')")
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody BizCustomer customer) {
+    public Result<Void> update(@PathVariable Long id, @RequestBody CustomerRequest customer) {
         accessService.assertCanEdit(id);
-        customer.setId(id);
-        customerService.update(customer);
+        customerFacade.update(id, customer);
         return Result.ok();
     }
 
@@ -203,13 +207,7 @@ public class CustomerController {
     // 两步保存的部分成功问题(建客户成功、存指标失败→界面报"保存失败"但客户已入库,
     // 重试重复建客)由组合端点根治;旧的两步端点保留兼容。
 
-    /** 组合提交请求体:customer 必填,indicator 可空(空=只存客户,与表单 shouldSaveIndicator 口径一致) */
-    @lombok.Data
-    public static class CustomerWithIndicatorRequest {
-        private BizCustomer customer;
-        private BizCustomerIndicator indicator;
-    }
-
+    /** 组合提交请求体 {@link CustomerWithIndicatorRequest}: customer 必填, indicator 可空(空=只存客户,与表单 shouldSaveIndicator 口径一致) */
     @PreAuthorize("hasAuthority('customer:add')")
     @PostMapping("/full")
     public Result<Long> createFull(@RequestBody CustomerWithIndicatorRequest body,
@@ -228,7 +226,7 @@ public class CustomerController {
         IdemState idem = beginIdempotency(idempotencyKey, response);
         if (idem.replayId() != null) return Result.ok(idem.replayId());
         try {
-            Long id = customerService.createWithIndicator(body.getCustomer(), body.getIndicator());
+            Long id = customerFacade.createWithIndicator(body.getCustomer(), body.getIndicator());
             if (idem.scoped() != null && idem.owner()) {
                 idempotencyService.finish(idem.scoped(), String.valueOf(id));
             }
@@ -271,7 +269,7 @@ public class CustomerController {
             throw new BusinessException(400, "缺少客户信息");
         }
         accessService.assertCanEdit(id);
-        customerService.updateWithIndicator(id, body.getCustomer(), body.getIndicator());
+        customerFacade.updateWithIndicator(id, body.getCustomer(), body.getIndicator());
         return Result.ok();
     }
 
@@ -301,30 +299,29 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/logs")
-    public Result<List<BizCustomerLog>> getLogs(@PathVariable Long id) {
+    public Result<List<CustomerLogResponse>> getLogs(@PathVariable Long id) {
         accessService.assertCanView(id);
-        return Result.ok(customerService.getLogs(id));
+        return Result.ok(customerFacade.getLogs(id));
     }
 
     /** 【生命线 2026-11-02 裁决D】客户完整生命线: 建档/开票推进/人工维护开票日/延期/释放/捞取/转移,
      *  时间倒序; 可见性与详情同口径(customer:view + assertCanView 数据范围)。 */
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/events")
-    public Result<List<com.aigicrm.module.customer.entity.BizCustomerEvent>> getEvents(@PathVariable Long id) {
+    public Result<List<CustomerEventResponse>> getEvents(@PathVariable Long id) {
         accessService.assertCanView(id);
-        return Result.ok(customerEventService.listByCustomer(id));
+        return Result.ok(customerFacade.getEvents(id));
     }
 
     @PreAuthorize("hasAuthority('customer:edit')")
     @PostMapping("/{id}/logs")
-    public Result<Void> addLog(@PathVariable Long id, @RequestBody BizCustomerLog log) {
+    public Result<Void> addLog(@PathVariable Long id, @RequestBody CustomerLogRequest log) {
         // 【六层验收 2026-11-08】空body 500 修复：空对象缺 content 直达 DB NOT NULL 报 500，前置 400
         if (log == null || log.getContent() == null || log.getContent().isBlank()) {
             throw new BusinessException(400, "跟进内容不能为空");
         }
         accessService.assertCanEdit(id);
-        log.setCustomerId(id);
-        customerService.addLog(log);
+        customerFacade.addLog(id, log);
         return Result.ok();
     }
 
@@ -339,10 +336,10 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/invoices")
-    public Result<List<BizInvoice>> getInvoices(@PathVariable Long id) {
+    public Result<List<InvoiceResponse>> getInvoices(@PathVariable Long id) {
         accessService.assertCanView(id);
         if (!SecurityUtils.hasAuthority(LIT_FINANCE_VIEW)) return Result.ok(List.of());
-        return Result.ok(customerService.getInvoices(id));
+        return Result.ok(customerFacade.getInvoices(id));
     }
 
     @PreAuthorize("hasAuthority('customer:view')")
@@ -393,16 +390,16 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/indicator")
-    public Result<BizCustomerIndicator> getIndicator(@PathVariable Long id) {
+    public Result<CustomerIndicatorResponse> getIndicator(@PathVariable Long id) {
         accessService.assertCanView(id);
-        return Result.ok(customerService.getIndicator(id));
+        return Result.ok(customerFacade.getIndicator(id));
     }
 
     @PreAuthorize("hasAuthority('customer:edit')")
     @PostMapping("/{id}/indicator")
-    public Result<Void> saveIndicator(@PathVariable Long id, @RequestBody BizCustomerIndicator data) {
+    public Result<Void> saveIndicator(@PathVariable Long id, @RequestBody CustomerIndicatorRequest data) {
         accessService.assertCanEdit(id);
-        customerService.saveIndicator(id, data);
+        customerFacade.saveIndicator(id, data);
         return Result.ok();
     }
 
@@ -418,9 +415,9 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/shares")
-    public Result<List<BizCustomerShare>> getShares(@PathVariable Long id) {
+    public Result<List<CustomerShareResponse>> getShares(@PathVariable Long id) {
         accessService.assertCanView(id);
-        return Result.ok(customerService.getShares(id));
+        return Result.ok(customerFacade.getShares(id));
     }
 
     @PreAuthorize("hasAuthority('customer:edit')")
@@ -446,7 +443,7 @@ public class CustomerController {
     @PostMapping("/{id}/release")
     public Result<Void> release(@PathVariable Long id, @RequestBody Map<String, String> body) {
         accessService.assertCanEdit(id);
-        BizCustomer customer = customerService.getById(id);
+        CustomerResponse customer = customerFacade.getById(id);
         // 【2026-08-14 404 防探测】与 assertCanEdit/Service.getById 统一文案, 消除存在性 oracle
         if (customer == null) throw new BusinessException(404, "客户不存在或无权访问");
         // 只有客户负责人才能释放
@@ -487,19 +484,19 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/contacts")
-    public Result<List<BizContact>> getContacts(@PathVariable Long id) {
+    public Result<List<ContactResponse>> getContacts(@PathVariable Long id) {
         accessService.assertCanView(id);
         if (!SecurityUtils.hasAuthority("contact:view")) return Result.ok(List.of());
-        return Result.ok(customerService.getContacts(id));
+        return Result.ok(customerFacade.getContacts(id));
     }
 
     // 【死码清理 2026-11-08】摘除 contact:manage OR 支路(前后端零消费, 11-08 实拉确证; 随
     // V2026.11.08.1 删 sys_menu 登记行)——联系人写操作统一 customer:edit 单码
     @PreAuthorize("hasAuthority('customer:edit')")
     @PostMapping("/{id}/contacts")
-    public Result<Void> addContact(@PathVariable Long id, @RequestBody BizContact contact) {
+    public Result<Void> addContact(@PathVariable Long id, @RequestBody ContactRequest contact) {
         accessService.assertCanEdit(id);
-        customerService.addContact(id, contact);
+        customerFacade.addContact(id, contact);
         return Result.ok();
     }
 
@@ -507,9 +504,9 @@ public class CustomerController {
     @PreAuthorize("hasAuthority('customer:edit')")
     @PutMapping("/{id}/contacts/{contactId}")
     public Result<Void> updateContact(@PathVariable Long id, @PathVariable Long contactId,
-                                       @RequestBody BizContact contact) {
+                                       @RequestBody ContactRequest contact) {
         accessService.assertCanEdit(id);
-        customerService.updateContact(id, contactId, contact);
+        customerFacade.updateContact(id, contactId, contact);
         return Result.ok();
     }
 
@@ -526,10 +523,10 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:view')")
     @GetMapping("/{id}/payments")
-    public Result<List<BizPayment>> getPayments(@PathVariable Long id) {
+    public Result<List<PaymentResponse>> getPayments(@PathVariable Long id) {
         accessService.assertCanView(id);
         if (!SecurityUtils.hasAuthority(LIT_FINANCE_VIEW)) return Result.ok(List.of());
-        return Result.ok(customerService.getPayments(id));
+        return Result.ok(customerFacade.getPayments(id));
     }
 
     @PreAuthorize("hasAuthority('customer:view')")
@@ -673,27 +670,23 @@ public class CustomerController {
         // 【容量加固 2026-10-05】查全部（不分页），受数据范围控制——
         // 改走 exportList 做全量查询——旧实现只取第一页一万条, 会被分页拦截器的五百条上限静默截断；
         // 同时导出与列表共用同一套列表条件构造, 含高级筛选, 口径一致。
-        java.util.List<BizCustomer> rows = customerService.exportList(buildListFilter(new CustomerListQuery(keyword, industry, officeId,
-                regionId, status, null, scope, devType, null, deptId, protectionStatus, province, city,
-                regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)));
         // 【客户导出变更单 2026-12-01】多 sheet 打包(Q1): 主表 + 联系人/开票/回款/阶段金额, 按客户编号关联;
         // 权限(customer:export)与数据范围口径不变(Q2), 明细客户集合与主表严格一致; 文件名不变。
         // 【EXPORT-FIELD-SCOPE-DELTA-20261208】明细页签按字段码裁剪: 有 contact:view 才带联系人,
         // 有 finance:view 才带开票/回款/阶段金额——与详情页同口径(缺码时页面返回空, 此前导出却全有);
         // 缺码的明细不查库、不生成页签。权限齐全的账号, 文件与此前逐页签一致。
-        boolean includeContacts = FieldPermissionService.canExportContacts();
-        boolean includeFinance = FieldPermissionService.canExportFinance();
-        CustomerExportDetailRows detail = customerDetailExportService.buildRows(rows, includeContacts, includeFinance);
-        // 【客户导出中文化 2026-12-01】主表状态/保护状态列经数据字典转中文(改字典立即生效)
-        customerDetailExportService.translateCustomers(rows);
-        CustomerExportWorkbook.write(response.getOutputStream(), rows, detail);
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】查行、按字段码裁明细、主表状态列经字典转中文、写工作簿这几步都在门面里做，
+        // 先后没变；回给这里的是主表行数和明细，留痕要用
+        CustomerFacade.Exported exported = customerFacade.export(buildListFilter(new CustomerListQuery(keyword, industry, officeId,
+                regionId, status, null, scope, devType, null, deptId, protectionStatus, province, city,
+                regDateStart, regDateEnd, expDateStart, expDateEnd, userIds, officeIds, ownerName)), response.getOutputStream());
         // 【EXPORT-FIELD-SCOPE-DELTA-20261208】导出留痕: 导出是查询请求, LogAspect 不记, 文件写出成功后补一条
         // (筛选项只记名字、不记值)
-        ExportAuditService.RowCounts counts = new ExportAuditService.RowCounts().add("客户列表", rows.size());
-        ExportAuditService.addDetailSheetCounts(counts, detail);
+        ExportAuditService.RowCounts counts = new ExportAuditService.RowCounts().add("客户列表", exported.customers());
+        ExportAuditService.addDetailSheetCounts(counts, exported.detail());
         exportAuditService.recordExport(ExportAuditService.MODULE_CUSTOMER, "客户导出",
                 ExportAuditService.queryParameterNames(), counts,
-                ExportAuditService.trimmedNote(detail.excludedSheets()));
+                ExportAuditService.trimmedNote(exported.detail().excludedSheets()));
     }
 
     @PreAuthorize("hasAuthority('customer:view')")

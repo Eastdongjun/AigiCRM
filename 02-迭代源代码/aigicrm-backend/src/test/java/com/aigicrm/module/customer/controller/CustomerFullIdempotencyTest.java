@@ -3,6 +3,10 @@ package com.aigicrm.module.customer.controller;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
 import com.aigicrm.common.idempotency.IdempotencyService;
+import com.aigicrm.module.customer.dto.CustomerWithIndicatorRequest;
+import com.aigicrm.module.customer.service.CustomerDetailExportService;
+import com.aigicrm.module.customer.service.CustomerEventService;
+import com.aigicrm.module.customer.service.CustomerFacade;
 import com.aigicrm.module.customer.service.CustomerService;
 import com.aigicrm.module.sea.service.SeaService;
 import com.aigicrm.security.SecurityUtils;
@@ -35,17 +39,17 @@ class CustomerFullIdempotencyTest {
         CustomerService customerService = mock(CustomerService.class);
         IdempotencyService idempotency = mock(IdempotencyService.class);
         CustomerController controller = new CustomerController(
+                // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】控制器改依赖门面：真门面 + 替身服务
+                new CustomerFacade(customerService, mock(CustomerEventService.class), mock(CustomerDetailExportService.class)),
                 customerService, mock(SeaService.class), idempotency,
                 mock(com.aigicrm.common.engine.CustomerAccessService.class),
-                mock(com.aigicrm.module.customer.service.CustomerEventService.class),
                 // 【EXPORT-FIELD-SCOPE-DELTA-20261208】/export 导出留痕后新增的构造参数(本类不走导出)
-                mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class),
                 mock(com.aigicrm.common.engine.ExportAuditService.class));
         return new Svc(controller, customerService, idempotency);
     }
 
-    // 架构守卫: controller 包(含测试)不得依赖实体 —— 请求体构造收敛到 fixture 包
-    private static CustomerController.CustomerWithIndicatorRequest body() {
+    // 架构守卫: controller 包(含测试)不得依赖实体 —— 请求体的构造收敛到 fixture 包（现在请求体是 dto 包里的 CustomerWithIndicatorRequest）
+    private static CustomerWithIndicatorRequest body() {
         return com.aigicrm.module.customer.fixture.CustomerFullFixtures.request("幂等测试客户");
     }
 

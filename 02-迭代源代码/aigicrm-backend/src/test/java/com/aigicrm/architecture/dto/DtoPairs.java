@@ -10,7 +10,7 @@ import java.util.List;
 public final class DtoPairs {
 
     /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
-    static final int AT_LEAST = 22;
+    static final int AT_LEAST = 30;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
@@ -109,7 +109,40 @@ public final class DtoPairs {
                     com.aigicrm.module.incentive.dto.IncentiveRecordRequest.class,
                     com.aigicrm.module.incentive.dto.IncentiveRecordResponse.class,
                     com.aigicrm.module.incentive.service.IncentiveFacade::toEntity,
-                    com.aigicrm.module.incentive.service.IncentiveFacade::toResponse)
+                    com.aigicrm.module.incentive.service.IncentiveFacade::toResponse),
+            // 客户控制器（2026-12-12，高风险批最后一个）：八种实体，转换方法按类型各起名字
+            DtoPair.of(com.aigicrm.module.customer.entity.BizCustomer.class,
+                    com.aigicrm.module.customer.dto.CustomerRequest.class,
+                    com.aigicrm.module.customer.dto.CustomerResponse.class,
+                    com.aigicrm.module.customer.service.CustomerFacade::toCustomerEntity,
+                    com.aigicrm.module.customer.service.CustomerFacade::toCustomerResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizCustomerIndicator.class,
+                    com.aigicrm.module.customer.dto.CustomerIndicatorRequest.class,
+                    com.aigicrm.module.customer.dto.CustomerIndicatorResponse.class,
+                    com.aigicrm.module.customer.service.CustomerFacade::toIndicatorEntity,
+                    com.aigicrm.module.customer.service.CustomerFacade::toIndicatorResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizCustomerLog.class,
+                    com.aigicrm.module.customer.dto.CustomerLogRequest.class,
+                    com.aigicrm.module.customer.dto.CustomerLogResponse.class,
+                    com.aigicrm.module.customer.service.CustomerFacade::toLogEntity,
+                    com.aigicrm.module.customer.service.CustomerFacade::toLogResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizContact.class,
+                    com.aigicrm.module.customer.dto.ContactRequest.class,
+                    com.aigicrm.module.customer.dto.ContactResponse.class,
+                    com.aigicrm.module.customer.service.CustomerFacade::toContactEntity,
+                    com.aigicrm.module.customer.service.CustomerFacade::toContactResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizCustomerEvent.class, null,
+                    com.aigicrm.module.customer.dto.CustomerEventResponse.class, null,
+                    com.aigicrm.module.customer.service.CustomerFacade::toEventResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizInvoice.class, null,
+                    com.aigicrm.module.customer.dto.InvoiceResponse.class, null,
+                    com.aigicrm.module.customer.service.CustomerFacade::toInvoiceResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizCustomerShare.class, null,
+                    com.aigicrm.module.customer.dto.CustomerShareResponse.class, null,
+                    com.aigicrm.module.customer.service.CustomerFacade::toShareResponse),
+            DtoPair.of(com.aigicrm.module.customer.entity.BizPayment.class, null,
+                    com.aigicrm.module.customer.dto.PaymentResponse.class, null,
+                    com.aigicrm.module.customer.service.CustomerFacade::toPaymentResponse)
     );
 
     private DtoPairs() {
