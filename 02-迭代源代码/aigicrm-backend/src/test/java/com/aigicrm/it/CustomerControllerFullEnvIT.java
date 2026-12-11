@@ -234,7 +234,8 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     /**
      * 钉的是现状，不是应该怎样（待定，见运行记录 W11）：客户统计只取「行业」「办事处」两列，
-     * 两列都空的客户查出来是一个 null 元素，接口直接报系统异常。前端工作台在用这个接口。修掉之后这条用例要改向。
+     * 两列都空的客户查出来是一个 null 元素，接口直接报系统异常。PC 客户列表页每次加载都会调它（useCustomerList.js，错误被前端吞掉），
+     * 目前没有页面显示这份统计。修掉之后这条用例要改向。
      */
     @Test
     void statistics_todaysOutcomes_areASystemError_asSoonAsOneCustomerHasNeitherIndustryNorOffice() throws Exception {

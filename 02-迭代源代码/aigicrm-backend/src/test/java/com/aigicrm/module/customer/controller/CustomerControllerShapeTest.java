@@ -511,6 +511,8 @@ class CustomerControllerShapeTest {
 
         asUser(100L, "all", () -> ControllerJsonPins.sendJson(mockMvc, post(BASE + "/7/release"), "{\"reason\":\"不要了\"}"));
         verify(seaService).addToSea(7L, "不要了");
+        // 池是按客户自己的办事处去找的（替身对没打桩的调用回 0 而不是空，所以这里要点名参数核对一次）
+        verify(seaService).matchSeaConfig(11L);
     }
 
     @Test
@@ -539,6 +541,8 @@ class CustomerControllerShapeTest {
 
         verify(customerService).assertNoActiveApprovals(7L);
         verify(seaService).addToSea(7L, "放弃客户");
+        // 池是按客户自己的办事处去找的（同上，点名参数核对一次）
+        verify(seaService).matchSeaConfig(11L);
         verify(customerService).removeAllShares(7L);
         verify(accessService).assertCanEdit(7L);
     }
