@@ -36,6 +36,11 @@
   入参换成同字段的 `SysRoleRequest`、出参换成 `SysRoleResponse`；新增时的校验逐字从控制器搬进 `SysRoleFacade`
   （原 `SysRoleService` 不动）；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`SysRoleControllerShapeTest`、`SysRoleControllerFullEnvIT` 同上）
+- **SysDeptController**（2026-12-11，CONTROLLER-ENTITY-CLEANUP-DELTA）✅ 已合规：只换类型、不改行为——
+  入参换成同字段的 `SysDeptRequest`、出参换成同字段的 `SysDeptResponse`（树和列表的子节点逐层换）；新增、修改时
+  「部门名称不能为空」的校验逐字从控制器搬进 `SysDeptFacade`（原 `SysDeptService` 不动）；组织管理员的三个接口
+  本来就不碰实体、原样留在控制器；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`SysDeptControllerShapeTest`、`SysDeptControllerFullEnvIT` 同上）
 
 ## 只清掉一半的
 
@@ -58,7 +63,6 @@
 | 6 | ReminderController | reminder | 中 |
 | 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
-| 10 | SysDeptController | system | 中 |
 | 11 | SysDictController | system | 中 |
 | 16 | SysPositionController | system | 中 |
 | 18 | SysUserController | system | 高（用户管理） |

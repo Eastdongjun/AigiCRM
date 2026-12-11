@@ -1,9 +1,10 @@
 package com.aigicrm.module.system.controller;
 
 import com.aigicrm.common.Result;
-import com.aigicrm.module.system.entity.SysDept;
+import com.aigicrm.module.system.dto.SysDeptRequest;
+import com.aigicrm.module.system.dto.SysDeptResponse;
 import com.aigicrm.module.system.service.OrgAdminService;
-import com.aigicrm.module.system.service.SysDeptService;
+import com.aigicrm.module.system.service.SysDeptFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -16,7 +17,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SysDeptController {
 
-    private final SysDeptService deptService;
+    private final SysDeptFacade deptFacade;
     private final OrgAdminService orgAdminService;
 
     // 【修复 FEAT-20260804-DICT-DEPT-READ】list/tree 是给普通业务表单(新增客户等页面)读
@@ -26,45 +27,36 @@ public class SysDeptController {
 
     @GetMapping("/tree")
     @PreAuthorize("isAuthenticated()")
-    public Result<List<SysDept>> tree() {
-        return Result.ok(deptService.tree());
+    public Result<List<SysDeptResponse>> tree() {
+        return Result.ok(deptFacade.tree());
     }
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
-    public Result<List<SysDept>> list() {
-        return Result.ok(deptService.list());
+    public Result<List<SysDeptResponse>> list() {
+        return Result.ok(deptFacade.list());
     }
 
     @PostMapping
     // 【P4.0 2026-11-27】新增/删除部门码是独立运行期配置：add-only 角色勾了也应生效；
     // edit 保留兼容（历史角色只绑了 edit 仍可新增）。
     @PreAuthorize("hasAnyAuthority('system:dept:edit','system:dept:add')")
-    public Result<Void> create(@RequestBody SysDept dept) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名直达 DB NOT NULL 报 500，前置 400
-        if (dept == null || dept.getDeptName() == null || dept.getDeptName().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "部门名称不能为空");
-        }
-        deptService.create(dept);
+    public Result<Void> create(@RequestBody SysDeptRequest dept) {
+        deptFacade.create(dept);
         return Result.ok();
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:dept:edit')")
-    public Result<Void> update(@PathVariable Long id, @RequestBody SysDept dept) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象拼出空 SET 的 UPDATE(MybatisPlusException)报 500，前置 400
-        if (dept == null || dept.getDeptName() == null || dept.getDeptName().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "部门名称不能为空");
-        }
-        dept.setId(id);
-        deptService.update(dept);
+    public Result<Void> update(@PathVariable Long id, @RequestBody SysDeptRequest dept) {
+        deptFacade.update(id, dept);
         return Result.ok();
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('system:dept:edit','system:dept:delete')")
     public Result<Void> delete(@PathVariable Long id) {
-        deptService.delete(id);
+        deptFacade.delete(id);
         return Result.ok();
     }
 

@@ -366,11 +366,12 @@ public class PermissionMatrixTest {
                 "hasAuthority('system:dept:view')");
 
         // 【P4.0 2026-11-27】add/delete 从死码恢复为可配置动作码；edit 保留兼容。
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】入参由实体换成 SysDeptRequest；这里核对的是 @PreAuthorize，没动
         assertPreAuthorize(controller.getDeclaredMethod("create",
-                        com.aigicrm.module.system.entity.SysDept.class),
+                        com.aigicrm.module.system.dto.SysDeptRequest.class),
                 "hasAnyAuthority('system:dept:edit','system:dept:add')");
         assertPreAuthorize(controller.getDeclaredMethod("update", Long.class,
-                        com.aigicrm.module.system.entity.SysDept.class),
+                        com.aigicrm.module.system.dto.SysDeptRequest.class),
                 "hasAuthority('system:dept:edit')");
         assertPreAuthorize(controller.getDeclaredMethod("delete", Long.class),
                 "hasAnyAuthority('system:dept:edit','system:dept:delete')");
