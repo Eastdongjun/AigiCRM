@@ -11,6 +11,7 @@ import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.sea.service.SeaClaimRecordService;
 import com.aigicrm.module.sea.service.SeaConfigService;
 import com.aigicrm.module.sea.service.SeaExportService;
+import com.aigicrm.module.sea.service.SeaFacade;
 import com.aigicrm.module.sea.service.SeaService;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysUserMapper;
@@ -86,7 +87,9 @@ class SeaControllerClaimRecordsTest {
     void setUp() {
         SeaClaimRecordService claimRecordService = new SeaClaimRecordService(approvalMapper, approvalNodeMapper,
                 customerMapper, userMapper, scopeResolver);
-        controller = new SeaController(seaService, seaConfigService, claimRecordService, seaExportService);
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】控制器多了一个门面依赖（这个接口不经它）：装配跟着补上，断言不动
+        controller = new SeaController(new SeaFacade(seaService, seaConfigService), seaService, seaConfigService,
+                claimRecordService, seaExportService);
     }
 
     @Test

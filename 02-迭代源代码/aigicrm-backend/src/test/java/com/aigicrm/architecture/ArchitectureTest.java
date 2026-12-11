@@ -8,8 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -42,9 +40,8 @@ public class ArchitectureTest {
      */
     static final Set<String> TECH_DEBT_MAPPER = Set.of();
 
-    /** 仍直接用实体的控制器：上面那些，加上入参和出参还是实体类的 SeaController */
-    static final Set<String> TECH_DEBT_ENTITY = Stream.concat(STILL_USE_ENTITY.stream(), Stream.of("SeaController"))
-            .collect(Collectors.toUnmodifiableSet());
+    /** 仍直接用实体的控制器：就是上面那一份（2026-12-12 公海控制器也清了实体这一半，另外单列的那一个已经没有了） */
+    static final Set<String> TECH_DEBT_ENTITY = Set.copyOf(STILL_USE_ENTITY);
 
     private static List<String> newViolations(EvaluationResult result, Set<String> knownDebt) {
         return result.getFailureReport().getDetails().stream()

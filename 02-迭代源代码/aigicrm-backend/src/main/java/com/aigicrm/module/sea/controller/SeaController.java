@@ -3,11 +3,13 @@ package com.aigicrm.module.sea.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.Result;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
-import com.aigicrm.module.sea.entity.BizSeaConfig;
-import com.aigicrm.module.sea.entity.BizSeaPool;
+import com.aigicrm.module.sea.dto.SeaConfigRequest;
+import com.aigicrm.module.sea.dto.SeaConfigResponse;
+import com.aigicrm.module.sea.dto.SeaPoolResponse;
 import com.aigicrm.module.sea.service.SeaClaimRecordService;
 import com.aigicrm.module.sea.service.SeaConfigService;
 import com.aigicrm.module.sea.service.SeaExportService;
+import com.aigicrm.module.sea.service.SeaFacade;
 import com.aigicrm.module.sea.service.SeaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,6 +24,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SeaController {
 
+    /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】碰实体的五处（公海列表的记录、池配置的两个列表、池配置的新建 / 编辑）经这个门面转换；其余照旧直接问服务 */
+    private final SeaFacade seaFacade;
     private final SeaService seaService;
     private final SeaConfigService seaConfigService;
     /** 【2026-12-09 分层收口】捞取记录的查询与统计原在控制器里直接查 Mapper，已原样搬进这个服务 */
@@ -33,7 +37,7 @@ public class SeaController {
     // 【死码清理 2026-11-08】officeId 参数已删：service 函数体从未使用，PC/MP/scripts 全库无调用方传它。
     @PreAuthorize("hasAuthority('sea:view')")
     @GetMapping("/list")
-    public Result<IPage<BizSeaPool>> page(
+    public Result<IPage<SeaPoolResponse>> page(
             @RequestParam(defaultValue = "1") int current,
             @RequestParam(defaultValue = "15") int size,
             @RequestParam(required = false) String industry,
@@ -42,7 +46,7 @@ public class SeaController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long poolId,
             @RequestParam(required = false) String status) {
-        return Result.ok(seaService.page(current, size, industry, enterReason, keyword, poolId, deptId, status));
+        return Result.ok(seaFacade.page(current, size, industry, enterReason, keyword, poolId, deptId, status));
     }
 
     @PreAuthorize("hasAuthority('sea:view')")
@@ -96,8 +100,8 @@ public class SeaController {
 
     @PreAuthorize("hasAuthority('sea:config:view')")
     @GetMapping("/configs")
-    public Result<List<BizSeaConfig>> listConfigs() {
-        return Result.ok(seaConfigService.list());
+    public Result<List<SeaConfigResponse>> listConfigs() {
+        return Result.ok(seaFacade.listConfigs());
     }
 
     /** 当前用户可见的公海池(公海池页面选择器/列表用)
@@ -105,8 +109,8 @@ public class SeaController {
      *  非配置管理; 原 sea:config:view 门槛使销售员(无配置权限)公海页池下拉 403/空 */
     @PreAuthorize("hasAuthority('sea:view')")
     @GetMapping("/configs/visible")
-    public Result<List<BizSeaConfig>> listVisibleConfigs() {
-        return Result.ok(seaConfigService.listVisible());
+    public Result<List<SeaConfigResponse>> listVisibleConfigs() {
+        return Result.ok(seaFacade.listVisibleConfigs());
     }
 
     /** 组织机构树(部门+人员可选,办事处/总部灰显),供"可见部门/人员"树选择器。
@@ -119,20 +123,16 @@ public class SeaController {
 
     @PreAuthorize("hasAuthority('sea:config:edit')")
     @PostMapping("/configs")
-    public Result<Void> createConfig(@RequestBody BizSeaConfig config) {
-        seaConfigService.create(config);
+    public Result<Void> createConfig(@RequestBody SeaConfigRequest config) {
+        seaFacade.createConfig(config);
         return Result.ok();
     }
 
     @PreAuthorize("hasAuthority('sea:config:edit')")
     @PutMapping("/configs/{id}")
-    public Result<Void> updateConfig(@PathVariable Long id, @RequestBody BizSeaConfig config) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象拼出空 SET 的 UPDATE(MybatisPlusException)报 500，前置 400
-        if (config == null || config.getPoolName() == null || config.getPoolName().isBlank()) {
-            throw new com.aigicrm.common.BusinessException(400, "公海池名称不能为空");
-        }
-        config.setId(id);
-        seaConfigService.update(config);
+    public Result<Void> updateConfig(@PathVariable Long id, @RequestBody SeaConfigRequest config) {
+        // 【六层验收 2026-11-08】空body 500 修复的那道校验（「公海池名称不能为空」）原样搬进了 SeaFacade.updateConfig
+        seaFacade.updateConfig(id, config);
         return Result.ok();
     }
 

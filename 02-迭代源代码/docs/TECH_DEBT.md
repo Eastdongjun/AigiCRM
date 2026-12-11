@@ -83,24 +83,27 @@
   其余六个接口的入参出参本来就是 Map / 基本类型，照旧直接问服务；
   URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`ApprovalControllerShapeTest`、`ApprovalControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+- **SeaController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
+  十二个接口里碰实体的五处换了类型：公海列表的记录换成同字段的 `SeaPoolResponse`（不入库的客户名、原负责人姓名、
+  「能不能改 / 删 / 捞」也在），池配置的两个列表换成 `SeaConfigResponse`（不入库的展示用名称也在），新建 / 编辑的请求体换成 `SeaConfigRequest`；
+  编辑时「公海池名称不能为空」的校验逐字从控制器搬进 `SeaFacade`（原 `SeaService`、`SeaConfigService` 不动；新建照旧不校验，这是既有行为）；
+  其余接口本来就不碰实体，照旧直接问服务；URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
+  （`SeaControllerShapeTest`、`SeaControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
-- **SeaController**（2026-12-09）直查 Mapper 已清：捞取记录的查询、拼行、统计原样搬进 `SeaClaimRecordService`
-  （搬过去的 125 行与原来逐行相同，只有返回值由控制器包一层）；入参和出参仍是实体类（`BizSeaConfig` / `BizSeaPool`），
-  所以「不得直用 Entity」那条规则还放行它
+（2026-12-12 起没有：公海控制器把实体那一半也清了，移到上面「标准答案」。）
 
 ## 待重构清单（2026-12-09 核对 18 个；此后按 CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 清一个减一个，行号不重排）
 
 > SysOrgController 已删除（2026-08-09 sys_dept/sys_org 双表收口）、
 > SysLegalEntityController 已删除（2026-08-13 孤儿端点清理），从清单移除。
-> AuthController 已于 2026-12-09 重构完成，移到上面「标准答案」。SeaController 还在表里，它只剩实体那一半。
+> AuthController 已于 2026-12-09、SeaController 已于 2026-12-12 重构完成，都移到上面「标准答案」。
 
 | # | Controller | 模块 | 风险等级 |
 |---|-----------|------|---------|
 | 3 | CustomerController | customer | 高（核心业务） |
-| 5 | IncentiveController | incentive | 高（积分规则） |
-| 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
+| 5 | IncentiveController | incentive | 高（激励计分规则） |
 
 ## 重构模板（照 StatisticsController 做）
 

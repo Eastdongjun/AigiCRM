@@ -803,10 +803,10 @@ public class PermissionMatrixTest {
         assertPreAuthorize(controller.getDeclaredMethod("orgTree"),
                 "hasAuthority('sea:config:view')");
         assertPreAuthorize(controller.getDeclaredMethod("createConfig",
-                        com.aigicrm.module.sea.entity.BizSeaConfig.class),
+                        com.aigicrm.module.sea.dto.SeaConfigRequest.class),
                 "hasAuthority('sea:config:edit')");
         assertPreAuthorize(controller.getDeclaredMethod("updateConfig", Long.class,
-                        com.aigicrm.module.sea.entity.BizSeaConfig.class),
+                        com.aigicrm.module.sea.dto.SeaConfigRequest.class),
                 "hasAuthority('sea:config:edit')");
         assertPreAuthorize(controller.getDeclaredMethod("deleteConfig", Long.class),
                 "hasAuthority('sea:config:edit')");
