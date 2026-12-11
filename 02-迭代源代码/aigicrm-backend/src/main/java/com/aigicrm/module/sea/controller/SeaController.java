@@ -46,7 +46,8 @@ public class SeaController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long poolId,
             @RequestParam(required = false) String status) {
-        return Result.ok(seaFacade.page(current, size, industry, enterReason, keyword, poolId, deptId, status));
+        return Result.ok(seaFacade.page(
+                new SeaFacade.PageQuery(current, size, industry, enterReason, keyword, poolId, deptId, status)));
     }
 
     @PreAuthorize("hasAuthority('sea:view')")

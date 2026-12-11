@@ -50,7 +50,6 @@ class ApprovalControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long mine;
     private long mineExtend;
     private long theirs;
-    private long own;
 
     @BeforeAll
     void seed() {
@@ -65,7 +64,8 @@ class ApprovalControllerFullEnvIT extends AbstractControllerFullEnvIT {
         mine = fx.approval(applicant, "claim", at);
         mineExtend = fx.approval(applicant, "extend", at.plusMinutes(1));
         theirs = fx.approval(viewer, "claim", at.plusMinutes(2));
-        own = fx.approval(ruleBound, "claim", at.plusMinutes(3));
+        // 配了隐藏规则的人自己的那一条：「我的」页签得有一行，那条钉才比得出东西
+        fx.approval(ruleBound, "claim", at.plusMinutes(3));
     }
 
     // ==================== 登记 ====================

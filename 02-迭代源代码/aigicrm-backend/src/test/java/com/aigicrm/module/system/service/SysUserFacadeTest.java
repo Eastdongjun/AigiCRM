@@ -40,7 +40,6 @@ class SysUserFacadeTest {
     @Test
     void create_convertsBothWays_nothingOfTheEntityIsLeft() {
         SysUserRequest request = request();
-        SysUser saved = SampleValues.fill(SysUser.class);
         when(userService.create(any(SysUser.class))).thenReturn("Temp@123456");
 
         assertEquals("Temp@123456", facade.create(request));

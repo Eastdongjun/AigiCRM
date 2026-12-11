@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 激励控制器的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 高风险批）。控制器碰实体的几处在这里换成 Request / Response：
@@ -39,7 +40,7 @@ public class IncentiveFacade {
 
     /** 编号取路径上的那一个，其余取请求体的 */
     public void updateCategory(Long id, IncentiveCategoryRequest category) {
-        BizIncentiveCategory entity = toEntity(category);
+        BizIncentiveCategory entity = Objects.requireNonNull(toEntity(category));
         entity.setId(id);
         incentiveService.updateCategory(entity);
     }

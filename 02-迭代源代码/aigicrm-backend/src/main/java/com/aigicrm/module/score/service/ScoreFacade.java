@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 学分控制器九个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210，高风险批）：
@@ -35,7 +36,7 @@ public class ScoreFacade {
 
     /** 编号取路径上的那一个，其余取请求体的 */
     public void updateItem(Long id, ScoreItemRequest item) {
-        BizScoreItem entity = toEntity(item);
+        BizScoreItem entity = Objects.requireNonNull(toEntity(item));
         entity.setId(id);
         scoreService.updateItem(entity);
     }

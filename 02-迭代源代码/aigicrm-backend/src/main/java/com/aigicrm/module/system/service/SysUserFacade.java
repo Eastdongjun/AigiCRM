@@ -7,6 +7,8 @@ import com.aigicrm.module.system.entity.SysUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
+
 /**
  * 人员控制器七个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210，高风险批）：
  * 新增 / 编辑的入参、分页和详情的出参与实体之间做转换；其余本来就不碰实体的入参出参原样转给服务。原来的 {@link SysUserService} 不动。
@@ -36,7 +38,7 @@ public class SysUserFacade {
 
     /** 编号取路径上的那一个，其余取请求体的 */
     public void update(Long id, SysUserRequest user) {
-        SysUser entity = toEntity(user);
+        SysUser entity = Objects.requireNonNull(toEntity(user));
         entity.setId(id);
         userService.update(entity);
     }

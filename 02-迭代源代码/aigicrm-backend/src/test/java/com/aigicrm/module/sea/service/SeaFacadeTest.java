@@ -45,7 +45,8 @@ class SeaFacadeTest {
         // 先记下服务给的那一页长什么样：门面转完之后，这个分页对象里的记录就已经被换成出参了
         JsonNode expected = AppJson.tree(page);
 
-        IPage<SeaPoolResponse> converted = facade.page(2, 10, "化工", "到期", "甲", 3L, 4L, "pending");
+        IPage<SeaPoolResponse> converted = facade.page(
+                new SeaFacade.PageQuery(2, 10, "化工", "到期", "甲", 3L, 4L, "pending"));
 
         verify(seaService).page(2, 10, "化工", "到期", "甲", 3L, 4L, "pending");
         DtoShapeChecks.assertNoEntityInside(converted, BizSeaPool.class);
@@ -54,7 +55,8 @@ class SeaFacadeTest {
 
     @Test
     void page_whenTheServiceGivesNothing_isNull() {
-        assertNull(facade.page(1, 15, null, null, null, null, null, null), "服务没给分页对象时门面也回 null");
+        assertNull(facade.page(new SeaFacade.PageQuery(1, 15, null, null, null, null, null, null)),
+                "服务没给分页对象时门面也回 null");
     }
 
     @Test

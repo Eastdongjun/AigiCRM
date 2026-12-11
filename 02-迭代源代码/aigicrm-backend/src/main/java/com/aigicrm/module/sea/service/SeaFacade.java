@@ -25,9 +25,15 @@ public class SeaFacade {
     private final SeaService seaService;
     private final SeaConfigService seaConfigService;
 
+    /** 公海列表的分页参数：页码、页长加六个筛选项，照控制器收到的原样打包（照 ReminderFacade.PageQuery 的先例，收口 8 参签名） */
+    public record PageQuery(int current, int size, String industry, String enterReason,
+                            String keyword, Long poolId, Long deptId, String status) {
+    }
+
     /** 页码、总数这些是服务给的、原样留着；记录在服务给的分页对象上原地逐条换成出参（分页对象是原地转的） */
-    public IPage<SeaPoolResponse> page(int current, int size, String industry, String enterReason, String keyword, Long poolId, Long deptId, String status) {
-        IPage<BizSeaPool> page = seaService.page(current, size, industry, enterReason, keyword, poolId, deptId, status);
+    public IPage<SeaPoolResponse> page(PageQuery query) {
+        IPage<BizSeaPool> page = seaService.page(query.current(), query.size(), query.industry(), query.enterReason(),
+                query.keyword(), query.poolId(), query.deptId(), query.status());
         return page == null ? null : page.convert(SeaFacade::toResponse);
     }
 
