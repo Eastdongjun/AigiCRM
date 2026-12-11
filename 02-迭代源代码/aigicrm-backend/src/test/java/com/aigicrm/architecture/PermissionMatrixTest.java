@@ -1,16 +1,9 @@
 package com.aigicrm.architecture;
 
-import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
@@ -1468,50 +1461,20 @@ public class PermissionMatrixTest {
     }
 
     // ==================== 扫描辅助 ====================
+    // 【ACTION-GUARD-COVERAGE-DELTA-20261212】扫描挪到了同包的 ControllerEndpoints（动作守卫的覆盖钉也要用同一份），这里只留转发
 
     /** 用 ArchUnit 扫描 com.aigicrm 下所有 @RestController 类（限定 controller 包） */
     private static List<Class<?>> scanControllerClasses() {
-        JavaClasses classes = new ClassFileImporter().importPackages("com.aigicrm");
-        return classes.stream()
-                .filter(jc -> jc.isAnnotatedWith(RestController.class))
-                .filter(jc -> jc.getPackageName().contains("controller"))
-                .map(JavaClass::reflect)
-                .toList();
+        return ControllerEndpoints.controllerClasses();
     }
 
     /** 扫描所有 controller 类的写方法 */
     private static List<WriteMethod> scanWriteMethods() {
         List<WriteMethod> result = new ArrayList<>();
-        for (Class<?> clazz : scanControllerClasses()) {
-            for (Method m : clazz.getDeclaredMethods()) {
-                if (m.isBridge() || m.isSynthetic()) {
-                    continue;
-                }
-                String mapping = writeMappingName(m);
-                if (mapping != null) {
-                    result.add(new WriteMethod(clazz, m, mapping));
-                }
-            }
+        for (Method m : ControllerEndpoints.writeMethods()) {
+            result.add(new WriteMethod(m.getDeclaringClass(), m, ControllerEndpoints.writeMappingName(m)));
         }
         return result;
-    }
-
-    /** 判断方法是否为 HTTP 写方法，返回注解名；非写方法返回 null（含 @RequestMapping(method=...) 组合形态） */
-    private static String writeMappingName(Method m) {
-        if (m.isAnnotationPresent(PostMapping.class)) return "@PostMapping";
-        if (m.isAnnotationPresent(PutMapping.class)) return "@PutMapping";
-        if (m.isAnnotationPresent(DeleteMapping.class)) return "@DeleteMapping";
-        if (m.isAnnotationPresent(PatchMapping.class)) return "@PatchMapping";
-        RequestMapping rm = m.getAnnotation(RequestMapping.class);
-        if (rm != null) {
-            for (RequestMethod httpMethod : rm.method()) {
-                if (httpMethod == RequestMethod.POST || httpMethod == RequestMethod.PUT
-                        || httpMethod == RequestMethod.DELETE || httpMethod == RequestMethod.PATCH) {
-                    return "@RequestMapping(method=" + httpMethod + ")";
-                }
-            }
-        }
-        return null;
     }
 
     /** 从 @PreAuthorize 表达式中提取所有权限码（支持 hasAuthority / hasAnyAuthority，含空格形态） */
