@@ -1,10 +1,9 @@
 package com.aigicrm.module.system.controller;
 
-import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
-import com.aigicrm.module.system.entity.SysPermissionRule;
-import com.aigicrm.module.system.service.SysPermissionRuleService;
-import com.aigicrm.security.SecurityUtils;
+import com.aigicrm.module.system.dto.SysPermissionRuleRequest;
+import com.aigicrm.module.system.dto.SysPermissionRuleResponse;
+import com.aigicrm.module.system.service.SysPermissionRuleFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -16,46 +15,32 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysPermissionRuleController {
 
-    private final SysPermissionRuleService ruleService;
+    private final SysPermissionRuleFacade ruleFacade;
 
     @GetMapping
     @PreAuthorize("hasAuthority('system:rule:view')")
-    public Result<List<SysPermissionRule>> list() {
-        return Result.ok(ruleService.list());
+    public Result<List<SysPermissionRuleResponse>> list() {
+        return Result.ok(ruleFacade.list());
     }
 
     @PostMapping
     @PreAuthorize("hasAuthority('system:rule:add')")
-    public Result<Void> create(@RequestBody SysPermissionRule rule) {
-        // 【六层验收 2026-11-08】空body 500 修复：空对象缺名/编码/实体/类型直达 DB NOT NULL 报 500，前置 400
-        if (rule == null || rule.getName() == null || rule.getName().isBlank()) {
-            throw new BusinessException(400, "规则名称不能为空");
-        }
-        if (rule.getCode() == null || rule.getCode().isBlank()) {
-            throw new BusinessException(400, "规则编码不能为空");
-        }
-        if (rule.getTargetEntity() == null || rule.getTargetEntity().isBlank()) {
-            throw new BusinessException(400, "目标实体不能为空");
-        }
-        if (rule.getRuleType() == null || rule.getRuleType().isBlank()) {
-            throw new BusinessException(400, "规则类型不能为空");
-        }
-        ruleService.create(rule);
+    public Result<Void> create(@RequestBody SysPermissionRuleRequest rule) {
+        ruleFacade.create(rule);
         return Result.ok();
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:rule:edit')")
-    public Result<Void> update(@PathVariable Long id, @RequestBody SysPermissionRule rule) {
-        rule.setId(id);
-        ruleService.update(rule);
+    public Result<Void> update(@PathVariable Long id, @RequestBody SysPermissionRuleRequest rule) {
+        ruleFacade.update(id, rule);
         return Result.ok();
     }
 
     @PreAuthorize("hasAuthority('system:rule:delete')")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        ruleService.delete(id);
+        ruleFacade.delete(id);
         return Result.ok();
     }
 }

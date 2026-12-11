@@ -35,7 +35,6 @@ public class ArchitectureTest {
             "CustomerController", "FileController", "IncentiveController",
             "ReminderController", "ScoreController",
             "SysConfigController", "SysDeptController", "SysDictController",
-            "SysPermissionRuleController",
             "SysPositionController", "SysRoleController", "SysUserController");
 
     /**
