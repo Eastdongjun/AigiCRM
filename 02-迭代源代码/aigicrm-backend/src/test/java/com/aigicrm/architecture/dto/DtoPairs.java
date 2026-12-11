@@ -10,7 +10,7 @@ import java.util.List;
 public final class DtoPairs {
 
     /** 已登记的条数下限：自检用的样例 1 行，加已经清掉的控制器 */
-    static final int AT_LEAST = 15;
+    static final int AT_LEAST = 16;
 
     private static final List<DtoPair> REGISTERED = List.of(
             // 第一行是钉自检用的样例，一直在
@@ -77,7 +77,13 @@ public final class DtoPairs {
                     com.aigicrm.module.file.dto.BizFileFolderRequest.class,
                     com.aigicrm.module.file.dto.BizFileFolderResponse.class,
                     com.aigicrm.module.file.service.FileFacade::toEntity,
-                    com.aigicrm.module.file.service.FileFacade::toResponse)
+                    com.aigicrm.module.file.service.FileFacade::toResponse),
+            // 高风险批（2026-12-12 起）
+            DtoPair.of(com.aigicrm.module.score.entity.BizScoreItem.class,
+                    com.aigicrm.module.score.dto.ScoreItemRequest.class,
+                    com.aigicrm.module.score.dto.ScoreItemResponse.class,
+                    com.aigicrm.module.score.service.ScoreFacade::toEntity,
+                    com.aigicrm.module.score.service.ScoreFacade::toResponse)
     );
 
     private DtoPairs() {

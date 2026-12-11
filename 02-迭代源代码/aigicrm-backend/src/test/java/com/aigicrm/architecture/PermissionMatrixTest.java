@@ -1234,11 +1234,13 @@ public class PermissionMatrixTest {
         Class<com.aigicrm.module.score.controller.ScoreController> controller =
                 com.aigicrm.module.score.controller.ScoreController.class;
 
+        // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】2026-12-12：学分项的入参 / 出参从实体换成了 ScoreItemRequest / ScoreItemResponse，
+        // 控制器只依赖门面；这里按「方法名 + 参数类型」找方法、按源码钉分流的写法不变
         assertPreAuthorize(controller.getDeclaredMethod("addItem",
-                        com.aigicrm.module.score.entity.BizScoreItem.class),
+                        com.aigicrm.module.score.dto.ScoreItemRequest.class),
                 "hasAuthority('score:manage')");
         assertPreAuthorize(controller.getDeclaredMethod("updateItem", Long.class,
-                        com.aigicrm.module.score.entity.BizScoreItem.class),
+                        com.aigicrm.module.score.dto.ScoreItemRequest.class),
                 "hasAuthority('score:manage')");
         assertPreAuthorize(controller.getDeclaredMethod("deleteItem", Long.class),
                 "hasAuthority('score:manage')");
@@ -1263,8 +1265,8 @@ public class PermissionMatrixTest {
                 .toAbsolutePath().normalize();
         String controllerBody = readSource(controllerSrc, "ScoreController");
         assertTrue(controllerBody.contains("if (\"dept\".equals(type))")
-                        && controllerBody.contains("scoreService.deptRanking(period)")
-                        && controllerBody.contains("scoreService.ranking(period)"),
+                        && controllerBody.contains("scoreFacade.deptRanking(period)")
+                        && controllerBody.contains("scoreFacade.ranking(period)"),
                 "ScoreController.ranking 必须保留个人/部门排行榜分流");
         assertFalse(controllerBody.contains("score:ranking"),
                 "ScoreController 运行时门禁不应回退到历史 score:ranking，应统一使用 score:view");

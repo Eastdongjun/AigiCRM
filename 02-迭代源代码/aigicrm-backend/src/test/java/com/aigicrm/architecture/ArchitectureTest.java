@@ -33,7 +33,6 @@ public class ArchitectureTest {
     private static final List<String> STILL_USE_ENTITY = List.of(
             "ApprovalController",
             "CustomerController", "IncentiveController",
-            "ScoreController",
             "SysUserController");
 
     /**

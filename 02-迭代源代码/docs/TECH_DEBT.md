@@ -66,6 +66,11 @@
   下载和匿名下载里的路径校验、404 / 403 的判定原样留在控制器；其余接口本来就不碰实体，照旧直接问服务；
   URL、权限码、方法名、发出去的 JSON、操作日志、被动作守卫拦下时的响应都没变
   （`FileControllerShapeTest`、`FileDownloadShapeTest`、`FileControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
+- **ScoreController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
+  学分项新增、编辑的入参换成同字段的 `ScoreItemRequest`、新增的出参换成 `ScoreItemResponse`（不入库的大类显示名、逻辑删除标记也在）；
+  新增时类别 / 产品两个必填项的校验逐字从控制器搬进 `ScoreFacade`（原 `ScoreService` 不动，连排序号默认排到最后的那段一起留在服务里）；
+  表格、批量保存、排行、导出本来就不碰实体，经门面原样转给服务；URL、权限码、方法名、发出去的 JSON、操作日志、
+  被动作守卫拦下时的响应都没变（`ScoreControllerShapeTest`、`ScoreControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 
 ## 只清掉一半的
 
@@ -84,7 +89,6 @@
 | 1 | ApprovalController | approval | 高（审批流） |
 | 3 | CustomerController | customer | 高（核心业务） |
 | 5 | IncentiveController | incentive | 高（积分规则） |
-| 7 | ScoreController | score | 高（积分/权限 403 事故相关） |
 | 8 | SeaController | sea | 高（公海数据范围）；直查 Mapper 已清（2026-12-09），只剩直接用实体 |
 | 18 | SysUserController | system | 高（用户管理） |
 
