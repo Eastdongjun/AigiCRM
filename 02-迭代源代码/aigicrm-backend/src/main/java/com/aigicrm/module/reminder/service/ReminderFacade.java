@@ -17,9 +17,14 @@ public class ReminderFacade {
 
     private final ReminderService reminderService;
 
-    public IPage<BizReminderResponse> page(int current, int size, String type, String keyword,
-                                           Long officeId, Long ownerId, String status, Long deptId) {
-        IPage<BizReminder> page = reminderService.page(current, size, type, keyword, officeId, ownerId, status, deptId);
+    /** 提醒列表的分页参数：页码、页长加六个筛选项，照控制器收到的原样打包（照 FabushiPostService.PageQuery 的先例，收口 8 参签名） */
+    public record PageQuery(int current, int size, String type, String keyword,
+                            Long officeId, Long ownerId, String status, Long deptId) {
+    }
+
+    public IPage<BizReminderResponse> page(PageQuery query) {
+        IPage<BizReminder> page = reminderService.page(query.current(), query.size(), query.type(), query.keyword(),
+                query.officeId(), query.ownerId(), query.status(), query.deptId());
         // 就在服务给的那个分页对象上把记录换掉（MyBatis-Plus 自带的 convert）：分页对象本身原样发出去，外面这层的 JSON 不变
         return page == null ? null : page.convert(ReminderFacade::toResponse);
     }

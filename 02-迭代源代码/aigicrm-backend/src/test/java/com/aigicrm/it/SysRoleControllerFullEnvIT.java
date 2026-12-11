@@ -46,7 +46,6 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long editor;
     private long viewer;
     private long outsider;
-    private long admin;
     private long denied;
     private long ruleBound;
     /** 一个部门：给「自定义组织」的集合用 */
@@ -60,7 +59,6 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
         editor = userWith("角色-编辑", VIEW, "system:role:add", EDIT, "system:role:delete");
         viewer = userWith("角色-查看", VIEW);
         outsider = userWith("角色-无权限");
-        admin = adminIn(company, "角色-管理员", VIEW, "system:role:add", EDIT, "system:role:delete");
         denied = userWith("角色-守卫", VIEW, "system:role:add", EDIT, "system:role:delete");
         denyActions(denied, "角色-守卫", GUARD_ENTITY, "create", "edit", "delete");
         ruleBound = userWith("角色-隐藏说明", VIEW);

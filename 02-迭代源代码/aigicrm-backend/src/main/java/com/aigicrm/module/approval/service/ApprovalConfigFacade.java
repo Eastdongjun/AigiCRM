@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 审批流程配置四个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：
@@ -28,7 +29,8 @@ public class ApprovalConfigFacade {
     }
 
     public void update(Long id, ApprovalConfigRequest config) {
-        BizApprovalConfig entity = toEntity(config);
+        // 请求体是 null 时照样抛空指针（和搬之前控制器里的写法一样）。真实链路上到不了这一步：没有请求体，进控制器之前就被拒了
+        BizApprovalConfig entity = Objects.requireNonNull(toEntity(config));
         entity.setId(id);
         configService.update(entity);
     }

@@ -35,7 +35,8 @@ class ReminderFacadeTest {
         servicePage.setRecords(rows);
         when(reminderService.page(2, 5, "expire", "关键", 7L, 8L, "pending", 9L)).thenReturn(servicePage);
 
-        IPage<BizReminderResponse> converted = facade.page(2, 5, "expire", "关键", 7L, 8L, "pending", 9L);
+        IPage<BizReminderResponse> converted = facade.page(
+                new ReminderFacade.PageQuery(2, 5, "expire", "关键", 7L, 8L, "pending", 9L));
 
         assertSame(servicePage, converted, "分页对象本身还是服务给的那一个");
         assertEquals(AppJson.tree(rows), AppJson.tree(converted.getRecords()), "记录换成转过的，JSON 和原来一样");
@@ -49,16 +50,16 @@ class ReminderFacadeTest {
         when(reminderService.page(1, 15, null, null, null, null, null, null)).thenReturn(empty);
         when(reminderService.page(1, 15, "x", null, null, null, null, null)).thenReturn(null);
 
-        IPage<BizReminderResponse> converted = facade.page(1, 15, null, null, null, null, null, null);
+        IPage<BizReminderResponse> converted = facade.page(new ReminderFacade.PageQuery(1, 15, null, null, null, null, null, null));
 
         assertSame(empty, converted, "没有记录的分页对象原样交回");
         assertEquals(0, converted.getRecords().size(), "空列表转完还是空的");
-        assertNull(facade.page(1, 15, "x", null, null, null, null, null), "服务给 null 时交回 null");
+        assertNull(facade.page(new ReminderFacade.PageQuery(1, 15, "x", null, null, null, null, null)), "服务给 null 时交回 null");
     }
 
     @Test
     void everyParameter_reachesTheServiceByItsPosition() {
-        facade.page(3, 7, "follow", "名", 11L, 12L, "processed", 13L);
+        facade.page(new ReminderFacade.PageQuery(3, 7, "follow", "名", 11L, 12L, "processed", 13L));
 
         verify(reminderService).page(3, 7, "follow", "名", 11L, 12L, "processed", 13L);
     }

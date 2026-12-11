@@ -43,7 +43,8 @@ public class ReminderController {
             @RequestParam(required = false) Long ownerId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long deptId) {
-        return Result.ok(reminderFacade.page(current, size, type, keyword, officeId, ownerId, status, deptId));
+        return Result.ok(reminderFacade.page(
+                new ReminderFacade.PageQuery(current, size, type, keyword, officeId, ownerId, status, deptId)));
     }
 
     /** 提醒详情（提醒管理列表行点击下钻）；字面路径 /list、/expiring-list 匹配优先级高于本模板路径，不会冲突 */

@@ -197,6 +197,6 @@ public class FileFacade {
         if (folders == null) {
             return null;
         }
-        return folders.stream().map(folder -> toResponse(folder)).toList();
+        return folders.stream().map(FileFacade::toResponse).toList();
     }
 }

@@ -67,7 +67,7 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private String logoDescriptionBefore;
 
     @BeforeAll
-    void seed() throws Exception {
+    void seed() {
         editor = userWith("配置-编辑", VIEW, EDIT);
         viewer = userWith("配置-查看", VIEW);
         outsider = userWith("配置-无权限");

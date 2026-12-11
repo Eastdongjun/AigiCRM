@@ -50,7 +50,7 @@ class SysDictControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long ruleBound;
 
     @BeforeAll
-    void seed() throws Exception {
+    void seed() {
         editor = userWith("字典-编辑", VIEW, EDIT);
         viewer = userWith("字典-查看", VIEW);
         outsider = userWith("字典-无权限");

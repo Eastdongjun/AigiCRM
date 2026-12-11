@@ -54,7 +54,7 @@ class SysDeptControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long parent;
 
     @BeforeAll
-    void seed() throws Exception {
+    void seed() {
         editor = userWith("部门-编辑", VIEW, EDIT, "system:dept:delete");
         adder = userWith("部门-只新增", "system:dept:add");
         viewer = userWith("部门-查看", VIEW);
