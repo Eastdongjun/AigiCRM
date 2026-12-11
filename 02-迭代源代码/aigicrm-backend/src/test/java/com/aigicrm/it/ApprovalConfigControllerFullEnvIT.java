@@ -111,7 +111,7 @@ class ApprovalConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         fx.cleanupLater(TABLE, id);
         assertRowMatches(BizApprovalConfig.class, id, body, "新建审批配置");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "客户", "创建", "", "新建审批配置");
+        assertLatestLog(editor, "客户", "创建", body.getFlowName(), "新建审批配置（详情是流程名称；12-11 钉的还是空串）");
     }
 
     @Test
@@ -137,7 +137,7 @@ class ApprovalConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertOk(reply, "编辑审批配置");
         assertRowMatches(BizApprovalConfig.class, target, body, "编辑审批配置");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "客户", "编辑", "ID:" + target, "编辑审批配置");
+        assertLatestLog(editor, "客户", "编辑", body.getFlowName(), "编辑审批配置（详情是流程名称，12-11 钉的还是 ID）");
     }
 
     @Test

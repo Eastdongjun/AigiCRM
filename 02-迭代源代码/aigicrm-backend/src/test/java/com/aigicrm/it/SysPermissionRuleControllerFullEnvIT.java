@@ -105,7 +105,7 @@ class SysPermissionRuleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysPermissionRule.class, remember(body), body, "新建规则");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "系统", "创建", "", "新建规则");
+        assertLatestLog(editor, "系统", "创建", body.getName(), "新建规则（详情是规则名称；12-11 钉的还是空串）");
     }
 
     @Test
@@ -149,7 +149,7 @@ class SysPermissionRuleControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertOk(reply, "编辑规则");
         assertRowMatches(SysPermissionRule.class, target, body, "编辑规则");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑规则");
+        assertLatestLog(editor, "系统", "编辑", body.getName(), "编辑规则（详情是规则名称，12-11 钉的还是 ID）");
     }
 
     @Test

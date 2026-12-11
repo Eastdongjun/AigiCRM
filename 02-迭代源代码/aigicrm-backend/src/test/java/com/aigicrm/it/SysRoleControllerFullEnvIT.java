@@ -136,9 +136,9 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(3L, count("SELECT COUNT(*) FROM role_perm_scope WHERE role_code = ?", body.getRoleCode()),
                 "新角色自动带文件域的三条范围配置");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        // 既有行为（照实记下，没有当缺陷修）：日志切面从入参里取名字时，第一个取不到的 getter 就把整段试错中断了，
-        // 角色没有 getCustomerName，所以取不到角色名，详情落到地址上——地址里没有编号，就是空串
-        assertLatestLog(editor, "系统", "创建", "", "新建角色");
+        // 【OPERATION-LOG-DETAIL-FIX-DELTA-20261212】详情是角色名。12-11 钉的还是空串：切面从入参取名字时，遇到第一个没有的取值方法
+        // （角色没有 getCustomerName）就把整段试错中断了；现在没有的跳过、接着找
+        assertLatestLog(editor, "系统", "创建", body.getRoleName(), "新建角色");
     }
 
     @Test
@@ -188,7 +188,7 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysRole.class, target, body, "编辑角色");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑角色");
+        assertLatestLog(editor, "系统", "编辑", body.getRoleName(), "编辑角色（详情是角色名，12-11 钉的还是 ID）");
     }
 
     @Test

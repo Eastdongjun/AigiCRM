@@ -134,7 +134,7 @@ class SysDictControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals("common", appJdbc.queryForObject("SELECT module_code FROM sys_dict_type WHERE id = ?", String.class, id),
                 "没带模块的归到 common");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "系统", "创建", "", "新建字典类型");
+        assertLatestLog(editor, "系统", "创建", body.getDictName(), "新建字典类型（详情是字典名称；12-11 钉的还是空串）");
     }
 
     @Test
@@ -177,7 +177,7 @@ class SysDictControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals("customer", appJdbc.queryForObject("SELECT module_code FROM sys_dict_type WHERE id = ?", String.class, target),
                 "没带模块就保留原来的模块");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑字典类型");
+        assertLatestLog(editor, "系统", "编辑", body.getDictName(), "编辑字典类型（详情是字典名称，12-11 钉的还是 ID）");
 
         // 显式传空串的模块：服务把它归到 common 再落库（所以不拿它去逐列比，单独看库里那一列）
         SysDictType blankModule = new SysDictType();
@@ -225,7 +225,7 @@ class SysDictControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysDictData.class, id, body, "新建字典数据");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "系统", "创建", "", "新建字典数据");
+        assertLatestLog(editor, "系统", "创建", body.getDictLabel(), "新建字典数据（详情是字典标签；12-11 钉的还是空串）");
     }
 
     @Test
@@ -262,7 +262,7 @@ class SysDictControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysDictData.class, target, body, "编辑字典数据");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑字典数据");
+        assertLatestLog(editor, "系统", "编辑", body.getDictLabel(), "编辑字典数据（详情是字典标签，12-11 钉的还是 ID）");
 
         SysDictData blank = new SysDictData();
         blank.setDictLabel("  ");

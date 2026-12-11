@@ -159,7 +159,7 @@ class SysPositionControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertRowMatches(SysPosition.class, id, body, "新建岗位");
         assertEquals(1L, count("SELECT group_id FROM " + TABLE + " WHERE id = ?", id), "没带集团时落到建的人所在的集团（主集团）");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "系统", "创建", "", "新建岗位（详情是空串：见 SysRoleControllerFullEnvIT 里记的那条既有行为）");
+        assertLatestLog(editor, "系统", "创建", body.getName(), "新建岗位（详情是岗位名称；12-11 钉的还是空串）");
     }
 
     @Test
@@ -207,7 +207,7 @@ class SysPositionControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysPosition.class, target, body, "编辑岗位");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑岗位");
+        assertLatestLog(editor, "系统", "编辑", body.getName(), "编辑岗位（详情是岗位名称，12-11 钉的还是 ID）");
     }
 
     @Test

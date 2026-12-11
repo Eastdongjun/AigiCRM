@@ -161,7 +161,7 @@ class SysGroupControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertOk(reply, "管理员改集团");
         assertRowMatches(SysGroup.class, target, sameFields(body), "管理员改集团");
         assertEquals(logs + 1, logCount(admin), "写成功进操作日志");
-        assertLatestLog(admin, "系统", "编辑", "ID:" + target, "管理员改集团");
+        assertLatestLog(admin, "系统", "编辑", body.getGroupName(), "管理员改集团（详情是集团名称，12-11 钉的还是 ID）");
     }
 
     @Test

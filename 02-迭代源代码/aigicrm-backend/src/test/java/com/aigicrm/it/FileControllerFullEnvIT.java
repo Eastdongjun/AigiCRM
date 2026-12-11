@@ -447,6 +447,17 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
                 .contains(parent), "树上没有了");
     }
 
+    @Test
+    void creatingAFolder_isLogged_underItsName() throws Exception {
+        long logs = logCount(owner);
+
+        long folder = createFolder(owner, "记日志的夹", 0L);
+
+        assertEquals(logs + 1, logCount(owner), "新建文件夹进操作日志");
+        // 【OPERATION-LOG-DETAIL-FIX-DELTA-20261212】详情是文件夹名称（名单里补了 getFolderName）；12-11 时取不到，是空串
+        assertLatestLog(owner, "文件", "创建", folderNameOf(folder), "新建文件夹");
+    }
+
     // ==================== 存储空间、分片上传、下载令牌 ====================
 
     @Test

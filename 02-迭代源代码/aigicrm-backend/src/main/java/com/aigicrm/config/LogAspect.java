@@ -183,16 +183,26 @@ public class LogAspect {
         return null;
     }
 
+    /**
+     * 从入参上取一个可读的名字当「详情」：名单的顺序就是优先级，取到第一个非空的就停。
+     *
+     * <p>【OPERATION-LOG-DETAIL-FIX-DELTA-20261212】入参类型上没有某个取值方法、或者调用时抛了异常，跳过、接着试下一个。
+     * 此前整个循环包在一个 try 里：名单上第一个（getCustomerName）在入参类型上没有，就直接停、返回空——
+     * 所以角色 / 部门 / 岗位 / 字典这些的新建详情是空串、编辑是「ID:编号」。名单同时补了后 6 个。</p>
+     */
+    private static final String[] NAME_GETTERS = {"getCustomerName", "getRealName", "getRoleName", "getDeptName",
+            "getFileName", "getDictName", "getCategoryName", "getGroupName", "getFolderName", "getFlowName",
+            "getDictLabel", "getPoolName", "getName", "getProduct"};
+
     private String detailFromGetters(Object arg) {
-        try {
-            for (String getter : new String[]{"getCustomerName", "getRealName", "getRoleName",
-                    "getDeptName", "getFileName", "getDictName", "getCategoryName", "getProduct"}) {
+        for (String getter : NAME_GETTERS) {
+            try {
                 var m = arg.getClass().getMethod(getter);
                 Object v = m.invoke(arg);
                 if (v != null && !v.toString().isEmpty()) return v.toString();
+            } catch (Exception ignored) {
+                // 这个取值方法没有, 或者调用出错: 跳过, 接着试名单上的下一个 (SonarLint S1166 注明吞因)
             }
-        } catch (Exception ignored) {
-        // 尽力而为:URL 参数提取失败不影响主日志流程(SonarLint S1166 注明吞因)
         }
         return null;
     }

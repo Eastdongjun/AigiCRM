@@ -1,5 +1,22 @@
 package com.aigicrm.config;
 
+import com.aigicrm.module.approval.dto.ApprovalConfigRequest;
+import com.aigicrm.module.customer.entity.BizContact;
+import com.aigicrm.module.customer.entity.BizCustomer;
+import com.aigicrm.module.file.dto.BizFileFolderRequest;
+import com.aigicrm.module.file.entity.BizFile;
+import com.aigicrm.module.incentive.entity.BizIncentiveCategory;
+import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
+import com.aigicrm.module.score.entity.BizScoreItem;
+import com.aigicrm.module.sea.entity.BizSeaConfig;
+import com.aigicrm.module.system.dto.SysDeptRequest;
+import com.aigicrm.module.system.dto.SysDictDataRequest;
+import com.aigicrm.module.system.dto.SysDictTypeRequest;
+import com.aigicrm.module.system.dto.SysGroupRequest;
+import com.aigicrm.module.system.dto.SysPermissionRuleRequest;
+import com.aigicrm.module.system.dto.SysPositionRequest;
+import com.aigicrm.module.system.dto.SysRoleRequest;
+import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.service.SysLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.JoinPoint;
@@ -7,9 +24,16 @@ import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -26,6 +50,8 @@ import static org.mockito.Mockito.when;
  * LogAspect 单元测试（纯 mock，无 Spring 上下文）：
  * - 失败操作(写方法抛异常)也必须写 sys_log——安全审计闭环；
  * - @AigicrmLog 注解值覆盖 URL 推断的 module/action。
+ * - 【OPERATION-LOG-DETAIL-FIX-DELTA-20261212】详情从入参里取名字：名单上的取值方法各一条（入参用写接口真实收到的类型），
+ *   没有的 / 抛异常的跳过接着找，名单顺序就是优先级；Map 键、文件名、「ID:编号」兜底不变。
  */
 class LogAspectTest {
 
@@ -116,5 +142,147 @@ class LogAspectTest {
         assertNotNull(ann, "resetPassword 应带 @AigicrmLog 注解");
         assertEquals("人员", ann.module());
         assertEquals("重置密码", ann.action());
+    }
+
+    // ==================== 详情：从入参里取名字（OPERATION-LOG-DETAIL-FIX-DELTA-20261212） ====================
+
+    /** 这次写操作记下的详情 */
+    private String detailOf(Object... args) {
+        aspect.logWriteOperation(joinPoint(args));
+
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(logService).log(any(), any(), isNull(), isNull(), detail.capture(), any());
+        return detail.getValue();
+    }
+
+    /** 名单上的取值方法各一条，入参用写接口真实收到的类型（请求类 / 实体）：以后哪个类型把名字字段改了名，这里会红 */
+    static Stream<Arguments> namedArgs() {
+        BizCustomer customer = new BizCustomer();
+        customer.setCustomerName("夹具-客户");
+        BizIncentiveRecord incentive = new BizIncentiveRecord();
+        incentive.setCustomerName("夹具-激励记录");
+        BizFile file = new BizFile();
+        file.setFileName("夹具-文件.txt");
+        SysUser user = new SysUser();
+        user.setRealName("夹具-姓名");
+        SysRoleRequest role = new SysRoleRequest();
+        role.setRoleName("夹具-角色");
+        SysDeptRequest dept = new SysDeptRequest();
+        dept.setDeptName("夹具-部门");
+        SysDictTypeRequest dictType = new SysDictTypeRequest();
+        dictType.setDictName("夹具-字典类型");
+        BizIncentiveCategory category = new BizIncentiveCategory();
+        category.setCategoryName("夹具-激励分类");
+        BizScoreItem scoreItem = new BizScoreItem();
+        scoreItem.setCategoryName("夹具-评分项的分类");
+        SysGroupRequest group = new SysGroupRequest();
+        group.setGroupName("夹具-集团");
+        BizFileFolderRequest folder = new BizFileFolderRequest();
+        folder.setFolderName("夹具-文件夹");
+        ApprovalConfigRequest approval = new ApprovalConfigRequest();
+        approval.setFlowName("夹具-审批流程");
+        SysDictDataRequest dictData = new SysDictDataRequest();
+        dictData.setDictLabel("夹具-字典标签");
+        BizSeaConfig sea = new BizSeaConfig();
+        sea.setPoolName("夹具-公海池");
+        SysPositionRequest position = new SysPositionRequest();
+        position.setName("夹具-岗位");
+        SysPermissionRuleRequest rule = new SysPermissionRuleRequest();
+        rule.setName("夹具-规则");
+        BizContact contact = new BizContact();
+        contact.setName("夹具-联系人");
+        return Stream.of(
+                Arguments.of("客户", customer, "夹具-客户"),
+                Arguments.of("激励记录", incentive, "夹具-激励记录"),
+                Arguments.of("文件", file, "夹具-文件.txt"),
+                Arguments.of("人员", user, "夹具-姓名"),
+                Arguments.of("角色", role, "夹具-角色"),
+                Arguments.of("部门", dept, "夹具-部门"),
+                Arguments.of("字典类型", dictType, "夹具-字典类型"),
+                Arguments.of("激励分类", category, "夹具-激励分类"),
+                Arguments.of("评分项", scoreItem, "夹具-评分项的分类"),
+                Arguments.of("集团", group, "夹具-集团"),
+                Arguments.of("文件夹", folder, "夹具-文件夹"),
+                Arguments.of("审批配置", approval, "夹具-审批流程"),
+                Arguments.of("字典数据", dictData, "夹具-字典标签"),
+                Arguments.of("公海配置", sea, "夹具-公海池"),
+                Arguments.of("岗位", position, "夹具-岗位"),
+                Arguments.of("权限规则", rule, "夹具-规则"),
+                Arguments.of("联系人", contact, "夹具-联系人"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("namedArgs")
+    void theDetail_isTheNameOfTheThing(String what, Object arg, String expected) {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+
+        assertEquals(expected, detailOf(arg), what + "：详情应是它的名字");
+    }
+
+    @Test
+    void whenTheArgHasSeveralNames_theFirstOnTheListWins() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+        BizCustomer customer = new BizCustomer();
+        customer.setCustomerName("夹具-客户");
+        customer.setDeptName("夹具-部门");
+        customer.setGroupName("夹具-集团");
+
+        assertEquals("夹具-客户", detailOf(customer), "名单的顺序就是优先级：客户名称排在部门、集团前面");
+    }
+
+    @Test
+    void anEmptyName_isSkipped_andTheNextOneOnTheListIsUsed() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+        BizCustomer customer = new BizCustomer();
+        customer.setCustomerName("");
+        customer.setDeptName("夹具-部门");
+
+        assertEquals("夹具-部门", detailOf(customer), "客户名称是空串：跳过，取名单上的下一个");
+    }
+
+    @Test
+    void aGetterThatThrows_isSkipped_andTheSearchGoesOn() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+
+        assertEquals("夹具-角色", detailOf(new ThrowsOnCustomerName()), "第一个取值方法抛了异常：跳过，取到角色名");
+    }
+
+    @Test
+    void aMap_isReadByItsKeys() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+
+        assertEquals("夹具-客户", detailOf(Map.of("customerName", "夹具-客户")), "Map 入参按键取");
+    }
+
+    @Test
+    void anUploadedFile_isNamedByItsOriginalName() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+
+        assertEquals("合同.txt", detailOf(new MockMultipartFile("file", "合同.txt", "text/plain", new byte[]{1})), "上传取文件的原始名");
+    }
+
+    @Test
+    void whenNoArgHasAName_theDetailFallsBackToTheLastNumberInTheAddress() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles/5");
+
+        assertEquals("ID:5", detailOf(5L, new SysRoleRequest()), "入参里没有名字可取：地址上最后一个数字");
+    }
+
+    @Test
+    void whenNoArgHasAName_andTheAddressHasNoNumber_theDetailIsEmpty() {
+        when(request.getRequestURI()).thenReturn("/api/system/roles");
+
+        assertEquals("", detailOf(new SysRoleRequest()), "没有名字、地址里也没有数字：空串");
+    }
+
+    /** 替身入参：名单上第一个取值方法抛异常、第二个没有、第三个有。要公开，切面才调得动它的方法 */
+    public static final class ThrowsOnCustomerName {
+        public String getCustomerName() {
+            throw new IllegalStateException("夹具：这个取不到");
+        }
+
+        public String getRoleName() {
+            return "夹具-角色";
+        }
     }
 }

@@ -148,7 +148,7 @@ class SysDeptControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertRowMatches(SysDept.class, id, body, "新建部门");
         assertEquals(1L, count("SELECT group_id FROM " + TABLE + " WHERE id = ?", id), "没带集团时落到建的人所在的集团");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
-        assertLatestLog(editor, "系统", "创建", "", "新建部门（详情是空串：见 SysRoleControllerFullEnvIT 里记的那条既有行为）");
+        assertLatestLog(editor, "系统", "创建", body.getDeptName(), "新建部门（详情是部门名；12-11 钉的还是空串）");
     }
 
     @Test
@@ -183,7 +183,7 @@ class SysDeptControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertRowMatches(SysDept.class, target, body, "编辑部门");
         assertEquals(logs + 1, logCount(editor), "编辑进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "编辑部门");
+        assertLatestLog(editor, "系统", "编辑", body.getDeptName(), "编辑部门（详情是部门名，12-11 钉的还是 ID）");
 
         SysDept blank = new SysDept();
         blank.setDeptName("  ");
