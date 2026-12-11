@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 岗位八个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：
@@ -40,7 +41,7 @@ public class SysPositionFacade {
     }
 
     public void update(Long id, SysPositionRequest position) {
-        SysPosition entity = toEntity(position);
+        SysPosition entity = Objects.requireNonNull(toEntity(position));
         entity.setId(id);
         positionService.update(entity);
     }

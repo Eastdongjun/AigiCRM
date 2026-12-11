@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 集团四个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：
@@ -35,7 +36,7 @@ public class SysGroupFacade {
     }
 
     public void update(Long id, SysGroupRequest group) {
-        SysGroup entity = toEntity(group);
+        SysGroup entity = Objects.requireNonNull(toEntity(group));
         entity.setId(id);
         groupService.update(entity);
     }

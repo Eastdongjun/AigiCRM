@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 权限规则四个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：
@@ -42,7 +43,7 @@ public class SysPermissionRuleFacade {
     }
 
     public void update(Long id, SysPermissionRuleRequest rule) {
-        SysPermissionRule entity = toEntity(rule);
+        SysPermissionRule entity = Objects.requireNonNull(toEntity(rule));
         entity.setId(id);
         ruleService.update(entity);
     }

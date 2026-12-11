@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 角色七个接口的门面（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210）：
@@ -53,7 +54,7 @@ public class SysRoleFacade {
     }
 
     public void update(Long id, SysRoleRequest role) {
-        SysRole entity = toEntity(role);
+        SysRole entity = Objects.requireNonNull(toEntity(role));
         entity.setId(id);
         roleService.update(entity);
     }
