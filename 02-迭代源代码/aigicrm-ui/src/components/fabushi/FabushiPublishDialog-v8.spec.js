@@ -196,28 +196,28 @@ describe('发布器弹窗按 PC 原型 v8', () => {
   })
 
   describe('P6 每日诵读', () => {
-    // 【2026-11-26 审后修正】A 通道也要选书：后端对每日诵读一律要求关联已审核书目（没有书会 400），
-    // 小程序端的 A 通道也是先选书；改版前 PC 的 A 通道界面里没有选书入口，提示还写着“不必选书”，
-    // 从“＋每日诵读”直接打开、停在 A 通道的人根本发不出去。原型的 A 通道没画选书，这里以能发出去为准。
-    it('A 通道的区块与顺序：诵读方式 → 选书 → 标题与素材 → 图片 → 语音 → 说明；底部说明写当前通道', async () => {
+    // 【2026-11-26 审后修正】每日诵读要选书：后端对每日诵读一律要求关联已审核书目（没有书会 400），
+    // 小程序端也是先选书；改版前 PC 的界面里没有选书入口，提示还写着“不必选书”，从“＋每日诵读”直接打开的人根本发不出去。
+    // 【FABUSHI-DELTA-20261212 R2】「选书选段」直接删掉，每日诵读只剩一条路：选书 → 写或传文字、图片 → 对着它朗读背诵。
+    //   选书保留（11-23 的裁决 Q4）。以前用 B 通道发的内容带着章节，照常显示；后端不用改。
+    it('每日诵读的区块与顺序：选书 → 标题与素材 → 图片 → 语音 → 说明；底部说明写这条路怎么走', async () => {
       const wrapper = await open()
       expect(outline(wrapper)).toEqual([
-        '类型切换', '诵读方式', '分段开关', '选择具体书（类别 → 书目 → 版本）', '三级选书',
+        '类型切换', '选择具体书（类别 → 书目 → 版本）', '三级选书',
         '诵读素材（文字或图片）', '标题输入', '正文',
         '或上传图片（拍纸页）', '图片行', '图片编辑', '诵读语音（朗读 / 背诵上面的内容）', '语音行', '说明',
       ])
-      // 小标题旁的轻说明与必填星号(照校验来: 方式、选书必选; 素材是“至少填一项”，不挂必填星号)
+      // 小标题旁的轻说明与必填星号(照校验来: 选书必选; 素材是“至少填一项”，不挂必填星号)
       expect(wrapper.find('.pub-body .frm-label .frm-name').exists()).toBe(true)
       expect(wrapper.findAll('.pub-body .frm-label')[0].find('.frm-req').exists()).toBe(true)
-      expect(wrapper.findAll('.pub-body .frm-label')[1].find('.frm-req').exists()).toBe(true)
-      expect(wrapper.findAll('.pub-body .frm-label')[2].find('.frm-req').exists()).toBe(false)
-      expect(wrapper.findAll('.pub-body .frm-label')[2].find('.frm-note').text()).toBe('标题、正文、图片、语音至少填一项')
-      expect(wrapper.findAll('.pub-body .frm-label')[3].find('.frm-note').text()).toBe('1-5 张 · 可裁剪标注')
-      expect(wrapper.findAll('.pub-body .frm-label')[4].find('.frm-note').text()).toBe('1-10 段 × 每段 ≤300 秒')
+      expect(wrapper.findAll('.pub-body .frm-label')[1].find('.frm-req').exists()).toBe(false)
+      expect(wrapper.findAll('.pub-body .frm-label')[1].find('.frm-note').text()).toBe('标题、正文、图片、语音至少填一项')
+      expect(wrapper.findAll('.pub-body .frm-label')[2].find('.frm-note').text()).toBe('1-5 张 · 可裁剪标注')
+      expect(wrapper.findAll('.pub-body .frm-label')[3].find('.frm-note').text()).toBe('1-10 段 × 每段 ≤300 秒')
       const foot = () => texts(wrapper, '.frm-foot p')
       expect(foot()).toEqual([
         '录完先点“保存语音”；保存后可逐段试听，不满意删掉重录。',
-        'A 通道：先选书 → 再写 / 传今天要读的文字或图片 → 对着它朗读背诵；内容挂在这本书下，不指定章节。',
+        '先选书 → 再写 / 传今天要读的文字或图片 → 对着它朗读背诵；内容挂在这本书下，不指定章节。',
       ])
       // 原有的字数上限还在
       expect(wrapper.find('.frm-title').attributes('maxlength')).toBe('120')
@@ -226,45 +226,28 @@ describe('发布器弹窗按 PC 原型 v8', () => {
       expect(wrapper.find('.frm-textarea').attributes('placeholder')).toBe('今天诵读的原文 / 你的批注…')
     })
 
-    it('两通道分段开关：文案照原型；两个通道都要选书，切到 B 多出“具体段落”，切回 A 只收起段落', async () => {
+    it('每日诵读只有一条路：没有通道开关、没有「具体段落」；三级选书和「打开这本书」还在；提交不带章节', async () => {
+      const create = /** @type {import('vitest').Mock} */ (/** @type {any} */ (fabushiApiModule).createFabushiPost)
+      create.mockResolvedValue({ data: { id: 77 } })
       const wrapper = await open()
-      const items = () => texts(wrapper, '.pub-body > .seg .seg-item')
-      expect(items()).toEqual(['A · 直接传（文字 / 图片 + 语音）', 'B · 选书选段（从《再读一本》内容中选）'])
-      expect(wrapper.find('.pub-body > .seg .seg-item.active').text()).toContain('A')
-      // A 通道也有三级选书
-      expect(wrapper.find('.triple').exists()).toBe(true)
-      const labelNames = () => wrapper.findAll('.pub-body .frm-label .frm-name').map((n) => n.text())
-      expect(labelNames()).toContain('选择具体书（类别 → 书目 → 版本）')
-      expect(labelNames()).not.toContain('具体段落（章节）')
-      expect(wrapper.findAll('.pub-body .frm-hint.warn')).toHaveLength(0)
-
-      await wrapper.findAll('.pub-body > .seg .seg-item')[1].trigger('click')
-      await nextTick()
-      expect(vm(wrapper).form.channel).toBe('B')
-      expect(wrapper.find('.pub-body > .seg .seg-item.active').text()).toContain('B')
-      expect(outline(wrapper)).toEqual([
-        '类型切换', '诵读方式', '分段开关', '选择具体书（类别 → 书目 → 版本）', '三级选书',
-        '具体段落（章节）', '诵读素材（文字或图片）', '标题输入', '正文', '或上传图片（拍纸页）', '图片行', '图片编辑',
-        '诵读语音（朗读 / 背诵上面的内容）', '语音行', '说明',
-      ])
-      expect(optionLabels(wrapper, '.triple .pub-select').slice(0, 2)).toEqual([['了凡四训类', '菜根谭类'], ['了凡四训', '菜根谭']])
-      expect(optionLabels(wrapper, '.triple .pub-select')[2][0]).toContain('《了凡四训》')
-      expect(texts(wrapper, '.frm-foot p')[1]).toBe('B 通道：三级选书 → 具体段落 → 诵读，内容会挂到该书的章节下。')
-
-      // 切回 A：选书还在，段落收起
-      await wrapper.findAll('.pub-body > .seg .seg-item')[0].trigger('click')
-      await nextTick()
-      expect(wrapper.find('.triple').exists()).toBe(true)
-      expect(labelNames()).not.toContain('具体段落（章节）')
-    })
-
-    it('B 通道选了书却没有章节：提示还在', async () => {
-      getFabushiSections.mockResolvedValue({ data: { sections: [] } })
-      const wrapper = await open({ presetBookId: 1 })
-      vm(wrapper).form.channel = 'B'
-      await nextTick()
+      expect(wrapper.find('.pub-body > .seg').exists()).toBe(false)
+      expect(texts(wrapper, '.pub-body .frm-label .frm-name')).not.toContain('具体段落（章节）')
+      expect(texts(wrapper, '.pub-body')).not.toContain('具体段落')
+      expect('channel' in vm(wrapper).form).toBe(false)
+      // 选书的三个下拉还在；选了版本才出现「打开这本书」
+      expect(wrapper.findAll('.triple .pub-select')).toHaveLength(3)
+      expect(wrapper.find('.open-book-link').exists()).toBe(false)
+      vm(wrapper).form.bookId = 1
       await flushPromises()
-      expect(wrapper.find('.frm-hint.warn').text()).toBe('该书还没有章节结构，先切到「再读一本」用自录章节建立，或改选其他书。')
+      expect(wrapper.find('.open-book-link').text()).toContain('打开这本书（对照诵读）')
+      // 选了书照旧拉章节（这一处没动：改了要连带别的用例），但提交时不带
+      expect(getFabushiSections).toHaveBeenCalledTimes(1)
+      vm(wrapper).form.sectionId = 12
+      vm(wrapper).form.content = '学而时习之'
+      await vm(wrapper).submit()
+      expect(create).toHaveBeenCalledTimes(1)
+      expect(create).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: null, content: '学而时习之', sectionId: null })
+      expect(wrapper.emitted('published')).toEqual([[77]])
     })
 
     it('图片：已选的是带“已选 N 张”字样的小块，旁边是“＋ 添加图片”；满 5 张不再出现；小块上有删除', async () => {
@@ -632,7 +615,6 @@ describe('发布器弹窗按 PC 原型 v8', () => {
     const seen = []
     for (const scope of ['songdu', 'suishi', 'zaidu']) {
       vm(wrapper).switchType(scope)
-      vm(wrapper).form.channel = 'B'
       await nextTick()
       seen.push(wrapper.find('.pub-body').text())
     }

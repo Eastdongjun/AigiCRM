@@ -137,7 +137,7 @@ describe('FabushiPublishDialog 发布器', () => {
   })
 
   describe('提交校验与载荷', () => {
-    it('每日诵读: 没选书 / 三项全空 / B 通道没选段落 各自有提示; 合格时按载荷发布', async () => {
+    it('每日诵读: 没选书 / 三项全空 各自有提示; 合格时按载荷发布，不带章节', async () => {
       const wrapper = await open()
 
       await vm(wrapper).submit()
@@ -145,16 +145,13 @@ describe('FabushiPublishDialog 发布器', () => {
       vm(wrapper).form.bookId = 1
       await vm(wrapper).submit()
       expect(lastWarning()).toBe('标题、正文、附件至少填一项')
-      vm(wrapper).form.channel = 'B'
-      vm(wrapper).submit()
-      await flushPromises()
-      expect(lastWarning()).toBe('B 通道请选择具体段落')
       expect(createFabushiPost).not.toHaveBeenCalled()
 
-      vm(wrapper).form.channel = 'A'
+      // 【FABUSHI-DELTA-20261212 R2】每日诵读不再选段落（「选书选段」删掉了）: 数据里即使留着一个章节，提交时也不带
+      vm(wrapper).form.sectionId = 12
       vm(wrapper).form.title = '  今日诵读  '
       await vm(wrapper).submit()
-      expect(lastWarning()).toBe('B 通道请选择具体段落') // 这次没有新的提示
+      expect(lastWarning()).toBe('标题、正文、附件至少填一项') // 这次没有新的提示
       expect(createFabushiPost).toHaveBeenCalledTimes(1)
       expect(createFabushiPost).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: '今日诵读', content: null, sectionId: null })
       expect(wrapper.emitted('published')).toEqual([[900]])

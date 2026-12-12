@@ -42,19 +42,8 @@
         </div>
       </div>
 
-      <!-- ============ P6 每日诵读：诵读方式 ============ -->
-      <template v-if="form.scopeType === 'songdu'">
-        <div class="frm-label">
-          <span class="frm-name">诵读方式</span><span class="frm-req">*</span>
-          <span class="frm-note">两通道二选一</span>
-        </div>
-        <div class="seg">
-          <button type="button" class="seg-item" :class="{ active: form.channel === 'A' }" :aria-pressed="form.channel === 'A'" @click="form.channel = 'A'">A · 直接传（文字 / 图片 + 语音）</button>
-          <button type="button" class="seg-item" :class="{ active: form.channel === 'B' }" :aria-pressed="form.channel === 'B'" @click="form.channel = 'B'">B · 选书选段（从《再读一本》内容中选）</button>
-        </div>
-      </template>
-
-      <!-- 选书（P6 的 B 通道 / P8 的 ❶）：类别 → 书目 → 版本 -->
+      <!-- 选书（P6 每日诵读 / P8 再读一本的 ❶）：类别 → 书目 → 版本。
+           【FABUSHI-DELTA-20261212 R2】每日诵读的「选书选段」通道删掉了，只剩一条路：选书 → 写或传文字、图片 → 对着它朗读背诵。 -->
       <template v-if="bookPickerShown">
         <div class="frm-label">
           <span class="frm-name">{{ form.scopeType === 'zaidu' ? '① 选择具体书（类别 → 书目 → 书名 / 作者 / 版本）' : '选择具体书（类别 → 书目 → 版本）' }}</span><span class="frm-req">*</span>
@@ -78,15 +67,6 @@
         <button v-if="form.bookId" type="button" class="open-book-link" @click="openBookReader">
           <ElIcon><Reading /></ElIcon>打开这本书（对照诵读）
         </button>
-      </template>
-
-      <!-- ============ P6 · B 通道：具体段落 ============ -->
-      <template v-if="form.scopeType === 'songdu' && form.channel === 'B'">
-        <div class="frm-label"><span class="frm-name">具体段落（章节）</span><span class="frm-req">*</span></div>
-        <el-select v-model="form.sectionId" class="pub-select pub-select--full" filterable clearable placeholder="选择章节（按 部 / 章 / 节 层级）">
-          <el-option v-for="s in sectionOptions" :key="s.id" :label="s.path" :value="s.id" />
-        </el-select>
-        <p v-if="form.bookId && !sectionOptions.length" class="frm-hint warn">该书还没有章节结构，先切到「再读一本」用自录章节建立，或改选其他书。</p>
       </template>
 
       <!-- ============ P8 再读一本：❷ 确定章节 ============ -->
@@ -159,10 +139,10 @@
           </div>
           <FabushiAudioList :items="audioAttachments" @remove="(item) => removeAttachment(attachments.indexOf(item))" />
         </div>
-        <!-- 两行说明（原型的位置）：语音怎么用、当前通道是什么意思 -->
+        <!-- 两行说明（原型的位置）：语音怎么用、这条路怎么走 -->
         <div class="frm-foot">
           <p>录完先点“保存语音”；保存后可逐段试听，不满意删掉重录。</p>
-          <p>{{ form.channel === 'A' ? CHANNEL_HINT.A : CHANNEL_HINT.B }}</p>
+          <p>{{ CHANNEL_HINT }}</p>
         </div>
       </template>
 
@@ -332,7 +312,6 @@ const TYPE_TABS = [
 
 const form = reactive({
   scopeType: 'songdu',
-  channel: 'A',
   bookId: null,
   sectionId: null,
   sectionMode: 'pick',
@@ -370,11 +349,9 @@ const DIALOG_SUBTITLE = {
   zaidu: '按章节日日上传 · 整本精读记录',
 }
 const dialogSubtitle = computed(() => DIALOG_SUBTITLE[form.scopeType] || '')
-/** 两个通道各是什么意思（写在弹窗底部的说明里） */
-const CHANNEL_HINT = {
-  A: 'A 通道：先选书 → 再写 / 传今天要读的文字或图片 → 对着它朗读背诵；内容挂在这本书下，不指定章节。',
-  B: 'B 通道：三级选书 → 具体段落 → 诵读，内容会挂到该书的章节下。',
-}
+/** 每日诵读这条路怎么走（写在弹窗底部的说明里）。
+ *  【FABUSHI-DELTA-20261212 R2】「选书选段」的通道删掉之后只剩一条路，原来两条通道的说明收成一句。 */
+const CHANNEL_HINT = '先选书 → 再写 / 传今天要读的文字或图片 → 对着它朗读背诵；内容挂在这本书下，不指定章节。'
 /** 语音行左侧那一小段波形（固定的装饰，不代表真实波形） */
 const WAVE = [6, 12, 8, 14, 10, 15, 7]
 
@@ -404,9 +381,9 @@ const editionOptionLabel = (b) => {
   if (form.bookTitle) return meta
   return meta === '默认版本' ? `《${b.title}》` : `《${b.title}》 · ${meta}`
 }
-/** 要不要出“选择具体书”：每日诵读的两个通道、再读一本都要。
- *  【2026-11-26 审后修正】A 通道原来不出选书，但后端对每日诵读一律要求关联已审核书目（没有书会 400），
- *  小程序端的 A 通道也是先选书 —— 改版前从“＋每日诵读”直接打开、停在 A 通道的人根本发不出去。 */
+/** 要不要出“选择具体书”：每日诵读、再读一本都要。
+ *  【2026-11-26 审后修正】原来每日诵读只有 B 通道出选书，但后端对每日诵读一律要求关联已审核书目（没有书会 400），
+ *  小程序端也是先选书 —— 改版前从“＋每日诵读”直接打开、停在 A 通道的人根本发不出去。 */
 const bookPickerShown = computed(() => form.scopeType === 'zaidu' || form.scopeType === 'songdu')
 
 const onCategoryChange = () => { form.bookTitle = null; form.bookId = null; form.sectionId = null }
@@ -807,7 +784,6 @@ const resetAll = () => {
   attachments.value.forEach((a) => a.previewUrl && URL.revokeObjectURL(a.previewUrl))
   attachments.value = []
   form.scopeType = props.defaultScope || 'songdu'
-  form.channel = 'A'
   form.bookId = props.presetBookId ? Number(props.presetBookId) : null
   form.sectionId = null
   form.sectionMode = 'pick'
@@ -824,7 +800,6 @@ const onDialogClosed = () => { stopAudio(); resetAll() }
 const submit = async () => {
   const isSuishi = form.scopeType === 'suishi'
   const isZaidu = form.scopeType === 'zaidu'
-  const isSongdu = form.scopeType === 'songdu'
 
   if (isSuishi) {
     if (!form.content.trim() && !attachments.value.length) { ElMessage.warning('随施写点内容吧（一句话也行）'); return }
@@ -834,8 +809,6 @@ const submit = async () => {
       if (form.sectionMode === 'pick' && !form.sectionId) { ElMessage.warning('请选择章节'); return }
       if (form.sectionMode === 'manual' && !form.manualSection.trim()) { ElMessage.warning('请填写章节名称'); return }
       if (!form.content.trim() && !attachments.value.length) { ElMessage.warning('再读一本请写下这一章的所得，或上传书页/语音'); return }
-    } else if (isSongdu && form.channel === 'B') {
-      if (!form.sectionId) { ElMessage.warning('B 通道请选择具体段落'); return }
     }
     if (!form.title.trim() && !form.content.trim() && !attachments.value.length) {
       ElMessage.warning('标题、正文、附件至少填一项'); return
@@ -845,8 +818,9 @@ const submit = async () => {
   submitting.value = true
   try {
     let sectionId = null
-    if (isZaidu || (isSongdu && form.channel === 'B')) {
-      if (isZaidu && form.sectionMode === 'manual') {
+    // 每日诵读不带章节（【FABUSHI-DELTA-20261212 R2】选段那条路删掉了）；只有再读一本把章节带上
+    if (isZaidu) {
+      if (form.sectionMode === 'manual') {
         const { data } = await request.post(`/fabushi/books/${form.bookId}/sections/self`, { title: form.manualSection.trim() })
         sectionId = data && data.id
       } else {
@@ -928,7 +902,7 @@ onBeforeUnmount(() => {
 /* 表单控件照原型：高 34px、圆角 8px、字 13px（底部按钮在正文外面，仍是原型的 30px / 10px） */
 .pub-body { --el-component-size: 34px; --el-border-radius-base: 8px; color: var(--text-primary); font-size: 13px; line-height: 1.5; text-align: left; }
 .pub-type { margin-bottom: 12px; }
-/* 直接摆在正文里的分段开关（通道 / 章节方式）：占内容宽度的一块，免得行内盒子带来多余空隙 */
+/* 直接摆在正文里的分段开关（章节方式）：占内容宽度的一块，免得行内盒子带来多余空隙 */
 .pub-body > .seg, .pub-type .seg { display: flex; width: max-content; }
 /* 分段项 25px 高（原型：上下各 4px + 17px 的行） */
 .pub-body .seg-item { line-height: 17px; }
