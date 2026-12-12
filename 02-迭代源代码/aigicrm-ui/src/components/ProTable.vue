@@ -12,7 +12,7 @@
   <el-pagination v-else-if="showPager" v-bind="pagerBindings" />
 </template>
 
-<script setup>
+<script>
 // 【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 批 0】表格 + 可选的分页条。页面骨架三样里的「表格」那一处的公共写法。
 // 只做外面这一层：表格的属性原样交给 el-table（条纹、边框、高度、空文字、行点击……都还是页面说了算，这里不给表格加任何默认样式——
 // 换前换后要逐像素一样）；列还是照旧写 el-table-column。不替页面发请求、不管筛选。
@@ -26,95 +26,107 @@
 //   底栏「多于一页才显示」的，用 :pager-visible。仓库里 41 个分页条，约 30 个是在底栏里的。
 // 这里顺手做掉的只有一件：改每页条数自动回第 1 页（以前每个页面各写一遍，漏了就是「翻到后面再改条数，看到的是空页」）。
 // 「筛选变了回第 1 页」不归这里——各页筛选的写法差太多，仍由页面自己回。
-import { computed, ref, useAttrs } from 'vue'
+//
+// 这个组件用普通的 <script> + setup() 的写法，不用 script setup（仓库里别的组件都是 script setup）。原因：script setup 里
+// 「取页面的属性」（useAttrs() 或模板里的 $attrs）和 defineExpose 同时存在时，类型检查（vue-tsc 3.3）就不再从模板里认插槽，
+// 页面里一写 #pager-prefix 就报「Property 'pager-prefix' does not exist on type '{}'」——12-12 换第一批页面时类型基线抓到的，
+// 用仓外的最小样例二分出来的。两种写法运行时一样。
+// 外面也不再包一层 defineComponent(…)：契约脚本 scripts/check-vue-template-bindings.mjs 只认 export default { … }，
+// 包一层它就一个名字都认不出（12-12 在分支尖上跑契约整套抓到的）；类型检查两种写法查到的一样（实测：同一个错别字报同一条）。
+import { computed, ref } from 'vue'
 import { PAGE_SIZES, PAGINATION_LAYOUT, paginate, totalOf } from '@/utils/pagination'
 import { useOwnerScope } from '@/composables/useOwnerScope'
-
-defineOptions({ name: 'ProTable', inheritAttrs: false })
 
 /** 不给每页条数时的默认值（和客户排行页一样取 20） */
 const DEFAULT_PAGE_SIZE = 20
 
-const props = defineProps({
-  /** 加载中：转成表格上的 v-loading（分页条上没有） */
-  loading: { type: Boolean, default: false },
-  /** 前端切片用法：整份数组。给了它就不再给 :data */
-  rows: { type: Array, default: undefined },
-  currentPage: { type: Number, default: undefined },
-  pageSize: { type: Number, default: undefined },
-  total: { type: Number, default: undefined },
-  /** 表下面带不带分页条。不给就按「给了 total 或 rows 就带」 */
-  pager: { type: Boolean, default: undefined },
-  /** 分页条此刻显示不显示（例如「一页放得下就不显示」）；pager 管的是带不带，这个管的是显不显 */
-  pagerVisible: { type: Boolean, default: true },
-  layout: { type: String, default: PAGINATION_LAYOUT },
-  pageSizes: { type: Array, default: () => PAGE_SIZES },
-  /** 分页条的尺寸，默认 small（仓库里 41 个分页条里 23 个是 small） */
-  pagerSize: { type: String, default: 'small' },
-  pagerCount: { type: Number, default: undefined },
-  background: { type: Boolean, default: false },
-  pagerClass: { type: [String, Array, Object], default: undefined },
-  pagerStyle: { type: [String, Object], default: undefined },
-  /** 分页条外面再包一层 div（页面底栏原来的样子）：给了类名或内联样式就包，都不给就不包 */
-  pagerWrapClass: { type: [String, Array, Object], default: undefined },
-  pagerWrapStyle: { type: [String, Object], default: undefined },
-})
-const emit = defineEmits(['update:currentPage', 'update:pageSize', 'current-change', 'size-change', 'change'])
-
-const attrs = useAttrs()
-// 页面 scoped 样式的标记：加到里面那几个根元素上，和页面里直接写时一样（为什么这么做见 useOwnerScope）
-const ownerScope = useOwnerScope()
-const paged = computed(() => props.pager ?? (props.total !== undefined || props.rows !== undefined))
-const showPager = computed(() => paged.value && props.pagerVisible)
-const pagerWrapped = computed(() => props.pagerWrapClass !== undefined || props.pagerWrapStyle !== undefined)
-const effectivePageSize = computed(() => props.pageSize ?? DEFAULT_PAGE_SIZE)
-const totalRows = computed(() => props.total ?? (props.rows ? totalOf(props.rows) : 0))
-const pageRows = computed(() => (props.rows ? paginate(props.rows, props.currentPage ?? 1, effectivePageSize.value) : undefined))
-/** 交给分页条的每页条数：前端切片时表格是按 effectivePageSize 切的，分页条算页数也得用同一个数
- *  （不给的话它按自己的 10 条算，两边对不上）；服务端分页照旧用页面给的，不给就是分页条自己的默认值 */
-const pagerPageSize = computed(() => (props.rows !== undefined ? effectivePageSize.value : props.pageSize))
-/** 交给 el-table 的属性：页面的全部照旧，前端切片时加上切好的那一页 */
-const tableBindings = computed(() => ({ ...attrs, ...ownerScope, ...(pageRows.value ? { data: pageRows.value } : {}) }))
-
-const onUpdatePage = (/** @type {number} */ page) => emit('update:currentPage', page)
-const onUpdateSize = (/** @type {number} */ value) => {
-  emit('update:pageSize', value)
-  // 改每页条数回第 1 页。只在做「告诉页面改成 1」这一件事：分页条自己按总页数往后收的那一下，发生在这之后、看到的就是第 1 页，不会再收
-  if (props.currentPage !== undefined && props.currentPage !== 1) emit('update:currentPage', 1)
-}
-const onCurrentChange = (/** @type {number} */ page) => emit('current-change', page)
-const onSizeChange = (/** @type {number} */ value) => emit('size-change', value)
-const onChange = (/** @type {number} */ page, /** @type {number} */ value) => emit('change', page, value)
-
-/** 交给分页条的：上面两种摆法（包不包一层）用的是同一份，模板里写两遍容易改漏一边。
- *  页面没给的就不放进去——放一个 undefined 进去，到了分页条那里会变成一个空的 style */
-const pagerBindings = computed(() => Object.fromEntries(Object.entries({
-  ...ownerScope,
-  currentPage: props.currentPage,
-  pageSize: pagerPageSize.value,
-  total: totalRows.value,
-  layout: props.layout,
-  pageSizes: props.pageSizes,
-  pagerCount: props.pagerCount,
-  size: props.pagerSize,
-  background: props.background,
-  class: props.pagerClass,
-  style: props.pagerStyle,
-  'onUpdate:currentPage': onUpdatePage,
-  'onUpdate:pageSize': onUpdateSize,
-  'onCurrentChange': onCurrentChange,
-  'onSizeChange': onSizeChange,
-  onChange,
-}).filter(([, value]) => value !== undefined)))
-
-// 页面在表格上写的 ref 照旧能用：拿到的还是里面那张表（清选中、重排布局这些方法都在它身上）
-const table = ref()
-defineExpose(new Proxy(/** @type {any} */ ({}), {
-  get: (_target, key) => {
-    const inner = /** @type {any} */ (table.value)
-    const value = inner?.[key]
-    return typeof value === 'function' ? value.bind(inner) : value
+export default {
+  name: 'ProTable',
+  inheritAttrs: false,
+  props: {
+    /** 加载中：转成表格上的 v-loading（分页条上没有） */
+    loading: { type: Boolean, default: false },
+    /** 前端切片用法：整份数组。给了它就不再给 :data */
+    rows: { type: Array, default: undefined },
+    currentPage: { type: Number, default: undefined },
+    pageSize: { type: Number, default: undefined },
+    total: { type: Number, default: undefined },
+    /** 表下面带不带分页条。不给就按「给了 total 或 rows 就带」 */
+    pager: { type: Boolean, default: undefined },
+    /** 分页条此刻显示不显示（例如「一页放得下就不显示」）；pager 管的是带不带，这个管的是显不显 */
+    pagerVisible: { type: Boolean, default: true },
+    layout: { type: String, default: PAGINATION_LAYOUT },
+    pageSizes: { type: Array, default: () => PAGE_SIZES },
+    /** 分页条的尺寸，默认 small（仓库里 41 个分页条里 23 个是 small） */
+    pagerSize: { type: String, default: 'small' },
+    pagerCount: { type: Number, default: undefined },
+    background: { type: Boolean, default: false },
+    pagerClass: { type: [String, Array, Object], default: undefined },
+    pagerStyle: { type: [String, Object], default: undefined },
+    /** 分页条外面再包一层 div（页面底栏原来的样子）：给了类名或内联样式就包，都不给就不包 */
+    pagerWrapClass: { type: [String, Array, Object], default: undefined },
+    pagerWrapStyle: { type: [String, Object], default: undefined },
   },
-  has: (_target, key) => Boolean(table.value && key in /** @type {any} */ (table.value)),
-}))
+  emits: ['update:currentPage', 'update:pageSize', 'current-change', 'size-change', 'change'],
+  setup(props, { attrs, emit, expose }) {
+    // 页面 scoped 样式的标记：加到里面那几个根元素上，和页面里直接写时一样（为什么这么做见 useOwnerScope）
+    const ownerScope = useOwnerScope()
+    const paged = computed(() => props.pager ?? (props.total !== undefined || props.rows !== undefined))
+    const showPager = computed(() => paged.value && props.pagerVisible)
+    const pagerWrapped = computed(() => props.pagerWrapClass !== undefined || props.pagerWrapStyle !== undefined)
+    const effectivePageSize = computed(() => props.pageSize ?? DEFAULT_PAGE_SIZE)
+    const totalRows = computed(() => props.total ?? (props.rows ? totalOf(props.rows) : 0))
+    const pageRows = computed(() => (props.rows ? paginate(props.rows, props.currentPage ?? 1, effectivePageSize.value) : undefined))
+    /** 交给分页条的每页条数：前端切片时表格是按 effectivePageSize 切的，分页条算页数也得用同一个数
+     *  （不给的话它按自己的 10 条算，两边对不上）；服务端分页照旧用页面给的，不给就是分页条自己的默认值 */
+    const pagerPageSize = computed(() => (props.rows !== undefined ? effectivePageSize.value : props.pageSize))
+    /** 交给 el-table 的属性：页面的全部照旧，前端切片时加上切好的那一页 */
+    const tableBindings = computed(() => ({ ...attrs, ...ownerScope, ...(pageRows.value ? { data: pageRows.value } : {}) }))
+
+    const onUpdatePage = (/** @type {number} */ page) => emit('update:currentPage', page)
+    const onUpdateSize = (/** @type {number} */ value) => {
+      emit('update:pageSize', value)
+      // 改每页条数回第 1 页。只在做「告诉页面改成 1」这一件事：分页条自己按总页数往后收的那一下，发生在这之后、看到的就是第 1 页，不会再收
+      if (props.currentPage !== undefined && props.currentPage !== 1) emit('update:currentPage', 1)
+    }
+    const onCurrentChange = (/** @type {number} */ page) => emit('current-change', page)
+    const onSizeChange = (/** @type {number} */ value) => emit('size-change', value)
+    const onChange = (/** @type {number} */ page, /** @type {number} */ value) => emit('change', page, value)
+
+    /** 交给分页条的：上面两种摆法（包不包一层）用的是同一份，模板里写两遍容易改漏一边。
+     *  页面没给的就不放进去——放一个 undefined 进去，到了分页条那里会变成一个空的 style */
+    const pagerBindings = computed(() => Object.fromEntries(Object.entries({
+      ...ownerScope,
+      currentPage: props.currentPage,
+      pageSize: pagerPageSize.value,
+      total: totalRows.value,
+      layout: props.layout,
+      pageSizes: props.pageSizes,
+      pagerCount: props.pagerCount,
+      size: props.pagerSize,
+      background: props.background,
+      class: props.pagerClass,
+      style: props.pagerStyle,
+      'onUpdate:currentPage': onUpdatePage,
+      'onUpdate:pageSize': onUpdateSize,
+      'onCurrentChange': onCurrentChange,
+      'onSizeChange': onSizeChange,
+      onChange,
+    }).filter(([, value]) => value !== undefined)))
+
+    // 页面在表格上写的 ref 照旧能用：拿到的还是里面那张表（清选中、重排布局这些方法都在它身上）
+    const table = ref()
+    expose(new Proxy(/** @type {any} */ ({}), {
+      get: (_target, key) => {
+        const inner = /** @type {any} */ (table.value)
+        const value = inner?.[key]
+        return typeof value === 'function' ? value.bind(inner) : value
+      },
+      has: (_target, key) => Boolean(table.value && key in /** @type {any} */ (table.value)),
+    }))
+
+    // 模板里 el-table 上写着 ref="table"：不是 script setup 了，setup 返回的东西里要带上它，那个 ref 才绑得上
+    return { tableBindings, showPager, pagerWrapped, ownerScope, pagerBindings, table }
+  },
+}
 </script>
