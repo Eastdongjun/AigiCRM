@@ -12,7 +12,7 @@
         class="pager-size {{item.active ? 'is-active' : ''}}"
         data-size="{{item.value}}"
         bindtap="onSize"
-      >{{item.value}} 条</text>
+      >{{item.value}} {{unit}}</text>
     </view>
     <button class="pager-btn {{!canNext || loading ? 'is-disabled' : ''}}" disabled="{{!canNext || loading}}" bindtap="onNext">下一页 ›</button>
   </view>

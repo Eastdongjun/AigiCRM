@@ -248,10 +248,17 @@
   <!-- 统计页签(原型 C5): 主卡 + 团队/个人 + 四格数字 + 成员榜 + 类别热度 + 部门进度 -->
   <block wx:if="{{activeTab === 'stats'}}">
     <view class="workbench-hero stats-hero">
-      <view class="workbench-hero-title">{{stats.scope === 'team' ? '团队统计' : '我的统计'}} · {{stats.monthLabel}}</view>
+      <view class="workbench-hero-title">{{stats.scope === 'team' ? '团队统计' : '我的统计'}}</view>
       <view class="workbench-hero-actions">
         <view class="hero-bar-btn ghost" wx:if="{{stats.scope === 'team' ? stats.memberCount > 0 : true}}">{{stats.scope === 'team' ? stats.memberCount + ' 人' : '连续阅读 ' + (personal.myStreakDays || 0) + ' 天'}}</view>
       </view>
+    </view>
+    <!-- 【FABUSHI-DELTA-20261212 C14 · R7a】月份切换（照阅读记录页的写法）：团队的四格、成员榜、个人月统计都跟着这个月份走；
+         下个月只在还没到当月时能点。个人那一档是累计数、不分月份，所以只在团队档显示 -->
+    <view wx:if="{{canViewStats && stats.scope === 'team'}}" class="cal-head stats-month">
+      <text class="mini-action secondary" bindtap="onStatsPrevMonth">‹ 上个月</text>
+      <view class="cal-title-wrap"><view class="cal-title">{{statsMonthLabel}}</view></view>
+      <text class="mini-action secondary {{statsCanNext ? '' : 'disabled'}}" bindtap="onStatsNextMonth">下个月 ›</text>
     </view>
     <view wx:if="{{canViewStats}}" class="stats-tabs">
       <view class="stats-tab {{stats.scope === 'team' ? 'active' : ''}}" data-scope="team" bindtap="onStatsScope">团队</view>
@@ -285,6 +292,19 @@
         </view>
         <view wx:if="{{!monthlyRanking.length}}" class="card-hint">本月还没有人发布</view>
       </view>
+      <!-- 【FABUSHI-DELTA-20261212 C14 · R7a】个人月统计：每人这一月三类各做了几天（同人同一类一天发多条算 1 天），按三项之和从多到少；
+           月报接口一次给全，人多时翻页（共用的 pager，每页 10 行） -->
+      <view class="card stats-list-card">
+        <view class="stats-card-title">个人月统计<text class="card-hint">诵读 / 随施 / 再读 各几天</text></view>
+        <view wx:for="{{monthDaysRows}}" wx:key="userId" class="stats-list-row {{index === monthDaysRows.length - 1 ? 'last' : ''}}">
+          <view class="row-main">
+            <text class="row-name">{{item.userName}}</text>
+            <text class="month-days-text">诵读 {{item.songduDays}} 天 · 随施 {{item.suishiDays}} 天 · 再读 {{item.zaiduDays}} 天</text>
+          </view>
+        </view>
+        <view wx:if="{{!monthDaysRows.length}}" class="card-hint">这个月还没有人发布</view>
+      </view>
+      <pager wx:if="{{monthDaysTotal > monthDaysPageSize}}" page="{{monthDaysPage}}" pageSize="{{monthDaysPageSize}}" total="{{monthDaysTotal}}" unit="人" bind:change="onMonthDaysPager" />
       <view wx:if="{{bookRows.length}}" class="card stats-list-card">
         <view class="stats-card-title">书目阅读榜 · 本月</view>
         <view wx:for="{{bookRows}}" wx:key="bookId" class="stats-list-row {{index === bookRows.length - 1 ? 'last' : ''}} {{index === 1 ? 'rr2' : (index === 2 ? 'rr3' : '')}}">

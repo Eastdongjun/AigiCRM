@@ -62,6 +62,18 @@ const preparePosts = (records) => {
   })
 }
 
+/** 【FABUSHI-DELTA-20261212 C14 · R7a】月报成员榜 → 「个人月统计」的行: 每人这一月三类各做了几天(同人同一类一天发多条算 1 天), 按三项之和从多到少 */
+const monthDaysRows = (ranking) => (ranking || []).map((row) => ({
+  userId: row.userId,
+  userName: row.userName,
+  songduDays: Number(row.songduDays) || 0,
+  suishiDays: Number(row.suishiDays) || 0,
+  zaiduDays: Number(row.zaiduDays) || 0
+})).sort((a, b) => (b.songduDays + b.suishiDays + b.zaiduDays) - (a.songduDays + a.suishiDays + a.zaiduDays))
+
+/** 月份(YYYY-MM) → 「2026年12月」 */
+const monthTitle = (key) => /^\d{4}-\d{2}$/.test(key) ? `${Number(key.slice(0, 4))}年${Number(key.slice(5))}月` : key
+
 Page({
   data: {
     canCreate: false,
@@ -96,7 +108,17 @@ Page({
     monthly: {},
     // 【原型 C5】统计页签的团队 / 个人两档, 以及算好百分比的榜单
     canViewStats: false,
-    stats: { scope: 'team', monthLabel: '', memberCount: 0 },
+    stats: { scope: 'team', memberCount: 0 },
+    // 【FABUSHI-DELTA-20261212 C14 · R7a】统计页签看的月份(团队档可以切, 默认当月)、下个月能不能点(只能回到当月为止)、
+    // 「个人月统计」(月报成员榜按天重排; 月报一次给全, 人多时每页 10 行)
+    statsMonth: vm.monthKey(),
+    statsMonthLabel: monthTitle(vm.monthKey()),
+    statsCanNext: false,
+    monthDaysAll: [],
+    monthDaysRows: [],
+    monthDaysTotal: 0,
+    monthDaysPage: 1,
+    monthDaysPageSize: 10,
     teamTotals: vm.teamTotals({}),
     trend: { posts: '', likes: '', comments: '', readUsers: '' },
     monthlyRanking: [],
@@ -353,15 +375,20 @@ Page({
   },
 
   // 统计页签(原型 C5): 月度报告。四格 = 三类各多少条 + 被复诵多少次(由成员榜逐行加出来), 另留一行互动数与环比;
-  // 成员榜、书目榜、类别热度的条宽按各自最大值折成百分比
+  // 成员榜、书目榜、类别热度的条宽按各自最大值折成百分比。
+  // 【FABUSHI-DELTA-20261212 C14 · R7a】看的是 statsMonth 那个月(默认当月, 团队档可以切上个月 / 下个月)。
+  // seq: 连着切月份时, 之前发出去还没回来的那一次晚回来不能盖掉现在的
   loadStats() {
     getFabushiPersonalStats().then((res) => this.setData({ personal: res || {} })).catch(() => {})
     this.setData({ canViewStats: hasPermission('fabushi:stats:view') })
     if (!hasPermission('fabushi:stats:view')) {
-      this.setData({ stats: { scope: 'personal', monthLabel: '', memberCount: 0 } })
+      this.setData({ stats: { scope: 'personal', memberCount: 0 } })
       return
     }
-    getFabushiMonthly().then((res) => {
+    const month = this.data.statsMonth
+    const seq = (this._statsSeq = (this._statsSeq || 0) + 1)
+    getFabushiMonthly(month).then((res) => {
+      if (seq !== this._statsSeq) return
       const m = res || {}
       const prev = m.prev || {}
       const ranking = (m.ranking || []).slice(0, 8)
@@ -370,7 +397,6 @@ Page({
       const topBook = Math.max(1, ...bookRanking.map((row) => Number(row.readCount) || 0))
       const categories = (m.categoryReads || []).slice(0, 6)
       const topRead = Math.max(1, ...categories.map((row) => Number(row.readCount) || 0))
-      const month = String(m.month || '')
       this.setData({
         monthly: m,
         teamTotals: vm.teamTotals(m),
@@ -379,14 +405,51 @@ Page({
         bookRows: bookRanking.map((row) => ({ ...row, barPct: Math.round((Number(row.readCount) || 0) * 100 / topBook) })),
         categoryBars: categories.map((row) => ({ ...row, barPct: Math.round((Number(row.readCount) || 0) * 100 / topRead) })),
         deptRows: (m.deptProgress || []).slice(0, 6),
+        statsCanNext: month < vm.monthKey(),
         stats: {
           scope: this.data.stats.scope,
-          monthLabel: /^\d{4}-\d{2}$/.test(month) ? `${Number(month.slice(5))}月` : month,
           // 接口在拿不到人数时给的是 -1: 不能当成人数显示
           memberCount: Math.max(0, Number(m.memberCount) || 0)
         }
       })
+      this.applyMonthDaysPage(monthDaysRows(m.ranking))
     }).catch(() => {})
+  },
+
+  /** 【FABUSHI-DELTA-20261212 C14 · R7a】「个人月统计」当前那一页 */
+  applyMonthDaysPage(all) {
+    const size = this.data.monthDaysPageSize
+    const page = this.data.monthDaysPage
+    this.setData({
+      monthDaysAll: all,
+      monthDaysTotal: all.length,
+      monthDaysRows: all.slice((page - 1) * size, page * size)
+    })
+  },
+
+  onMonthDaysPager(e) {
+    const detail = e.detail || {}
+    const pageSize = Number(detail.pageSize) || this.data.monthDaysPageSize
+    const page = Number(detail.page) || 1
+    this.setData({ monthDaysPage: page, monthDaysPageSize: pageSize })
+    this.applyMonthDaysPage(this.data.monthDaysAll)
+  },
+
+  // 【FABUSHI-DELTA-20261212 C14 · R7a】切月份: 看的月份换成前一个 / 后一个, 个人月统计回第 1 页, 月报重新取。
+  // 下个月只能回到当月为止(和阅读记录页一样)
+  onStatsPrevMonth() {
+    this.switchStatsMonth(-1)
+  },
+
+  onStatsNextMonth() {
+    if (!this.data.statsCanNext) return
+    this.switchStatsMonth(1)
+  },
+
+  switchStatsMonth(delta) {
+    const month = vm.shiftMonth(this.data.statsMonth, delta)
+    this.setData({ statsMonth: month, statsMonthLabel: monthTitle(month), monthDaysPage: 1 })
+    this.loadStats()
   },
 
   onStatsScope(e) {

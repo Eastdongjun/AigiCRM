@@ -50,3 +50,9 @@
 /* ===== 统计页签(C5) ===== */
 .fb-page .stats-hero { margin-bottom: 4rpx; }
 .fb-page .stats-list-row .row-main .row-name { color: var(--mp-ink); }
+/* 【FABUSHI-DELTA-20261212 C14 · R7a】月份切换那一行(照阅读记录页的 .cal-head: 两头是按钮、中间是月份); 个人月统计每行右边的三个天数 */
+.fb-page .stats-month { margin: 12rpx 2rpx 0; }
+.fb-page .stats-month .cal-title-wrap { flex: 1; min-width: 0; text-align: center; }
+.fb-page .stats-month .cal-title { font-size: 27rpx; font-weight: 800; color: var(--mp-ink); }
+.fb-page .stats-month .mini-action.disabled { opacity: .4; }
+.fb-page .month-days-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21rpx; color: var(--mp-ink3); }

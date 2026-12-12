@@ -68,6 +68,8 @@ const member = (n) => ({
   activityPct: n * 8,
 })
 const dept = (n) => ({ deptId: n, deptName: `部门 ${n}`, memberCount: 10, readUsers: n, coveragePct: n * 10, posts: n, likes: n, comments: n, readDays: n })
+// 【FABUSHI-DELTA-20261212 C14】月报成员榜的一行: 三个「天数」是 C7 加的字段(给的数是自己编的, 和条数没有关系)
+const monthMember = (n) => ({ userId: n, userName: `月成员${n}`, deptName: `月部门${n}`, postCount: n, songduDays: (n * 3) % 7, suishiDays: n % 5, zaiduDays: n % 3 })
 const book = (n) => ({
   bookId: n, title: `书目 ${n}`, category: 'guoxue', categoryName: '国学建议书目', readUsers: n, readCount: 10 - n, latestReadAt: '2026-11-25T08:00:00',
 })
@@ -134,6 +136,9 @@ const clickText = async (wrapper, selector, text) => {
 const pagers = (wrapper) => wrapper.findAllComponents(PagerStub)
 const pagerTotals = (wrapper) => pagers(wrapper).map((pager) => pager.props('total'))
 const pagerPages = (wrapper) => pagers(wrapper).map((pager) => pager.props('currentPage'))
+// 「个人月统计」表每一行: 名字、名字加三个数。放在 describe 外面: describe → it → 箭头函数 → 回调已经是四层, 再套一层 Sonar 不让
+const monthDayNames = (wrapper) => wrapper.findAll('.month-days-table tbody tr').map((row) => row.find('b').text())
+const monthDayCells = (wrapper) => wrapper.findAll('.month-days-table tbody tr').map((row) => [row.find('b').text(), ...row.findAll('td.num').map((td) => td.text())])
 // 一个节点下各个子区块的名字(只取 names 里认识的类名, 其余如 table-card / panel-pad 不算)
 const blockNames = (node, names) => Array.from(node.element.children)
   .map((el) => el.className.split(' ').filter((name) => names.includes(name)).join(' '))
@@ -153,6 +158,8 @@ describe('统计看板按 PC 原型 v8', () => {
     // 成员榜在前，类别热度分布与每日达成趋势在它后面
     expect(blockNames(root.find('.dash-grid'), ['rank-card', 'dash-side'])).toEqual(['rank-card', 'dash-side'])
     expect(blockNames(root.find('.dash-side'), ['heat-card', 'trend-card'])).toEqual(['heat-card', 'trend-card'])
+    // 【FABUSHI-DELTA-20261212 C14】月度报告卡里: 阅读组、互动组之后是「个人月统计（按天）」
+    expect(blockNames(root.find('.monthly-card'), ['m-sub', 'm-grid', 'month-days'])).toEqual(['m-sub', 'm-grid', 'm-sub', 'm-grid', 'month-days'])
     // 原型里给评审看的标注不是界面文案
     expect(wrapper.text()).not.toMatch(/D\d{1,2}\b|演示|已上线|从本表下方/)
   })
@@ -331,23 +338,76 @@ describe('统计看板按 PC 原型 v8', () => {
     expect(texts(trend, '.chart-x span')).toEqual(['11-20', '11-21', '11-22', '11-23', '11-24', '11-25', '今日'])
   })
 
-  it('书目阅读榜在前、部门进度在后：两个分页条都在各自的面板里，各绑各的', async () => {
+  it('书目阅读榜在前、部门进度在后、个人月统计在月度报告里：三个分页条都在各自的面板里，各绑各的', async () => {
+    getFabushiMonthly.mockResolvedValue({ data: { ...MONTHLY, ranking: range(12, monthMember) } })
     const wrapper = await mountQuietly()
     expect(texts(wrapper, '.book-card th')).toEqual(['书名', '类别', '已读人数', '已读人次', '阅读占比', '最新阅读'])
     expect(texts(wrapper, '.dept-card th')).toEqual(['部门', '成员数', '已读人数', '覆盖率', '发布', '木鱼', '评论', '已读天数'])
-    // 9 本 → 2 页, 17 个部门 → 3 页: 分页条的总数写错成另一个列表的, 就会在这里现形
-    expect(pagerTotals(wrapper)).toEqual([9, 17])
+    // 9 本 → 2 页, 17 个部门 → 3 页, 月报成员榜 12 个人 → 2 页: 分页条的总数写错成另一个列表的, 就会在这里现形
+    expect(pagerTotals(wrapper)).toEqual([9, 17, 12])
     expect(pagers(wrapper)[0].element.closest('.book-card')).not.toBeNull()
     expect(pagers(wrapper)[1].element.closest('.dept-card')).not.toBeNull()
+    expect(pagers(wrapper)[2].element.closest('.monthly-card .month-days')).not.toBeNull()
 
     vm(wrapper).bookRankPage = 2
     await flushPromises()
     expect(vm(wrapper).pagedBookRanking.map((item) => item.bookId)).toEqual([9])
-    expect(pagerPages(wrapper)).toEqual([2, 1])
+    expect(pagerPages(wrapper)).toEqual([2, 1, 1])
     vm(wrapper).deptPage = 2
     await flushPromises()
     expect(vm(wrapper).pagedDeptProgress.map((item) => item.deptId)).toEqual([9, 10, 11, 12, 13, 14, 15, 16])
-    expect(pagerPages(wrapper)).toEqual([2, 2])
+    expect(pagerPages(wrapper)).toEqual([2, 2, 1])
+  })
+
+  // 【FABUSHI-DELTA-20261212 C14 · R7a】月度报告卡里的「个人月统计（按天）」: 反馈「法布施在统计中增加每个人的月统计……按天计不按数量」。
+  // 数字就是月报成员榜每一行的三个天数(C7 加的), 这一页不另发请求。
+  it('个人月统计（按天）：表的数字来自月报成员榜的天数，按三项之和从多到少；本地分页每页 10 行；换月份重新取并回第 1 页', async () => {
+    const dayRow = (n, songduDays, suishiDays, zaiduDays) => ({ userId: n, userName: `月成员${n}`, deptName: `月部门${n}`, postCount: 99 - n, songduCount: 99, suishiCount: 0, zaiduCount: 0, songduDays, suishiDays, zaiduDays })
+    // 12 个人, 三个天数给得和条数、编号都没有关系。三项之和: 1 号 7 天最多, 12 号 1 天最少; 3 号和 11 号都是 6 天(保持接口给的先后)
+    const ranking = range(12, (n) => dayRow(n, (n * 3) % 5, (n * 2) % 4, (n * 5) % 3))
+    getFabushiMonthly.mockResolvedValue({ data: { ...MONTHLY, ranking } })
+    const wrapper = await mountQuietly()
+    expect(warnings, 'Vue 警告').toEqual([])
+    expect(texts(wrapper, '.month-days-table th')).toEqual(['成员', '部门', '每日诵读（天）', '每日随施（天）', '再读一本（天）'])
+    const names = () => monthDayNames(wrapper)
+    const cells = () => monthDayCells(wrapper)
+    // 拿条数、编号来排, 或者把三项天数加错, 这个先后都会变。三项之和: 1 号 7、3 号和 11 号 6、7 号和 8 号 5、4 号和 9 号 4、
+    // 5 号和 6 号 3、2 号和 10 号 2、12 号 1; 并列的保持接口给的先后。每页 10 个人: 第 1 页 10 个, 第 2 页 2 个
+    expect(names()).toEqual(['月成员1', '月成员3', '月成员11', '月成员7', '月成员8', '月成员4', '月成员9', '月成员5', '月成员6', '月成员2'])
+    expect(cells().slice(0, 3), '三个数就是成员榜那一行的三个天数, 不是条数').toEqual([['月成员1', '3', '2', '2'], ['月成员3', '4', '2', '0'], ['月成员11', '3', '2', '1']])
+    expect({ size: vm(wrapper).monthDaysSize, pager: wrapper.find('.month-days .pager').exists() }).toEqual({ size: 10, pager: true })
+    vm(wrapper).monthDaysPage = 2
+    await flushPromises()
+    expect(names(), '第 2 页是剩下的两个人').toEqual(['月成员10', '月成员12'])
+
+    // 换月份: 按新的月份重新取月报, 表跟着换, 并回到第 1 页。
+    // 新的月份也要够翻页才看得出「回第 1 页」: 行数变少时分页自己会退到最后一页(usePagedList), 新月份只有一页时回不回第 1 页都是第 1 页
+    // 25 个人, 三项之和从 24 天到 0 天一个比一个少(先后就是接口给的先后), 每页 10 个共 3 页
+    const october = range(25, (n) => dayRow(100 + n, 25 - n, 0, 0))
+    getFabushiMonthly.mockResolvedValue({ data: { ...MONTHLY, month: '2026-10', ranking: october } })
+    vm(wrapper).monthlyMonth = '2026-10'
+    await vm(wrapper).loadMonthly()
+    await flushPromises()
+    expect(getFabushiMonthly).toHaveBeenLastCalledWith('2026-10')
+    expect({ page: vm(wrapper).monthDaysPage, pages: vm(wrapper).monthDaysTotalPages }).toEqual({ page: 1, pages: 3 })
+    expect(names(), '换了月份从新月份的第 1 页看起, 不是接着停在上一页').toEqual(october.slice(0, 10).map((row) => row.userName))
+
+    // 再换到只有一个人的月份: 表跟着换, 不出分页条
+    getFabushiMonthly.mockResolvedValue({ data: { ...MONTHLY, month: '2026-11', ranking: [dayRow(21, 5, 4, 3)] } })
+    vm(wrapper).monthlyMonth = '2026-11'
+    await vm(wrapper).loadMonthly()
+    await flushPromises()
+    expect(getFabushiMonthly).toHaveBeenLastCalledWith('2026-11')
+    expect(cells()).toEqual([['月成员21', '5', '4', '3']])
+    expect(vm(wrapper).monthDaysPage).toBe(1)
+    expect(wrapper.find('.month-days .pager').exists(), '只有一个人时不出分页条').toBe(false)
+  })
+
+  it('个人月统计（按天）：这个月一个人都没发布时给空态、不出分页条', async () => {
+    const wrapper = await mountQuietly()
+    expect(wrapper.find('.month-days .empty').text()).toBe('这个月还没有人发布')
+    expect(wrapper.find('.month-days-table tbody tr').exists()).toBe(false)
+    expect(wrapper.find('.month-days .pager').exists()).toBe(false)
   })
 
   it('月度报告、我的法布施、口径说明都还在；月度导出按所选月份', async () => {

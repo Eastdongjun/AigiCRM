@@ -17,6 +17,8 @@ const storage = {}
 let fixtures = {}          // 每个场景自己设
 // 【FABUSHI-DELTA-20261212 C12】被扣住、晚一点才回的请求: fixtures.hold 为真时, 内容列表的请求不立刻回, 由用例决定谁先回
 const held = []
+// 【FABUSHI-DELTA-20261212 C14】被扣住、晚一点才回的月报请求
+const heldMonthly = []
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
 function route(opts) {
@@ -36,7 +38,11 @@ function route(opts) {
   if (/\/fabushi\/shelf(\?|$)/.test(url)) return opts.success(ok(pick('shelf', { records: [], groups: [] })))
   if (/\/fabushi\/records/.test(url)) return opts.success(ok({ days: [], readDays: 0, readCount: 0 }))
   if (/\/fabushi\/stats\/dashboard/.test(url)) return opts.success(ok(pick('dashboard', {})))
-  if (/\/fabushi\/stats\/monthly/.test(url)) return opts.success(ok(pick('monthly', {})))
+  if (/\/fabushi\/stats\/monthly/.test(url)) {
+    // 月报的夹具也可以给函数 (请求参数) => 返回值
+    const monthly = pick('monthly', {})
+    return opts.success(ok(typeof monthly === 'function' ? monthly(opts.data || {}) : monthly))
+  }
   if (/download-token/.test(url)) return opts.success(ok({ token: FAKE_DOWNLOAD_TOKEN }))
   return opts.success(ok(true))
 }
@@ -45,6 +51,8 @@ global.wx = {
   request: (opts) => {
     requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data })
     if (fixtures.hold && /\/fabushi\/posts(\?|$)/.test(opts.url || '')) { held.push(opts); return }
+    // 【FABUSHI-DELTA-20261212 C14】月报的请求也可以被扣住(fixtures.holdMonthly)
+    if (fixtures.holdMonthly && /\/fabushi\/stats\/monthly/.test(opts.url || '')) { heldMonthly.push(opts); return }
     route(opts)
   },
   getStorageSync: (key) => (Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : 'tok'),
@@ -75,6 +83,9 @@ const mineCalls = () => requests.filter((r) => /\/fabushi\/posts(\?|$)/.test(r.u
 const minePosts = (ids) => ({ records: ids.map((id) => ({ id, scopeType: 'suishi', content: '我的内容' + id, createdAt: TODAY + 'T09:30:00', likeCount: 2, commentCount: 1 })), total: 23 })
 /** 让被扣住的第 index 个请求现在回来(默认最早的那一个) */
 const release = (index = 0) => { const opts = held.splice(index, 1)[0]; route(opts) }
+/** 【FABUSHI-DELTA-20261212 C14】让被扣住的第 index 个月报请求现在回来(默认最早的那一个) */
+const releaseMonthly = (index = 0) => { const opts = heldMonthly.splice(index, 1)[0]; route(opts) }
+const monthlyCalls = () => requests.filter((r) => /\/fabushi\/stats\/monthly/.test(r.url))
 // “今天 / 昨天”是相对运行当天算的: 夹具里的时间与期望都按运行当天生成, 结果不随日期变。
 // (2026-11-26 修正: 原来写死了 11-25 的日期, 门禁跨过零点后就红了)
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -89,6 +100,7 @@ function open() {
   navigations.length = 0
   actionSheets.length = 0
   held.length = 0
+  heldMonthly.length = 0
   const page = Object.create(pageConfig)
   page.data = JSON.parse(JSON.stringify(pageConfig.data))
   page.setData = function (patch, done) { Object.assign(this.data, patch); if (typeof done === 'function') done() }
@@ -354,7 +366,7 @@ async function run() {
     assert.deepEqual(actionSheets[0].itemList, ['想读', '在读', '已读完', '收藏'])
   })
 
-  await check('统计页签(团队): 月份、三类合计与复诵(按成员榜全量逐行加)、环比角标、榜单条宽按最大值折成百分比; 负数的人数不当人数显示; 可切到个人', async () => {
+  await check('统计页签(团队): 取的是当月的月报、三类合计与复诵(按成员榜全量逐行加)、环比角标、榜单条宽按最大值折成百分比; 负数的人数不当人数显示; 可切到个人', async () => {
     // 成员榜有 9 行: 页面上只列前 8 行, 但四格的合计要按全量 9 行算
     const ranking = [
       { userId: 1, userName: '甲', postCount: 6, songduCount: 4, suishiCount: 2, zaiduCount: 0, recitationsReceived: 3 },
@@ -366,12 +378,18 @@ async function run() {
         bookRanking: [{ bookId: 1, title: '了凡四训', readCount: 2 }] },
       personal: { monthSongdu: 1, monthSuishi: 2, monthZaidu: 3, myStreakDays: 7 }
     }
+    const now = new Date()
     const page = open()
     await settle()
     page.onTab(tap('stats'))
     await settle()
-    assert.deepEqual({ can: page.data.canViewStats, scope: page.data.stats.scope, month: page.data.stats.monthLabel, people: page.data.stats.memberCount },
-      { can: true, scope: 'team', month: '11月', people: 0 })
+    assert.deepEqual({ can: page.data.canViewStats, scope: page.data.stats.scope, people: page.data.stats.memberCount },
+      { can: true, scope: 'team', people: 0 })
+    assert.equal('monthLabel' in page.data.stats, false, '月份不再塞在 stats 里(【C14】挪到自己的字段, 标题里不带了)')
+    // 看的月份默认是当月; 页面标题不靠接口回的月份(夹具里回的是别的月份)
+    assert.deepEqual({ month: page.data.statsMonth, label: page.data.statsMonthLabel },
+      { month: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`, label: `${now.getFullYear()}年${now.getMonth() + 1}月` })
+    assert.deepEqual(monthlyCalls().map((r) => r.data), [{ month: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}` }], '月报按当月取')
     assert.deepEqual({ rows: page.data.monthlyRanking.length, totals: page.data.teamTotals }, { rows: 8, totals: { songdu: 12, suishi: 3, zaidu: 1, recitations: 3 } })
     assert.deepEqual(page.data.trend, { posts: '↑ 12%', likes: '↓ 5%', comments: '', readUsers: '' }, '环比: 没有数或正好是 0 时不显示角标')
     assert.deepEqual(page.data.monthlyRanking.slice(0, 2).map((r) => [r.userName, r.barPct]), [['甲', 100], ['乙', 50]], '成员榜只列前 8 行, 条宽按最大值折算')
@@ -381,6 +399,96 @@ async function run() {
     page.onStatsScope({ currentTarget: { dataset: { scope: 'personal' } } })
     assert.equal(page.data.stats.scope, 'personal')
     assert.deepEqual({ a: page.data.personal.monthSongdu, b: page.data.personal.monthZaidu }, { a: 1, b: 3 })
+  })
+
+  // 【FABUSHI-DELTA-20261212 C14 · R7a】统计页签能切月份(和阅读记录页一样: 上一个月重新取, 下个月只能回到当月为止)
+  await check('统计页签: 切月份——点「上个月」按上一个月重新取月报; 当月时点「下个月」不动; 往前翻过以后能回到当月为止; 连着切时先发的晚回来不盖掉后一次的', async () => {
+    const now = new Date()
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const twoMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1)
+    const key = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`
+    const title = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月`
+    fixtures = { monthly: (params) => ({ month: params.month, ranking: [] }) }
+    const page = open()
+    await settle()
+    page.onTab(tap('stats'))
+    await settle()
+    assert.equal(page.data.statsCanNext, false, '当月: 「下个月」不能点')
+    page.onStatsNextMonth()
+    await settle()
+    assert.deepEqual({ month: page.data.statsMonth, calls: monthlyCalls().length }, { month: key(now), calls: 1 }, '当月点「下个月」: 不换月份、不取')
+    page.onStatsPrevMonth()
+    await settle()
+    assert.deepEqual({ month: page.data.statsMonth, label: page.data.statsMonthLabel, canNext: page.data.statsCanNext, sent: monthlyCalls()[1].data },
+      { month: key(lastMonth), label: title(lastMonth), canNext: true, sent: { month: key(lastMonth) } }, '上一个月: 月份、标题都换, 月报按上一个月取')
+    page.onStatsNextMonth()
+    await settle()
+    assert.deepEqual({ month: page.data.statsMonth, canNext: page.data.statsCanNext, sent: monthlyCalls()[2].data },
+      { month: key(now), canNext: false, sent: { month: key(now) } }, '下一个月: 回到当月为止')
+    // 连着点两次「上个月」: 第一次的月报晚回来, 不能盖掉第二次的
+    fixtures.holdMonthly = true
+    page.onStatsPrevMonth()                                  // 上一个月(被扣住)
+    page.onStatsPrevMonth()                                  // 上上个月(被扣住)
+    assert.deepEqual(heldMonthly.map((r) => r.data.month), [key(lastMonth), key(twoMonthsAgo)], '两次月报都还没回')
+    releaseMonthly(1)                                        // 后发的先回
+    await settle()
+    assert.deepEqual({ shown: page.data.monthly.month, month: page.data.statsMonth }, { shown: key(twoMonthsAgo), month: key(twoMonthsAgo) })
+    releaseMonthly(0)                                        // 先发的后回
+    await settle()
+    assert.equal(page.data.monthly.month, key(twoMonthsAgo), '先发的那一次晚回来: 页面上还是上上个月的')
+    assert.equal(page.data.stats.scope, 'team', '切月份不改团队 / 个人那一档')
+  })
+
+  // 【FABUSHI-DELTA-20261212 C14 · R7a】个人月统计: 月报成员榜里每人的三个「天数」(C7 加的), 按三项之和从多到少, 人多时翻页
+  await check('统计页签: 「个人月统计」——每人这一月诵读 / 随施 / 再读各几天, 按三项之和从多到少, 并列时保持接口给的先后; 每页 10 行; 切月份回第 1 页; 没人发布时是空的', async () => {
+    // 条数和天数故意给不一样的数: 行里要的是天数, 不是条数
+    const row = (id, name, songduDays, suishiDays, zaiduDays) => ({ userId: id, userName: name, postCount: 9, songduCount: 30 - songduDays, suishiCount: 20 - suishiDays, zaiduCount: 10 - zaiduDays, songduDays, suishiDays, zaiduDays })
+    // 共 12 人: 甲 6 天、丙 6 天(并列, 甲在丙前面)、乙 5 天、八位成员各 1 天、丁这一行接口没给天数(按 0)
+    const ranking = [row(1, '甲', 3, 2, 1), row(2, '乙', 5, 0, 0), row(3, '丙', 0, 5, 1), { userId: 4, userName: '丁', postCount: 2 }]
+      .concat(Array.from({ length: 8 }, (_, i) => row(10 + i, '成员' + i, 1, 0, 0)))
+    fixtures = { monthly: { ranking, memberCount: 12 } }
+    const page = open()
+    await settle()
+    page.onTab(tap('stats'))
+    await settle()
+    // 先按编号找行、不依赖先后: 三个数各取各的, 读的是天数(条数那三个键给的是别的数)。
+    // 拿错了先后也会变, 但那样红在「按天数从多到少」那一句上, 说不清是哪一个数拿错了——所以这一句排在先后那一句前面
+    const rowOf = (id) => page.data.monthDaysAll.find((r) => r.userId === id)
+    assert.deepEqual([rowOf(1), rowOf(3)], [
+      { userId: 1, userName: '甲', songduDays: 3, suishiDays: 2, zaiduDays: 1 },
+      { userId: 3, userName: '丙', songduDays: 0, suishiDays: 5, zaiduDays: 1 }
+    ], '三个数各取各的: 读的是天数, 不是条数')
+    assert.deepEqual(page.data.monthDaysRows.map((r) => r.userName), ['甲', '丙', '乙', '成员0', '成员1', '成员2', '成员3', '成员4', '成员5', '成员6'], '第 1 页 10 行, 按天数从多到少')
+    assert.deepEqual(page.data.monthDaysRows[0], { userId: 1, userName: '甲', songduDays: 3, suishiDays: 2, zaiduDays: 1 }, '一行只有编号、名字、三个天数')
+    assert.deepEqual({ total: page.data.monthDaysTotal, page: page.data.monthDaysPage }, { total: 12, page: 1 })
+    assert.equal(page.data.monthlyRanking.length, 8, '成员榜(按条数)照旧是原来的样子')
+    page.onMonthDaysPager({ detail: { page: 2, pageSize: 10 } })
+    assert.deepEqual(page.data.monthDaysRows.map((r) => r.userName), ['成员7', '丁'], '第 2 页是剩下的两行')
+    assert.deepEqual(page.data.monthDaysRows[1], { userId: 4, userName: '丁', songduDays: 0, suishiDays: 0, zaiduDays: 0 }, '接口没给天数的那一行排在最后, 三个天数按 0')
+    page.onStatsPrevMonth()
+    await settle()
+    assert.deepEqual({ page: page.data.monthDaysPage, rows: page.data.monthDaysRows.length }, { page: 1, rows: 10 }, '切月份回第 1 页')
+    fixtures = { monthly: { ranking: [], memberCount: 0 } }
+    page.onStatsPrevMonth()
+    await settle()
+    assert.deepEqual({ rows: page.data.monthDaysRows, total: page.data.monthDaysTotal, page: page.data.monthDaysPage }, { rows: [], total: 0, page: 1 }, '没人发布: 空的')
+    // 模板: 月份切换那一行只在团队档显示、接在哪个处理函数上; 个人月统计每行写三个天数、人多于一页才出翻页条
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    const statsBlock = wxml.slice(wxml.indexOf("<block wx:if=\"{{activeTab === 'stats'}}\">"))   // 统计页签是最后一个页签, 取到文件末尾
+    assert.ok(statsBlock.length > 800, '找到统计页签这一块')
+    assert.ok(statsBlock.includes('<view wx:if="{{canViewStats && stats.scope === \'team\'}}" class="cal-head stats-month">'), '月份切换那一行只在团队档显示')
+    assert.ok(statsBlock.includes('<text class="mini-action secondary" bindtap="onStatsPrevMonth">‹ 上个月</text>'), '「上个月」接在 onStatsPrevMonth 上')
+    assert.ok(statsBlock.includes('bindtap="onStatsNextMonth">下个月 ›</text>'), '「下个月」接在 onStatsNextMonth 上')
+    assert.ok(statsBlock.includes('<view class="cal-title">{{statsMonthLabel}}</view>'), '月份标题用的是 statsMonthLabel')
+    assert.ok(!statsBlock.includes('stats.monthLabel'), '标题里不再带月份')
+    assert.ok(statsBlock.includes('<view wx:for="{{monthDaysRows}}" wx:key="userId"'), '个人月统计按 monthDaysRows 逐行画')
+    assert.ok(statsBlock.includes('诵读 {{item.songduDays}} 天 · 随施 {{item.suishiDays}} 天 · 再读 {{item.zaiduDays}} 天'), '每行写三个天数')
+    assert.ok(statsBlock.includes('<pager wx:if="{{monthDaysTotal > monthDaysPageSize}}"'), '人多于一页才出翻页条')
+    assert.ok(statsBlock.includes('bind:change="onMonthDaysPager"'), '翻页条接在 onMonthDaysPager 上')
+    assert.ok(statsBlock.includes('total="{{monthDaysTotal}}" unit="人" bind:change="onMonthDaysPager"'), '个人月统计的翻页条按「人」计（不写「条」）')
+    // 共用的翻页条里, 每页条数的单位也跟着 unit 走(不传 unit 的页面还是「条」): 不然同一根翻页条上「共 12 人」和「10 条」对不上
+    const pagerTpl = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'components', 'pager', 'index.wxml'), 'utf-8')
+    assert.ok(pagerTpl.includes('{{item.value}} {{unit}}') && !pagerTpl.includes('{{item.value}} 条'), '翻页条里每页条数的单位跟着 unit 走, 不写死「条」')
   })
 
   console.log(`PASS: test-miniprogram-fabushi-home (${passed} 条)`)

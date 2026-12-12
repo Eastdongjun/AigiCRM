@@ -3,7 +3,9 @@
     <!-- 【2026-11-26 按 PC 原型 v8】统计看板 = 原型 P12：主视觉条 → 五张数字卡 → 成员榜 / 类别热度分布 / 每日达成趋势 →
          书目阅读榜 → 月度盘点 → 部门进度 → 月度报告 → 我的法布施 → 口径说明。
          只改外观：数据口径与接口零改动，原有控件一个不少（周期切换、刷新、导出、按阅读 / 按发布、三处翻页、月度导出）。
-         原型里给评审看的标注（编号、“已上线”那句）不是界面文案。 -->
+         原型里给评审看的标注（编号、“已上线”那句）不是界面文案。
+         【FABUSHI-DELTA-20261212 C14 · R7a】月度报告卡里多一张「个人月统计（按天）」的表（原型上没有）：反馈「法布施在统计中增加
+         每个人的月统计……按天计不按数量」。数字就是月报成员榜每一行的三个天数，翻页条是对本地数据分页。 -->
     <!-- ① 主视觉条（原型 .stat-hero）：标题 + 口径说明 / 范围章 / 周期开关（切换即查，无冗余查询钮）/ 刷新 / 导出 -->
     <div class="stat-hero">
       <div class="sh-main">
@@ -248,6 +250,30 @@
           <span class="vrow"><b class="v">{{ monthly.comments || 0 }}</b><span class="unit">条</span><span v-if="monthly.prev && monthly.prev.commentsPct != null" class="delta" :class="pctClass(monthly.prev.commentsPct)">{{ pctText(monthly.prev.commentsPct) }}</span></span>
         </div>
       </div>
+      <!-- 【FABUSHI-DELTA-20261212 C14 · R7a】个人月统计（按天）：月报成员榜每一行的三个天数，按三项之和从多到少。
+           数据是月报接口一次给全的，这里的翻页条是对本地数据分页、每页 10 行；换月份回第 1 页 -->
+      <div class="month-days">
+        <div class="m-sub">个人月统计（按天）<span class="tt-sub">同人同一类一天发多条算 1 天 · 只算已发布、未删除的</span></div>
+        <div class="table-scroll">
+          <table class="rank-table month-days-table">
+            <thead><tr><th>成员</th><th>部门</th><th class="num">每日诵读（天）</th><th class="num">每日随施（天）</th><th class="num">再读一本（天）</th></tr></thead>
+            <tbody>
+              <tr v-for="row in pagedMonthDays" :key="row.userId">
+                <td><span class="who"><span class="mini-ava">{{ (row.userName || '?').slice(0, 1) }}</span><b>{{ row.userName }}</b></span></td>
+                <td><span class="dept" :title="row.deptName">{{ row.deptName }}</span></td>
+                <td class="num">{{ row.songduDays || 0 }}</td>
+                <td class="num">{{ row.suishiDays || 0 }}</td>
+                <td class="num">{{ row.zaiduDays || 0 }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="!monthDaysRows.length" class="empty">这个月还没有人发布</div>
+        <div v-if="monthDaysTotalPages > 1" class="pager">
+          <span>共 {{ monthDaysRows.length }} 人</span>
+          <el-pagination v-model:current-page="monthDaysPage" :page-size="monthDaysSize" :total="monthDaysRows.length" layout="prev, pager, next" size="small" />
+        </div>
+      </div>
     </section>
 
     <!-- ⑧ 个人条: 累计以来的个人卷账 -->
@@ -281,6 +307,7 @@
         <div class="g-row"><b>阅读占比</b><span>个人该指标 / 全榜最高值，跨页可比</span></div>
         <div class="g-row"><b>活跃度</b><span>成员发布数 / 全榜最高发布数</span></div>
         <div class="g-row"><b>可见成员</b><span>数据权限范围内的成员集合；全集团时部门表含全部组织</span></div>
+        <div class="g-row"><b>个人月统计（按天）</b><span>同人同一类一天发多条算 1 天；只算已发布、未删除的内容；按三项天数之和从多到少</span></div>
       </div>
     </details>
   </div>
@@ -318,6 +345,10 @@ const personal = ref({
 const monthly = ref({ month: '', periodStart: '', periodEnd: '', memberCount: 0, posts: 0, likes: 0, comments: 0, readCount: 0, readUsers: 0, activeUsers: 0, coveragePct: null, prev: {}, deptProgress: [], ranking: [], trend: [] })
 const { current: bookRankPage, size: bookRankSize, totalPages: bookRankTotalPages, paged: pagedBookRanking } = usePagedList(computed(() => dashboard.value.bookRanking || []), { pageSize: 8 })
 const { current: deptPage, size: deptSize, totalPages: deptTotalPages, paged: pagedDeptProgress } = usePagedList(computed(() => dashboard.value.deptProgress || []), { pageSize: 8 })
+// 【FABUSHI-DELTA-20261212 C14 · R7a】个人月统计（按天）：月报成员榜每一行的三个天数（接口一次给全），按三项之和从多到少；本地分页、每页 10 行
+const daysTotal = (row) => (Number(row.songduDays) || 0) + (Number(row.suishiDays) || 0) + (Number(row.zaiduDays) || 0)
+const monthDaysRows = computed(() => [...(monthly.value.ranking || [])].sort((a, b) => daysTotal(b) - daysTotal(a)))
+const { current: monthDaysPage, size: monthDaysSize, totalPages: monthDaysTotalPages, paged: pagedMonthDays } = usePagedList(monthDaysRows, { pageSize: 10 })
 // 默认月份按本机日期算（toISOString 是 UTC：月初的深夜、月末的傍晚会和本机差一个月）
 const localMonthOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 const monthlyMonth = ref(localMonthOf(new Date()))
@@ -488,10 +519,11 @@ const switchPeriod = (value) => {
 }
 
 // 【2026-11-16 P3】月度报告加载与导出
-// pagination-audit: no-pager 月度报告按月整体返回、不带页码，也不喂本页任何分页列表（本页的分页器都是对本地数据分页）
+// pagination-audit: no-pager 月度报告按月整体返回、不带页码（它的成员榜在「个人月统计」那张表里是本地分页，换月份在这里回第 1 页）
 const loadMonthly = async () => {
   const r = await getFabushiMonthly(monthlyMonth.value).catch(() => null)
   monthly.value = (r && r.data) || monthly.value
+  monthDaysPage.value = 1
 }
 
 const exportMonthly = async () => {

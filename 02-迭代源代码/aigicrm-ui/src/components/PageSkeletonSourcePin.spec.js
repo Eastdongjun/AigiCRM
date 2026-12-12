@@ -15,12 +15,14 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 为这一页去造一个才是重复造轮子。变更单 CUSTOMER-RANKING-PAGINATION-DELTA-20261212。
 // 【2026-12-13 法布施七条 C11】分页 41 → 42（文件数不变）：views/fabushi/shelf.vue 多了「我的内容」页签，它的列表是服务端分页，
 // 带一个分页条（每页条数选项和布局引的是 utils/pagination）；这一页原来就有分页条，所以文件数不变。变更单 FABUSHI-DELTA-20261212。
+// 【2026-12-13 法布施七条 C14】分页 42 → 43（文件数不变）：views/fabushi/stats.vue 的月度报告卡里多一张「个人月统计（按天）」的表，
+// 月报接口一次给全、页面上本地分页，写法照本页另外两处（书目阅读榜、部门进度）；这一页原来就有分页条，所以文件数不变。
 
 const SRC = resolve(process.cwd(), 'src')
 
 const BASELINE = [
   { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 52, files: 36 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 42, files: 31 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 43, files: 31 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
