@@ -27,7 +27,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 一并钉登记和「读 = 服务给的」，是为了证明搬的时候别的接口一行没变。钉的是：登记；
  * 新建：类别 / 产品留空 → 400、库里不写；成功时库里那一行逐列相同、没给排序号时排到最后、操作日志多一行（详情是产品名）；
  * 编辑 → 库里逐列相同、操作日志「编辑」；编辑一个不存在的编号不报错（既有行为）；删除 → 行不再在用、操作日志「删除」；
- * 批量保存缺周期 / 缺明细 → 400、成功时评分明细和参与名单落库；没有任何评分的周期读四个排行 / 统计接口 → 500（既有缺陷，钉的是现状）；
+ * 批量保存缺周期 / 缺明细 → 400、成功时评分明细和参与名单落库；没有任何评分的周期读四个排行 / 统计接口 → 成功、数据是空的
+ * （【SCORE-RANKING-EMPTY-PERIOD-FIX-DELTA-20261212】修之前是四个 500）；
  * 只能看的人调写接口 → 403；没有权限码 → 403；
  * 配了守卫规则 → 学分项的三个写接口都被拦（批量保存的方法名不在守卫认的前缀里，这一条不在这里钉，见
  * {@code ActionGuardCoverageTest}）；字段规则把表格里学分项的「最高分」去掉。</p>
@@ -41,7 +42,7 @@ class ScoreControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private static final String BATCH = BASE + "/entries/batch";
     /** 有评分的周期（周期名和前端一致：年份 + 全年）：评分夹具都夹在这上面 */
     private static final String PERIOD = "2099全年";
-    /** 一个肯定没有任何评分的周期：拿来钉「没有评分的周期四个排行接口都回 500」这个既有缺陷 */
+    /** 一个肯定没有任何评分的周期：拿来钉「没有评分的周期四个排行 / 统计接口成功、数据是空的」 */
     private static final String EMPTY_PERIOD = "2098全年";
     private static final String VIEW = "score:view";
     private static final String MANAGE = "score:manage";
@@ -119,18 +120,32 @@ class ScoreControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void theFourRankingReads_forAPeriodNobodyHasScored_areErrorsToday() throws Exception {
-        // 既有缺陷（2026-12-12 登记，docs/TECH_DEBT.md「学分排行：没有任何评分的周期回 500」）：这个周期一条评分都没有时，
-        // ScoreService.ranking 拿一个空的编号集合去查用户名，拼出 IN ()。四个读接口都经过它。
-        // 修好之后这条要改成：成功、数据和服务给的一样（空列表 / 零）。
-        assertBusinessError(call(viewer, get(BASE + "/ranking").param("period", EMPTY_PERIOD)), 500, 500, null, "数据查询出错",
-                "读一个没有任何评分的周期的个人排行");
-        assertBusinessError(call(viewer, get(BASE + "/ranking").param("type", "dept").param("period", EMPTY_PERIOD)), 500, 500, null, "数据查询出错",
-                "读一个没有任何评分的周期的部门排行");
-        assertBusinessError(call(viewer, get(BASE + "/ranking/stats").param("period", EMPTY_PERIOD)), 500, 500, null, "数据查询出错",
-                "读一个没有任何评分的周期的排行统计");
-        assertBusinessError(call(viewer, get(BASE + "/ranking/dept-members").param("period", EMPTY_PERIOD).param("deptName", companyDeptName)),
-                500, 500, null, "数据查询出错", "读一个没有任何评分的周期的部门成员明细");
+    void theFourRankingReads_forAPeriodNobodyHasScored_succeedWithEmptyData_exactlyAsTheServiceGivesThem() throws Exception {
+        // 【SCORE-RANKING-EMPTY-PERIOD-FIX-DELTA-20261212】这个周期一条评分都没有时，四个读接口都成功，数据是空的（空列表 / 零）。
+        // 12-12 上午补钉时这里是四个 500：ScoreService.ranking 拿一个空的编号集合去查用户名，拼出 IN ()；缺陷修掉后这条改向。
+        assertDataEqualsService(viewer, call(viewer, get(BASE + "/ranking").param("period", EMPTY_PERIOD)),
+                () -> service().ranking(EMPTY_PERIOD), "读一个没有任何评分的周期的个人排行");
+        assertDataEqualsService(viewer, call(viewer, get(BASE + "/ranking").param("type", "dept").param("period", EMPTY_PERIOD)),
+                () -> service().deptRanking(EMPTY_PERIOD), "读一个没有任何评分的周期的部门排行");
+        assertDataEqualsService(viewer, call(viewer, get(BASE + "/ranking/stats").param("period", EMPTY_PERIOD)),
+                () -> service().rankingStats(EMPTY_PERIOD), "读一个没有任何评分的周期的排行统计");
+        assertDataEqualsService(viewer, call(viewer, get(BASE + "/ranking/dept-members").param("period", EMPTY_PERIOD).param("deptName", companyDeptName)),
+                () -> service().deptMembers(EMPTY_PERIOD, companyDeptName), "读一个没有任何评分的周期的部门成员明细");
+
+        // 再钉一遍「是空的」本身——只和服务比的话，服务哪天对空周期给出别的东西，上面四条也照样过
+        JsonNode personal = assertOk(call(viewer, get(BASE + "/ranking").param("period", EMPTY_PERIOD)), "空周期的个人排行").path("data");
+        assertTrue(personal.isArray() && personal.isEmpty(), "个人排行是空列表");
+        JsonNode departments = assertOk(call(viewer, get(BASE + "/ranking").param("type", "dept").param("period", EMPTY_PERIOD)),
+                "空周期的部门排行").path("data");
+        assertTrue(departments.isArray() && departments.isEmpty(), "部门排行是空列表");
+        JsonNode stats = assertOk(call(viewer, get(BASE + "/ranking/stats").param("period", EMPTY_PERIOD)), "空周期的排行统计").path("data");
+        assertEquals(0, stats.path("participantCount").asInt(-1), "参与人数是 0");
+        assertEquals(0, stats.path("deptCount").asInt(-1), "部门数是 0");
+        assertEquals(0, stats.path("topScore").asInt(-1), "最高分是 0");
+        JsonNode detail = assertOk(call(viewer, get(BASE + "/ranking/dept-members").param("period", EMPTY_PERIOD).param("deptName", companyDeptName)),
+                "空周期的部门成员明细").path("data");
+        assertTrue(detail.path("members").isArray() && detail.path("members").isEmpty(), "成员是空列表");
+        assertEquals(0, detail.path("totalScore").asInt(-1), "总分是 0");
     }
 
     @Test

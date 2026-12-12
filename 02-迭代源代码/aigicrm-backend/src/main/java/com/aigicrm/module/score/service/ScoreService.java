@@ -382,6 +382,9 @@ public class ScoreService {
 
     private Map<Long, String> userNames(Set<Long> userIds) {
         Map<Long, String> userNames = new HashMap<>();
+        // 【SCORE-RANKING-EMPTY-PERIOD-FIX-DELTA-20261212】周期上一条评分都没有时编号集合是空的；selectByIds(空集合) 拼出 IN ()，
+        // 数据库报语法错、四个排行接口都回 500。空集合不去查，直接回空表（排行后面拿到的是空列表）。
+        if (userIds.isEmpty()) return userNames;
         for (SysUser u : userMapper.selectByIds(userIds)) {
             userNames.put(u.getId(), u.getRealName());
         }
