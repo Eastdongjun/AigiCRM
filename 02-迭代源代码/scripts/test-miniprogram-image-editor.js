@@ -539,6 +539,32 @@ async function testUploadPageWiring() {
   page.pickMedia(['image'], ['album'])
   assert.strictEqual(chooseMediaOptions.count, 6, '随施图片上限 9, 已有 3 张: 最多再选 6 张')
 
+  // ---- 5.9b 【FABUSHI-DELTA-20261212 C1】每日随施现拍视频最长 30 秒(微信默认 10 秒); 其余类型不带这个键 ----
+  // 只管现拍(sourceType 带 camera); 从相册选的不受这个参数限制。三个类型 × 「图片 / 拍摄」和「视频」两个入口都看一遍。
+  pendingPicks = []
+  page = createPage()
+  assert.strictEqual(page.data.scopeType, 'songdu', '前提: 进页面默认是每日诵读')
+  page.pickMedia(['image', 'video'], ['album', 'camera'])
+  assert.strictEqual(chooseMediaOptions.mediaType.join(','), 'image,video', '前提: 这次调用能选视频')
+  assert.ok(!('maxDuration' in chooseMediaOptions), '每日诵读: 入参里没有 maxDuration(保持微信默认)')
+  page.chooseVideo()
+  assert.ok(!('maxDuration' in chooseMediaOptions), '每日诵读(视频入口): 入参里没有 maxDuration')
+  page.setData({ scopeType: 'zaidu' })
+  page.pickMedia(['image', 'video'], ['album', 'camera'])
+  assert.ok(!('maxDuration' in chooseMediaOptions), '再读一本: 入参里没有 maxDuration')
+  page.chooseVideo()
+  assert.ok(!('maxDuration' in chooseMediaOptions), '再读一本(视频入口): 入参里没有 maxDuration')
+  page.setData({ scopeType: 'suishi' })
+  page.pickMedia(['image', 'video'], ['album', 'camera'])
+  assert.strictEqual(chooseMediaOptions.maxDuration, 30, '每日随施: 现拍最长 30 秒')
+  page.chooseVideo()
+  assert.strictEqual(chooseMediaOptions.maxDuration, 30, '每日随施(视频入口): 现拍最长 30 秒')
+  // 真实的上限检查没被这一改动带偏: 随施有 8 张图时还能再选 1 张, 仍然是这个数
+  page.setData({ attachments: new Array(8).fill(null).map((_, i) => ({ fileId: i + 1, fileType: 'image' })) })
+  pendingPicks = []
+  page.pickMedia(['image'], ['album'])
+  assert.strictEqual(chooseMediaOptions.count, 1, '随施图片上限 9, 已有 8 张: 最多再选 1 张')
+
   // ---- 5.10 H5 手机文件回传不受影响 ----
   page = createPage()
   app.globalData.fabushiUploadFiles = [{ fileId: 9, fileType: 'image', fileName: '手机里的.jpg' }]

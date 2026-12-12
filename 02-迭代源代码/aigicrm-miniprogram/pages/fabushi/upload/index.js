@@ -564,7 +564,9 @@ Page({
       return
     }
     const count = Math.max(Math.min(9, Math.max(imgLeft, vidLeft)), 1)
-    wx.chooseMedia({ count, mediaType, sourceType, success: (res) => {
+    // 【FABUSHI-DELTA-20261212 C1】每日随施现拍视频最长 30 秒(微信默认 10 秒; D9 诵读、再读一本不动)。
+    // 只管现拍, 从相册选的不受限。不是随施时不带 maxDuration 这个键(不传 undefined), 保持微信的默认值。
+    const options = { count, mediaType, sourceType, success: (res) => {
       const picked = (res.tempFiles || []).map((f) => ({ path: f.tempFilePath, type: f.fileType === 'video' ? 'video' : 'image', name: f.fileType === 'video' ? '视频' : '图片' }))
       const files = []
       let imgAdded = 0
@@ -580,7 +582,9 @@ Page({
       else if (vidCut) wx.showToast({ title: '视频最多5段，已保留前5', icon: 'none' })
       // 【GL-12】图片先过编辑器(可放大查看、裁剪), 结果替换原图; 开关关着时等同于直接 uploadFiles
       this.startImageEdit(files)
-    } })
+    } }
+    if (this.data.scopeType === 'suishi') options.maxDuration = 30
+    wx.chooseMedia(options)
   },
 
   chooseAudio() {
