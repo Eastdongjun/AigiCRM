@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -35,7 +36,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
@@ -50,6 +53,10 @@ import static org.mockito.Mockito.when;
  *
  * <p>夹具：上传目录、预览缓存目录都在本用例的临时目录里；源文件由用例自己写成什么就是什么。
  * 「ffmpeg 跑了但没成功」那条要机器上真有 ffmpeg，没有就跳过（完整环境那条用例同样需要它）。</p>
+ *
+ * <p>转码名额（2026-12-12，同一份变更单的配套）：转码是同步的，同一时刻最多 {@link FileService#VIDEO_PREVIEW_MAX_CONCURRENT} 个；
+ * 名额满了不排队，回 503 并带 {@code Retry-After}。名额怎么发、怎么还、缓存命中要不要名额，只有这一层看得清
+ * （完整环境里要凑出「名额刚好占满」得靠时序，会飘）。</p>
  */
 class FileServiceVideoPreviewTest {
 
@@ -70,6 +77,7 @@ class FileServiceVideoPreviewTest {
     private Path uploadDir;
     private Path cacheDir;
     private Path source;
+    private BizFile file;
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private final Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(FileService.class);
 
@@ -86,7 +94,7 @@ class FileServiceVideoPreviewTest {
         source = uploadDir.resolve(OSS_KEY);
         Files.createDirectories(source.getParent());
         Files.writeString(source, "这只是一段文字，不是视频", StandardCharsets.UTF_8);
-        BizFile file = new BizFile();
+        file = new BizFile();
         file.setId(FILE_ID);
         file.setVersion(1);
         file.setOssKey(OSS_KEY);
@@ -117,6 +125,7 @@ class FileServiceVideoPreviewTest {
                 "告警里要有是哪个文件: " + warnings.get(0));
         assertTrue(warnings.get(0).contains("ffmpeg=" + missing), "告警里要有试的是哪个 ffmpeg: " + warnings.get(0));
         assertEquals(0, filesIn(cacheDir), "没有留下任何文件");
+        assertEquals(FileService.VIDEO_PREVIEW_MAX_CONCURRENT, svc.previewSlots.availablePermits(), "没转成，名额要还回去");
     }
 
     @Test
@@ -136,6 +145,47 @@ class FileServiceVideoPreviewTest {
         assertTrue(warnings.get(0).contains("退出码="), "告警里要有退出码: " + warnings.get(0));
         assertTrue(warnings.get(0).contains("ffmpeg version"), "告警里要带上 ffmpeg 自己说的话: " + warnings.get(0));
         assertEquals(0, filesIn(cacheDir), "失败的转码不留临时文件");
+        assertEquals(FileService.VIDEO_PREVIEW_MAX_CONCURRENT, svc.previewSlots.availablePermits(), "没转成，名额要还回去");
+    }
+
+    @Test
+    void preview_whenEveryTranscodeSlotIsTaken_answers503WithRetryAfter_andDoesNotTouchTheSlots() throws Exception {
+        // 名额先全部占住，相当于同一时刻已经有那么多视频在转码
+        assertTrue(svc.previewSlots.tryAcquire(FileService.VIDEO_PREVIEW_MAX_CONCURRENT), "先把名额全占住");
+        try {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            preview(response);
+
+            assertEquals(503, response.getStatus(), "名额满了：503");
+            assertEquals(String.valueOf(FileService.VIDEO_PREVIEW_RETRY_AFTER_SECONDS), response.getHeader(HttpHeaders.RETRY_AFTER),
+                    "带 Retry-After：告诉调用方过几秒再来");
+            assertEquals(0, response.getContentAsByteArray().length, "不带正文");
+            assertEquals(0, svc.previewSlots.availablePermits(), "被挡下的请求没有占到名额，也就不能还名额");
+            assertEquals(0, filesIn(cacheDir), "没有去建临时文件");
+            assertTrue(warningLines().isEmpty(), "名额满了不是出错，不记告警: " + warningLines());
+        } finally {
+            svc.previewSlots.release(FileService.VIDEO_PREVIEW_MAX_CONCURRENT);
+        }
+    }
+
+    @Test
+    void preview_whenACachedCopyExists_isServedWithoutNeedingATranscodeSlot() throws Exception {
+        // 照被测代码的规则算出缓存名太绕：直接用同一个拼名字的方法，写一份假缓存。量的是「有缓存时不占名额」，不是名字怎么拼
+        byte[] cachedBytes = "已经是转好的那一份".getBytes(StandardCharsets.UTF_8);
+        Files.write(cacheDir.resolve(FileService.previewCacheKey(source, file)), cachedBytes);
+        assertTrue(svc.previewSlots.tryAcquire(FileService.VIDEO_PREVIEW_MAX_CONCURRENT), "先把名额全占住");
+        try {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            preview(response);
+
+            assertEquals(200, response.getStatus(), "有缓存：不转码，直接给");
+            assertArrayEquals(cachedBytes, response.getContentAsByteArray());
+            assertNull(response.getHeader(HttpHeaders.RETRY_AFTER), "不是「忙」，不带 Retry-After");
+        } finally {
+            svc.previewSlots.release(FileService.VIDEO_PREVIEW_MAX_CONCURRENT);
+        }
     }
 
     /** 上传者自己带着身份去要这个文件的预览 */

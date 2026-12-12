@@ -39,6 +39,13 @@ public class FileThumbnailService {
     /** 缓存名里的出图规则版本：规则一变就换，旧缓存不再命中（o1 = 按拍摄方向转正） */
     private static final String THUMBNAIL_KEY_VERSION = "o1";
 
+    /** 视频预览缓存文件名的开头（名字由 FileService.previewCacheKey 拼：preview-文件编号-版本-指纹.mp4） */
+    static final String PREVIEW_CACHE_PREFIX = "preview-";
+    /** 正在转码的临时文件的开头（和缓存同一个目录）：清理的时候不碰它们 */
+    static final String PREVIEW_TMP_PREFIX = "preview-tmp-";
+    /** 视频预览缓存条目上限，单独计、不占缩略图的额度：一份是最多 5 秒、最长边 1280 的 mp4，比缩略图大得多 */
+    static final int PREVIEW_CACHE_MAX_ENTRIES = 200;
+
     /** EXIF 方向值：不需要转 */
     private static final int ORIENTATION_NORMAL = 1;
     /** EXIF 方向值 5–8 是转了 90°/270° 存的，转正后宽高互换 */
@@ -447,39 +454,66 @@ public class FileThumbnailService {
         }
     }
 
-    /** 条目上限 + 最旧清理：每 {@value #THUMBNAIL_CACHE_PRUNE_INTERVAL} 次写入巡检一次，避免目录无限增长。 */
+    /** 条目上限 + 最旧清理：每 {@value #THUMBNAIL_CACHE_PRUNE_INTERVAL} 次写入巡检一次，避免目录无限增长。只管缩略图，预览另算 */
     private void pruneThumbnailCacheIfNeeded(Path cacheRoot) {
         int ops = thumbnailCacheOps.incrementAndGet();
         if (ops != 1 && ops % THUMBNAIL_CACHE_PRUNE_INTERVAL != 0) return;
         try (java.util.stream.Stream<Path> stream = Files.list(cacheRoot)) {
-            List<Path> entries = stream.filter(Files::isRegularFile)
+            deleteOldestBeyond(stream.filter(Files::isRegularFile)
                     .filter(p -> {
                         String name = p.getFileName().toString();
                         return name.endsWith(".jpg") || name.endsWith(".png");
                     })
-                    .sorted(java.util.Comparator.comparingLong(this::lastModifiedMillis))
-                    .toList();
-            int excess = entries.size() - THUMBNAIL_CACHE_MAX_ENTRIES;
-            for (int i = 0; i < excess; i++) {
-                deleteQuietly(entries.get(i));
-            }
+                    .toList(), THUMBNAIL_CACHE_MAX_ENTRIES);
         } catch (Exception e) {
             log.debug("缩略图缓存容量巡检失败: {}", e.getMessage());
         }
     }
 
     /**
-     * 清掉该 fileId 的所有版本缩略图缓存（替换/删除时调用，尽力而为）。
-     * 文件名以 {@code <fileId>-} 开头，天然按文件隔离，不会误删其他文件条目。
+     * 存好一个视频预览之后调用（2026-12-12 加；在那之前预览缓存只增不减）。
+     * 预览条目有单独的上限，超了按最旧清理。正在转码的临时文件不算条目、也不删。
+     */
+    void prunePreviewCache() {
+        Path root = thumbnailCacheRoot();
+        if (!Files.isDirectory(root)) return;
+        try (java.util.stream.Stream<Path> stream = Files.list(root)) {
+            deleteOldestBeyond(stream.filter(Files::isRegularFile)
+                    .filter(p -> {
+                        String name = p.getFileName().toString();
+                        return name.startsWith(PREVIEW_CACHE_PREFIX) && name.endsWith(".mp4")
+                                && !name.startsWith(PREVIEW_TMP_PREFIX);
+                    })
+                    .toList(), PREVIEW_CACHE_MAX_ENTRIES);
+        } catch (Exception e) {
+            log.debug("视频预览缓存容量巡检失败: {}", e.getMessage());
+        }
+    }
+
+    /** 条目比上限多时，从最旧的删起 */
+    private void deleteOldestBeyond(List<Path> entries, int maxEntries) {
+        List<Path> oldestFirst = entries.stream().sorted(java.util.Comparator.comparingLong(this::lastModifiedMillis)).toList();
+        for (int i = 0; i < oldestFirst.size() - maxEntries; i++) {
+            deleteQuietly(oldestFirst.get(i));
+        }
+    }
+
+    /**
+     * 清掉该 fileId 的所有版本缩略图缓存和视频预览缓存（替换/删除时调用，尽力而为）。
+     * 缩略图的文件名以 {@code <fileId>-} 开头、预览以 {@code preview-<fileId>-} 开头，都按文件隔离，不会误删其他文件的条目。
      */
     void evictThumbnailCache(Long fileId) {
         if (fileId == null) return;
         Path root = thumbnailCacheRoot();
         if (!Files.isDirectory(root)) return;
         String prefix = fileId + "-";
+        String previewPrefix = PREVIEW_CACHE_PREFIX + prefix;
         try (java.util.stream.Stream<Path> stream = Files.list(root)) {
             stream.filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().startsWith(prefix))
+                    .filter(p -> {
+                        String name = p.getFileName().toString();
+                        return name.startsWith(prefix) || name.startsWith(previewPrefix);
+                    })
                     .forEach(this::deleteQuietly);
         } catch (Exception e) {
             log.debug("缩略图缓存清理失败 fileId={}: {}", fileId, e.getMessage());

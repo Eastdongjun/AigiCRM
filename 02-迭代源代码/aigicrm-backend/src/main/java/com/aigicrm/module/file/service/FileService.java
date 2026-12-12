@@ -69,6 +69,12 @@ public class FileService {
     private boolean videoPreviewEnabled;
     @Value("${file.ffmpeg-path:ffmpeg}")
     private String ffmpegPath;
+    /** 【2026-12-12】同一时刻最多转这么多个视频预览：转码是同步的（最长 60 秒、吃 CPU），再多就让后面的稍后再试 */
+    static final int VIDEO_PREVIEW_MAX_CONCURRENT = 2;
+    /** 预览忙的时候告诉调用方过几秒再来（秒） */
+    static final int VIDEO_PREVIEW_RETRY_AFTER_SECONDS = 5;
+    /** 转码名额。占到的名额走哪条路都还回去（见 transcodeWithASlot） */
+    final java.util.concurrent.Semaphore previewSlots = new java.util.concurrent.Semaphore(VIDEO_PREVIEW_MAX_CONCURRENT);
 
     // ====== 查询/文件夹树/可见性（S5.3 语义已移到 FileQueryService，本类保留公共委托） ======
 
@@ -326,7 +332,8 @@ public class FileService {
         Path source = resolveVideoSource(file, userId, response);
         if (source == null) return;
         try {
-            Path cached = generateCachedPreview(source, file);
+            Path cached = cachedPreviewOf(source, file);
+            if (cached == null) cached = transcodeWithASlot(source, file);
             if (cached == null) { response.setStatus(503); return; }
             response.setStatus(200);
             response.setContentType("video/mp4");
@@ -336,6 +343,11 @@ public class FileService {
                 in.transferTo(response.getOutputStream());
                 response.getOutputStream().flush();
             }
+        } catch (PreviewBusyException e) {
+            // 不是出错，是「正在转别的，过会儿再来」：不记告警（忙的时候每次请求都记，日志会被刷满）
+            log.debug("视频预览名额已满 fileId={}", fileId);
+            response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(VIDEO_PREVIEW_RETRY_AFTER_SECONDS));
+            response.setStatus(503);
         } catch (Exception e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -395,20 +407,52 @@ public class FileService {
         return null;
     }
 
+    /** 这个文件已经转好的预览；没有就返回 null。只看缓存文件在不在，不占转码名额 */
+    private Path cachedPreviewOf(Path source, BizFile file) throws java.io.IOException {
+        Path cached = fileThumbnailService.thumbnailCacheRoot().resolve(previewCacheKey(source, file));
+        return Files.isRegularFile(cached) ? cached : null;
+    }
+
+    /**
+     * 占一个转码名额再转（2026-12-12 加）。名额满了不排队——排队会把请求线程和 CPU 一起拖住——直接告诉调用方稍后再试。
+     * 占到的名额走哪条路都还回去。
+     */
+    private Path transcodeWithASlot(Path source, BizFile file)
+            throws java.io.IOException, InterruptedException, PreviewBusyException {
+        if (!previewSlots.tryAcquire()) throw new PreviewBusyException();
+        try {
+            return generateCachedPreview(source, file);
+        } finally {
+            previewSlots.release();
+        }
+    }
+
+    /** 名额满了：不是出错，是让调用方过一会儿再来 */
+    static final class PreviewBusyException extends Exception {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** 预览缓存的名字：preview-文件编号-版本-源文件指纹（存储键、大小、修改时间）。换了版本或内容，名字就变，旧的自然不再命中 */
+    static String previewCacheKey(Path source, BizFile file) throws java.io.IOException {
+        return FileThumbnailService.PREVIEW_CACHE_PREFIX + file.getId() + "-" + (file.getVersion() == null ? 1 : file.getVersion())
+                + "-" + Integer.toHexString(Objects.hash(file.getOssKey(), file.getFileSize(),
+                Files.getLastModifiedTime(source).toMillis())) + ".mp4";
+    }
+
     private Path generateCachedPreview(Path source, BizFile file) throws java.io.IOException, InterruptedException {
         Path cacheRoot = fileThumbnailService.thumbnailCacheRoot();
         Files.createDirectories(cacheRoot);
-        String key = "preview-" + file.getId() + "-" + (file.getVersion() == null ? 1 : file.getVersion())
-                + "-" + Integer.toHexString(Objects.hash(file.getOssKey(), file.getFileSize(),
-                Files.getLastModifiedTime(source).toMillis())) + ".mp4";
-        Path cached = cacheRoot.resolve(key);
+        Path cached = cacheRoot.resolve(previewCacheKey(source, file));
+        // 两个请求同时到了同一个没转过的视频：后到的那个拿到名额时，前一个可能已经转好挪进去了
         if (Files.isRegularFile(cached)) return cached;
         // 【2026-12-12 修】临时文件得叫 .mp4：转码那条命令没有指定输出格式，ffmpeg 按文件后缀认。以前后缀是 .tmp，ffmpeg 认不出来、
-        // 报错退出，接口回 503——视频预览从上线到这天没有成功过（VIDEO-PREVIEW-FIX-DELTA-20261212）
-        Path tmp = Files.createTempFile(cacheRoot, "preview-", ".mp4");
+        // 报错退出，接口回 503——视频预览从上线到这天没有成功过（VIDEO-PREVIEW-FIX-DELTA-20261212）。
+        // 前缀用 preview-tmp-：和转好的（preview-文件编号-…）分得开，清理的时候不碰正在写的
+        Path tmp = Files.createTempFile(cacheRoot, FileThumbnailService.PREVIEW_TMP_PREFIX, ".mp4");
         try {
             if (!transcodePreview(source, tmp, file.getId())) return null;
             Files.move(tmp, cached, StandardCopyOption.REPLACE_EXISTING);
+            fileThumbnailService.prunePreviewCache();
             return cached;
         } finally {
             // ffmpeg 起不来（部署镜像里没装它的时候就是这样）、转码失败、挪动失败，都不留临时文件；已经挪走的这里等于没删
