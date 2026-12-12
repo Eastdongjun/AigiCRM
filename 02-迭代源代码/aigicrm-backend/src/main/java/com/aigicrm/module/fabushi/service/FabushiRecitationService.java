@@ -150,23 +150,8 @@ public class FabushiRecitationService {
             throw new BusinessException(403, "只能移除自己的复诵");
         }
         recitationMapper.deleteById(recitationId);
-        BizFile audio = fileMapper.selectById(row.getAudioFileId());
-        if (audio != null && (audio.getDeleted() == null || audio.getDeleted() != 1)) {
-            // 先填删除人/时间再翻删除标志（与文件删除链同口径：「我的回收站」归属依赖 deleted_by）
-            BizFile patch = new BizFile();
-            patch.setId(audio.getId());
-            patch.setDeletedAt(java.time.LocalDateTime.now());
-            patch.setDeletedBy(user.getUserId());
-            fileMapper.updateById(patch);
-            fileMapper.deleteById(audio.getId());
-            recycleBinService.record("file", audio.getId(), java.util.Map.of(
-                    "id", audio.getId(),
-                    "fileName", String.valueOf(audio.getFileName()),
-                    "fileSize", String.valueOf(audio.getFileSize()),
-                    "fileScope", String.valueOf(audio.getFileScope()),
-                    "uploaderId", String.valueOf(audio.getUploaderId())
-            ), "复诵移除", "user");
-        }
+        // 【FABUSHI-DELTA-20261212 C9】「录音进回收站」这一段原样搬到了 FabushiAudioRemoval（语音评论删除也要用同一段）
+        FabushiAudioRemoval.moveToRecycleBin(fileMapper, recycleBinService, row.getAudioFileId(), user.getUserId(), "复诵移除");
         securityAuditService.permissionChange("fabushi_recitation_remove",
                 "post:" + postId + " recitation:" + recitationId + " by:" + user.getUserId());
         return java.util.Map.of("id", recitationId);
