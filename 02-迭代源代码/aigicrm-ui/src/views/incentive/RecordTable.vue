@@ -1,7 +1,10 @@
 <template>
   <!-- 右侧：已上传文件表格 -->
   <div class="right-panel">
-    <el-table :data="pagedRecords" stripe style="width:100%" empty-text="暂无已上传文件" size="small" scrollbar-always-on @row-click="startReplace" :row-style="{cursor:'pointer'}">
+    <!-- 【2026-12-12 方三 · 批 1，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA】表格 + 底栏（「共 N 条」+ 分页条）换成公共写法 ProTable：
+         切好的那一页和总数照旧来自 useIncentiveUpload（服务端分页的用法）；底栏的类名、排在分页条前面的文字照原来的样子 -->
+    <ProTable :data="pagedRecords" v-model:current-page="pageNum" :page-size="pageSize" :total="filteredRecords.length" stripe style="width:100%" empty-text="暂无已上传文件" size="small" scrollbar-always-on @row-click="startReplace" :row-style="{cursor:'pointer'}"
+      :page-sizes="pageSizes(pageSize)" layout="sizes, prev, pager, next, jumper" pager-size="small" background pager-wrap-class="list-footer" @size-change="onSizeChange">
       <!-- 双行行卡（2026-10-10 重设计）：11列收6列，行业/相关产品/上传人/日期/修改收进第二行灰字meta，空值零占位 -->
       <el-table-column label="大类·子类" min-width="200">
         <template #default="{ row }">
@@ -69,27 +72,17 @@
           <el-button v-if="userStore.isAdmin() || canDelete || row.userId === userStore.userId" link type="danger" size="small" @click.stop="handleDeleteRecord(row)">删除</el-button>
         </template>
       </el-table-column>
-    </el-table>
-    <div class="list-footer">
-      <span class="list-footer-count">共 <b>{{ filteredRecords.length }}</b> 条</span>
-      <!-- 2026-09-13：补「每页条数」下拉（30/50/100），此前只有翻页按钮 -->
-      <el-pagination
-        v-model:current-page="pageNum"
-        :page-size="pageSize"
-        :total="filteredRecords.length"
-        :page-sizes="pageSizes(pageSize)"
-        layout="sizes, prev, pager, next, jumper"
-        size="small"
-        background
-        @size-change="onSizeChange"
-      />
-    </div>
+      <template #pager-prefix>
+        <span class="list-footer-count">共 <b>{{ filteredRecords.length }}</b> 条</span>
+      </template>
+    </ProTable>
   </div>
 </template>
 
 <script setup>
 import { injectIncentiveUpload } from '@/composables/useIncentiveUpload'
 import { pageSizes } from '@/utils/pagination'
+import ProTable from '@/components/ProTable.vue'
 
 const {
   userStore, pagedRecords, filteredRecords, pageNum, pageSize,
@@ -127,7 +120,8 @@ const metaLine = (row) => {
 // 整串判定以末尾扩展名为准会与点击后实际预览的第一个文件错位
 const firstType = (names) => fileType(String(names || '').split(',')[0].trim())
 
-// 切换每页条数后回到第 1 页（否则可能停在一个已不存在的页码上看到空表）
+// 切换每页条数后回到第 1 页（否则可能停在一个已不存在的页码上看到空表）。
+// 2026-09-13 补的「每页条数」下拉（30/50/100）随分页条一起进了 ProTable，这里只管切了条数之后回第 1 页
 const onSizeChange = (size) => {
   pageSize.value = size
   pageNum.value = 1
