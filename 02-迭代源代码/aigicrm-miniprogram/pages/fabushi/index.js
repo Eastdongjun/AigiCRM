@@ -34,6 +34,34 @@ const STATUS_CHIPS = [
   { value: 'favorite', label: '收藏' }
 ]
 
+/** 【FABUSHI-DELTA-20261212 C12 前置 · 纯重构】把一批信息流条目整理成视图字段: 条目里有图片的先取一次下载令牌(同一批共用)。
+ *  isNew / typeLabel / timeText 等是 WXML 按 item.xxx 读的派生字段, 逐个在这里写出(视图绑定契约要的就是这个“生产处”)。
+ *  原来写在 loadPosts 里; 「我的内容」也要同一套条目, 所以抽出来。行为不变。返回 Promise, 结果是整理好的条目数组 */
+const preparePosts = (records) => {
+  const needsToken = records.some((item) => (item.attachments || []).some((att) => att.fileType === 'image'))
+  const ready = needsToken ? getDownloadToken().catch(() => null) : Promise.resolve(null)
+  return ready.then((tokenRes) => {
+    const token = tokenRes ? ((tokenRes.token != null ? tokenRes.token : tokenRes.data) || '') : ''
+    const base = getApp().globalData.apiBaseUrl || ''
+    return records.map((item) => {
+      const view = vm.postView(item, token, null, base)
+      return {
+        ...item,
+        isNew: view.isNew,
+        typeLabel: view.typeLabel,
+        timeText: view.timeText,
+        pics: view.pics,
+        picCount: view.picCount,
+        hasAudio: view.hasAudio,
+        audioCount: view.audioCount,
+        likerText: view.likerText,
+        likedByMe: Boolean(item.likedByMe),
+        likeCount: Number(item.likeCount) || 0
+      }
+    })
+  })
+}
+
 Page({
   data: {
     canCreate: false,
@@ -227,8 +255,7 @@ Page({
     })
   },
 
-  // 信息流里的图片要带下载令牌才能显示: 先取一次令牌(同一批共用), 再把条目整理成视图字段。
-  // seq: 切换页签或连续搜索时, 旧的应答晚到不能覆盖新的(与认知广场页同一个做法)
+  // 广场页签的信息流: 「全部」不传类型。seq: 切换页签或连续搜索时, 旧的应答晚到不能覆盖新的(与认知广场页同一个做法)
   loadPosts(scopeType, keyword) {
     const seq = (this._postSeq = (this._postSeq || 0) + 1)
     const params = { current: 1, size: 20 }
@@ -237,30 +264,9 @@ Page({
     this.setData({ loading: true })
     getFabushiPosts(params).then((res) => {
       if (seq !== this._postSeq) return
-      const records = (res && res.records) || []
-      const needsToken = records.some((item) => (item.attachments || []).some((att) => att.fileType === 'image'))
-      const ready = needsToken ? getDownloadToken().catch(() => null) : Promise.resolve(null)
-      return ready.then((tokenRes) => {
+      // 条目的整理(取下载令牌、派生字段)在上面 preparePosts 里
+      return preparePosts(res?.records || []).then((posts) => {
         if (seq !== this._postSeq) return
-        const token = tokenRes ? ((tokenRes.token != null ? tokenRes.token : tokenRes.data) || '') : ''
-        const base = getApp().globalData.apiBaseUrl || ''
-        // isNew / typeLabel / timeText 等是 WXML 按 item.xxx 读的派生字段, 逐个在这里写出(视图绑定契约要的就是这个“生产处”)
-        const posts = records.map((item) => {
-          const view = vm.postView(item, token, null, base)
-          return {
-            ...item,
-            isNew: view.isNew,
-            typeLabel: view.typeLabel,
-            timeText: view.timeText,
-            pics: view.pics,
-            picCount: view.picCount,
-            hasAudio: view.hasAudio,
-            audioCount: view.audioCount,
-            likerText: view.likerText,
-            likedByMe: Boolean(item.likedByMe),
-            likeCount: Number(item.likeCount) || 0
-          }
-        })
         this.setData({ posts, loading: false })
       })
     }).catch((err) => {
