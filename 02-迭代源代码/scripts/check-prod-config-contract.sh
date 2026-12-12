@@ -60,4 +60,17 @@ grep -Fq 'OSS_BUCKET_NAME: ${OSS_BUCKET_NAME:-}' "$BASE_COMPOSE" \
 ! grep -Eq '^[[:space:]]*CORS_ORIGINS:.*[0-9]{1,3}(\.[0-9]{1,3}){3}' "$BASE_COMPOSE" \
   || fail 'base compose must not hardcode an IP address in the CORS_ORIGINS default'
 
-echo 'PASS: production config requires explicit secrets and loopback-only internal ports.'
+# 【2026-12-12】允许跨域的来源写了两处：生产 compose 里一处，部署脚本起生产后端时传的 -e CORS_ORIGINS 又一处
+# （生产后端由 scripts/deploy-lib.sh 用 docker run 起，不经过 compose）。两处必须一样：哪一边改了、另一边没跟上，
+# 按 compose 起出来的和按部署脚本起出来的就不一致，跨域预检时灵时不灵。这里只钉「各写一处、两处相同」，不把值写死。
+DEPLOY_LIB="$ROOT/scripts/deploy-lib.sh"
+COMPOSE_CORS="$(grep -E '^[[:space:]]*CORS_ORIGINS:' "$COMPOSE" | sed -E 's/^[[:space:]]*CORS_ORIGINS:[[:space:]]*//' | sort -u || true)"
+DEPLOY_CORS="$(grep -oE -- '-e CORS_ORIGINS=[^[:space:]\\]+' "$DEPLOY_LIB" | sed -E 's/^-e CORS_ORIGINS=//' | sort -u || true)"
+[ "$(printf '%s\n' "$COMPOSE_CORS" | grep -c .)" = 1 ] \
+  || fail 'production compose must define CORS_ORIGINS exactly once'
+[ "$(printf '%s\n' "$DEPLOY_CORS" | grep -c .)" = 1 ] \
+  || fail 'deploy-lib.sh must pass CORS_ORIGINS to the production backend exactly once'
+[ "$COMPOSE_CORS" = "$DEPLOY_CORS" ] \
+  || fail "production compose and deploy-lib.sh must agree on CORS_ORIGINS (compose: '$COMPOSE_CORS', deploy-lib: '$DEPLOY_CORS')"
+
+echo 'PASS: production config requires explicit secrets and loopback-only internal ports, and compose agrees with deploy-lib.sh on CORS_ORIGINS.'

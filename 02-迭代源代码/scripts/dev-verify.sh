@@ -652,6 +652,9 @@ local_contracts() {
   # 【GL-13 2026-11-24】生产最小告警脚本的行为测试(先红后绿): 用隔离 PATH + 桩命令 + 可控时钟,
   #   不连任何服务器, 也不会回落到本机真实的 docker / curl。
   run bash "$ROOT/scripts/test-ops-alert-check.sh"
+  # 【2026-12-12】生产 compose 与部署脚本里的 CORS_ORIGINS 必须一致（各写一处）+ 这一条的行为测试(隔离夹具:
+  #   只改一边、少写一处、写两处都要红；两边一起换值要照旧通过)
+  run bash "$ROOT/scripts/test-check-prod-config-contract.sh"
   run "$ROOT/scripts/check-prod-config-contract.sh"
   run "$ROOT/scripts/check-client-ip-contract.sh"
   run "$ROOT/scripts/check-customer-status-contract.sh"
