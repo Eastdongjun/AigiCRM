@@ -8,13 +8,8 @@
     <view wx:for="{{scopeOptions}}" wx:key="value" class="filter-chip {{scopeType === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onScope">{{item.label}}</view>
   </view>
 
-  <!-- 【PROTO-AUDIT-20261123 P6】每日诵读双通道：A 先写后读 / B 按书诵一段 -->
-  <view wx:if="{{scopeType === 'songdu'}}" class="stats-tabs channel-tabs">
-    <view class="stats-tab {{channel === 'A' ? 'active' : ''}}" data-value="A" bindtap="onChannel">A · 先写后读</view>
-    <view class="stats-tab {{channel === 'B' ? 'active' : ''}}" data-value="B" bindtap="onChannel">B · 按书诵一段</view>
-  </view>
-
-  <!-- 【PROTO-AUDIT-20261123 P8】三级选书：类别 → 书目 → 版本（随施不关联书目；诵读 A 通道也要选书） -->
+  <!-- 【PROTO-AUDIT-20261123 P8】三级选书：类别 → 书目 → 版本（随施不关联书目；每日诵读也要选书）
+       【FABUSHI-DELTA-20261212 R2】每日诵读的「选书选段」通道删掉了，只剩一条路：选书，然后写或传文字、图片，对着它朗读背诵。 -->
   <!-- 【2026-11-26 按原型 v7(B4)】选书是一行合并的选择器: 一个三列选择器(类别 / 书目 / 版本), 右侧“换版本 ›”。
        类别、书目、版本的数据与原来相同, 只是并在一行里选 -->
   <block wx:if="{{scopeType !== 'suishi'}}">
@@ -30,6 +25,12 @@
         <view class="swap-edition">换版本 ›</view>
       </picker>
     </view>
+    <!-- 【FABUSHI-DELTA-20261128 R3/S3】边看书边诵：先起录音再进阅读器(录音跳页不断)，返回自动保存这段。
+         【FABUSHI-DELTA-20261212 R2 / D2】它只认选中的那本书、和选段没关系：选书选段删掉之后挪到这里，每日诵读下一直显示 -->
+    <view wx:if="{{scopeType === 'songdu'}}" class="read-recite {{recording ? 'on' : ''}}" bindtap="openReaderWhileRecording">
+      <view class="read-recite-main">{{recording ? '边看书边诵 · 录音中' : '边看书边诵'}}</view>
+      <view class="read-recite-sub">{{recording ? '去阅读器继续看，回本页自动保存这段' : (bookSummary || '先在上方选一本书')}}</view>
+    </view>
   </block>
 
   <!-- 再读一本：② 章节（选择已有 / 自我录入） -->
@@ -43,19 +44,6 @@
       <view class="polished-select"><text class="sel-value">{{sectionIndex >= 0 ? sectionNames[sectionIndex] : (sectionNames.length ? '请选择章节 *' : '本书暂无章节，请切到「自录章节」')}}</text><text class="go">▾</text></view>
     </picker>
     <input wx:else class="form-field" placeholder="例如：第八章 · 上善若水" value="{{manualSection}}" bindinput="onManualSection" />
-  </block>
-
-  <!-- 每日诵读 B 通道：具体段落 -->
-  <block wx:if="{{scopeType === 'songdu' && channel === 'B'}}">
-    <view class="form-section-title">具体段落<text class="hint">必选</text></view>
-    <picker mode="selector" range="{{sectionNames}}" value="{{sectionIndex}}" bindchange="onSectionChange">
-      <view class="polished-select"><text class="sel-value">{{sectionIndex >= 0 ? sectionNames[sectionIndex] : (sectionNames.length ? '请选择段落 *' : '本书暂无章节')}}</text><text class="go">▾</text></view>
-    </picker>
-    <!-- 【FABUSHI-DELTA-20261128 R3/S3】边看书边诵：先起录音再进阅读器(录音跳页不断)，返回自动保存这段 -->
-    <view class="read-recite {{recording ? 'on' : ''}}" bindtap="openReaderWhileRecording">
-      <view class="read-recite-main">{{recording ? '边看书边诵 · 录音中' : '边看书边诵'}}</view>
-      <view class="read-recite-sub">{{recording ? '去阅读器继续看，回本页自动保存这段' : (bookSummary || '先在上方选一本书')}}</view>
-    </view>
   </block>
 
   <!-- 内容: 文字 + 九宫格 + 工具行 -->
@@ -103,7 +91,7 @@
     <view wx:if="{{uploading}}" class="card-hint">上传中…</view>
   </view>
 
-  <view class="note-box blue">{{scopeType === 'suishi' ? '不关联书目 · 不设标题 · 纯文字也能发；附件自动归档到「文件中心 › 法布施」' : (scopeType === 'songdu' ? '人人、天天对经典的小而短的读和诵；A 通道不选段落，B 通道选书选段；至少录一段语音' : '按章节日日上传，整本读下来就是一份精读记录；先定书、定章节、再传内容')}}</view>
+  <view class="note-box blue">{{scopeType === 'suishi' ? '不关联书目 · 不设标题 · 纯文字也能发；附件自动归档到「文件中心 › 法布施」' : (scopeType === 'songdu' ? '选一本书，对着它朗读背诵；至少录一段语音' : '按章节日日上传，整本读下来就是一份精读记录；先定书、定章节、再传内容')}}</view>
 
   <view class="submit-bar">
     <view class="detail-primary-action {{scopeType === 'zaidu' ? 'green' : ''}} {{submitting ? 'disabled' : ''}}" bindtap="submit">

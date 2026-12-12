@@ -20,8 +20,8 @@ Page({
   data: {
     scopeOptions: SCOPE_OPTIONS,
     scopeType: 'songdu',
-    // 【PROTO-AUDIT-20261123 P6/P8】通道 A/B + 三级选书（类别→书目→版本）+ 章节自录
-    channel: 'A',
+    // 【PROTO-AUDIT-20261123 P8】三级选书（类别→书目→版本）+ 章节自录
+    // 【FABUSHI-DELTA-20261212 R2】每日诵读的「选书选段」通道删掉了，页面里不再有 channel
     books: [],
     categories: [],
     categoryIndex: -1,
@@ -336,6 +336,9 @@ Page({
   },
 
   loadSectionsFor(bookId) {
+    // 【FABUSHI-DELTA-20261212 R2】章节只给「再读一本」用：每日诵读不再选段落，选了书也不拉章节
+    // （类型切换先 setData 再调这里，所以切到再读一本时这里看到的已经是新类型）
+    if (this.data.scopeType !== 'zaidu') return
     getFabushiSections(bookId).then((res) => {
       // 连着换了两版时, 前一版的章节可能后到: 只认当前选中的那一版
       if (Number(this.currentBookId()) !== Number(bookId)) return
@@ -354,9 +357,7 @@ Page({
     }).catch(() => {})
   },
 
-  onChannel(e) {
-    this.setData({ channel: e.currentTarget.dataset.value })
-  },
+  // 【FABUSHI-DELTA-20261212 R2】切通道的 onChannel 删掉了（每日诵读不再分 A / B）
 
   onManualSection(e) {
     this.setData({ manualSection: e.detail.value })
@@ -529,13 +530,13 @@ Page({
 
   onScope(e) {
     const scopeType = e.currentTarget.dataset.value
-    // 【计划切片 4】随施=免标题免书；songdu/zaidu 换类型时拉章节（zaidu）
+    // 【计划切片 4】随施=免标题免书；章节只给再读一本用（【FABUSHI-DELTA-20261212 R2】每日诵读不再选段落）
     const patch = { scopeType, sections: [], sectionIndex: -1 }
     if (scopeType === 'suishi') patch.title = ''
     this.setData(patch)
     this.syncNavTitle(scopeType)
     const bookId = this.currentBookId()
-    if ((scopeType === 'zaidu' || scopeType === 'songdu') && bookId) this.loadSectionsFor(bookId)
+    if (scopeType === 'zaidu' && bookId) this.loadSectionsFor(bookId)
     this.syncAttachHint(); this.syncImageAttachments()
   },
 
@@ -657,11 +658,11 @@ Page({
     // 【D8/D9/D10 计划切片 4】三类型分型提交（与后端分型校验同口径）：
     // songdu/zaidu：书目必选（如同四项激励先选客户），songdu 免标题；zaidu 章节可选/必选=选择已有
     // suishi：免书目免标题，纯内容/附件；songdu 语音必填（每日诵读=朗读/背诵）
-    const { scopeType, title, content, submitting, attachments, sectionIndex, sections, channel, useManualSection, manualSection } = this.data
+    // 【FABUSHI-DELTA-20261212 R2】每日诵读不再选段落（「选书选段」删掉了）：不带章节
+    const { scopeType, title, content, submitting, attachments, sectionIndex, sections, useManualSection, manualSection } = this.data
     if (submitting) return
     const isSuishi = scopeType === 'suishi'
     const isZaidu = scopeType === 'zaidu'
-    const isSongduB = scopeType === 'songdu' && channel === 'B'
     const bookId = this.currentBookId()
     if (!isSuishi && bookId == null) {
       wx.showToast({ title: '请先选择具体书目', icon: 'none' })
@@ -673,10 +674,6 @@ Page({
     }
     if (isZaidu && !useManualSection && sectionIndex < 0) {
       wx.showToast({ title: '请选择章节', icon: 'none' })
-      return
-    }
-    if (isSongduB && sectionIndex < 0) {
-      wx.showToast({ title: 'B 通道请选择具体段落', icon: 'none' })
       return
     }
     if (isSuishi && !content.trim()) {
@@ -697,7 +694,7 @@ Page({
         const res = await createFabushiSectionSelf(bookId, String(manualSection).trim())
         return res && res.id ? res.id : null
       }
-      if ((isZaidu || isSongduB) && sectionIndex >= 0 && sections[sectionIndex]) return sections[sectionIndex].id
+      if (isZaidu && sectionIndex >= 0 && sections[sectionIndex]) return sections[sectionIndex].id
       return null
     }
     resolveSectionId().catch(() => null).then((sectionId) => createFabushiPost({
@@ -716,9 +713,12 @@ Page({
       // 成功页的一句话(原型 B5): 挂了哪本书、哪个章节、带了几段语音 / 几张图。章节在这里是拍平后的路径(如“上篇 / 第八章”)
       const counts = this.attachmentCounts()
       const pickedSection = sectionIndex >= 0 && sections[sectionIndex] ? String(sections[sectionIndex].path || '') : ''
+      // 章节只有再读一本才有: 手动填的优先, 其次选中的那一节
+      let sectionTitle = ''
+      if (isZaidu) sectionTitle = useManualSection ? String(manualSection).trim() : pickedSection
       const view = vm.publishSuccessView(scopeType, {
         bookTitle: isSuishi ? '' : (this.data.titles[this.data.titleIndex] || ''),
-        sectionTitle: isZaidu ? (useManualSection ? String(manualSection).trim() : pickedSection) : (isSongduB ? pickedSection : ''),
+        sectionTitle,
         audioCount: counts.audio,
         imageCount: counts.image
       })

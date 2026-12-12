@@ -6,7 +6,7 @@
    这些类名在全局 app.wxss 里没有同名的, 不存在被盖掉的问题。 */
 .fb-page.upload-page { padding-bottom: 220rpx; }
 .fb-page .scope-chips { margin: 4rpx 0 18rpx; }
-.fb-page .channel-tabs, .fb-page .section-tabs { margin: 0 0 16rpx; }
+.fb-page .section-tabs { margin: 0 0 16rpx; }
 
 /* 选书(原型 B4): 一行合并的选择器 —— 三列选择器(类别 / 书目 / 版本)占满一行, 右侧是“换版本 ›” */
 .fb-page .select-card { display: flex; align-items: center; gap: 12rpx; padding: 10rpx 16rpx; }

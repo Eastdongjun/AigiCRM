@@ -4,6 +4,8 @@
 //   重排时发现一个老缺陷: 九宫格预览的地址里, 下载令牌的位置放的是整个应答对象(拼出来是 object Object), 选完图预览一直是裂图、放大也看不了。
 //   录音、图片编辑、H5 回传另有测试(test-miniprogram-upload-handback.js / test-miniprogram-image-editor.js), 这里只管这三样。
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 
 const BASE = 'https://api.test'
 // 测试用的假下载票据(片段拼接: 不是任何真实票据)
@@ -12,7 +14,19 @@ const requests = []
 const toasts = []
 const titles = []
 const previews = []     // wx.previewImage 放大的图片
+const navigations = []  // wx.navigateTo 的目标
+const uploads = []      // wx.uploadFile 收到的文件路径
 let fixtures = {}
+// 录音器的替身(【FABUSHI-DELTA-20261128 R3/S3】边看书边诵): start 只记下入参, 不自己触发 onStart——由用例决定什么时候“真的开始录了”
+const recorderHandlers = {}
+const recorderStarts = []
+const recorder = {
+  onStart: (cb) => { recorderHandlers.start = cb },
+  onStop: (cb) => { recorderHandlers.stop = cb },
+  onError: (cb) => { recorderHandlers.error = cb },
+  start: (opts) => { recorderStarts.push(opts) },
+  stop: () => { if (recorderHandlers.stop) recorderHandlers.stop({ duration: 3200, tempFilePath: 'wxfile://seg-1.mp3' }) },
+}
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
 function route(opts) {
@@ -37,13 +51,18 @@ global.wx = {
   showToast: (opts) => toasts.push(opts && opts.title),
   showModal: () => {},
   setNavigationBarTitle: (opts) => titles.push(opts && opts.title),
-  navigateTo: () => {},
+  navigateTo: (opts) => navigations.push(opts.url),
   navigateBack: () => {},
   redirectTo: () => {},
   switchTab: () => {},
   vibrateShort: () => {},
   createInnerAudioContext: () => ({ stop() {}, play() {} }),
   previewImage: (opts) => previews.push(opts),
+  getRecorderManager: () => recorder,
+  uploadFile: (opts) => {
+    uploads.push(opts.filePath)
+    opts.success({ statusCode: 200, data: JSON.stringify({ code: 200, data: { id: 6000 + uploads.length } }) })
+  },
 }
 const app = { globalData: { demoMode: false, apiBaseUrl: BASE, currentUser: { id: 7, username: 'admin', roles: ['admin'] }, permissions: [] } }
 global.getApp = () => app
@@ -184,19 +203,86 @@ async function run() {
       { title: '每日随施已发布', summary: '已进认知广场，等大家来点木鱼吧。' }, '随施不关联书目; 没有附件就不写附件')
   })
 
-  await check('成功页的文字(每日诵读 B 通道): 说明里带选的段落', async () => {
+  // 【FABUSHI-DELTA-20261212 R2】「选书选段」直接删掉：每日诵读只剩一条路——选书，然后写或传文字、图片，对着它朗读背诵。
+  //   选书保留(后端规定每日诵读必须关联一本已审核的书，11-23 的裁决 Q4)；后端不用改，以前用 B 通道发的内容照常显示。
+  await check('每日诵读没有通道页签、没有「具体段落」；选了书不拉章节（切到再读一本才拉）；提交不带章节', async () => {
+    const wxml = fs.readFileSync(path.join(__dirname, '../aigicrm-miniprogram/pages/fabushi/upload/index.wxml'), 'utf8')
+    const wxss = fs.readFileSync(path.join(__dirname, '../aigicrm-miniprogram/pages/fabushi/upload/index.wxss'), 'utf8')
+    assert.ok(!/channel-tabs|onChannel|data-value="A"|data-value="B"/.test(wxml), '模板里没有通道页签')
+    assert.ok(!/具体段落|请选择段落/.test(wxml), '模板里没有「具体段落」')
+    assert.ok(!/channel-tabs/.test(wxss), '样式里没有通道页签那一组')
+    assert.equal('channel' in pageConfig.data, false, '页面的数据里没有 channel')
+    assert.equal(typeof pageConfig.onChannel, 'undefined', '没有切通道的处理函数')
+    assert.ok(wxml.includes('选一本书，对着它朗读背诵；至少录一段语音'), '底部说明换成了新路子的说法')
+    assert.ok(!wxml.includes('A 通道') && !wxml.includes('B 通道'), '底部说明里不再提通道')
+
     fixtures = { books: BOOKS, sections: [{ id: 11, title: '上篇', children: [{ id: 12, title: '第一章', children: [] }] }] }
+    let p = open()
+    await settle()
+    requests.length = 0
+    await chooseBook(p, '论语')
+    assert.deepEqual(requests.filter((r) => /\/sections$/.test(r.url)), [], '每日诵读下选了书：不拉章节')
+    // 数据里留着一个章节(以前用 B 发的、或者从别的类型切过来)：提交时也不带
+    p.setData({ sections: [{ id: 12, path: '上篇 / 第一章' }], sectionNames: ['上篇 / 第一章'], sectionIndex: 0 })
+    p.onContent({ detail: { value: '学而时习之' } })
+    p.setData({ attachments: [{ fileId: 6001, fileType: 'audio', name: 'a.mp3' }] })
+    p.submit()
+    await settle(); await settle()
+    const sent = requests.find((r) => r.method === 'POST' && /\/fabushi\/posts$/.test(r.url))
+    assert.ok(sent, '发出去了')
+    // 请求工具不传 null / undefined（没填的字段不进请求体），所以「不带章节」在请求里就是这个字段不存在
+    assert.deepEqual({ scope: sent.data.scopeType, bookId: sent.data.bookId }, { scope: 'songdu', bookId: 1 }, '带着书')
+    assert.strictEqual(sent.data.sectionId, undefined, '提交不带章节（请求体里没有这个字段）')
+    assert.equal(p.data.successSummary, '《论语》，语音 1 段，已进认知广场，等书友来复诵你的声音吧。', '成功页的说明里不写段落')
+
+    // 切到再读一本：章节照旧拉
+    requests.length = 0
+    p = open({ scope: 'zaidu' })
+    await settle()
+    await chooseBook(p, '论语')
+    assert.deepEqual(p.data.sectionNames, ['上篇', '上篇 / 第一章'], '再读一本下选了书：章节照旧拉、拍平成路径')
+    p.onSectionChange(pick(1))
+    p.onContent({ detail: { value: '学而时习之，不亦说乎' } })
+    p.submit()
+    await settle(); await settle()
+    const sentZaidu = requests.find((r) => r.method === 'POST' && /\/fabushi\/posts$/.test(r.url))
+    assert.deepEqual({ scope: sentZaidu.data.scopeType, sectionId: sentZaidu.data.sectionId }, { scope: 'zaidu', sectionId: 12 }, '再读一本照旧带章节')
+  })
+
+  await check('「边看书边诵」还在（挪到选书下面、每日诵读下一直显示）：选中一本有电子书的书，点它时录音被启动、跳到阅读器并带上 mode=recite；回来自动停录并存成一段', async () => {
+    const wxml = fs.readFileSync(path.join(__dirname, '../aigicrm-miniprogram/pages/fabushi/upload/index.wxml'), 'utf8')
+    // 位置按两处真的会画出来的东西量：选书那张卡片、写内容那张卡片（不拿注释里的词当位置，注释挪了位置量不出来）
+    const pickAt = wxml.indexOf('<view class="card select-card">')
+    const reciteAt = wxml.indexOf('class="read-recite')
+    const contentAt = wxml.indexOf('<view class="card composer"')
+    assert.ok(pickAt >= 0 && contentAt > pickAt, '前提：选书卡片在内容卡片前面')
+    assert.ok(reciteAt > pickAt && reciteAt < contentAt, '「边看书边诵」排在选书那一段的后面、内容卡片的前面')
+    assert.ok(new RegExp('<view wx:if="\\{\\{scopeType === \'songdu\'\\}\\}" class="read-recite').test(wxml), '每日诵读下一直显示（不再挂在通道 B 上）')
+
+    fixtures = { books: BOOKS.concat([{ id: 3, title: '了凡四训', categoryCode: 'guoxue', categoryName: '国学建议书目', author: '袁了凡', editionType: 'paper', pdfFileId: 9001, layoutType: 'scanned' }]) }
     const page = open()
     await settle()
-    page.onChannel(tapValue('B'))
-    await chooseBook(page, '论语')
-    assert.deepEqual(page.data.sectionNames, ['上篇', '上篇 / 第一章'], '章节拍平成路径')
-    page.onSectionChange(pick(1))
-    page.onContent({ detail: { value: '学而时习之，不亦说乎' } })
-    page.setData({ attachments: [{ fileId: 6001, fileType: 'audio', name: 'a.mp3' }] })
-    page.submit()
+    navigations.length = 0
+    recorderStarts.length = 0
+    toasts.length = 0
+    page.openReaderWhileRecording()
+    assert.deepEqual({ toasts: toasts.slice(), starts: recorderStarts.length, navigations: navigations.slice() }, { toasts: ['先在上方选一本书'], starts: 0, navigations: [] }, '没选书：只提示，不起录音、不跳页')
+    await chooseBook(page, '了凡四训')
+    page.openReaderWhileRecording()
+    assert.deepEqual(recorderStarts.slice(), [{ format: 'mp3', duration: 300000, sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 96000 }], '先起录音（5 分钟一段）')
+    assert.deepEqual(navigations.slice(), ['/pages/fabushi/reader/index?bookId=3&pdfFileId=9001&layoutType=scanned&mode=recite'], '再跳阅读器，带上对照诵读的模式')
+    assert.equal(page._reciteReading, true)
+    // 真的开始录了（录音器的 onStart 晚一步才来）
+    recorderHandlers.start()
+    assert.equal(page.data.recording, true)
+    // 从阅读器回到发布页: 自动停录，这一段走 onStop 入库
+    uploads.length = 0
+    page.onShow()
+    assert.equal(page.data.recording, false, '回来就停录')
     await settle(); await settle()
-    assert.equal(page.data.successSummary, '《论语》上篇 / 第一章，语音 1 段，已进认知广场，等书友来复诵你的声音吧。')
+    assert.deepEqual({ uploads: uploads.slice(), audio: page.data.attachments.filter((a) => a.fileType === 'audio').map((a) => ({ fileId: a.fileId, seconds: a.durationSeconds })), still: page._reciteReading },
+      { uploads: ['wxfile://seg-1.mp3'], audio: [{ fileId: 6001, seconds: 3 }], still: false }, '这一段自动存成一条语音附件')
+    assert.equal(page._recTimer, null, '计时的定时器清掉了')
   })
 
   // 【2026-11-26 按小程序原型 v7】原型 B4 的选书是一行合并的选择器(“国学建议 ·《道德经》· 陈鼓应注” + “换版本 ›”),
