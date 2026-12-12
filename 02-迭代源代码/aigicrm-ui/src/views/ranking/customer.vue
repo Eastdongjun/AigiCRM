@@ -5,7 +5,7 @@
         <h3 class="page-title">客户排行</h3>
         <p class="page-desc">按客户统一查看四项服务、客情商务关系深度、核心客户六项指标</p>
       </div>
-      <el-select v-model="period" class="period-select" size="small" @change="loadData">
+      <el-select v-model="period" class="period-select" size="small" @change="loadFromFirstPage">
         <el-option v-for="p in periodOptions" :key="p.value" :label="p.label" :value="p.value" />
       </el-select>
     </div>
@@ -52,9 +52,9 @@
     </div>
 
     <div class="table-area">
-      <el-table v-if="activeTab === 'incentive'" :data="incentiveRanking" stripe size="small" style="width:100%" empty-text="暂无激励排行数据">
+      <el-table v-if="activeTab === 'incentive'" :data="pagedList" stripe size="small" style="width:100%" empty-text="暂无激励排行数据">
         <el-table-column label="排名" width="62" align="center">
-          <template #default="{ $index }"><span class="rank-num">{{ $index + 1 }}</span></template>
+          <template #default="{ $index }"><span class="rank-num">{{ rankOf($index) }}</span></template>
         </el-table-column>
         <el-table-column prop="customerName" label="客户" min-width="180" />
         <el-table-column prop="ownerName" label="负责人" min-width="90" />
@@ -75,9 +75,9 @@
         </el-table-column>
       </el-table>
 
-      <el-table v-else-if="activeTab === 'relationship'" :data="relationshipRanking" stripe size="small" style="width:100%" empty-text="暂无客情排行数据">
+      <el-table v-else-if="activeTab === 'relationship'" :data="pagedList" stripe size="small" style="width:100%" empty-text="暂无客情排行数据">
         <el-table-column label="排名" width="62" align="center">
-          <template #default="{ $index }"><span class="rank-num">{{ $index + 1 }}</span></template>
+          <template #default="{ $index }"><span class="rank-num">{{ rankOf($index) }}</span></template>
         </el-table-column>
         <el-table-column prop="customerName" label="客户" min-width="190" />
         <el-table-column prop="ownerName" label="负责人" min-width="90" />
@@ -90,9 +90,9 @@
         </el-table-column>
       </el-table>
 
-      <el-table v-else :data="filteredIndicatorRanking" stripe size="small" style="width:100%" empty-text="暂无核心客户六项指标排行数据" :header-cell-class-name="indHeaderClass">
+      <el-table v-else :data="pagedList" stripe size="small" style="width:100%" empty-text="暂无核心客户六项指标排行数据" :header-cell-class-name="indHeaderClass">
         <el-table-column label="排名" width="62" align="center">
-          <template #default="{ $index }"><span class="rank-num">{{ $index + 1 }}</span></template>
+          <template #default="{ $index }"><span class="rank-num">{{ rankOf($index) }}</span></template>
         </el-table-column>
         <el-table-column prop="customerName" label="客户" min-width="180" />
         <el-table-column prop="ownerName" label="负责人" min-width="90" />
@@ -129,14 +129,21 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <!-- 【2026-12-12 客户排行补分页】三个页签共用一个分页条：一次拉全量 + 前端切片（同组的指标页、小程序排行中心同一个做法）。
+           分页后排名 = 绝对榜次（跨页连续），不是页内序号；一页放得下时不显示。 -->
+      <el-pagination v-if="activeList.length > pageSize" v-model:current-page="pageNum" :page-size="pageSize" :total="activeList.length"
+        :page-sizes="pageSizes(pageSize)" :layout="PAGINATION_LAYOUT" size="small" background
+        style="justify-content:flex-end;margin-top:12px" @size-change="onSizeChange" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { getCustomerRankings } from '@/api/statistics'
 import { buildPeriodOptions, periodQueryValue } from '@/utils/incentive-period'
+import { PAGINATION_LAYOUT, paginate, pageSizes } from '@/utils/pagination'
 import { getDictData } from '@/api/system'
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { RELATIONSHIP_OPTIONS_FALLBACK, fetchRelationshipOptions } from '@/utils/customer-fields'
@@ -164,6 +171,21 @@ const coreMajorWan = computed(() => Number(rankingData.value.coreMajorWan) || 10
 const coreFilter = ref('')
 const filteredIndicatorRanking = computed(() =>
   !coreFilter.value ? indicatorRanking.value : indicatorRanking.value.filter(row => row.coreType === coreFilter.value))
+
+// 【2026-12-12 客户排行补分页】三个页签共用一个分页条：一次拉全量 + 前端切片，排名 = 绝对榜次（跨页连续）。
+// 切页签 / 周期 / 核心类型 / 每页条数都回第 1 页（周期走 loadFromFirstPage，其余三样在这里回）；
+// 30 秒静默重拉不回（人还停在看的那一页）。统计卡片仍按完整榜单算，不跟着翻页变。
+const pageNum = ref(1)
+const pageSize = ref(20)
+const activeList = computed(() => {
+  if (activeTab.value === 'incentive') return incentiveRanking.value
+  if (activeTab.value === 'relationship') return relationshipRanking.value
+  return filteredIndicatorRanking.value
+})
+const pagedList = computed(() => paginate(activeList.value, pageNum.value, pageSize.value))
+const rankOf = (localIndex) => (pageNum.value - 1) * pageSize.value + localIndex + 1
+const onSizeChange = (size) => { pageSize.value = size; pageNum.value = 1 }
+watch([activeTab, coreFilter], () => { pageNum.value = 1 })
 
 function relationshipLabel(score) {
   // 【#10 2026-10-12】客情文案单一出处(customer-fields), 不再本地硬编码数组
@@ -194,6 +216,13 @@ async function loadData() {
   } finally {
     loading.value = false
   }
+}
+
+// 周期下拉改了：先回第 1 页再重拉。契约 check-pagination-anti-patterns 的 A 条查的就是「筛选的 change 处理函数里有没有回第 1 页」，
+// 所以回页写在这里、不写在 watch 里。30 秒静默重拉、窗口聚焦重拉直接调 loadData，不回页——人还停在看的那一页。
+function loadFromFirstPage() {
+  pageNum.value = 1
+  loadData()
 }
 
 onMounted(() => {

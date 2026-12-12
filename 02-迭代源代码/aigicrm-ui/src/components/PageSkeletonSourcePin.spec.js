@@ -10,12 +10,15 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 数的是开始标签（单独成行的也算）；列、收尾标签、名字相近的别的控件不算。
 // 范围是 src 下全部 .vue（测试文件不在里面）。注释和字符串里写的也算——要删就连注释一起删。
 // 基线是 2026-12-10 数出来的，和勘误复核时的「整文件匹配」一个数。
+// 【2026-12-12 客户排行补分页】分页 40 / 30 → 41 / 31，多的这一处是 views/ranking/customer.vue：这一页原来没有分页，
+// 现在三个页签共用一个分页条。切片、选项、布局引的都是 utils/pagination；现在没有公共的分页条组件（ProTable 等有页面真要用时再做），
+// 为这一页去造一个才是重复造轮子。变更单 CUSTOMER-RANKING-PAGINATION-DELTA-20261212。
 
 const SRC = resolve(process.cwd(), 'src')
 
 const BASELINE = [
   { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 52, files: 36 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 40, files: 30 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 41, files: 31 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
