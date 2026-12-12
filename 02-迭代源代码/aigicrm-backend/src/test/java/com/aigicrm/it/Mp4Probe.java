@@ -12,8 +12,8 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>夹具源片 {@code src/test/resources/it/video-preview-7s.mp4}：64×64、7 秒、带一条正弦音，ffmpeg 的测试图样做的，19 KB。</p>
  *
- * <p>现在只有「预览接口的夹具」和它自己的单元用例在用 {@link #previewSource()}。{@link #seconds} / {@link #audioTracks} 是给修好
- * 「视频预览永远回 503」（docs/TECH_DEBT.md）之后的那条用例准备的：那时要量「预览不超过 5 秒、没有声音」。</p>
+ * <p>「预览接口的夹具」和它自己的单元用例在用 {@link #previewSource()}；{@link #seconds} / {@link #audioTracks} 从 2026-12-12 修掉
+ * 「视频预览永远回 503」（VIDEO-PREVIEW-FIX-DELTA-20261212）起，由那条用例用来量「预览不超过 5 秒、没有声音」。</p>
  */
 final class Mp4Probe {
 

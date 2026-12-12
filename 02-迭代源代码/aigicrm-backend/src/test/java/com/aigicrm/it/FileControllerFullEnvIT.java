@@ -54,8 +54,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 分享：同事在「分享给我的」里看得到（带上传人姓名）、下载得到；删除：软删、进回收站台账、配额还回去、
  * 操作日志的动作取方法上的注解；批量删除逐个报结果；批量下载发一个压缩包；
  * 文件夹：建得出、套得住、改得了名、清空之后才删得掉；存储空间 = 服务给的，申请面板多一个「在途」标记；
- * 视频预览：非视频 → 415、转码失败 → 503 且不把原文件发出去、权限和下载同源；真的视频现在也是 503——既有缺陷，只钉了现状
- * （2026-12-12 补的行为钉；源片是仓库里一段 19 KB 的夹具视频）；
+ * 视频预览：非视频 → 415、转码失败 → 503 且不把原文件发出去、权限和下载同源；真的视频 → 一段不超过 5 秒、没有声音的 mp4，
+ * 再问一次发的是缓存的那一份（2026-12-12 补的行为钉 + 当天修掉了「真的视频也回 503」；源片是仓库里一段 19 KB 的夹具视频）；
  * 分片上传拼回原来的字节；下载令牌发得出；
  * 没有权限码 → 403，不登录 → 401（匿名下载除外）；配了守卫规则 → 上传、建夹、删除、下载都被拦，一律回 403
  * （ACTION-GUARD-403-FIX-DELTA-20261212；修之前回 500、按编号下载是空的 200）——下载类的方法在守卫那里算「导出」；
@@ -491,19 +491,37 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void preview_ofARealVideo_alsoEndsIn503_today_becauseTheTranscodedFileIsNamedTmp() throws Exception {
+    void preview_ofARealVideo_isAClipOfAtMostFiveSecondsWithoutSound_andAskingAgainSendsTheCachedCopy() throws Exception {
         int cached = previewCacheFiles();
         long mp4 = uploadVideo(owner, "预览源.mp4", Mp4Probe.previewSource());
 
-        MockHttpServletResponse response = perform(owner, get(BASE + "/" + mp4 + "/preview")).getResponse();
+        MockHttpServletResponse first = perform(owner, get(BASE + "/" + mp4 + "/preview")).getResponse();
 
-        // 【既有缺陷，2026-12-12 补钉时在真实链路上发现、这里只钉现状、没有修】应用让 ffmpeg 把转码结果写进一个叫 preview-xxxx.tmp 的
-        // 临时文件，又没有指定输出格式；ffmpeg 按扩展名猜不出 .tmp 是什么格式，直接报错退出，应用回 503。所以视频预览到今天没有成功过
-        // （PATH 里没有 ffmpeg 的机器上也是这个结果）。修法见 docs/TECH_DEBT.md「视频预览」；修的时候把这条用例改成断言：
-        // 200 + video/mp4 + 不超过 5 秒 + 没有声音（Mp4Probe 量）+ 第二次发的是缓存的那一份
-        assertEquals(503, response.getStatus(), "现状：转码失败回 503");
-        assertEquals(0, response.getContentAsByteArray().length, "503 不带正文：原文件没有泄露");
-        assertEquals(cached, previewCacheFiles(), "没有留下缓存");
+        // 【2026-12-12 修，VIDEO-PREVIEW-FIX-DELTA】以前应用让 ffmpeg 把转码结果写进一个叫 preview-xxxx.tmp 的临时文件、又没有指定输出格式，
+        // ffmpeg 按后缀认不出 .tmp，报错退出，应用回 503——视频预览从来没有成功过（修之前这条用例钉的就是那个 503）。
+        // 现在：200、video/mp4、不超过 5 秒、没有声音（源片 7 秒、带一条音轨）。PATH 里没有 ffmpeg 的机器上会是 503，先查这个
+        assertEquals(200, first.getStatus(), "真的视频：200");
+        assertEquals("video/mp4", first.getContentType());
+        byte[] clip = first.getContentAsByteArray();
+        assertTrue(clip.length > 0, "有正文");
+        assertTrue(Mp4Probe.seconds(clip) <= 5.0, "不超过 5 秒，实际 " + Mp4Probe.seconds(clip));
+        assertEquals(0, Mp4Probe.audioTracks(clip), "没有声音");
+        assertEquals(cached + 1, previewCacheFiles(), "转好一份缓存");
+
+        // 再问一次发的必须是缓存的那一份。缓存名认的是源文件的大小 + 修改时间：把源文件换成同样大小的乱码、修改时间照旧，
+        // 这时再转一遍只可能失败——还能拿回同一份字节，说明发的是缓存、没有再转
+        Path source = ENV.uploadDir().resolve(ossKeyOf(mp4));
+        java.nio.file.attribute.FileTime mtime = Files.getLastModifiedTime(source);
+        byte[] garbage = new byte[(int) Files.size(source)];
+        Arrays.fill(garbage, (byte) 0x5A);
+        Files.write(source, garbage);
+        Files.setLastModifiedTime(source, mtime);
+
+        MockHttpServletResponse second = perform(owner, get(BASE + "/" + mp4 + "/preview")).getResponse();
+
+        assertEquals(200, second.getStatus(), "再问一次：200");
+        assertArrayEquals(clip, second.getContentAsByteArray(), "再问一次发的是缓存的那一份");
+        assertEquals(cached + 1, previewCacheFiles(), "缓存还是那一份，没有多出来");
     }
 
     @Test

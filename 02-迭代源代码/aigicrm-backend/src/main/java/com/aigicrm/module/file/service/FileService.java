@@ -340,9 +340,41 @@ public class FileService {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.warn("视频预览生成失败 fileId={}: {}", fileId, e.getMessage());
+            // 【2026-12-12】带上试的是哪个 ffmpeg：部署镜像（Dockerfile-run）里没有它的时候，这一行一眼就能看出来
+            log.warn("视频预览生成失败 fileId={} ffmpeg={}: {}", fileId, ffmpegPath, e.getMessage());
             response.setStatus(503);
         }
+    }
+
+    /** 转码进程的输出最多往日志里带这么多字节（ffmpeg 的话，报错在末尾） */
+    private static final int PROCESS_OUTPUT_TAIL_BYTES = 2048;
+
+    /**
+     * 转码进程留在输出里的最后 {@value #PROCESS_OUTPUT_TAIL_BYTES} 字节，压成一行。
+     * 进程已经退出才调：读到这里就是它的全部输出。只留末尾——坏文件能让 ffmpeg 刷出很多行，真正的报错在最后。
+     */
+    private static String outputTailOf(Process process) {
+        byte[] ring = new byte[PROCESS_OUTPUT_TAIL_BYTES];
+        byte[] chunk = new byte[2048];
+        int start = 0;
+        int filled = 0;
+        int read;
+        try (InputStream in = process.getInputStream()) {
+            while ((read = in.read(chunk)) != -1) {
+                for (int i = 0; i < read; i++) {
+                    ring[start] = chunk[i];
+                    start = (start + 1) % ring.length;
+                    if (filled < ring.length) filled++;
+                }
+            }
+        } catch (java.io.IOException e) {
+            return "（读不到转码输出：" + e.getMessage() + "）";
+        }
+        String tail = filled < ring.length
+                ? new String(ring, 0, filled, java.nio.charset.StandardCharsets.UTF_8)
+                : new String(ring, start, ring.length - start, java.nio.charset.StandardCharsets.UTF_8)
+                        + new String(ring, 0, start, java.nio.charset.StandardCharsets.UTF_8);
+        return tail.replace('\r', ' ').replace('\n', ' ').trim();
     }
 
     private Path resolveVideoSource(BizFile file, Long userId, jakarta.servlet.http.HttpServletResponse response) {
@@ -371,19 +403,46 @@ public class FileService {
                 Files.getLastModifiedTime(source).toMillis())) + ".mp4";
         Path cached = cacheRoot.resolve(key);
         if (Files.isRegularFile(cached)) return cached;
-        Path tmp = Files.createTempFile(cacheRoot, "preview-", ".tmp");
+        // 【2026-12-12 修】临时文件得叫 .mp4：转码那条命令没有指定输出格式，ffmpeg 按文件后缀认。以前后缀是 .tmp，ffmpeg 认不出来、
+        // 报错退出，接口回 503——视频预览从上线到这天没有成功过（VIDEO-PREVIEW-FIX-DELTA-20261212）
+        Path tmp = Files.createTempFile(cacheRoot, "preview-", ".mp4");
+        try {
+            if (!transcodePreview(source, tmp, file.getId())) return null;
+            Files.move(tmp, cached, StandardCopyOption.REPLACE_EXISTING);
+            return cached;
+        } finally {
+            // ffmpeg 起不来（部署镜像里没装它的时候就是这样）、转码失败、挪动失败，都不留临时文件；已经挪走的这里等于没删
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * 让 ffmpeg 把视频的开头转进临时文件。转成了返回 true；没转成返回 false，并且一定记一行告警
+     * （2026-12-12 之前「ffmpeg 跑了但没成功」这一支什么都不记，接口回了 503、日志里却是空的）。
+     */
+    private boolean transcodePreview(Path source, Path tmp, Long fileId) throws java.io.IOException, InterruptedException {
         Process p = new ProcessBuilder(ffmpegPath, "-y", "-ss", "0", "-i", source.toString(),
                 "-t", "5", "-an", "-vf", "scale='min(1280,iw)':-2",
                 "-c:v", "libx264", "-preset", "veryfast", "-movflags", "+faststart",
                 tmp.toString()).redirectErrorStream(true).start();
-        boolean done = p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
-        if (!done) p.destroyForcibly();
-        if (!done || p.exitValue() != 0 || Files.size(tmp) == 0) {
-            Files.deleteIfExists(tmp);
-            return null;
+        boolean done;
+        try {
+            done = p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            p.destroyForcibly();
+            throw e;
         }
-        Files.move(tmp, cached, StandardCopyOption.REPLACE_EXISTING);
-        return cached;
+        if (!done) {
+            p.destroyForcibly();
+            log.warn("视频预览转码超时（60 秒），进程已被结束 fileId={}", fileId);
+            return false;
+        }
+        if (p.exitValue() != 0 || Files.size(tmp) == 0) {
+            // 进程自己退出来的，把它说的话带上——报错就在里面
+            log.warn("视频预览转码失败 fileId={} 退出码={} ffmpeg: {}", fileId, p.exitValue(), outputTailOf(p));
+            return false;
+        }
+        return true;
     }
 
     public void downloadById(Long fileId, String range, boolean thumbnail, jakarta.servlet.http.HttpServletResponse response) {
