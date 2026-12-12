@@ -1,5 +1,7 @@
 const config = require('./config/env')
 const { getToken, purgeLegacyToken } = require('./utils/auth')
+// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖（config 里的 appName 是带生肖占位符的模板, 不能直接显示）
+const { brandName } = require('./utils/brand-name')
 
 // 【全局转发 2026-10-27】微信规则: 页面未定义 onShareAppMessage 时, 右上角「…」菜单不出现
 // 「转发」入口 —— 1.0.26 前全项目零定义, 手机上无从转发。这里在 app.js(先于所有页面加载)
@@ -12,7 +14,8 @@ const { getToken, purgeLegacyToken } = require('./utils/auth')
     if (options && typeof options.onShareAppMessage !== 'function') {
       options.onShareAppMessage = function () {
         return {
-          title: config.appName || 'AIGICRM',
+          // 转发的时候才算（不是启动时算好的那一个）：跨过元旦以后不用重进小程序
+          title: brandName(),
           path: '/pages/login/index'
         }
       }
@@ -23,7 +26,7 @@ const { getToken, purgeLegacyToken } = require('./utils/auth')
 
 App({
   globalData: {
-    appName: config.appName || 'AIGICRM',
+    appName: brandName(),
     apiBaseUrl: config.apiBaseUrl,
     demoMode: config.demoMode,
     currentUser: null,

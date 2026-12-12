@@ -1,6 +1,8 @@
 const { login, loadCurrentUser } = require('../../api/auth')
 const { setToken, getToken } = require('../../utils/auth')
 const { showError } = require('../../utils/feedback')
+// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖（登录页显示的文字都由 buildLoginView 给）
+const { brandName } = require('../../utils/brand-name')
 
 // 【审核合规 2026-10-09】当前协议/隐私政策版本号(内容实质变更时更新,触发重新征得同意)
 const AGREEMENT_VERSION = 'v20261009'
@@ -30,6 +32,7 @@ function decodeSaved(text) {
 function buildLoginView(state = {}) {
   const demoMode = Boolean(state.demoMode)
   return {
+    brandName: brandName(),
     copyText: demoMode ? '当前为演示模式，无需账号密码，可直接进入移动端原型。' : '使用 PC 端同一账号登录，移动端会同步客户、提醒与审批数据。',
     submitLoading: Boolean(state.loading),
     submitText: demoMode ? '进入原型' : '登录',

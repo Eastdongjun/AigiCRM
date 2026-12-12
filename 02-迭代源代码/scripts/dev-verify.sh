@@ -736,6 +736,9 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-fabushi-upload-view.js"
   #   阅读记录(C3, 新页面: 按月取记录、翻月、应答晚到不覆盖)与每日提醒(C4: 频率按钮、保存的载荷)。
   run node "$ROOT/scripts/test-miniprogram-fabushi-personal.js"
+  # 【FABUSHI-DELTA-20261212 C16】系统名称按年换生肖(名称模板里的生肖占位符按当天换: 12 个年份、跨年那一天、
+  #   显示名称的地方都经 brandName()、模板不写死进页面)。新的小程序用例不登记在这里就不会跑
+  run node "$ROOT/scripts/test-miniprogram-brand-name.js"
   # 【GL-16 2026-11-24】法布施已废止的名称(内容治理→内容管理、分享广场→认知广场)不得再出现在小程序与 PC 前端源码里
   #   + 契约自身的行为测试(隔离夹具: 逐处点名、不误报依赖包与文档、根目录不对不通过)
   run "$ROOT/scripts/check-fabushi-terminology.sh"

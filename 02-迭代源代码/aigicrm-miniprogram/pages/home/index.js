@@ -9,6 +9,8 @@ const permissionRefresh = require('../../utils/permission-refresh')
 const { PERMISSION_CODES } = require('../../generated/permission-codes')
 const { showError } = require('../../utils/feedback')
 const { getTaskStatistics } = require('../../api/task')
+// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖
+const { brandName } = require('../../utils/brand-name')
 
 function formatToday(date = new Date()) {
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -73,7 +75,7 @@ Page({
     userInitial: '未',
     orgName: '',
     roleName: '',
-    appName: 'AIGICRM',
+    appName: brandName(),
     pendingCount: 0,
     taskSummary: '',
     expiring: [],
@@ -92,7 +94,7 @@ Page({
   onLoad() {
     if (!requireLogin()) return
     const app = getApp()
-    this.setData({ appName: app.globalData.appName || 'AIGICRM' })
+    this.setData({ appName: app.globalData.appName || brandName() })
     if (app.globalData.demoMode) {
       this.setData({ userName: '张三', userInitial: '张', orgName: '晋蒙业务部', roleName: '业务员', canViewDashboard: true, showDashboardCards: true })
       this.applyState({ pendingCount: reminderRecords.length, expiring: reminderRecords.filter((item) => item.expireDate) })
