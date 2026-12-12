@@ -198,6 +198,15 @@ function shiftMonth(key, delta) {
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 
+// 阅读记录页今天那一行右边的小字(原型 C3)。【FABUSHI-DELTA-20261212 R7b / D11】三项都做了写「每日精进」, 一项没做写「三省吾身」,
+// 做了一两项照旧写「还差X」(X = 还没做的第一项)。「连续 N 天」不归这里管。
+function todayProgressText(progress) {
+  const done = Number(progress?.doneToday) || 0
+  if (done >= 3) return '每日精进'
+  if (done === 0) return '三省吾身'
+  return `还差${String(progress?.nextLabel || '').replace('去', '')}`
+}
+
 // 阅读记录页要显示的全部数据: 月份标题、打卡日历(周一起始)、四格、近几日时间线。
 // records = 阅读记录接口({month, days:[{date, count}], readDays, readCount}); personal = 个人统计; awake = 今日觉醒状态。
 function recordsView(key, records, personal, awake, now) {
@@ -236,7 +245,7 @@ function recordsView(key, records, personal, awake, now) {
   if (isCurrent) {
     const progress = awakeningView(a, personal, null)
     const zaidu = Math.max(0, (Number(a.todayPosts) || 0) - (Number(a.todayRecitations) || 0) - (Number(a.todayGifts) || 0))
-    timeline.push({ key: 't' + timeline.length, left: `今天已发布 · 诵读 ${Number(a.todayRecitations) || 0} · 随施 ${Number(a.todayGifts) || 0} · 再读 ${zaidu}`, right: progress.nextScope ? `还差${progress.nextLabel.replace('去', '')}` : '三件齐了' })
+    timeline.push({ key: 't' + timeline.length, left: `今天已发布 · 诵读 ${Number(a.todayRecitations) || 0} · 随施 ${Number(a.todayGifts) || 0} · 再读 ${zaidu}`, right: todayProgressText(progress) })
   }
   // 一段连续的日子合成一行: 写最后那天、这一段一共读了几篇、连续几天
   const recorded = [...countOf.entries()].sort((x, y) => y[0] - x[0])
@@ -270,4 +279,4 @@ function recordsView(key, records, personal, awake, now) {
   }
 }
 
-module.exports = { SCOPE_LABEL, STATUS_LABEL, WORK_TITLE, coverText, coverTone, timeText, progressText, awakeningView, reminderView, teamTotals, trendBadge, reciteText, downloadTokenOf, downloadUrl, postView, publishSuccessView, shelfRowView, monthKey, shiftMonth, recordsView }
+module.exports = { SCOPE_LABEL, STATUS_LABEL, WORK_TITLE, coverText, coverTone, timeText, progressText, awakeningView, reminderView, teamTotals, trendBadge, reciteText, downloadTokenOf, downloadUrl, postView, publishSuccessView, shelfRowView, monthKey, shiftMonth, todayProgressText, recordsView }

@@ -168,6 +168,25 @@ check('发布成功页: 标题按类型; 说明里写书名(不重复套书名�
 
 console.log('阅读记录页(原型 C3)')
 const NOV25 = new Date(2026, 10, 25, 10, 0, 0)   // 2026-11-25 周三
+// 【FABUSHI-DELTA-20261212 R7b】今天那一行右边的小字: 三项都做了写「每日精进」, 一项没做写「三省吾身」, 做了一两项照旧写「还差X」(D11)
+const todayRight = (awake) => vm.recordsView('2026-11', {}, {}, awake, NOV25).timeline[0].right
+check('今天那一行右边的小字: 三项都做了是「每日精进」; 一项没做是「三省吾身」; 做了一两项还是「还差X」', () => {
+  assert.equal(todayRight({ todayRecitations: 1, todayGifts: 1, todayPosts: 3 }), '每日精进', '诵读、随施、再读各做了')
+  assert.equal(todayRight({ todayRecitations: 2, todayGifts: 1, todayPosts: 5 }), '每日精进', '同一类做几条都算做了')
+  assert.equal(todayRight({ todayRecitations: 0, todayGifts: 0, todayPosts: 0 }), '三省吾身', '一项也没做')
+  assert.equal(todayRight({}), '三省吾身', '接口什么都没给: 按一项没做')
+  assert.equal(todayRight(null), '三省吾身', '接口没回来: 按一项没做')
+  assert.equal(todayRight({ todayRecitations: 1, todayGifts: 0, todayPosts: 1 }), '还差随施', '只做了诵读: 差的两项里先做随施')
+  assert.equal(todayRight({ todayRecitations: 0, todayGifts: 0, todayPosts: 1 }), '还差诵读', '只做了再读')
+  assert.equal(todayRight({ todayRecitations: 1, todayGifts: 1, todayPosts: 2 }), '还差精读', '做了两项')
+  assert.equal(todayRight({ todayRecitations: 0, todayGifts: 1, todayPosts: 1 }), '还差诵读', '只做了随施')
+  // 纯函数本身: 三种文字各走各的分支, 「连续 N 天」不归它管(在别处算)
+  assert.equal(vm.todayProgressText({ doneToday: 3, nextLabel: '' }), '每日精进')
+  assert.equal(vm.todayProgressText({ doneToday: 0, nextLabel: '去诵读' }), '三省吾身')
+  assert.equal(vm.todayProgressText({ doneToday: 1, nextLabel: '去随施' }), '还差随施')
+  assert.equal(vm.todayProgressText({ doneToday: 2, nextLabel: '去精读' }), '还差精读')
+  assert.equal(vm.todayProgressText(null), '三省吾身', '没给进度: 按一项没做')
+})
 check('月份键: 前后挪月跨年也对', () => {
   assert.equal(vm.monthKey(new Date(2026, 0, 5)), '2026-01')
   assert.equal(vm.shiftMonth('2026-11', -1), '2026-10')
@@ -202,7 +221,7 @@ check('时间线与四格: 今天一行写三件套的进度和还差哪一件; 
     { num: 12, unit: '条', label: '本月诵读' }, { num: 14, unit: '次', label: '本月随施' }
   ])
   const done = vm.recordsView('2026-11', records, {}, { todayRecitations: 1, todayGifts: 1, todayPosts: 3 }, NOV25)
-  assert.equal(done.timeline[0].right, '三件齐了')
+  assert.equal(done.timeline[0].right, '每日精进')
   assert.equal(done.timeline[0].left, '今天已发布 · 诵读 1 · 随施 1 · 再读 1')
 })
 check('翻到别的月份: 没有今天这一行、不写还没到的日子、按整月算天数; 未来的月份不能再往后翻; 接口里别的月份的记录不算', () => {
@@ -213,7 +232,7 @@ check('翻到别的月份: 没有今天这一行、不写还没到的日子、�
   assert.deepEqual(view.timeline.map((row) => [row.left, row.right]), [['10-04 · 阅读 3 篇', '连续 2 天']], '没有今天这一行; 3、4 两天连着, 合成一行')
   assert.equal(vm.recordsView('2026-12', {}, {}, {}, NOV25).canNext, false)
   assert.equal(vm.recordsView('', {}, {}, {}, NOV25).monthKey, '2026-11', '没给月份按当月')
-  assert.deepEqual(vm.recordsView('2026-11', null, null, null, NOV25).timeline.map((row) => row.right), ['还差诵读'], '没有任何数据: 只有今天一行')
+  assert.deepEqual(vm.recordsView('2026-11', null, null, null, NOV25).timeline.map((row) => row.right), ['三省吾身'], '没有任何数据: 只有今天一行, 一项没做')
 })
 
 console.log('信息流条目')
