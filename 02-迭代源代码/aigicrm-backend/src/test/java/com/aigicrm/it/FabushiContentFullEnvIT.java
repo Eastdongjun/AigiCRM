@@ -2,20 +2,25 @@ package com.aigicrm.it;
 
 import com.aigicrm.module.fabushi.controller.FabushiPostController;
 import com.aigicrm.module.fabushi.controller.FabushiRecitationController;
+import com.aigicrm.module.fabushi.controller.FabushiStatsController;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * 【FABUSHI-DELTA-20261212 · 完整环境的钉】法布施内容和复诵两个接口在真应用上端到端打一遍（2026-12-12）。
@@ -26,14 +31,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 25 条同一秒的内容按「前至后」翻页不重不漏；都不传时和原来一样（自己的和别人的都在、最新在前）；
  * 传错回 400；没有查看权限码回 403。</p>
  *
- * <p>夹具：两个账号，本人 25 条同一秒的内容、别人 1 条晚一秒的，都是诵读这一类。筛选带上本次运行的标记，只命中这两个人发的内容
- * （两个人的名字里也带着这个标记，按关键词搜会连他们发的一起命中）。都走夹具直接放进库里，收尾时整份删掉。</p>
+ * <p>C7（成员榜加「天数」）：统计接口的路径登记；真库上成员榜的天数按发布日算，已下架的内容不进天数；个人统计的天数同样按发布日算。</p>
+ *
+ * <p>夹具：C6 用两个账号，本人 25 条同一秒的内容、别人 1 条晚一秒的。筛选带上本次运行的标记，只命中这两个人发的内容
+ * （两个人的名字里也带着这个标记，按关键词搜会连他们发的一起命中）。C7 另用一个账号发四条内容、把其中一条经接口下架。
+ * 内容都走夹具直接放进库里，收尾时整份删掉。</p>
  */
 class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
 
     private static final String POSTS = "/api/fabushi/posts";
+    private static final String STATS = "/api/fabushi/stats";
     private static final String VIEW = "fabushi:view";
     private static final String CREATE = "fabushi:create";
+    private static final String MANAGE = "fabushi:content:manage";
     /** 同一秒的内容造几条：每页 10 条要翻 3 页 */
     private static final int TIED = 25;
     /** 每页几条 */
@@ -152,6 +162,75 @@ class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
     @Test
     void aUserWithoutTheViewCode_isDenied() throws Exception {
         assertDeniedByPermission(call(outsider, get(POSTS).params(query("owner", "others"))), "没有权限码的人读内容列表");
+    }
+
+    // ==================== C7：月统计的「天数」 ====================
+
+    /** 统计接口在这里只钉了「下架的不进天数」那一条读接口，它的路径也一并登记 */
+    @Test
+    void registeredEndpoints_ofTheStatsController_areExactlyTheRecordedOnes() {
+        assertEndpoints(FabushiStatsController.class,
+                "GET /api/fabushi/stats/dashboard=dashboard",
+                "GET /api/fabushi/stats/export=export",
+                "GET /api/fabushi/stats/monthly=monthly",
+                "GET /api/fabushi/stats/monthly/export=monthlyExport",
+                "GET /api/fabushi/stats/personal=personal",
+                "GET /api/fabushi/stats/team=team");
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C7 · R7a · D7】真库上：个人统计的「天数」按发布日算（同一天发多条算 1 天），条数照旧按条数。
+     *  个人统计只看当月（没有月份入参），所以夹具按运行当天造：今天两条随施、一条诵读，本月更早的一天再一条随施——
+     *  运行当天正好是 1 号时没有更早的日子，条数和天数的期望跟着变。这一个账号只在这里用 */
+    @Test
+    void personalStats_monthDays_countOnePerDay_postCountsStayPerPost() throws Exception {
+        long poster = userWith("个人月统计-发布人", VIEW);
+        LocalDateTime today = LocalDate.now().atTime(8, 0);
+        LocalDateTime earlier = today.minusDays(1);
+        boolean earlierIsThisMonth = !earlier.isBefore(today.withDayOfMonth(1));
+        String mark = "IT夹具-" + fx.tag() + "-个人月统计-";
+        fx.fabushiPost(poster, "suishi", mark + "1", today);
+        fx.fabushiPost(poster, "suishi", mark + "2", today.plusHours(4));
+        if (earlierIsThisMonth) fx.fabushiPost(poster, "suishi", mark + "3", earlier);
+        fx.fabushiPost(poster, "songdu", mark + "诵读", today);
+
+        JsonNode data = assertOk(call(poster, get(STATS + "/personal")), "读个人统计").path("data");
+
+        long suishiPosts = earlierIsThisMonth ? 3 : 2;
+        assertEquals(suishiPosts, data.path("monthSuishi").asLong(-1), "随施条数：发了几条就是几条");
+        assertEquals(suishiPosts - 1, data.path("monthSuishiDays").asLong(-1), "随施天数：同一天发多条算 1 天（今天算 1 天，本月更早的那天再算 1 天）");
+        assertEquals(1L, data.path("monthSongduDays").asLong(-1), "诵读天数：三类各算各的");
+        assertEquals(0L, data.path("monthZaiduDays").asLong(-1), "没发过的那一类是 0");
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C7 · R7a · D6】真库上：成员榜的「天数」按发布日算（同一天发多条算 1 天）；经接口下架的内容不进天数、也不进条数。
+     *  夹具用「随施」这一类，和上面列表用例的诵读内容隔开 */
+    @Test
+    void offlineContent_isNotCountedInTheDays() throws Exception {
+        long poster = userWith("月统计-发布人", VIEW);
+        long manager = userWith("月统计-管理员", VIEW, MANAGE);
+        // 读月报的用系统管理员：不限可见范围，成员榜里一定有这个发布人
+        long reader = adminIn(company, "月统计-看板", "fabushi:stats:view");
+        // 二日两条（算 1 天）、三日一条（1 天）；六日一条随后下架——在的话会是第 3 天
+        LocalDateTime second = LocalDateTime.of(2026, 2, 2, 10, 0);
+        String mark = "IT夹具-" + fx.tag() + "-月统计-";
+        fx.fabushiPost(poster, "suishi", mark + "1", second);
+        fx.fabushiPost(poster, "suishi", mark + "2", second.plusHours(5));
+        fx.fabushiPost(poster, "suishi", mark + "3", second.plusDays(1));
+        long taken = fx.fabushiPost(poster, "suishi", mark + "要下架", second.plusDays(4));
+        assertOk(call(manager, json(put(POSTS + "/" + taken + "/offline"), Map.of("reason", mark + "测试下架"))), "下架一条内容");
+
+        JsonNode row = null;
+        for (JsonNode candidate : assertOk(call(reader, get(STATS + "/monthly").param("month", "2026-02")), "读月报")
+                .path("data").path("ranking")) {
+            if (candidate.path("userId").asLong(-1) == poster) {
+                row = candidate;
+            }
+        }
+
+        assertNotNull(row, "成员榜里应有这个发布人（读的人是系统管理员，不限范围）");
+        assertEquals(2L, row.path("suishiDays").asLong(-1), "随施天数：二日（两条算 1 天）+ 三日 = 2 天；六日那条已下架不算（算了就是 3）");
+        assertEquals(3L, row.path("suishiCount").asLong(-1), "条数：只算还在发布的 3 条");
+        assertEquals(0L, row.path("songduDays").asLong(-1), "没发过的那一类是 0");
     }
 
     // ==================== 取数 ====================

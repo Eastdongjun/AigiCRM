@@ -1,6 +1,7 @@
 package com.aigicrm.module.fabushi.service;
 
 import com.aigicrm.common.scope.OrgScopeResolver;
+import com.aigicrm.module.fabushi.FabushiScopeType;
 import com.aigicrm.module.fabushi.entity.BizFabushiBook;
 import com.aigicrm.module.fabushi.entity.BizFabushiComment;
 import com.aigicrm.module.fabushi.entity.BizFabushiLike;
@@ -506,6 +507,12 @@ public class FabushiDashboardService {
                 .filter(p -> p.getScopeType() != null && p.getUserId() != null)
                 .collect(Collectors.groupingBy(BizFabushiPost::getUserId,
                         Collectors.groupingBy(BizFabushiPost::getScopeType, Collectors.counting())));
+        // 【FABUSHI-DELTA-20261212 C7 · R7a · D6】成员榜每行再加三个「天数」：同人同一类一天发多条算 1 天。
+        // 数据源还是这份 periodPosts（已是已发布、没删除的），不新增查询；算法和个人统计共用 FabushiStatsService.daysByType。
+        Map<Long, Map<String, Long>> daysByUser = periodPosts.stream()
+                .filter(p -> p.getUserId() != null)
+                .collect(Collectors.groupingBy(BizFabushiPost::getUserId,
+                        Collectors.collectingAndThen(Collectors.toList(), FabushiStatsService::daysByType)));
         // 【BUGFIX 2026-11-23】「获木鱼」在 visible==null（全集团）时恒为 0：
         // 原写法 `.in(userId, visible == null ? List.of(-1L) : visible)` 把"不限范围"当成
         // "只查 userId=-1"，于是作者帖集合永远为空，整块点赞归属被跳过。
@@ -569,10 +576,11 @@ public class FabushiDashboardService {
             row.put(LIT_READDAYS, readDays.getOrDefault(uid, Set.of()).size());
             row.put(LIT_READCOUNT, readCount.getOrDefault(uid, 0L));
             row.put(LIT_POSTCOUNT, p);
-            // 三类型拆分（D1）：前端成员榜按原型列「诵读 / 随施 / 再读」展示
-            row.put("songduCount", byType.getOrDefault("songdu", 0L));
-            row.put("suishiCount", byType.getOrDefault("suishi", 0L));
-            row.put("zaiduCount", byType.getOrDefault("zaidu", 0L));
+            // 三类型拆分（D1）：前端成员榜按原型列「诵读 / 随施 / 再读」展示；【C7】每个类型后面多一个「天数」
+            Map<String, Long> days = daysByUser.getOrDefault(uid, Map.of());
+            putCountAndDays(row, FabushiScopeType.SONGDU.getCode(), byType, days);
+            putCountAndDays(row, FabushiScopeType.SUISHI.getCode(), byType, days);
+            putCountAndDays(row, FabushiScopeType.ZAIDU.getCode(), byType, days);
             row.put("likesReceived", likesReceived.getOrDefault(uid, 0L));
             row.put("recitationsReceived", recitationsReceived.getOrDefault(uid, 0L));
             row.put("activityPct", Math.round(p * 100.0 / Math.max(maxPost, 1)));
@@ -582,6 +590,13 @@ public class FabushiDashboardService {
         // 【UI-STATS-PAGE-001 2026-11-19】成员榜改前端分页(默认每页 10): 服务端不再截断 Top10,
         // 返回全量有记录名单, 仅保留 500 防御性上限防极端组织拉爆载荷
         return ranking.size() > 500 ? new ArrayList<>(ranking.subList(0, 500)) : ranking;
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C7 · R7a】成员榜一行的某一类：「诵读」这一类写成 songduCount（条数）和 songduDays（几天）。 */
+    private static void putCountAndDays(Map<String, Object> row, String type, Map<String, Long> countByType,
+                                        Map<String, Long> daysByType) {
+        row.put(type + "Count", countByType.getOrDefault(type, 0L));
+        row.put(type + "Days", daysByType.getOrDefault(type, 0L));
     }
 
     /**

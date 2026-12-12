@@ -149,12 +149,15 @@ public class FabushiStatsController {
               .append(r.get(LIT_COMMENTS)).append(',').append(r.get(LIT_READDAYS)).append('\n');
         }
         sb.append('\n').append(csv("活跃榜")).append('\n');
-        sb.append("成员,部门,已读天数,已读人次,发布,获木鱼\n");
+        // 【FABUSHI-DELTA-20261212 C7 · R7a】成员榜后面多三列「天数」：同一类一天发多条算 1 天（条数那几列不动）
+        sb.append("成员,部门,已读天数,已读人次,发布,获木鱼,诵读天数,随施天数,再读天数\n");
         for (Object o : (Iterable<?>) d.getOrDefault(LIT_RANKING, java.util.List.of())) {
             Map<?, ?> r = (Map<?, ?>) o;
             sb.append(csv(r.get("userName"))).append(',').append(csv(r.get(LIT_DEPTNAME))).append(',')
               .append(r.get(LIT_READDAYS)).append(',').append(r.get(LIT_READCOUNT)).append(',')
-              .append(r.get("postCount")).append(',').append(r.get("likesReceived")).append('\n');
+              .append(r.get("postCount")).append(',').append(r.get("likesReceived")).append(',')
+              .append(csv(r.get("songduDays"))).append(',').append(csv(r.get("suishiDays"))).append(',')
+              .append(csv(r.get("zaiduDays"))).append('\n');
         }
         // 【UI-STATS-REDESIGN-001 §三】月报同步扩: 书目阅读 + 类别阅读区块(monthly() 已扩两字段, 任意月口径)
         sb.append('\n').append(csv(LIT_TITLE_BOOK_RANKING)).append('\n');

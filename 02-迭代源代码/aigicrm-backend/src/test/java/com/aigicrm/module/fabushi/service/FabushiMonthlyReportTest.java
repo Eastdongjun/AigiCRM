@@ -197,6 +197,51 @@ class FabushiMonthlyReportTest {
         }
     }
 
+    /** 【FABUSHI-DELTA-20261212 C7 · R7a】月报的成员榜每行带三个天数（诵读 / 随施 / 再读各几天），没发过的那一类也有这一列、是 0。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void monthly_rankingRows_carryTheThreeDayCounts() {
+        when(statsService.visibleUserIdsOrNull(any())).thenReturn(java.util.Optional.empty()); // admin 全量
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUser).thenReturn(new SecurityUser());
+            sec.when(SecurityUtils::isAdmin).thenReturn(true);
+            LocalDateTime day1 = LocalDateTime.of(2026, 11, 10, 9, 0);
+            BizFabushiPost a1 = typedPost(101L, 11L, "songdu", day1);
+            BizFabushiPost a2 = typedPost(102L, 11L, "songdu", day1.plusHours(2));   // 同一天第 2 条：不多算天
+            BizFabushiPost a3 = typedPost(103L, 11L, "songdu", day1.plusDays(1));    // 隔天：多 1 天
+            BizFabushiPost b1 = typedPost(104L, 12L, "suishi", day1);
+            when(postMapper.selectList(any())).thenReturn(List.of(a1, a2, a3, b1));
+            when(likeMapper.selectList(any())).thenReturn(List.of());
+            when(commentMapper.selectList(any())).thenReturn(List.of());
+            when(readStatusMapper.selectList(any())).thenReturn(List.of());
+            when(postMapper.selectCount(any())).thenReturn(0L);
+            when(userMapper.selectByIds(anyCollection())).thenReturn(List.of(user(11L, 10L), user(12L, 10L)));
+
+            Map<String, Object> data = svc.monthly("2026-11");
+
+            List<Map<String, Object>> ranking = (List<Map<String, Object>>) data.get("ranking");
+            assertEquals(2, ranking.size(), "两个人各一行");
+            Map<String, Object> row11 = ranking.stream().filter(r -> Long.valueOf(11L).equals(r.get("userId"))).findFirst().orElseThrow();
+            assertEquals(2L, row11.get("songduDays"), "11：同一天 2 条 + 隔天 1 条 = 2 天");
+            assertEquals(0L, row11.get("suishiDays"), "11：没发随施，这一列是 0");
+            assertEquals(0L, row11.get("zaiduDays"), "11：没发再读一本，这一列是 0");
+            assertEquals(3L, row11.get("songduCount"), "11：条数那一列不动");
+            Map<String, Object> row12 = ranking.stream().filter(r -> Long.valueOf(12L).equals(r.get("userId"))).findFirst().orElseThrow();
+            assertEquals(1L, row12.get("suishiDays"), "12：随施 1 天");
+            assertEquals(0L, row12.get("songduDays"), "12：没发诵读，这一列是 0");
+        }
+    }
+
+    private BizFabushiPost typedPost(long id, long userId, String scopeType, LocalDateTime at) {
+        BizFabushiPost p = new BizFabushiPost();
+        p.setId(id);
+        p.setUserId(userId);
+        p.setScopeType(scopeType);
+        p.setStatus("published");
+        p.setCreatedAt(at);
+        return p;
+    }
+
     private SysUser user(long id, Long deptId) {
         SysUser u = new SysUser();
         u.setId(id);

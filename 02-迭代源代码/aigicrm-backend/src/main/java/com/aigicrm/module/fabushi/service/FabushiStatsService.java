@@ -1,6 +1,7 @@
 package com.aigicrm.module.fabushi.service;
 
 import com.aigicrm.common.scope.OrgScopeResolver;
+import com.aigicrm.module.fabushi.FabushiScopeType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.aigicrm.module.fabushi.mapper.*;
 import com.aigicrm.module.fabushi.entity.BizFabushiPost;
@@ -140,6 +141,10 @@ public class FabushiStatsService {
             data.put("monthSuishi", 0L);
             data.put("monthZaidu", 0L);
             data.put("monthPosts", 0L);
+            // 【FABUSHI-DELTA-20261212 C7 · R7a】本月「天数」也在，和正常分支同键集
+            data.put("monthSongduDays", 0L);
+            data.put("monthSuishiDays", 0L);
+            data.put("monthZaiduDays", 0L);
             return data;
         }
 
@@ -178,11 +183,12 @@ public class FabushiStatsService {
         // 【PROTO-AUDIT-20261123 P9】「我的本月（诵读 / 随施 / 再读）」卡：原型 P9 有此卡，
         // 之前只有全量 myPosts，拆不出三类型、也拆不出"本月"。这里一次查询按 scope_type 分组计数。
         LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        // 【FABUSHI-DELTA-20261212 C7 · R7a】查本月内容时多取一列创建时间：算「天数」要用
         List<BizFabushiPost> myMonthPosts = postMapper.selectList(new LambdaQueryWrapper<BizFabushiPost>()
                 .eq(BizFabushiPost::getUserId, uid)
                 .eq(BizFabushiPost::getStatus, LIT_PUBLISHED)
                 .ge(BizFabushiPost::getCreatedAt, monthStart)
-                .select(BizFabushiPost::getId, BizFabushiPost::getScopeType));
+                .select(BizFabushiPost::getId, BizFabushiPost::getScopeType, BizFabushiPost::getCreatedAt));
         Map<String, Long> monthByType = myMonthPosts.stream()
                 .filter(p -> p.getScopeType() != null)
                 .collect(Collectors.groupingBy(BizFabushiPost::getScopeType, Collectors.counting()));
@@ -190,7 +196,29 @@ public class FabushiStatsService {
         data.put("monthSuishi", monthByType.getOrDefault("suishi", 0L));
         data.put("monthZaidu", monthByType.getOrDefault("zaidu", 0L));
         data.put("monthPosts", (long) myMonthPosts.size());
+        // 【FABUSHI-DELTA-20261212 C7 · R7a · D7】本月「天数」：同一类一天发多条算 1 天。上面的条数不动；
+        // 只查已发布的，下架的不算（D6）。算法和成员榜共用一处（daysByType）
+        Map<String, Long> monthDays = daysByType(myMonthPosts);
+        data.put("monthSongduDays", monthDays.getOrDefault(FabushiScopeType.SONGDU.getCode(), 0L));
+        data.put("monthSuishiDays", monthDays.getOrDefault(FabushiScopeType.SUISHI.getCode(), 0L));
+        data.put("monthZaiduDays", monthDays.getOrDefault(FabushiScopeType.ZAIDU.getCode(), 0L));
         return data;
+    }
+
+    /**
+     * 【FABUSHI-DELTA-20261212 C7 · R7a】每一类各发过几天：同人同一类，一天发多条算 1 天（口径 D6、D7）。
+     * 成员榜（按人分组后调）和个人统计（本人本月）共用这一处。类型或时间缺了的行不计；调用方给进来的应已是已发布、没删除的内容。
+     */
+    static Map<String, Long> daysByType(List<BizFabushiPost> posts) {
+        Map<String, Set<LocalDate>> days = new HashMap<>();
+        for (BizFabushiPost p : posts) {
+            if (p.getScopeType() != null && p.getCreatedAt() != null) {
+                days.computeIfAbsent(p.getScopeType(), k -> new HashSet<>()).add(p.getCreatedAt().toLocalDate());
+            }
+        }
+        Map<String, Long> counted = new HashMap<>();
+        days.forEach((type, dates) -> counted.put(type, (long) dates.size()));
+        return counted;
     }
 
     /** 连续阅读天数: distinct 日期集合自今日(今日无阅读则自昨日)逐日回溯至首个断日(§二-5)。包内可见供单测直钉跨月/断日。 */

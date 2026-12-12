@@ -22,9 +22,12 @@ import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.module.system.service.SysDictService;
 import com.aigicrm.security.SecurityUser;
 import com.aigicrm.security.SecurityUtils;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.time.LocalDate;
@@ -40,6 +43,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -347,5 +352,114 @@ class FabushiStatsRedesignTest {
         List<Map<String, Object>> books = (List<Map<String, Object>>) data.get("bookRanking");
         assertEquals(1, books.size(), "月报含书目阅读榜(任意月 rollup, CSV 同源)");
         assertEquals(1L, ((List<Map<String, Object>>) data.get("categoryReads")).get(0).get("readCount"));
+    }
+
+    // ===== 【FABUSHI-DELTA-20261212 C7 · R7a】「天数」：同人同一类一天发多条算 1 天，三类各算各的 =====
+
+    private BizFabushiPost published(long id, long userId, String scopeType, LocalDateTime at) {
+        BizFabushiPost p = post(id, null, "published");
+        p.setUserId(userId);
+        p.setScopeType(scopeType);
+        p.setCreatedAt(at);
+        return p;
+    }
+
+    private Map<String, Object> rowOf(List<Map<String, Object>> ranking, long userId) {
+        return ranking.stream().filter(r -> Long.valueOf(userId).equals(r.get("userId"))).findFirst()
+                .orElseThrow(() -> new AssertionError("成员榜里没有这个人: " + userId));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ranking_eachRowCarriesTheThreeDayCounts_nextToThePostCounts() {
+        LocalDateTime day1 = LocalDateTime.of(2026, 11, 10, 9, 0);
+        LocalDateTime day2 = LocalDateTime.of(2026, 11, 11, 9, 0);
+        when(postMapper.selectList(any())).thenReturn(List.of(
+                published(101L, 5L, "songdu", day1),               // 同一天同类 3 条 → 1 天
+                published(102L, 5L, "songdu", day1.plusHours(3)),
+                published(103L, 5L, "songdu", day1.plusHours(9)),
+                published(104L, 5L, "songdu", day2),               // 隔天 1 条 → 共 2 天
+                published(105L, 5L, "suishi", day1),               // 另一类同一天 2 条 → 1 天
+                published(106L, 5L, "suishi", day1.plusHours(1)),
+                published(107L, 5L, "zaidu", day1),                // 第三类 1 条 → 1 天
+                published(108L, 6L, "songdu", day1),               // 别人的，各算各的
+                published(110L, 5L, "songdu", null),               // 时间缺了的行：不计天数
+                post(109L, null, "published")));                  // 类型和时间都没有：不计，也不报错
+        when(userMapper.selectByIds(any())).thenReturn(List.of(user(5L), user(6L)));
+
+        List<Map<String, Object>> ranking = (List<Map<String, Object>>) svc.monthly("2026-11").get("ranking");
+
+        Map<String, Object> row5 = rowOf(ranking, 5L);
+        assertEquals(2L, row5.get("songduDays"), "诵读：同一天 3 条 + 隔天 1 条 = 2 天");
+        assertEquals(1L, row5.get("suishiDays"), "随施：同一天 2 条 = 1 天");
+        assertEquals(1L, row5.get("zaiduDays"), "再读一本：1 条 = 1 天");
+        assertEquals(5L, row5.get("songduCount"), "条数那一列不动：仍是条数（时间缺了的那一条条数照算，只是不计天数）");
+        assertEquals(2L, row5.get("suishiCount"));
+        assertEquals(1L, row5.get("zaiduCount"));
+        Map<String, Object> row6 = rowOf(ranking, 6L);
+        assertEquals(1L, row6.get("songduDays"), "另一人的天数只算他自己的");
+        assertEquals(0L, row6.get("suishiDays"), "没发过的那一类也有这一列，是 0");
+    }
+
+    @Test
+    void personal_monthDays_countOnePerDayAndType_thePostCountsStayAsTheyAre() {
+        SecurityUser me = new SecurityUser();
+        me.setUserId(5L);
+        me.setUsername("NO005");
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(me);
+        // 都落在今天：不管是几号跑，「今天」一定在本月里
+        LocalDateTime today = LocalDate.now().atTime(9, 0);
+        when(postMapper.selectList(any())).thenReturn(List.of(
+                published(201L, 5L, "songdu", today),
+                published(202L, 5L, "songdu", today.plusHours(1)),
+                published(203L, 5L, "songdu", today.plusHours(2)),
+                published(204L, 5L, "suishi", today),
+                published(205L, 5L, "zaidu", today)));
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        Map<String, Object> p = real.personal();
+
+        assertEquals(1L, p.get("monthSongduDays"), "同一天发 3 条诵读算 1 天");
+        assertEquals(1L, p.get("monthSuishiDays"));
+        assertEquals(1L, p.get("monthZaiduDays"));
+        assertEquals(3L, p.get("monthSongdu"), "条数不动：仍是 3 条");
+        assertEquals(1L, p.get("monthSuishi"));
+        assertEquals(1L, p.get("monthZaidu"));
+    }
+
+    @Test
+    void personal_withoutASession_stillCarriesTheThreeDayCounts() {
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(null);
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        Map<String, Object> p = real.personal();
+
+        assertEquals(0L, p.get("monthSongduDays"), "没登录那一支也带这三个键（和正常那一支同键集，前端不用判空）");
+        assertEquals(0L, p.get("monthSuishiDays"));
+        assertEquals(0L, p.get("monthZaiduDays"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void personal_monthQuery_alsoAsksForThePublishTime() {
+        SecurityUser me = new SecurityUser();
+        me.setUserId(5L);
+        me.setUsername("NO005");
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(me);
+        when(postMapper.selectList(any())).thenReturn(List.of());
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        real.personal();
+
+        // 替身给什么就是什么，所以这里看的是查询声明了哪几列：少取创建时间，天数在真库上全是 0
+        ArgumentCaptor<Wrapper<BizFabushiPost>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(postMapper, atLeastOnce()).selectList((Wrapper<BizFabushiPost>) captor.capture());
+        assertTrue(captor.getAllValues().stream()
+                        .map(w -> ((LambdaQueryWrapper<BizFabushiPost>) w).getSqlSelect())
+                        .anyMatch(columns -> columns != null && columns.contains("created_at")),
+                "查本月内容的那一句应多取一列创建时间");
     }
 }
