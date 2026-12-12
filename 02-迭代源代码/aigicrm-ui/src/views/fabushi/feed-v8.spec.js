@@ -136,6 +136,25 @@ describe('认知广场按 PC 原型 v8', () => {
     expect(wrapper.findAll('.filter-card .btn-stub').map((b) => b.text())).toEqual(['重置'])
   })
 
+  // 【FABUSHI-DELTA-20261212 C11】认知广场只放别人的（「我的觉醒」只放自己的，自己发的内容去那里看）。
+  // 列表和角标分两条钉：少带哪一处，红的就对得上是哪一处。
+  it('认知广场只放别人的：取内容的请求带 owner=others——按书浏览也一样', async () => {
+    const wrapper = await mountQuietly()
+    const listCalls = () => getFabushiPosts.mock.calls.map((call) => call[0]).filter((params) => params.size !== 1)
+    expect(listCalls().length).toBeGreaterThan(0)
+    for (const params of listCalls()) expect(params.owner, JSON.stringify(params)).toBe('others')
+    vm(wrapper).switchTab('zaidu')
+    await flushPromises()
+    expect(getFabushiPosts).toHaveBeenLastCalledWith(expect.objectContaining({ owner: 'others', scopeType: 'zaidu' }))
+  })
+
+  it('认知广场只放别人的：三个页签角标的请求也带 owner=others（不带的话角标和列表对不上）', async () => {
+    await mountQuietly()
+    const countCalls = getFabushiPosts.mock.calls.map((call) => call[0]).filter((params) => params.size === 1)
+    expect(countCalls.map((params) => params.scopeType).sort((a, b) => a.localeCompare(b))).toEqual(['songdu', 'suishi', 'zaidu'])
+    for (const params of countCalls) expect(params.owner, JSON.stringify(params)).toBe('others')
+  })
+
   it('进到“再读一本”页签就是按书浏览：页签文案不带条数，左栏书目、右栏表格', async () => {
     const wrapper = await mountQuietly()
     vm(wrapper).switchTab('zaidu')

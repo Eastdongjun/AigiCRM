@@ -1,8 +1,10 @@
 <template>
   <div class="fx-page fabushi-shelf">
     <!-- 【2026-11-26 按 PC 原型 v8】我的觉醒 = 原型 P9（觉醒总览）+ P9B（我的书架）。
-         原型是两个路由，这里仍是四个页签在一屏里切换（截图工具靠 .tabs .tab 找页签）。
-         原型没有页头标题块：原来页头的“去书目浏览”按钮挪到页签这一行的右边，四个页签下都在。 -->
+         原型是两个路由，这里仍是几个页签在一屏里切换（截图工具靠 .tabs .tab 找页签）。
+         原型没有页头标题块：原来页头的“去书目浏览”按钮挪到页签这一行的右边，每个页签下都在。
+         【FABUSHI-DELTA-20261212 C11 · R1】多了一个「我的内容」页签（原型上没有）：认知广场只放别人的以后，
+         自己发过的内容要有个地方看——「我的觉醒」本来就只放自己的。 -->
     <div class="tab-row">
       <div class="tabs cat-tabs" role="tablist" aria-label="我的觉醒">
         <button
@@ -164,6 +166,58 @@
             </div>
           </section>
         </div>
+      </div>
+    </section>
+
+    <!-- ============ 我的内容（FABUSHI-DELTA-20261212 C11 · R1）：自己发过的内容，按类型看 ============ -->
+    <section v-else-if="active === 'mine'" class="mine" v-loading="mineLoading">
+      <div class="filter-card">
+        <span class="fl">类型</span>
+        <button
+          v-for="t in MINE_TYPES"
+          :key="t.value"
+          type="button"
+          class="ver-chip"
+          :class="{ active: mineType === t.value }"
+          @click="onMineFilterChange(t.value)"
+        >{{ t.label }}</button>
+        <span class="spacer" />
+        <span class="title-sub">自己发过的内容 · 共 {{ mineTotal }} 条</span>
+      </div>
+
+      <!-- 列里没有的不编：没关联书目的写「—」 -->
+      <section class="aw-card-box">
+        <table v-if="mineRows.length" class="aw-tbl mine-tbl">
+          <thead>
+            <tr><th>类型</th><th>内容</th><th>书名 › 章节</th><th>时间</th><th class="num">互动</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="post in mineRows" :key="post.id">
+              <td><span class="tag" :class="post.scopeType">{{ typeLabel(post.scopeType) }}</span></td>
+              <td class="em mine-text" :title="summaryOf(post)">{{ summaryOf(post) }}</td>
+              <td class="mine-book" :title="bookColumn(post)">{{ bookColumn(post) }}</td>
+              <td>{{ formatTime(post.createdAt) }}</td>
+              <td class="num">木鱼 {{ post.likeCount || 0 }} · 评论 {{ post.commentCount || 0 }}</td>
+              <td><button type="button" class="text-btn" @click="openPost(post.id)">查看</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else-if="!mineLoading" class="aw-empty">还没有发布过这一类内容</p>
+      </section>
+
+      <!-- 服务端分页（只看自己的走列表接口）：一页放得下时不显示 -->
+      <div v-if="mineTotal > mineSize" class="pager mine-pager">
+        <el-pagination
+          v-model:current-page="minePage"
+          :page-size="mineSize"
+          :page-sizes="mineSizes"
+          :total="mineTotal"
+          :layout="PAGINATION_LAYOUT"
+          size="small"
+          background
+          @current-change="loadMine"
+          @size-change="onMineSizeChange"
+        />
       </div>
     </section>
 
@@ -430,12 +484,13 @@ import {
   getFabushiShelf, getFabushiAwakenStatus, updateFabushiShelf, batchFabushiShelf,
   removeFabushiShelf, getFabushiRecords, getFabushiSettings, saveFabushiSettings,
   getFabushiShelfGroups, createFabushiShelfGroup, renameFabushiShelfGroup, deleteFabushiShelfGroup,
-  getFabushiPersonalStats, getMyFabushiBookmarks,
+  getFabushiPersonalStats, getMyFabushiBookmarks, getFabushiPosts,
 } from '@/api/fabushi'
 import {
   SHELF_STATUS_OPTIONS, SHELF_SORT_OPTIONS, shelfStatusLabel, progressPct, filterShelf, sortShelf,
 } from '@/utils/fabushi-shelf'
 import { usePagedList } from '@/composables/usePagedList'
+import { PAGINATION_LAYOUT, pageSizes } from '@/utils/pagination'
 import { useUserStore } from '@/store/user'
 import '@/assets/fabushi-v8.css'
 
@@ -443,6 +498,8 @@ const router = useRouter()
 const userStore = useUserStore()
 const tabs = [
   { value: 'awaken', label: '觉醒总览' },
+  // 【FABUSHI-DELTA-20261212 C11】认知广场只放别人的以后，自己发过的内容在这里看
+  { value: 'mine', label: '我的内容' },
   { value: 'shelf', label: '我的书架' },
   { value: 'records', label: '阅读记录' },
   { value: 'settings', label: '提醒设置' }
@@ -553,6 +610,72 @@ const loadSettings = async () => {
 const loadGroups = async () => {
   const { data } = await getFabushiShelfGroups()
   groups.value = data || []
+}
+
+/* ---------------- 我的内容（FABUSHI-DELTA-20261212 C11）：自己发过的内容，按类型看 ---------------- */
+// 「全部」不传 scopeType（和认知广场同一个口径：后端对空值不加类型条件），不是前端拼三个列表
+const MINE_TYPES = [
+  { value: 'all', label: '全部' },
+  { value: 'songdu', label: '诵读' },
+  { value: 'suishi', label: '随施' },
+  { value: 'zaidu', label: '再读' }
+]
+const mineType = ref('all')
+const minePage = ref(1)
+const mineSize = ref(10)
+const mineSizes = pageSizes(mineSize.value)
+const mineTotal = ref(0)
+const mineRows = ref([])
+const mineLoading = ref(false)
+let mineSeq = 0
+const loadMine = async () => {
+  // 同一时刻只认最后一次请求的结果（连着切类型、翻页时，旧的应答晚到不能覆盖新的）
+  const seq = (mineSeq += 1)
+  mineLoading.value = true
+  try {
+    const { data } = await getFabushiPosts({
+      owner: 'me',
+      scopeType: mineType.value === 'all' ? undefined : mineType.value,
+      current: minePage.value,
+      size: mineSize.value
+    })
+    if (seq !== mineSeq) return
+    mineRows.value = (data && data.records) || []
+    mineTotal.value = Number(data && data.total) || 0
+  } finally {
+    if (seq === mineSeq) mineLoading.value = false
+  }
+}
+// 进到这个页签才取、每次进都重取（刚发的马上能在）；不进这个页签就不多发这一次请求
+watch(active, (value) => { if (value === 'mine') loadMine() })
+// 切类型回第 1 页：写在筛选自己的处理函数里（分页契约按文本查，看不到 watch）
+const onMineFilterChange = (value) => {
+  if (mineType.value === value) return
+  mineType.value = value
+  minePage.value = 1
+  loadMine()
+}
+const onMineSizeChange = (size) => {
+  mineSize.value = size
+  minePage.value = 1
+  loadMine()
+}
+const openPost = (id) => router.push(`/fabushi/detail/${id}`)
+const typeLabel = (value) => MINE_TYPES.find((t) => t.value === value)?.label || '内容'
+const formatTime = (value) => (value ? String(value).replace('T', ' ').slice(0, 16) : '')
+/** 内容那一格：标题优先，没有标题取正文前 80 个字 */
+const summaryOf = (post) => {
+  const title = String(post.title || '').trim()
+  if (title) return title
+  const body = String(post.content || '').replace(/\s+/g, ' ').trim()
+  return body.length > 80 ? `${body.slice(0, 80)}…` : (body || '（无正文）')
+}
+/** 书名 › 章节：没关联书目的写「—」，不编 */
+const bookColumn = (post) => {
+  const parts = []
+  if (post.bookTitle) parts.push(`《${post.bookTitle}》`)
+  if (post.sectionTitle) parts.push(post.sectionTitle)
+  return parts.length ? parts.join(' › ') : '—'
 }
 
 const openPublish = (scope) => router.push(`/fabushi/feed?scope=${scope}`)
@@ -922,6 +1045,12 @@ onMounted(async () => {
 .record-row { display: flex; justify-content: space-between; padding: 9px 4px; border-bottom: 1px solid var(--fx-line-soft); color: var(--text-secondary); font-size: 12.5px; }
 .record-row b { color: var(--primary-color); font-variant-numeric: tabular-nums; }
 .rec-pager { display: flex; justify-content: flex-end; padding: 10px 2px 0; }
+
+/* 我的内容（FABUSHI-DELTA-20261212 C11）：内容、书名两格限宽，长了省略（整句放在 title 里） */
+.mine-tbl td.mine-text { max-width: 440px; overflow: hidden; text-overflow: ellipsis; }
+.mine-tbl td.mine-book { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.mine .aw-empty { text-align: center; }
+.mine-pager { display: flex; justify-content: flex-end; padding: 10px 2px 0; }
 
 .settings-form { max-width: 480px; }
 .hint { color: var(--text-placeholder); font-size: 11px; }

@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs'
 //   ① 骨架跟原型走：页面根节点是 .fx-page、没有页头标题块；觉醒总览 = 三张板块卡 + 书架小表 / 阅读日历 / 提醒卡 / 我的本月；
 //      我的书架 = 继续阅读条 + 筛选条 + 管理模式批量条 + 封面网格 + 右栏；
 //   ② 数字只用接口真有的数据：没有数据的格子留空（不编）；原型画了而后端没有的数字不放；
-//   ③ 原有功能一个都不少：四个页签、板块卡直达发布器、提醒设置能保存、书架的状态 / 分组 / 排序 / 搜索 / 两种视图 /
+//   ③ 原有功能一个都不少：五个页签（2026-12-13 多了「我的内容」，FABUSHI-DELTA-20261212 C11）、板块卡直达发布器、提醒设置能保存、
+//      书架的状态 / 分组 / 排序 / 搜索 / 两种视图 /
 //      管理模式勾选与批量操作、单本的置顶 / 上移 / 下移 / 移出 / 改状态、分组的新建 / 改名 / 删除、阅读记录、我的书摘；
 //   ④ 图标不用表情符号；模板里用显式引入的 ElIcon（paged-list-mount.spec.js 没有给 el-icon 准备桩）。
 // 口径与 paged-list-mount.spec.js 相同：真实视图组件挂载；接口、路由、状态仓库、消息是替身；Element Plus 组件用会渲染插槽的桩。
@@ -27,7 +28,7 @@ vi.mock('@/api/fabushi', () => ({
   getFabushiShelf: vi.fn(), getFabushiAwakenStatus: vi.fn(), updateFabushiShelf: vi.fn(), batchFabushiShelf: vi.fn(),
   removeFabushiShelf: vi.fn(), getFabushiRecords: vi.fn(), getFabushiSettings: vi.fn(), saveFabushiSettings: vi.fn(),
   getFabushiShelfGroups: vi.fn(), createFabushiShelfGroup: vi.fn(), renameFabushiShelfGroup: vi.fn(),
-  deleteFabushiShelfGroup: vi.fn(), getFabushiPersonalStats: vi.fn(), getMyFabushiBookmarks: vi.fn(),
+  deleteFabushiShelfGroup: vi.fn(), getFabushiPersonalStats: vi.fn(), getMyFabushiBookmarks: vi.fn(), getFabushiPosts: vi.fn(),
 }))
 vi.mock('@/store/user', () => ({
   useUserStore: () => ({ realName: '测试员', userId: 7, hasPermission: () => true }),
@@ -52,7 +53,7 @@ const fabushiApi = /** @type {Record<string, import('vitest').Mock>} */ (/** @ty
 const {
   getFabushiShelf, getFabushiAwakenStatus, updateFabushiShelf, batchFabushiShelf, removeFabushiShelf,
   getFabushiRecords, getFabushiSettings, saveFabushiSettings, getFabushiShelfGroups, createFabushiShelfGroup,
-  renameFabushiShelfGroup, deleteFabushiShelfGroup, getFabushiPersonalStats, getMyFabushiBookmarks,
+  renameFabushiShelfGroup, deleteFabushiShelfGroup, getFabushiPersonalStats, getMyFabushiBookmarks, getFabushiPosts,
 } = fabushiApi
 const elMessageBox = /** @type {{ confirm: import('vitest').Mock, prompt: import('vitest').Mock }} */ (/** @type {unknown} */ (ElMessageBox))
 // <script setup> 组件默认不对外暴露内部绑定: 测试里按 any 读取
@@ -175,6 +176,8 @@ beforeEach(() => {
   createFabushiShelfGroup.mockResolvedValue({ data: {} })
   renameFabushiShelfGroup.mockResolvedValue({ data: {} })
   deleteFabushiShelfGroup.mockResolvedValue({ data: {} })
+  // 「我的内容」默认是空的（那几条用例自己给）
+  getFabushiPosts.mockResolvedValue({ data: { records: [], total: 0 } })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -206,12 +209,12 @@ const pagers = (wrapper) => wrapper.findAllComponents(PagerStub)
 const cells = (wrapper) => wrapper.findAll('.shelf-grid .scell')
 
 describe('觉醒总览页签（原型 P9）', () => {
-  it('骨架：根节点 .fx-page.fabushi-shelf，没有页头标题块；四个页签；总览里没有分页条', async () => {
+  it('骨架：根节点 .fx-page.fabushi-shelf，没有页头标题块；五个页签（第二个是「我的内容」）；总览里没有分页条', async () => {
     const wrapper = await mountQuietly()
     const root = wrapper.find('.fx-page.fabushi-shelf')
     expect(root.exists()).toBe(true)
     expect(root.find('.page-head').exists()).toBe(false)
-    expect(texts(root, '.tabs .tab')).toEqual(['觉醒总览', '我的书架', '阅读记录', '提醒设置'])
+    expect(texts(root, '.tabs .tab')).toEqual(['觉醒总览', '我的内容', '我的书架', '阅读记录', '提醒设置'])
     expect(root.find('.tabs .tab.active').text()).toBe('觉醒总览')
     // 最上面一排三张板块卡；第二行：左边 书架小表 + 阅读日历，右边 提醒卡 + 我的本月
     expect(texts(root, '.aw-cards .aw-card > .aw-head')).toEqual(['每日诵读', '每日随施', '再读一本'])
@@ -416,8 +419,8 @@ describe('觉醒总览页签（原型 P9）', () => {
     await gotoTab(wrapper, '觉醒总览')
     await byText(wrapper, '.aw-month button', '我的书摘 1 条 ›').trigger('click')
     expect(hoisted.push).toHaveBeenLastCalledWith('/fabushi/highlights')
-    // 页头的“去书目浏览”按钮挪到页签这一行的右边，四个页签下都在
-    for (const label of ['觉醒总览', '我的书架', '阅读记录', '提醒设置']) {
+    // 页头的“去书目浏览”按钮挪到页签这一行的右边，五个页签下都在
+    for (const label of ['觉醒总览', '我的内容', '我的书架', '阅读记录', '提醒设置']) {
       await gotoTab(wrapper, label)
       expect(byText(wrapper, '.tab-row .btn-stub', '去书目浏览'), label).toBeTruthy()
     }
@@ -761,6 +764,89 @@ describe('阅读记录 / 提醒设置页签', () => {
     await gotoTab(wrapper, '觉醒总览')
     // 觉醒总览的提醒卡和这里改的是同一份设置
     expect(wrapper.find('.aw-remind .el-switch').attributes('data-on')).toBe('true')
+  })
+})
+
+describe('我的内容页签（FABUSHI-DELTA-20261212 C11：认知广场只放别人的以后，自己发过的内容在这里看）', () => {
+  const minePost = (n, extra = {}) => ({
+    id: n, scopeType: 'songdu', title: '', content: `我的内容 ${n}`, likeCount: 2, commentCount: 1, ...extra,
+  })
+  const postsCalls = () => getFabushiPosts.mock.calls.map((call) => call[0])
+  const lastCall = () => {
+    const calls = postsCalls()
+    return calls[calls.length - 1]
+  }
+
+  it('进页面时不取；点「我的内容」才取，请求带 owner=me、「全部」不带类型；离开再回来会重取', async () => {
+    const wrapper = await mountQuietly()
+    expect(getFabushiPosts, '没进这个页签之前不发请求').not.toHaveBeenCalled()
+    await gotoTab(wrapper, '我的内容')
+    expect(getFabushiPosts).toHaveBeenCalledTimes(1)
+    expect(postsCalls()[0]).toEqual({ owner: 'me', scopeType: undefined, current: 1, size: 10 })
+    expect(wrapper.find('.mine .aw-empty').text()).toBe('还没有发布过这一类内容')
+    expect(pagers(wrapper), '一页放得下就不显示分页条（这里一条都没有）').toHaveLength(0)
+    // 离开再回来重取：刚发布的马上能在
+    await gotoTab(wrapper, '觉醒总览')
+    expect(getFabushiPosts, '在别的页签上不重取').toHaveBeenCalledTimes(1)
+    await gotoTab(wrapper, '我的内容')
+    expect(getFabushiPosts).toHaveBeenCalledTimes(2)
+  })
+
+  it('列表照接口给的显示：类型标签、内容（标题优先）、书名 › 章节（没有就写「—」）、时间、互动数；点「查看」进详情', async () => {
+    getFabushiPosts.mockResolvedValue({ data: { records: [
+      minePost(31, { title: '早起读的一段', bookTitle: '道德经', sectionTitle: '第一章', createdAt: '2026-11-20T08:30:00' }),
+      minePost(32, { scopeType: 'suishi', content: '随手拍的一张图' }),
+    ], total: 2 } })
+    const wrapper = await mountQuietly()
+    await gotoTab(wrapper, '我的内容')
+    const rows = wrapper.findAll('.mine-tbl tbody tr')
+    expect(rows).toHaveLength(2)
+    expect(texts(wrapper, '.mine .filter-card .ver-chip')).toEqual(['全部', '诵读', '随施', '再读'])
+    expect(wrapper.find('.mine .filter-card .title-sub').text()).toBe('自己发过的内容 · 共 2 条')
+    expect(rows[0].find('.tag').text()).toBe('诵读')
+    expect(rows[0].find('.mine-text').text()).toBe('早起读的一段')
+    expect(rows[0].find('.mine-book').text()).toBe('《道德经》 › 第一章')
+    expect(rows[0].findAll('td')[3].text()).toBe('2026-11-20 08:30')
+    expect(rows[0].find('td.num').text()).toBe('木鱼 2 · 评论 1')
+    expect(rows[1].find('.tag').text()).toBe('随施')
+    expect(rows[1].find('.mine-text').text(), '没有标题就显示正文').toBe('随手拍的一张图')
+    expect(rows[1].find('.mine-book').text(), '没关联书目不编').toBe('—')
+    await rows[1].find('.text-btn').trigger('click')
+    expect(hoisted.push).toHaveBeenLastCalledWith('/fabushi/detail/32')
+  })
+
+  it('切类型回第 1 页再取、请求带类型；点已经选中的不重取；每页条数变了也回第 1 页', async () => {
+    getFabushiPosts.mockResolvedValue({ data: { records: [minePost(41)], total: 45 } })
+    const wrapper = await mountQuietly()
+    await gotoTab(wrapper, '我的内容')
+    expect(pagers(wrapper), '一页放得下就不显示分页条；这里共 45 条').toHaveLength(1)
+    // 先翻到第 3 页
+    vm(wrapper).minePage = 3
+    await vm(wrapper).loadMine()
+    expect(lastCall()).toEqual({ owner: 'me', scopeType: undefined, current: 3, size: 10 })
+    await clickText(wrapper, '.mine .ver-chip', '再读')
+    expect(lastCall(), '切类型：类型带上、回第 1 页').toEqual({ owner: 'me', scopeType: 'zaidu', current: 1, size: 10 })
+    const before = getFabushiPosts.mock.calls.length
+    await clickText(wrapper, '.mine .ver-chip', '再读')
+    expect(getFabushiPosts, '点已经选中的类型不重取').toHaveBeenCalledTimes(before)
+    vm(wrapper).minePage = 2
+    await vm(wrapper).onMineSizeChange(20)
+    expect(lastCall(), '每页条数变了：回第 1 页').toEqual({ owner: 'me', scopeType: 'zaidu', current: 1, size: 20 })
+  })
+
+  it('连着切类型：先发的请求晚回来，不会盖掉后一次的结果', async () => {
+    let resolveFirst = /** @type {(value: unknown) => void} */ (() => {})
+    getFabushiPosts.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    const wrapper = await mountQuietly()
+    await gotoTab(wrapper, '我的内容')
+    expect(getFabushiPosts).toHaveBeenCalledTimes(1)
+    await clickText(wrapper, '.mine .ver-chip', '随施')
+    expect(wrapper.findAll('.mine-tbl tbody tr')).toHaveLength(0)
+
+    resolveFirst({ data: { records: [minePost(51, { content: '晚回来的旧结果' })], total: 1 } })
+    await flushPromises()
+    expect(wrapper.findAll('.mine-tbl tbody tr'), '晚回来的旧结果不显示').toHaveLength(0)
+    expect(wrapper.find('.mine .aw-empty').text()).toBe('还没有发布过这一类内容')
   })
 })
 

@@ -524,6 +524,8 @@ const loadPosts = async () => {
       keyword: keyword.value || undefined,
       current: current.value,
       size,
+      // 【FABUSHI-DELTA-20261212 C11 · R1】认知广场只放别人的；自己发的内容去「我的觉醒 → 我的内容」看
+      owner: 'others',
     })
     posts.value = (data && data.records) || []
     total.value = Number(data && data.total) || 0
@@ -534,7 +536,8 @@ const loadPosts = async () => {
 
 const loadCounts = async () => {
   const types = contentTabs
-  const results = await Promise.all(types.map((tab) => getFabushiPosts({ scopeType: tab.value, current: 1, size: 1 })))
+  // 【FABUSHI-DELTA-20261212 C11】角标也只数别人的——和上面同口径，不然角标的数字和列表的条数对不上
+  const results = await Promise.all(types.map((tab) => getFabushiPosts({ scopeType: tab.value, current: 1, size: 1, owner: 'others' })))
   let sum = 0
   types.forEach((tab, index) => {
     const n = Number(results[index]?.data?.total) || 0

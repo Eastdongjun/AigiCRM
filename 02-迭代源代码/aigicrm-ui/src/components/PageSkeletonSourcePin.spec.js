@@ -13,12 +13,14 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 【2026-12-12 客户排行补分页】分页 40 / 30 → 41 / 31，多的这一处是 views/ranking/customer.vue：这一页原来没有分页，
 // 现在三个页签共用一个分页条。切片、选项、布局引的都是 utils/pagination；现在没有公共的分页条组件（ProTable 等有页面真要用时再做），
 // 为这一页去造一个才是重复造轮子。变更单 CUSTOMER-RANKING-PAGINATION-DELTA-20261212。
+// 【2026-12-13 法布施七条 C11】分页 41 → 42（文件数不变）：views/fabushi/shelf.vue 多了「我的内容」页签，它的列表是服务端分页，
+// 带一个分页条（每页条数选项和布局引的是 utils/pagination）；这一页原来就有分页条，所以文件数不变。变更单 FABUSHI-DELTA-20261212。
 
 const SRC = resolve(process.cwd(), 'src')
 
 const BASELINE = [
   { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 52, files: 36 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 41, files: 31 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 42, files: 31 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
