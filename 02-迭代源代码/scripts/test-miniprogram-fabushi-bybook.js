@@ -11,6 +11,8 @@ const toasts = []
 const navigations = []
 const titles = []
 let fixtures = {}
+// 【FABUSHI-DELTA-20261212 C13】被扣住、晚一点才回的请求: fixtures.hold 为真时, 内容列表的请求不立刻回, 由用例决定谁先回
+const held = []
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
 function route(opts) {
@@ -26,7 +28,11 @@ function route(opts) {
 }
 
 global.wx = {
-  request: (opts) => { requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data }); route(opts) },
+  request: (opts) => {
+    requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data })
+    if (fixtures.hold && /\/fabushi\/posts$/.test(opts.url || '')) { held.push(opts); return }
+    route(opts)
+  },
   getStorageSync: () => 'tok',
   setStorageSync: () => {},
   removeStorageSync: () => {},
@@ -56,12 +62,17 @@ function open(query) {
   toasts.length = 0
   navigations.length = 0
   titles.length = 0
+  held.length = 0
   const page = Object.create(pageConfig)
   page.data = JSON.parse(JSON.stringify(pageConfig.data))
   page.setData = function (patch, done) { Object.assign(this.data, patch); if (typeof done === 'function') done() }
   page.onLoad(query || { bookId: '6' })
   return page
 }
+
+// 【FABUSHI-DELTA-20261212 C13】取内容的那几次请求; 让被扣住的第 index 个请求现在回来(默认最早的那一个)
+const postCalls = () => requests.filter((r) => /\/fabushi\/posts$/.test(r.url))
+const release = (index = 0) => { const opts = held.splice(index, 1)[0]; route(opts) }
 
 async function run() {
   let passed = 0
@@ -122,6 +133,8 @@ async function run() {
     } }
     const page = open()
     await settle(); await settle()
+    // 【FABUSHI-DELTA-20261212 C13 · R5】默认是后至前: 请求里不带 order(不传就是最新在前)。方向开关自己的用例在后面
+    assert.equal(Object.prototype.hasOwnProperty.call(requests.filter((r) => /\/fabushi\/posts$/.test(r.url))[0].data, 'order'), false, '默认方向(后至前): 请求里没有 order')
     assert.deepEqual({ shown: page.data.loadedCount, more: page.data.hasMore, query: requests.filter((r) => /\/fabushi\/posts$/.test(r.url))[0].data },
       { shown: 20, more: true, query: { scopeType: 'zaidu', bookId: 6, current: 1, size: 20, owner: 'others' } }, '只取这本书的“再读一本”内容, 只看别人的(FABUSHI-DELTA-20261212 C12)')
     page.onReachBottom(); await settle(); await settle()
@@ -137,6 +150,79 @@ async function run() {
     second.onReachBottom(); await settle(); await settle()
     second.onReachBottom(); await settle(); await settle()
     assert.deepEqual({ shown: second.data.loadedCount, more: second.data.hasMore }, { shown: 40, more: false }, '第 3 页是空的: 到底了')
+  })
+
+  // 【FABUSHI-DELTA-20261212 C13 · R5】方向开关（再读一本：有的书想从最早的那篇顺着往后看）。方向由接口的 order 决定，不在前端把取到的倒过来
+  await check('方向开关: 默认后至前、请求不带 order; 翻到第 2 页以后切到「前至后」从第 1 页重新取、请求带 order=asc、最早的在最上面; 点已经选中的不重取; 点回「后至前」不带 order', async () => {
+    // 全书 45 条: 后至前时编号大的在前, 前至后时编号小的在前(接口按 order 排)
+    fixtures = { book: { id: 6, title: '道德经' }, posts: (params) => {
+      const ids = Array.from({ length: 45 }, (_, i) => i + 1)
+      const sorted = params.order === 'asc' ? ids : ids.slice().reverse()
+      const current = Number(params.current) || 1
+      return { records: sorted.slice((current - 1) * 20, current * 20).map((id) => row(id)), total: 45 }
+    } }
+    const page = open()
+    await settle(); await settle()
+    const shown = () => page.data.groups[0].items.map((x) => x.id)
+    assert.deepEqual({ order: page.data.order, query: postCalls()[0].data, first: shown()[0], last: shown().at(-1) },
+      { order: 'desc', query: { scopeType: 'zaidu', bookId: 6, current: 1, size: 20, owner: 'others' }, first: 45, last: 26 }, '默认后至前, 请求里没有 order')
+    page.onReachBottom(); await settle(); await settle()
+    assert.deepEqual({ loaded: page.data.loadedCount, last: shown().at(-1) }, { loaded: 40, last: 6 }, '前提: 已经接着取到第 2 页')
+    const calls = postCalls().length
+    page.onOrderTap(tap('desc'))
+    await settle()
+    assert.equal(postCalls().length, calls, '点已经选中的不重取')
+    page.onOrderTap(tap('asc'))
+    await settle(); await settle()
+    assert.deepEqual({ order: page.data.order, query: postCalls().at(-1).data, loaded: page.data.loadedCount, first: shown()[0], last: shown().at(-1) },
+      { order: 'asc', query: { scopeType: 'zaidu', bookId: 6, current: 1, size: 20, owner: 'others', order: 'asc' }, loaded: 20, first: 1, last: 20 },
+      '前至后: 从第 1 页重新取(不是把已经取到的 40 条倒过来), 最早的在最上面')
+    page.onOrderTap(tap('desc'))
+    await settle(); await settle()
+    assert.deepEqual({ order: page.data.order, hasOrder: Object.prototype.hasOwnProperty.call(postCalls().at(-1).data, 'order'), first: shown()[0], last: shown().at(-1) },
+      { order: 'desc', hasOrder: false, first: 45, last: 26 }, '点回后至前: 不带 order')
+    // 画面抓不到: 模板里「顺序」这一行、两个选项各接在哪个处理函数上、选中的高亮——钉住源码
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'bybook', 'index.wxml'), 'utf-8')
+    const orderRow = wxml.slice(wxml.indexOf('class="bb-order-row"'), wxml.indexOf('class="bb-order-row"') + 400)
+    assert.ok(wxml.includes('<view class="bb-order-row">') && orderRow.includes('<text class="bb-order-label">顺序</text>'), '按书浏览页有「顺序」这一行')
+    assert.ok(orderRow.includes('class="filter-chip {{order === \'desc\' ? \'active\' : \'\'}}" data-value="desc" bindtap="onOrderTap">后至前</view>'), '「后至前」接在 onOrderTap 上, 选中的高亮')
+    assert.ok(orderRow.includes('class="filter-chip {{order === \'asc\' ? \'active\' : \'\'}}" data-value="asc" bindtap="onOrderTap">前至后</view>'), '「前至后」接在 onOrderTap 上, 选中的高亮')
+  })
+
+  await check('方向开关: 按章节、按成员两种排列下, 组和组内条目都跟着方向(前至后 = 最早出现的组在最上面)', async () => {
+    const rows = [
+      row(1, { userId: 20, userName: '王晓兰', sectionTitle: '第八章' }), row(2, { userId: 21, userName: '陈慧', sectionTitle: '序' }),
+      row(3, { userId: 20, userName: '王晓兰' }), row(4, { userId: 21, userName: '陈慧', sectionTitle: '第八章' }),
+      row(5, { userId: 22, userName: '王晓兰' })
+    ]
+    fixtures = { book: { id: 6, title: '道德经' }, posts: (params) => ({ records: params.order === 'asc' ? rows : rows.slice().reverse(), total: rows.length }) }
+    const page = open()
+    await settle(); await settle()
+    const shape = () => page.data.groups.map((g) => [g.title, g.count, g.items.map((x) => x.id)])
+    page.onSortTap(tap('section'))
+    assert.deepEqual(shape(), [['未分章', 2, [5, 3]], ['第八章', 2, [4, 1]], ['序', 1, [2]]], '后至前: 接口倒着给, 组也倒着排(原来就是这样)')
+    page.onOrderTap(tap('asc'))
+    await settle(); await settle()
+    assert.deepEqual(shape(), [['第八章', 2, [1, 4]], ['序', 1, [2]], ['未分章', 2, [3, 5]]], '前至后: 最早出现的组在最上面, 组内最早的在最上面')
+    assert.equal(page.data.sort, 'section', '切方向不改排列方式')
+    page.onSortTap(tap('member'))
+    assert.deepEqual(shape(), [['王晓兰', 2, [1, 3]], ['陈慧', 2, [2, 4]], ['王晓兰', 1, [5]]], '按成员: 组内跟着方向')
+  })
+
+  await check('方向开关: 切方向时有还没回来的下一页请求, 它晚回来不会接到换了方向的列表上', async () => {
+    fixtures = { hold: true, book: { id: 6, title: '道德经' }, posts: (params) => ({ records: [row(params.order === 'asc' ? 1 : 99)], total: 40 }) }
+    const page = open()
+    while (held.length) release()               // 进页面那一次(第 1 页)放回来
+    await settle(); await settle()
+    page.onReachBottom()                        // 第 2 页: 被扣住
+    assert.equal(held.length, 1, '前提: 下一页的请求还扣着')
+    page.onOrderTap(tap('asc'))                 // 这时切方向: 从头重新取(也被扣住)
+    assert.equal(held.length, 2)
+    release(1); await settle(); await settle()  // 换了方向的那一次先回来
+    assert.deepEqual(page.data.groups[0].items.map((x) => x.id), [1], '显示换了方向以后的第一页')
+    release(0); await settle(); await settle()  // 切方向之前发出去的下一页晚回来
+    assert.deepEqual({ ids: page.data.groups[0].items.map((x) => x.id), loaded: page.data.loadedCount, page: page._page },
+      { ids: [1], loaded: 1, page: 1 }, '晚回来的那一页不接上去')
   })
 
   await check('在线阅读: 有电子书进阅读器(带书目、文件、书名、版式); 没有电子书只提示、不跳转; 我也传带着书目进发布页; 点行进详情页', async () => {

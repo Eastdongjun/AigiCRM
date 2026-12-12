@@ -212,6 +212,54 @@ describe('认知广场按 PC 原型 v8', () => {
     expect(vm(wrapper).publishVisible).toBe(false)
   })
 
+  // 【FABUSHI-DELTA-20261212 C13 · R5】按书浏览的方向开关（再读一本：有的书想从最早的那篇顺着往后看）。
+  it('按书浏览的方向开关：默认后至前、请求不带 order；切到「前至后」请求带 order=asc 并回第 1 页；点已经选中的不重取；别的页签不带 order', async () => {
+    const wrapper = await mountQuietly()
+    expect(warnings, 'Vue 警告').toEqual([])
+    vm(wrapper).switchTab('zaidu')
+    await flushPromises()
+    const listCalls = () => getFabushiPosts.mock.calls.map((call) => call[0]).filter((params) => params.size !== 1)
+    // 取最后一次调用用下标、不用 Array.prototype.at：类型检查的 lib 比它要求的版本低，算类型错误（基线只减不增）
+    const lastListCall = () => { const list = listCalls(); return list[list.length - 1] }
+    expect(lastListCall().order).toBeUndefined()
+    const orderButtons = () => wrapper.findAll('.toolbar .order-seg .seg-item')
+    expect(orderButtons().map((b) => [b.text(), b.classes('active')])).toEqual([['后至前', true], ['前至后', false]])
+    // 先翻到第 2 页，再切方向：要从第 1 页重新取（前至后的第 1 页是最早的那几篇）
+    vm(wrapper).current = 2
+    await vm(wrapper).loadPosts()
+    expect(lastListCall().current).toBe(2)
+    await orderButtons()[1].trigger('click')
+    await flushPromises()
+    expect(lastListCall()).toEqual(expect.objectContaining({ scopeType: 'zaidu', bookId: 1, current: 1, order: 'asc', owner: 'others' }))
+    expect(vm(wrapper).current).toBe(1)
+    expect(orderButtons().map((b) => b.classes('active'))).toEqual([false, true])
+    const calls = getFabushiPosts.mock.calls.length
+    await orderButtons()[1].trigger('click')
+    await flushPromises()
+    expect(getFabushiPosts.mock.calls.length, '点已经选中的不重取').toBe(calls)
+    // 方向只管按书浏览：切到别的页签不带 order（照旧最新在前）
+    vm(wrapper).switchTab('all')
+    await flushPromises()
+    expect(lastListCall().order).toBeUndefined()
+  })
+
+  it('按书浏览的方向开关：点「重置」回到后至前', async () => {
+    const wrapper = await mountQuietly()
+    vm(wrapper).switchTab('zaidu')
+    await flushPromises()
+    await wrapper.findAll('.toolbar .order-seg .seg-item')[1].trigger('click')
+    await flushPromises()
+    expect(vm(wrapper).postOrder).toBe('asc')
+    const reset = wrapper.findAll('.filter-card .btn-stub').filter((b) => b.text() === '重置')
+    expect(reset).toHaveLength(1)
+    await reset[0].trigger('click')
+    await flushPromises()
+    expect(vm(wrapper).postOrder).toBe('desc')
+    expect(getFabushiPosts).toHaveBeenLastCalledWith(expect.objectContaining({ scopeType: 'zaidu', current: 1 }))
+    const postCalls = getFabushiPosts.mock.calls
+    expect(postCalls[postCalls.length - 1][0].order).toBeUndefined()
+  })
+
   it('操作菜单“敲木鱼”：走详情页同一个接口；请求没回来之前不能重复点；回来后木鱼数与“我点过”跟着变', async () => {
     let resolveLike = /** @type {(value: unknown) => void} */ (() => {})
     toggleFabushiLike.mockImplementation(() => new Promise((resolve) => { resolveLike = resolve }))

@@ -70,6 +70,12 @@
             </template>
             <b v-else class="tt">全部书目</b>
             <span class="spacer" />
+            <!-- 【FABUSHI-DELTA-20261212 C13 · R5】方向开关：默认后至前（最新在前）；选「前至后」时请求带 order=asc，从第 1 页重新取。
+                 外面不加「分组」这个无障碍角色（各家读屏软件对它支持不一致）；选中的是哪个用 aria-pressed 告诉读屏软件 -->
+            <span class="seg order-seg">
+              <button type="button" class="seg-item" :aria-pressed="postOrder === 'desc'" :class="{ active: postOrder === 'desc' }" @click="changeOrder('desc')">后至前</button>
+              <button type="button" class="seg-item" :aria-pressed="postOrder === 'asc'" :class="{ active: postOrder === 'asc' }" @click="changeOrder('asc')">前至后</button>
+            </span>
             <el-button v-if="selectedBook" size="small" plain @click="goBookDetail">书目详情</el-button>
             <el-button v-if="selectedBook" size="small" type="primary" @click="quickPublish('zaidu', selectedBook.id)">＋我在本书上传</el-button>
           </div>
@@ -394,6 +400,9 @@ const sortedBooks = computed(() => {
   return [...list].sort((a, b) => Number(b.memberCount || 0) - Number(a.memberCount || 0) || byTitle(a, b))
 })
 const selectedBook = computed(() => bookOptions.value.find((book) => book.id === bookFilter.value) || null)
+// 【FABUSHI-DELTA-20261212 C13 · R5】按书浏览的方向：desc = 后至前（最新在前，原来的样子，请求不带 order）；asc = 前至后（请求带 order=asc）。
+// 只管「再读一本 · 按书浏览」这一页签，别的页签照旧最新在前
+const postOrder = ref('desc')
 
 /** 内容摘要：标题优先，无标题取正文前 80 字（原型「内容摘要」列）。 */
 const summaryOf = (post) => {
@@ -500,6 +509,16 @@ const resetByBook = () => {
   bookListKeyword.value = ''
   bookSort.value = 'members'
   bookFilter.value = null
+  // 【FABUSHI-DELTA-20261212 C13 · R5】方向也回到后至前
+  postOrder.value = 'desc'
+  current.value = 1
+  loadPosts()
+}
+
+/** 【FABUSHI-DELTA-20261212 C13 · R5】切方向：先回第 1 页再取（写在处理函数里——分页契约按文本查，看不到 watch）。点已经选中的不重取。 */
+const changeOrder = (value) => {
+  if (postOrder.value === value) return
+  postOrder.value = value
   current.value = 1
   loadPosts()
 }
@@ -526,6 +545,8 @@ const loadPosts = async () => {
       size,
       // 【FABUSHI-DELTA-20261212 C11 · R1】认知广场只放别人的；自己发的内容去「我的觉醒 → 我的内容」看
       owner: 'others',
+      // 【FABUSHI-DELTA-20261212 C13 · R5】按书浏览选了「前至后」才带（不传就是最新在前）
+      order: active.value === 'zaidu' && postOrder.value === 'asc' ? 'asc' : undefined,
     })
     posts.value = (data && data.records) || []
     total.value = Number(data && data.total) || 0

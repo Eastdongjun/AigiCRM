@@ -22,6 +22,12 @@
     <view wx:for="{{sorts}}" wx:key="value" class="filter-chip {{sort === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onSortTap">{{item.label}}</view>
     <text class="bb-count">{{loadedCount}}/{{total}} 条</text>
   </view>
+  <!-- 【FABUSHI-DELTA-20261212 C13 · R5】方向开关(和 PC 按书浏览同一个): 后至前 = 最新在前(默认); 前至后 = 最早在前, 从头重新取 -->
+  <view class="bb-order-row">
+    <text class="bb-order-label">顺序</text>
+    <view class="filter-chip {{order === 'desc' ? 'active' : ''}}" data-value="desc" bindtap="onOrderTap">后至前</view>
+    <view class="filter-chip {{order === 'asc' ? 'active' : ''}}" data-value="asc" bindtap="onOrderTap">前至后</view>
+  </view>
 
   <view wx:if="{{loading}}" class="empty">加载中…</view>
   <view wx:elif="{{!groups.length}}" class="empty">这本书还没有人上传内容</view>

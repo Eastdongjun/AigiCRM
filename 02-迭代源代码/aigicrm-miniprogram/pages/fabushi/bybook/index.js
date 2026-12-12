@@ -47,6 +47,8 @@ Page({
   data: {
     sorts: SORTS,
     sort: 'time',
+    // 【FABUSHI-DELTA-20261212 C13 · R5】方向: desc = 后至前(最新在前, 原来的样子, 请求不带 order); asc = 前至后(请求带 order=asc)
+    order: 'desc',
     book: null,
     versionText: '',
     // 书头卡的封面文字与底色、参与人数与内容条数(原型 A3: “参与 8 人 · 内容 36 条 · 另有 2 版本”)
@@ -148,9 +150,15 @@ Page({
   loadPosts(reset) {
     const page = reset ? 1 : (this._page || 1) + 1
     this.setData(reset ? { loading: true } : { loadingMore: true })
-    // 【FABUSHI-DELTA-20261212 C12 · R1】按书浏览也只看别人的(owner=others), 和认知广场、首页广场页签同一个口径
-    return getFabushiPosts({ scopeType: 'zaidu', bookId: this._bookId, current: page, size: PAGE_SIZE, owner: 'others' })
+    // 【FABUSHI-DELTA-20261212 C12 · R1】只看别人的(owner=others), 和认知广场、首页广场页签同一个口径
+    const params = { scopeType: 'zaidu', bookId: this._bookId, current: page, size: PAGE_SIZE, owner: 'others' }
+    // 【FABUSHI-DELTA-20261212 C13 · R5】选了「前至后」才带 order(不传就是最新在前)
+    if (this.data.order === 'asc') params.order = 'asc'
+    // seq: 切方向、下拉刷新时, 之前发出去还没回来的那一页晚回来不能接到现在的列表上
+    const seq = (this._postSeq = (this._postSeq || 0) + 1)
+    return getFabushiPosts(params)
       .then((res) => {
+        if (seq !== this._postSeq) return
         const data = res || {}
         // avatarText / avatarTone / timeText 是 WXML 按 item.xxx 读的派生字段, 逐个在这里写出(视图绑定契约要的就是这个“生产处”)
         const records = (data.records || []).map((item) => Object.assign({}, item, {
@@ -175,9 +183,19 @@ Page({
         this.rebuild()
       })
       .catch((err) => {
+        if (seq !== this._postSeq) return
         this.setData({ loading: false, loadingMore: false })
         showError(err, '内容加载失败')
       })
+  },
+
+  // 【FABUSHI-DELTA-20261212 C13 · R5】切方向: 这页是触底一页一页接着取的, 不能把已经取到的在前端倒过来(翻页会错位)——从头重新取。
+  // 点已经选中的不重取。三种排列的分组本来就是按接口给的顺序排的, 不用再排
+  onOrderTap(e) {
+    const order = e.currentTarget.dataset.value
+    if (!order || order === this.data.order) return
+    this.setData({ order })
+    this.loadPosts(true)
   },
 
   onSortTap(e) {
@@ -187,7 +205,8 @@ Page({
     this.rebuild()
   },
 
-  // 三种排列都产出同一结构 groups[{ key, title, count, items }]，wxml 只有一套渲染
+  // 三种排列都产出同一结构 groups[{ key, title, count, items }]，wxml 只有一套渲染。
+  // 组和组内条目的顺序都跟着接口给的顺序(后至前, 或者方向开关选了「前至后」时的前至后)
   rebuild() {
     const list = this._records || []
     const sort = this.data.sort
@@ -203,7 +222,7 @@ Page({
     } else if (sort === 'member') {
       list.forEach((p) => push('u' + (p.userId || 0), p.userName || '法布施', p))
     } else {
-      // 按时间：单组平铺，组内已按后端时间倒序
+      // 按时间：单组平铺，顺序就是接口给的（默认最新在前）
       list.forEach((p) => push('all', '', p))
     }
     const groups = [...bucket.values()]

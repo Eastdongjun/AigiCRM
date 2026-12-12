@@ -15,6 +15,9 @@
 /* 三种排列 */
 .fb-page .bb-sorts { margin-top: 20rpx; }
 .fb-page .bb-count { align-self: center; margin-left: auto; font-size: 21rpx; color: var(--mp-ink3); }
+/* 【FABUSHI-DELTA-20261212 C13 · R5】方向开关: 排列那一行下面靠右的一行(和排列的三个选项挤在同一行的话, 窄屏上会折行) */
+.fb-page .bb-order-row { display: flex; align-items: center; justify-content: flex-end; gap: 10rpx; margin-top: 12rpx; }
+.fb-page .bb-order-label { font-size: 21rpx; color: var(--mp-ink3); }
 
 /* 分组内容列表 */
 .fb-page .bb-group { padding: 8rpx; }
