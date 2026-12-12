@@ -12,6 +12,8 @@ import tools.jackson.databind.JsonNode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,9 +32,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 保存：库里没有的键新建一行、已有的键改值（没带说明就不动说明）、操作日志多一行；
  * 门槛取值不对 → 400、库里不写；改 logo 要管理员、管理员也只能指到 public 下的文件；下线的两个权限开关不是管理员改不了；
  * 匿名读得到公开配置（只带公开名单里的键）和 logo（没配是占位图、指到 public 下的文件就发那个文件、库里存的是外链就跳过去）；
- * 没有权限码 → 403；配了守卫规则 → 整表保存被拦（靠方法上的 {@code @ActionGuard}，ACTION-GUARD-COVERAGE-DELTA-20261212）；没登录 → 401。</p>
+ * 没有权限码 → 403；配了守卫规则 → 整表保存被拦（靠方法上的 {@code @ActionGuard}，ACTION-GUARD-COVERAGE-DELTA-20261212）；没登录 → 401；
+ * 系统名称里存着生肖占位符（FABUSHI-DELTA-20261212 C8）→ 读出来是「运筹」加一个生肖加「年」。</p>
  *
- * <p>夹具：只动本类自己经接口建的一个配置键（收尾时删）；logo 那一行用完按原样写回（库里原来没有这一行就删掉）。</p>
+ * <p>夹具：只动本类自己经接口建的一个配置键（收尾时删）；logo 和系统名称这两行用完按原样写回（库里原来没有这一行就删掉）。</p>
  */
 class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
@@ -41,6 +44,9 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private static final String EDIT = "system:config:edit";
     private static final String HIDDEN = "configValue";
     private static final String LOGO_KEY = "system.logo";
+    private static final String NAME_KEY = "system.name";
+    /** 【FABUSHI-DELTA-20261212 C8】十二生肖按年份的顺序，2020 年是鼠年。期望值在这里自己算，不拿被测的那个类当期望 */
+    private static final String ZODIAC = "鼠牛虎兔龙蛇马羊猴鸡狗猪";
     private static final String MINOR_KEY = CustomerService.CORE_MINOR_WAN_KEY;
     private static final String MAJOR_KEY = CustomerService.CORE_MAJOR_WAN_KEY;
     /** 已下线的两个权限开关之一：写入口只剩「仅管理员」的守卫 */
@@ -68,6 +74,10 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private Long logoIdBefore;
     private String logoValueBefore;
     private String logoDescriptionBefore;
+    /** 系统名称那一行的原样：生肖占位符那条用例要改它，用完按原样写回（【FABUSHI-DELTA-20261212 C8】） */
+    private Long nameIdBefore;
+    private String nameValueBefore;
+    private String nameDescriptionBefore;
 
     @BeforeAll
     void seed() {
@@ -82,9 +92,10 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         ownKey = "it-" + fx.tag() + "-setting";
         freshKey = "it-" + fx.tag() + "-fresh";
         rememberLogo();
+        rememberName();
     }
 
-    /** logo 那一行按原样写回：库里有就改回去，没有就删掉 */
+    /** logo 那一行按原样写回：库里有就改回去，没有就删掉。系统名称那一行同样（兜底：用例自己也会写回） */
     @AfterAll
     void restoreLogo() {
         if (logoIdBefore == null) {
@@ -92,6 +103,12 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         } else {
             appJdbc.update("UPDATE " + TABLE + " SET config_value = ?, description = ? WHERE id = ?",
                     logoValueBefore, logoDescriptionBefore, logoIdBefore);
+        }
+        if (nameIdBefore == null) {
+            appJdbc.update("DELETE FROM " + TABLE + " WHERE config_key = ?", NAME_KEY);
+        } else {
+            appJdbc.update("UPDATE " + TABLE + " SET config_value = ?, description = ? WHERE id = ?",
+                    nameValueBefore, nameDescriptionBefore, nameIdBefore);
         }
     }
 
@@ -235,8 +252,24 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         data.propertyNames().forEach(keys::add);
         assertTrue(PUBLIC_KEYS.containsAll(keys), () -> "公开配置里出现了不在公开名单里的键: " + keys);
         assertFalse(data.has(ownKey), "自己建的那个键不在公开名单里，不应出现");
-        assertEquals(storedName == null ? "AIGICRM" : storedName, data.path("system.name").asString(),
+        assertEquals(withTodaysZodiac(storedName == null ? "AIGICRM" : storedName), data.path("system.name").asString(),
                 "库里有值以库为准，没有就是内置的那一个");
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C8 · R7c】库里存「运筹{生肖}年」，匿名读出来是「运筹」加一个生肖加「年」。
+     *  不断言具体哪个生肖（用例不依赖今天）；算法本身在 ZodiacNameResolverTest 里用固定日期钉 */
+    @Test
+    void thePublicConfig_resolvesTheZodiacPlaceholderInTheStoredName() throws Exception {
+        forceName("运筹{生肖}年");
+        try {
+            String name = assertOk(callWithoutLogin(get(COLLECTION + "/public")), "匿名读公开配置")
+                    .path("data").path("system.name").asString();
+
+            assertTrue(name.matches("运筹[" + ZODIAC + "]年"),
+                    () -> "存的是「运筹{生肖}年」，读出来应是「运筹」加一个生肖加「年」，实际: " + name);
+        } finally {
+            restoreName();
+        }
     }
 
     @Test
@@ -351,6 +384,47 @@ class SysConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
         if (changed == 0) {
             appJdbc.update("INSERT INTO " + TABLE + " (config_key, config_value) VALUES (?, ?)", LOGO_KEY, value);
         }
+    }
+
+    // ==================== 系统名称（生肖占位符） ====================
+
+    /** 系统名称那一行的原样（同 rememberLogo） */
+    private void rememberName() {
+        List<Map<String, Object>> rows = appJdbc.queryForList(
+                "SELECT id, config_value, description FROM " + TABLE + " WHERE config_key = ?", NAME_KEY);
+        if (rows.isEmpty()) {
+            return;
+        }
+        nameIdBefore = ((Number) rows.get(0).get("id")).longValue();
+        nameValueBefore = (String) rows.get(0).get("config_value");
+        nameDescriptionBefore = (String) rows.get(0).get("description");
+    }
+
+    /** 把系统名称改成这个值（同 forceLogo） */
+    private void forceName(String value) {
+        int changed = appJdbc.update("UPDATE " + TABLE + " SET config_value = ? WHERE config_key = ?", value, NAME_KEY);
+        if (changed == 0) {
+            appJdbc.update("INSERT INTO " + TABLE + " (config_key, config_value) VALUES (?, ?)", NAME_KEY, value);
+        }
+    }
+
+    /** 系统名称那一行按原样写回：库里有就改回去，没有就删掉 */
+    private void restoreName() {
+        if (nameIdBefore == null) {
+            appJdbc.update("DELETE FROM " + TABLE + " WHERE config_key = ?", NAME_KEY);
+        } else {
+            appJdbc.update("UPDATE " + TABLE + " SET config_value = ?, description = ? WHERE id = ?",
+                    nameValueBefore, nameDescriptionBefore, nameIdBefore);
+        }
+    }
+
+    /** 把文本里的占位符换成今天的生肖（公历年份减 4 对 12 取余，按上海时区算哪一天） */
+    private static String withTodaysZodiac(String text) {
+        if (text == null || !text.contains("{生肖}")) {
+            return text;
+        }
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        return text.replace("{生肖}", String.valueOf(ZODIAC.charAt(Math.floorMod(today.getYear() - 4, ZODIAC.length()))));
     }
 
     private long idOfKey(String key) {

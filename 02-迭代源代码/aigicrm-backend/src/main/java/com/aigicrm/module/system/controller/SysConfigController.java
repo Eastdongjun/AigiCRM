@@ -7,6 +7,7 @@ import com.aigicrm.module.system.dto.SysConfigRequest;
 import com.aigicrm.module.system.dto.SysConfigResponse;
 import com.aigicrm.module.system.service.SysConfigFacade;
 import com.aigicrm.module.system.service.SysConfigService;
+import com.aigicrm.module.system.service.ZodiacNameResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,10 @@ public class SysConfigController {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_SYSTEM_LOGO = "system.logo";
     private static final String LIT_API_FILE_DOWNLOAD = "/api/file/download/";
+    private static final String LIT_SYSTEM_NAME = "system.name";
+    private static final String LIT_SYSTEM_SUBTITLE = "system.subtitle";
+    /** 【FABUSHI-DELTA-20261212 R7c · D12】算生肖用哪一天：按上海时区取，不看服务器设的是哪个时区 */
+    private static final java.time.ZoneId ZONE_SHANGHAI = java.time.ZoneId.of("Asia/Shanghai");
 
 
     private final SysConfigService configService;
@@ -57,11 +63,11 @@ public class SysConfigController {
     public Result<Map<String, String>> publicConfig() {
         Map<String, String> stored = configFacade.storedValues();
         Map<String, String> result = new HashMap<>();
-        result.put("system.name", "AIGICRM");
-        result.put("system.subtitle", "市场资源管理系统");
+        result.put(LIT_SYSTEM_NAME, "AIGICRM");
+        result.put(LIT_SYSTEM_SUBTITLE, "市场资源管理系统");
         // 匿名可读的公开配置:登录页品牌 + 客户保护/提醒/调整/开票超期(前端列表展示与状态判断依赖)
         java.util.Set<String> publicKeys = java.util.Set.of(
-                "system.name", LIT_SYSTEM_LOGO, "system.subtitle",
+                LIT_SYSTEM_NAME, LIT_SYSTEM_LOGO, LIT_SYSTEM_SUBTITLE,
                 "customer.protection.days", "customer.warning.days", "customer.adjust.days",
                 "invoice.overdue.days", "onboarding.completed");
         for (Map.Entry<String, String> config : stored.entrySet()) {
@@ -69,7 +75,18 @@ public class SysConfigController {
                 result.put(config.getKey(), config.getValue());
             }
         }
+        // 【FABUSHI-DELTA-20261212 R7c · D12】系统名称里可以写「{生肖}」：读的时候按上海时区的当天换成当年的生肖，
+        // 每年公历 1 月 1 日自己换。存的是普通名字时原样返回（PC 的登录页、侧边栏、标签页标题都从这里取名称）
+        LocalDate today = LocalDate.now(ZONE_SHANGHAI);
+        result.put(LIT_SYSTEM_NAME, withZodiac(result.get(LIT_SYSTEM_NAME), today));
+        result.put(LIT_SYSTEM_SUBTITLE, withZodiac(result.get(LIT_SYSTEM_SUBTITLE), today));
         return Result.ok(result);
+    }
+
+    /** 把名称里的「{生肖}」按给的日期换成生肖。包内可见是给用例直接钉的；这个控制器不加公开方法——
+     *  公开方法名被 src/test/resources/controller-shape/controller-methods.txt 冻结着 */
+    String withZodiac(String text, LocalDate today) {
+        return ZodiacNameResolver.resolve(text, today);
     }
 
     /**

@@ -25,12 +25,15 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -289,6 +292,23 @@ class SysConfigControllerShapeTest {
         MvcResult result = ControllerHttpSupport.perform(mockMvc, get(BASE + "/public"));
 
         ControllerJsonPins.assertDataIs(expected, result, "库里有值的以库为准（值是 null 也以库为准）");
+    }
+
+    /** 【FABUSHI-DELTA-20261212 R7c · D12】十二生肖按年份的顺序，2020 年是鼠年。期望值在这里自己算一遍，不拿被测的那个类当期望 */
+    private static final String ZODIAC = "鼠牛虎兔龙蛇马羊猴鸡狗猪";
+
+    @Test
+    void publicConfig_storedNameWithTheZodiacPlaceholder_isReadWithTodaysZodiac() {
+        when(configService.list()).thenReturn(List.of(
+                row("system.name", "运筹{生肖}年"), row("system.subtitle", "{生肖}年·市场资源管理系统")));
+        char zodiac = ZODIAC.charAt(Math.floorMod(LocalDate.now(ZoneId.of("Asia/Shanghai")).getYear() - 4, ZODIAC.length()));
+
+        MvcResult result = ControllerHttpSupport.perform(mockMvc, get(BASE + "/public"));
+
+        // 不断言具体是哪个生肖（用例不依赖今天）；只看占位符换成了当年的生肖、其余文字原样
+        ControllerJsonPins.assertDataIs(Map.of("system.name", "运筹" + zodiac + "年",
+                "system.subtitle", zodiac + "年·市场资源管理系统"), result, "名称里的占位符应换成当年的生肖");
+        assertFalse(ControllerHttpSupport.text(result).contains("{生肖}"), "读出来的公开配置里不应再留占位符");
     }
 
     // ==================== 登录页 logo ====================
