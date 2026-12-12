@@ -14,6 +14,9 @@ FAIL=0
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; NC='\033[0m'
 
 echo "== 分页反模式扫描 =="
+# 【2026-12-12】分页条也可以是公共组件 ProTable（表格 + 分页条，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA）：页面里不再有 el-pagination 这几个字。
+#  带了它的页面同样算「有分页器的页面」；它自己的 @change 和 el-pagination 的一样不当成筛选查。
+PAGER_TAG='(<el-pagination|<ProTable)([[:space:]/>]|$)'
 if [ ! -d "$SRC" ]; then
   echo -e "${RED}  ❌ 前端视图目录不存在: $SRC${NC}"
   exit 1
@@ -23,20 +26,19 @@ fi
 # 函数名匹配"筛选/搜索"语义：load*/search*/doSearch/onXxxFilterChange/handleXxxFilter* 等，
 # 不匹配弹窗级联类 handler（如 onOrgChange——那是编辑表单选组织的，不是列表筛选）。
 while IFS= read -r f; do
-  has_pager=$(grep -c "el-pagination" "$f")
+  has_pager=$(grep -c -E "$PAGER_TAG" "$f")
   [ "$has_pager" = "0" ] && continue
   while IFS= read -r record; do
     ln="${record%%:*}"
     line="${record#*:}"
-    # The pagination component's own @change intentionally preserves the current page.
-    # Vue attributes can wrap across lines (and may contain colons), so inspect a
-    # short source window instead of the colon-split event text.
+    # 分页组件自己的 @change 本来就保留当前页（el-pagination 的，或带分页条的 ProTable 的），不查。
+    # Vue 属性可以跨行（还可能带冒号），所以看一小段源码窗口，不按冒号拆事件文字。
     component_start=$((ln-2)); [ "$component_start" -lt 1 ] && component_start=1
-    sed -n "${component_start},${ln}p" "$f" | grep -q "el-pagination" && continue
-    # 分页器(el-pagination)的 @change 合法 → 检查该行±10行内是否有 el-pagination
+    sed -n "${component_start},${ln}p" "$f" | grep -q -E "$PAGER_TAG" && continue
+    # 该行±10行内有分页器的，也当作是分页器的 @change
     start=$((ln-10)); [ $start -lt 1 ] && start=1
     end=$((ln+10))
-    if sed -n "${start},${end}p" "$f" | grep -q "el-pagination"; then
+    if sed -n "${start},${end}p" "$f" | grep -q -E "$PAGER_TAG"; then
       continue
     fi
     fn=$(echo "$line" | grep -oE 'load[A-Za-z]*|searchFiles|doSearch|on[A-Z][A-Za-z]*Filter[A-Za-z]*|handle[A-Z][A-Za-z]*(Filter|Search)[A-Za-z]*' | head -1)
@@ -90,7 +92,7 @@ done < <(find "$SRC" -name "*.vue" | grep -v "\.bak")
 while IFS= read -r f; do
   has_table=$(grep -c "el-table" "$f")
   has_vfor=$(grep -c "v-for" "$f")
-  has_pager=$(grep -c "el-pagination" "$f")
+  has_pager=$(grep -c -E "$PAGER_TAG" "$f")
   if [ "$has_table" -gt "0" ] && [ "$has_vfor" -gt "2" ] && [ "$has_pager" = "0" ]; then
     base=$(basename "$f" .vue)
     case "$base" in

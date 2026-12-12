@@ -39,13 +39,17 @@ run_case "external-cwd" "$TMP_DIR"
 # 契约对“有分页器的页面里, 筛选事件绑的加载函数带着页码参数却不重置页码”必须红;
 # 不分页的加载函数只有在定义处紧挨着写了 pagination-audit: no-pager 才放行; 标记写在别的函数上头不算。
 # 夹具里分页器和筛选事件隔着 12 行, 避开契约“分页器自己的 @change 不查”的 ±10 行窗口。
-make_fixture() { # $1=目录 $2=定义上方的那一行(可为空) $3=定义行本身(可省略, 省略时用标准定义行)
+# 【2026-12-12】分页条也可以是公共组件 ProTable(页面里没有 el-pagination 这几个字): ⑤⑥ 两个场景钉住它同样被当成“有分页器”。
+#   make_fixture 的后两个参数可省: $4=分页条那一行(默认 el-pagination)  $5=without-filter 时不写下面那个筛选下拉
+make_fixture() { # $1=目录 $2=定义上方的那一行(可为空) $3=定义行本身(可省略, 省略时用标准定义行) $4=分页条那一行 $5=without-filter
   mkdir -p "$1"
   {
     cat <<'EOF'
 <template>
   <div>
-    <el-pagination v-model:current-page="current" :page-size="10" :total="total" />
+EOF
+    printf '%s\n' "${4:-    <el-pagination v-model:current-page=\"current\" :page-size=\"10\" :total=\"total\" />}"
+    cat <<'EOF'
     <div class="filler-01" />
     <div class="filler-02" />
     <div class="filler-03" />
@@ -58,7 +62,9 @@ make_fixture() { # $1=目录 $2=定义上方的那一行(可为空) $3=定义行
     <div class="filler-10" />
     <div class="filler-11" />
     <div class="filler-12" />
-    <el-select v-model="kw" @change="loadList" />
+EOF
+    [ "${5:-}" = without-filter ] || echo '    <el-select v-model="kw" @change="loadList" />'
+    cat <<'EOF'
   </div>
 </template>
 <script setup>
@@ -95,7 +101,12 @@ make_fixture "$FIX_DIR" "const loadOther = () => {} // pagination-audit: no-page
 expect_rc "③ 标记不在紧贴定义的位置: 照旧红" 1 "[A]"
 make_fixture "$FIX_DIR" "" "const loadList = async () => { // pagination-audit: no-pager 标在定义行本身"
 expect_rc "④ 标记写在定义行本身: 放行" 0 "分页反模式扫描通过"
-# 走到这里说明上面四个场景都对; 逐个场景的结果在 expect_rc 里输出
+make_fixture "$FIX_DIR" "" "" '    <ProTable v-model:current-page="current" :page-size="10" :total="total" />'
+expect_rc "⑤ 分页条换成了 ProTable(页面里没有 el-pagination 这几个字): 筛选不重置页码照样红" 1 "[A]"
+# ProTable 的属性常常写好几行：@change 和 <ProTable 不在同一行，只在它上下 ±10 行之内
+make_fixture "$FIX_DIR" "" "" $'    <ProTable\n      v-model:current-page="current"\n      :page-size="10"\n      :total="total"\n      @change="loadList"\n    />' without-filter
+expect_rc "⑥ ProTable 自己的 @change(写在它的第 5 行上): 和 el-pagination 的一样不当成筛选查" 0 "分页反模式扫描通过"
+# 走到这里说明上面六个场景都对; 逐个场景的结果在 expect_rc 里输出
 EXIT_GUARD_DONE=1
-echo "通过 4 项, 未通过 0 项"
+echo "通过 6 项, 未通过 0 项"
 echo "PASS: pagination anti-pattern checker resolves project paths from any cwd."
