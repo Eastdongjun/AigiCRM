@@ -26,6 +26,8 @@ public class FabushiPostController {
      * 内容分页(每日诵读/每日随施/再读一本, 全员社区流)。status 传参仅治理门生效
      * (fabushi:content:manage 可查下架记录, 其余强制 published 防越权翻看下架内容)。
      * 【D16 2026-11-23】keyword=服务端搜索(人名/书籍/具体文字), 已删帖由逻辑删自动滤除。
+     * 【FABUSHI-DELTA-20261212 C6 · R1 / R5】两个可选项，不传就是原来的样子：owner=me 只看自己的、others 不含自己的；
+     * order=asc 早发的在前（再读一本的「前至后」）。
      */
     @GetMapping
     @PreAuthorize("hasAuthority('fabushi:view')")
@@ -34,12 +36,14 @@ public class FabushiPostController {
             @RequestParam(required = false) Long bookId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String owner,
+            @RequestParam(required = false) String order,
             @RequestParam(defaultValue = "1") long current,
             @RequestParam(defaultValue = "10") long size) {
         boolean manageAllowed = SecurityUtils.hasAuthority("fabushi:content:manage");
         return Result.ok(postService.pageData(new FabushiPostService.PageQuery(
                 scopeType, bookId, status, manageAllowed,
-                SecurityUtils.getCurrentUserId(), keyword, current, size)));
+                SecurityUtils.getCurrentUserId(), keyword, current, size), owner, order));
     }
 
     /** 内容详情(帖+附件+互动计数; service 返回 Map)。 */

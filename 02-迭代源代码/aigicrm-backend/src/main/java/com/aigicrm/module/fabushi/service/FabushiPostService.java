@@ -94,6 +94,12 @@ public class FabushiPostService {
 
     private static final Set<String> COMMENT_TYPES = Set.of("text", "highlight", TYPE_AUDIO);
 
+    /** 【FABUSHI-DELTA-20261212 C6 · R1】列表入参 owner 的两个取值：只看自己的 / 不含自己的 */
+    private static final String OWNER_ME = "me";
+    private static final String OWNER_OTHERS = "others";
+    /** 【FABUSHI-DELTA-20261212 C6 · R5】列表入参 order 的取值：早发的在前 */
+    private static final String ORDER_ASC = "asc";
+
     /** 内容分页查询参数：收口 8 参签名，避免 S107 超长参数。 */
     public record PageQuery(String scopeType, Long bookId, String status, boolean manageAllowed,
                             Long viewerId, String keyword, long current, long size) {}
@@ -107,6 +113,16 @@ public class FabushiPostService {
      * 其余调用方一律强制 published——防越权翻看下架内容。
      */
     public Page<BizFabushiPost> page(PageQuery q) {
+        return page(q, null, null);
+    }
+
+    /**
+     * 【FABUSHI-DELTA-20261212 C6 · R1 / R5】上面那个分页多两个可选项，不传就是原来的样子：
+     * owner：me 只看自己的、others 不含自己的（认知广场用），不传不过滤；
+     * order：asc 早发的在前（再读一本的「前至后」），不传最新在前。两个方向都带编号兜底（INV-13）。
+     * 这两个走方法入参、不并进 PageQuery：那份记录已经 8 项，再加两项过 Sonar 的参数上限（S107）。
+     */
+    public Page<BizFabushiPost> page(PageQuery q, String owner, String order) {
         // 【GL-11 2026-11-24】旧客户端按旧类型筛选时归一成现行取值(存量已迁移, 库里只有新值)。
         // 未知值保持原样: 查不到任何行, 与重构前一致 —— 不能因为"不认识"就变成不过滤。
         String scopeType = FabushiScopeType.toCurrent(q.scopeType());
@@ -121,13 +137,45 @@ public class FabushiPostService {
         LambdaQueryWrapper<BizFabushiPost> qw = new LambdaQueryWrapper<BizFabushiPost>()
                 .eq(BizFabushiPost::getStatus, publishedOnly ? LIT_PUBLISHED : status)
                 .eq(scopeType != null && !scopeType.isBlank(), BizFabushiPost::getScopeType, scopeType)
-                .eq(bookId != null, BizFabushiPost::getBookId, bookId)
-                // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒发布的内容一多翻页会漏行
-                .orderByDesc(BizFabushiPost::getCreatedAt).orderByDesc(BizFabushiPost::getId);
+                .eq(bookId != null, BizFabushiPost::getBookId, bookId);
+        applyOwner(qw, owner, viewerId);
+        applyOrder(qw, order);
         applyKeyword(qw, keyword);
         Page<BizFabushiPost> page = postMapper.selectPage(new Page<>(current, size), qw);
         fillInteractions(page.getRecords(), viewerId);
         return page;
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C6 · R1】只看谁的：me = 自己的，others = 不含自己的；空着不过滤（原来的样子），别的值 400。
+     *  空着的判断用空白串而不是「等于 null」：前端清掉筛选时可能传空串。 */
+    private void applyOwner(LambdaQueryWrapper<BizFabushiPost> qw, String owner, Long viewerId) {
+        if (owner == null || owner.isBlank()) {
+            return;
+        }
+        if (!OWNER_ME.equals(owner) && !OWNER_OTHERS.equals(owner)) {
+            throw new BusinessException(400, "owner 取值不合法，只能是 me 或 others");
+        }
+        if (viewerId == null) {
+            // 不知道当前人是谁就分不出「自己的」：不查，也不当成「不过滤」（那会把全部内容给出去）
+            throw new BusinessException(401, "未登录");
+        }
+        if (OWNER_ME.equals(owner)) {
+            qw.eq(BizFabushiPost::getUserId, viewerId);
+        } else {
+            qw.ne(BizFabushiPost::getUserId, viewerId);
+        }
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C6 · R5 · D4/D5】排列方向：asc = 早发的在前（前至后）；空着 = 最新在前（原来的样子）；别的值 400。 */
+    private void applyOrder(LambdaQueryWrapper<BizFabushiPost> qw, String order) {
+        if (order == null || order.isBlank()) {
+            // 【LIST-ORDER-TIEBREAK 2026-12-08】排序键必须唯一：只按时间排，同一秒发布的内容一多翻页会漏行
+            qw.orderByDesc(BizFabushiPost::getCreatedAt).orderByDesc(BizFabushiPost::getId);
+        } else if (ORDER_ASC.equals(order)) {
+            qw.orderByAsc(BizFabushiPost::getCreatedAt).orderByAsc(BizFabushiPost::getId);
+        } else {
+            throw new BusinessException(400, "order 取值不合法，只能是 asc");
+        }
     }
 
     /**
@@ -159,7 +207,12 @@ public class FabushiPostService {
 
     /** 内容分页 Map 化(records/total)。 */
     public Map<String, Object> pageData(PageQuery q) {
-        Page<BizFabushiPost> p = page(q);
+        return pageData(q, null, null);
+    }
+
+    /** 内容分页 Map 化(records/total)，带两个可选项（只看谁的、哪个方向，见 {@link #page(PageQuery, String, String)}）。 */
+    public Map<String, Object> pageData(PageQuery q, String owner, String order) {
+        Page<BizFabushiPost> p = page(q, owner, order);
         // 【D21】朋友圈式图片网格：批量查附件按帖组装（image 类型在前端过滤展示）
         if (!p.getRecords().isEmpty()) {
             Set<Long> ids = p.getRecords().stream().map(BizFabushiPost::getId).collect(Collectors.toSet());
