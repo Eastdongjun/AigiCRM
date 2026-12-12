@@ -23,7 +23,7 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 还有一条：页面不许把 v-loading 写在 ProTable 上。它并排画着表格和分页条，Vue 的指令只落在「一个根」的组件上，
 // 写了落不到表格上，加载遮罩不会出来（真实浏览器里试过，遮罩确实没有）。加载中要写它的 :loading 属性。
 // 【2026-12-12 方三 · 批 1】页面换成 ProTable（各一处表格 + 一处分页条），换了几个记几个：
-// incentive/StatsDetail。表格 52 / 36 → 51 / 35，分页 43 / 31 → 42 / 30，ProTable 0 → 1。
+// incentive/StatsDetail、indicator/index。表格 52 / 36 → 50 / 34，分页 43 / 31 → 41 / 29，ProTable 0 → 2。
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -31,14 +31,14 @@ const SRC = resolve(process.cwd(), 'src')
 const SHARED = ['components/ProTable.vue', 'components/CrudDialog.vue']
 
 const BASELINE = [
-  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 51, files: 35 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 42, files: 30 },
+  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 50, files: 34 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 41, files: 29 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
 /** 页面里用公共写法的地方 */
 const VIA_SHARED = [
-  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 1 },
+  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 2 },
   { name: 'CrudDialog', re: /<CrudDialog(?=[\s/>]|$)/, tags: 0 },
 ]
 

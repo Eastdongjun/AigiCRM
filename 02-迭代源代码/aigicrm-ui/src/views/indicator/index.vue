@@ -41,7 +41,12 @@
           <span class="rank-count">{{ filteredRanking.length }}个客户</span>
         </div>
       </div>
-      <el-table :data="pagedRanking" stripe style="width:100%" size="small" empty-text="暂无数据，请先在客户详情中录入核心客户六项指标">
+      <!-- 【2026-12-12 方三 · 批 1，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA】表格 + 分页条换成公共写法 ProTable：
+           筛选后的整份排行交给它（:rows）由它切片；下面的「排名」仍是跨页连续的绝对榜次 -->
+      <ProTable v-model:current-page="pageNum" :page-size="pageSize" :rows="filteredRanking" :page-sizes="pageSizes(pageSize)"
+        layout="sizes, prev, pager, next, total" pager-size="small" background
+        pager-style="margin-top:10px;justify-content:flex-end" @size-change="onSizeChange"
+        stripe style="width:100%" size="small" empty-text="暂无数据，请先在客户详情中录入核心客户六项指标">
         <el-table-column label="排名" min-width="55" align="center">
           <template #default="{ $index }">
             <!-- 【2026-11-05 用户令补翻页】分页后排名=绝对榜次(跨页连续), 非页内序号 -->
@@ -85,11 +90,7 @@
             </el-tag>
           </template>
         </el-table-column>
-      </el-table>
-      <!-- 【2026-11-05 用户令】补翻页: 一次拉全量+前端切片(与激励查询/案例库同口径), 页大小可切 -->
-      <el-pagination v-model:current-page="pageNum" :page-size="pageSize" :total="filteredRanking.length"
-        :page-sizes="pageSizes(pageSize)" layout="sizes, prev, pager, next, total" size="small" background
-        style="margin-top:10px;justify-content:flex-end" @size-change="onSizeChange" />
+      </ProTable>
       <div class="table-footer">
         <!-- 2026-10-04 D15：移除“更新时间: 渲染时刻”展示——/statistics/indicator-stats 不返回
              任何数据时间字段（见后端 StatisticsQueryService.indicatorStats），new Date() 属伪造时间 -->
@@ -102,7 +103,8 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { getIndicatorStats } from '@/api/statistics'
-import { paginate, pageSizes } from '@/utils/pagination'
+import { pageSizes } from '@/utils/pagination'
+import ProTable from '@/components/ProTable.vue'
 
 const data = ref({})
 const customerRanking = computed(() => data.value.customerRanking || [])
@@ -111,10 +113,9 @@ const coreFilter = ref('')
 const filteredRanking = computed(() =>
   !coreFilter.value ? customerRanking.value : customerRanking.value.filter(row => row.coreType === coreFilter.value))
 
-// 【2026-11-05 用户令补翻页】前端切片分页; 筛选变化回第一页; 排名=绝对榜次(跨页连续)
+// 【2026-11-05 用户令补翻页】前端切片分页（切片由 ProTable 做，整份 filteredRanking 交给它的 :rows）; 筛选变化回第一页; 排名=绝对榜次(跨页连续)
 const pageNum = ref(1)
 const pageSize = ref(20)
-const pagedRanking = computed(() => paginate(filteredRanking.value, pageNum.value, pageSize.value))
 const rankOf = (localIndex) => (pageNum.value - 1) * pageSize.value + localIndex + 1
 const onSizeChange = (size) => { pageSize.value = size; pageNum.value = 1 }
 watch(coreFilter, () => { pageNum.value = 1 })
@@ -128,7 +129,7 @@ const loadData = async () => {
 onMounted(loadData)
 
 // 测试钩子: vitest 直驱分页状态(jsdom 下 el-pagination 按钮不渲染, 无法走 DOM 交互)
-defineExpose({ pageNum, pageSize, pagedRanking, rankOf })
+defineExpose({ pageNum, pageSize, rankOf })
 </script>
 
 <style scoped>
