@@ -166,6 +166,8 @@ beforeEach(() => {
   getFabushiPersonalStats.mockResolvedValue({ data: {
     myLikesReceived: 29, myComments: 6, myReadDays: 9, myStreakDays: 3,
     monthSongdu: 1, monthSuishi: 3, monthZaidu: 2, monthPosts: 6,
+    // 【C15 · D7】天数和条数故意给不一样的数：页面上的本月数字要的是天数
+    monthSongduDays: 2, monthSuishiDays: 1, monthZaiduDays: 3,
   } })
   getMyFabushiBookmarks.mockResolvedValue({ data: [{ id: 10, bookId: 17, page: 3, note: null, bookTitle: '易经' }] })
   getFabushiShelfGroups.mockResolvedValue({ data: groups })
@@ -225,7 +227,7 @@ describe('觉醒总览页签（原型 P9）', () => {
     ])
     expect(texts(root, '.aw-layout > div:last-child .panel-title')).toEqual([
       '每日提醒 · 闹钟式提醒设置 ›',
-      '我的本月（诵读 1 / 随施 3 / 再读 2）2026 年 11 月 · 共 6 条',
+      '我的本月（诵读 2 天 / 随施 1 天 / 再读 3 天）2026 年 11 月 · 共 6 条',
     ])
     expect(pagers(wrapper)).toHaveLength(0)
   })
@@ -247,18 +249,31 @@ describe('觉醒总览页签（原型 P9）', () => {
     expect(texts(cards[0], '.aw-stat > div')).toEqual([
       '每天朗读背诵一小段经典，可传文字/图片后语音诵读。',
       '今日尚未诵读',
-      '本月诵读 1 条',
+      '本月诵读 2 天',
     ])
     expect(texts(cards[1], '.aw-stat > div')).toEqual([
       '随手上传正能量，免标题、免关联书目。',
       '今日已施 · 今日 2 条',
-      '本月随施 3 条',
+      '本月随施 1 天',
     ])
     expect(texts(cards[2], '.aw-stat > div')).toEqual([
       '按章节精读同一本书，累计进度，形成自己的书摘。',
       '当前：《书目 2》',
-      '在读 2 本 · 本月再读 2 条',
+      '在读 2 本 · 本月再读 3 天',
     ])
+  })
+
+  // 【FABUSHI-DELTA-20261212 C15 · D7】本月的数字按天不按条（夹具里条数是 1 / 3 / 2、天数是 2 / 1 / 3，上面几条期望的都是天数）
+  it('本月的数字按天不按条：三张板块卡和「我的本月」显示的都是天数；接口没给天数时是 0 天', async () => {
+    const wrapper = await mountQuietly()
+    expect(wrapper.findAll('.aw-card')[0].find('.aw-stat > div:nth-child(3)').text()).toBe('本月诵读 2 天')
+    expect(wrapper.find('.aw-month .panel-title').text()).toContain('诵读 2 天 / 随施 1 天 / 再读 3 天')
+    expect(wrapper.find('.aw-month .panel-title').text()).not.toContain('条）')
+    getFabushiPersonalStats.mockResolvedValue({ data: { monthSongdu: 5, monthSuishi: 6, monthZaidu: 7 } })
+    await vm(wrapper).loadPersonal()
+    await flushPromises()
+    expect(texts(wrapper, '.aw-card .aw-stat > div:nth-child(3)')).toEqual(['本月诵读 0 天', '本月随施 0 天', '在读 2 本 · 本月再读 0 天'])
+    expect(wrapper.find('.aw-month .panel-title').text()).toContain('诵读 0 天 / 随施 0 天 / 再读 0 天')
   })
 
   it('板块卡随数据变：都做过 / 都没做过', async () => {
@@ -385,10 +400,10 @@ describe('觉醒总览页签（原型 P9）', () => {
     expect(feb.filter((cell) => cell.done || cell.today)).toHaveLength(0)
   })
 
-  it('我的本月：三类型条数、获木鱼、本月读完、书摘入口、已读天数、进度条；后端没有的数字不放', async () => {
+  it('我的本月：三类型天数、获木鱼、本月读完、书摘入口、已读天数、进度条；后端没有的数字不放', async () => {
     const wrapper = await mountQuietly()
     const card = wrapper.find('.aw-month')
-    expect(card.find('.panel-title').text()).toBe('我的本月（诵读 1 / 随施 3 / 再读 2）2026 年 11 月 · 共 6 条')
+    expect(card.find('.panel-title').text()).toBe('我的本月（诵读 2 天 / 随施 1 天 / 再读 3 天）2026 年 11 月 · 共 6 条')
     expect(card.find('.title-sub').text()).toBe('2026 年 11 月 · 共 6 条')
     const rows = card.findAll('.side-row')
     expect(rows[0].text()).toBe('获木鱼（累计）29')

@@ -16,7 +16,7 @@
     </view>
   </view>
 
-  <!-- 四格: 连续阅读 / 累计打卡 / 本月诵读 / 本月随施 -->
+  <!-- 四格: 连续阅读(天) / 累计打卡(天) / 本月诵读(天) / 本月随施(天)。【FABUSHI-DELTA-20261212 C15 · D7】本月的两个数按天不按条(同人同一类一天发多条算 1 天) -->
   <view class="stats-grid">
     <view wx:for="{{tiles}}" wx:for-item="tile" wx:for-index="tileIdx" wx:key="label" class="stats-tile">
       <text class="stats-num">{{tile.num}}<text class="stats-unit">{{tile.unit}}</text></text>

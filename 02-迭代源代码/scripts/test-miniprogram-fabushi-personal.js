@@ -80,13 +80,14 @@ async function run() {
   await check('阅读记录: 进页面取当月的记录 + 个人统计 + 今日觉醒, 各一次; 按接口数据显示日历与四格', async () => {
     const now = new Date()
     const today = String(now.getDate()).padStart(2, '0')
+    // 条数(4 / 5)和天数(2 / 3)故意不一样: 四格里「本月诵读 / 本月随施」要的是天数（【FABUSHI-DELTA-20261212 C15 · D7】）
     fixtures = { records: (params) => ({ month: params.month, days: [{ date: `${params.month}-${today}`, count: 2 }], readDays: 1, readCount: 2 }),
-      personal: { myStreakDays: 3, myReadDays: 9, monthSongdu: 4, monthSuishi: 5 }, awake: { todayRecitations: 1, todayGifts: 0, todayPosts: 1 } }
+      personal: { myStreakDays: 3, myReadDays: 9, monthSongdu: 4, monthSuishi: 5, monthSongduDays: 2, monthSuishiDays: 3 }, awake: { todayRecitations: 1, todayGifts: 0, todayPosts: 1 } }
     const page = open(recordsConfig)
     await settle()
     assert.deepEqual(recordsCalls().map((r) => r.data), [{ month: vm.monthKey(now) }], '记录接口带当月')
-    assert.deepEqual({ month: page.data.monthKey, label: page.data.monthLabel, read: page.data.readDays, tiles: page.data.tiles.map((t) => t.num), today: page.data.timeline[0].right, loading: page.data.loading, next: page.data.canNext },
-      { month: vm.monthKey(now), label: `${now.getFullYear()}年${now.getMonth() + 1}月`, read: 1, tiles: [3, 9, 4, 5], today: '还差随施', loading: false, next: false })
+    assert.deepEqual({ month: page.data.monthKey, label: page.data.monthLabel, read: page.data.readDays, tiles: page.data.tiles.map((t) => t.num), units: page.data.tiles.map((t) => t.unit), today: page.data.timeline[0].right, loading: page.data.loading, next: page.data.canNext },
+      { month: vm.monthKey(now), label: `${now.getFullYear()}年${now.getMonth() + 1}月`, read: 1, tiles: [3, 9, 2, 3], units: ['天', '天', '天', '天'], today: '还差随施', loading: false, next: false })
   })
 
   await check('阅读记录: “上个月”取上个月, “下个月”取回来; 已经在当月时“下个月”不发请求', async () => {

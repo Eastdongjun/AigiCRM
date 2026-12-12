@@ -208,7 +208,8 @@ check('打卡日历(当月): 周一起始、前后用邻月日期补位、今天
 })
 check('时间线与四格: 今天一行写三件套的进度和还差哪一件; 连续读了几天合成一行(写最后那天、一共几篇、连续几天; 今天 / 昨天 / 月-日)', () => {
   const records = { month: '2026-11', days: [[2, 1], [3, 2], [4, 1], [6, 3], [7, 1], [9, 2], [10, 1], [11, 2], [24, 3]].map(([d, c]) => ({ date: `2026-11-${String(d).padStart(2, '0')}`, count: c })) }
-  const view = vm.recordsView('2026-11', records, { myStreakDays: 4, myReadDays: 26, monthSongdu: 12, monthSuishi: 14 }, { todayRecitations: 1, todayGifts: 0, todayPosts: 2 }, NOV25)
+  // 条数(12 / 14)和天数(9 / 7)故意不一样: 四格里要的是天数（【FABUSHI-DELTA-20261212 C15 · D7】）
+  const view = vm.recordsView('2026-11', records, { myStreakDays: 4, myReadDays: 26, monthSongdu: 12, monthSuishi: 14, monthSongduDays: 9, monthSuishiDays: 7 }, { todayRecitations: 1, todayGifts: 0, todayPosts: 2 }, NOV25)
   assert.deepEqual(view.timeline.map((row) => [row.left, row.right]), [
     ['今天已发布 · 诵读 1 · 随施 0 · 再读 1', '还差随施'],
     ['昨天 · 阅读 3 篇', '连续 1 天'],
@@ -216,10 +217,14 @@ check('时间线与四格: 今天一行写三件套的进度和还差哪一件; 
     ['11-07 · 阅读 4 篇', '连续 2 天'],
     ['11-04 · 阅读 4 篇', '连续 3 天']
   ])
-  assert.deepEqual(view.tiles, [
-    { num: 4, unit: '天', label: '连续阅读' }, { num: 26, unit: '天', label: '累计打卡' },
-    { num: 12, unit: '条', label: '本月诵读' }, { num: 14, unit: '次', label: '本月随施' }
+  assert.deepEqual(view.tiles.slice(0, 2), [
+    { num: 4, unit: '天', label: '连续阅读' }, { num: 26, unit: '天', label: '累计打卡' }
   ])
+  assert.deepEqual(view.tiles.slice(2), [
+    { num: 9, unit: '天', label: '本月诵读' }, { num: 7, unit: '天', label: '本月随施' }
+  ], '四格里「本月诵读 / 本月随施」是天数、单位「天」（不是条数）')
+  assert.deepEqual(vm.recordsView('2026-11', records, { monthSongdu: 12, monthSuishi: 14 }, {}, NOV25).tiles.slice(2),
+    [{ num: 0, unit: '天', label: '本月诵读' }, { num: 0, unit: '天', label: '本月随施' }], '接口没给天数的按 0(不拿条数顶)')
   const done = vm.recordsView('2026-11', records, {}, { todayRecitations: 1, todayGifts: 1, todayPosts: 3 }, NOV25)
   assert.equal(done.timeline[0].right, '每日精进')
   assert.equal(done.timeline[0].left, '今天已发布 · 诵读 1 · 随施 1 · 再读 1')

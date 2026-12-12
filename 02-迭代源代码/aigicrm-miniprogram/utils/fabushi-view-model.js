@@ -275,8 +275,10 @@ function recordsView(key, records, personal, awake, now) {
     tiles: [
       { num: Number(p.myStreakDays) || 0, unit: '天', label: '连续阅读' },
       { num: Number(p.myReadDays) || 0, unit: '天', label: '累计打卡' },
-      { num: Number(p.monthSongdu) || 0, unit: '条', label: '本月诵读' },
-      { num: Number(p.monthSuishi) || 0, unit: '次', label: '本月随施' }
+      // 【FABUSHI-DELTA-20261212 C15 · D7】本月的两个数按天不按条(个人统计接口给的「天数」; 同人同一类一天发多条算 1 天)。
+      // 个人统计只有当月的: 这两个数不跟着上面的月份切换变
+      { num: Number(p.monthSongduDays) || 0, unit: '天', label: '本月诵读' },
+      { num: Number(p.monthSuishiDays) || 0, unit: '天', label: '本月随施' }
     ]
   }
 }

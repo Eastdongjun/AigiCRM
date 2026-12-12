@@ -491,6 +491,26 @@ async function run() {
     assert.ok(pagerTpl.includes('{{item.value}} {{unit}}') && !pagerTpl.includes('{{item.value}} 条'), '翻页条里每页条数的单位跟着 unit 走, 不写死「条」')
   })
 
+  // 【FABUSHI-DELTA-20261212 C15 · D7】个人那边的「本月诵读 / 本月随施 / 本月再读」按天不按条。首页把接口数据原样放进页面数据,
+  // 读的是哪个键只写在模板里(画面抓不到): 这里给的天数和条数不一样, 钉住模板读的是天数、单位是天
+  await check('个人那边的本月数字按天: 数字条、个人档三格读的是接口给的天数, 单位是天(不是条数)', async () => {
+    fixtures = { settings: { reminderEnabled: 0 }, awake: { todayRecitations: 1, todayGifts: 0, todayPosts: 1 },
+      personal: { monthSongdu: 4, monthSuishi: 5, monthZaidu: 6, monthSongduDays: 2, monthSuishiDays: 3, monthZaiduDays: 1, myLikesReceived: 8, myComments: 9, myStreakDays: 7 } }
+    const page = open()
+    await settle()
+    assert.deepEqual([page.data.personal.monthSongduDays, page.data.personal.monthSuishiDays, page.data.personal.monthZaiduDays], [2, 3, 1], '接口给的天数原样进了页面数据')
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    assert.ok(wxml.includes('<text class="me-num">{{personal.monthSongduDays || 0}}</text><text class="me-label">本月诵读(天)</text>'), '数字条的「本月诵读」读的是天数、标着(天)')
+    assert.ok(wxml.includes('<text class="me-num">{{personal.monthSuishiDays || 0}}</text><text class="me-label">本月随施(天)</text>'), '数字条的「本月随施」读的是天数、标着(天)')
+    assert.ok(wxml.includes('<text class="stats-num">{{personal.monthSongduDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月诵读</text>'), '个人档「本月诵读」读的是天数、单位是天')
+    assert.ok(wxml.includes('<text class="stats-num">{{personal.monthSuishiDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月随施</text>'), '个人档「本月随施」读的是天数、单位是天')
+    assert.ok(wxml.includes('<text class="stats-num">{{personal.monthZaiduDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月再读</text>'), '个人档「本月再读」读的是天数、单位是天')
+    // 条数那三个键不再出现在这个页面的模板里
+    for (const key of ['monthSongdu', 'monthSuishi', 'monthZaidu']) {
+      assert.equal(wxml.includes('{{personal.' + key + ' ||'), false, '页面上不再显示条数 ' + key)
+    }
+  })
+
   console.log(`PASS: test-miniprogram-fabushi-home (${passed} 条)`)
 }
 

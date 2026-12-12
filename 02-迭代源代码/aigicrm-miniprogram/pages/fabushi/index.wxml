@@ -47,8 +47,9 @@
   <!-- 觉醒: 本月数字条 + 提醒卡 + 当前精读 -->
   <block wx:if="{{activeTab === 'awaken'}}">
     <view class="me-strip">
-      <view class="me-cell"><text class="me-num">{{personal.monthSongdu || 0}}</text><text class="me-label">本月诵读</text></view>
-      <view class="me-cell"><text class="me-num">{{personal.monthSuishi || 0}}</text><text class="me-label">本月随施</text></view>
+      <!-- 【FABUSHI-DELTA-20261212 C15 · D7】本月的两个数按天不按条(同人同一类一天发多条算 1 天; 接口 C7 加的 monthSongduDays / monthSuishiDays) -->
+      <view class="me-cell"><text class="me-num">{{personal.monthSongduDays || 0}}</text><text class="me-label">本月诵读(天)</text></view>
+      <view class="me-cell"><text class="me-num">{{personal.monthSuishiDays || 0}}</text><text class="me-label">本月随施(天)</text></view>
       <view class="me-cell"><text class="me-num">{{personal.myLikesReceived || 0}}</text><text class="me-label">获木鱼</text></view>
       <view class="me-cell"><text class="me-num">{{personal.myComments || 0}}</text><text class="me-label">收评论</text></view>
     </view>
@@ -338,9 +339,10 @@
 
     <block wx:else>
       <view class="stats-grid">
-        <view class="stats-tile"><text class="stats-num">{{personal.monthSongdu || 0}}<text class="stats-unit">条</text></text><text class="stats-label">本月诵读</text></view>
-        <view class="stats-tile"><text class="stats-num">{{personal.monthSuishi || 0}}<text class="stats-unit">条</text></text><text class="stats-label">本月随施</text></view>
-        <view class="stats-tile"><text class="stats-num">{{personal.monthZaidu || 0}}<text class="stats-unit">条</text></text><text class="stats-label">本月再读</text></view>
+        <!-- 【FABUSHI-DELTA-20261212 C15 · D7】个人档三格按天不按条(接口 C7 加的三个天数); 个人统计只有当月的数, 不跟上面的月份切换走 -->
+        <view class="stats-tile"><text class="stats-num">{{personal.monthSongduDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月诵读</text></view>
+        <view class="stats-tile"><text class="stats-num">{{personal.monthSuishiDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月随施</text></view>
+        <view class="stats-tile"><text class="stats-num">{{personal.monthZaiduDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">本月再读</text></view>
         <view class="stats-tile"><text class="stats-num">{{personal.myStreakDays || 0}}<text class="stats-unit">天</text></text><text class="stats-label">连续阅读</text></view>
       </view>
       <view class="card stats-list-card">

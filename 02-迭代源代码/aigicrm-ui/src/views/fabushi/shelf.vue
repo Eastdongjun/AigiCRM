@@ -33,7 +33,8 @@
               <template v-if="awaken.todayRecitations > 0">今日已诵 · 今日 {{ awaken.todayRecitations }} 条</template>
               <template v-else>今日<b>尚未诵读</b></template>
             </div>
-            <div>本月诵读 {{ personal.monthSongdu || 0 }} 条</div>
+            <!-- 【FABUSHI-DELTA-20261212 C15 · D7】本月的数字按天不按条：同人同一类一天发多条算 1 天（下面两张卡同） -->
+            <div>本月诵读 {{ personal.monthSongduDays || 0 }} 天</div>
           </div>
           <div class="aw-foot">
             <span :class="awaken.todayRecitations > 0 ? 'done-chip' : 'todo-chip'" title="口径：今天已发布诵读内容就算完成">{{ awaken.todayRecitations > 0 ? '今日完成' : '今日待诵' }}</span>
@@ -50,7 +51,7 @@
               <template v-if="awaken.todayGifts > 0">今日已施 · 今日 {{ awaken.todayGifts }} 条</template>
               <template v-else>今日<b>尚未随施</b></template>
             </div>
-            <div>本月随施 {{ personal.monthSuishi || 0 }} 条</div>
+            <div>本月随施 {{ personal.monthSuishiDays || 0 }} 天</div>
           </div>
           <div class="aw-foot">
             <span :class="awaken.todayGifts > 0 ? 'done-chip' : 'todo-chip'" title="口径：今天已发布随施内容就算完成">{{ awaken.todayGifts > 0 ? '今日完成' : '今日待施' }}</span>
@@ -67,7 +68,7 @@
               <template v-if="awakenBook">当前：<b>《{{ awakenBook.title }}》</b>{{ positionText(awakenBook) }}</template>
               <template v-else>还没有在读的书</template>
             </div>
-            <div>在读 {{ awaken.rereadingBooks || 0 }} 本 · 本月再读 {{ personal.monthZaidu || 0 }} 条</div>
+            <div>在读 {{ awaken.rereadingBooks || 0 }} 本 · 本月再读 {{ personal.monthZaiduDays || 0 }} 天</div>
           </div>
           <div class="aw-foot">
             <span :class="awakenBook ? 'done-chip' : 'todo-chip'" title="口径：书架里有「在读」的书就算精读中">{{ awakenBook ? '今日完成' : '未开始' }}</span>
@@ -146,7 +147,8 @@
 
           <section class="aw-card-box aw-month">
             <!-- 月份与“共几条”并到标题行：这张卡在首屏底部，少一行就少 20px -->
-            <div class="panel-title">我的本月（诵读 {{ personal.monthSongdu || 0 }} / 随施 {{ personal.monthSuishi || 0 }} / 再读 {{ personal.monthZaidu || 0 }}）<span class="spacer" /><span class="title-sub">{{ currentMonthLabel }} · 共 {{ personal.monthPosts || 0 }} 条</span></div>
+            <!-- 【FABUSHI-DELTA-20261212 C15 · D7】括号里的三个数改成天数（按天不按条）；右边的「共 N 条」是条数，不变 -->
+            <div class="panel-title">我的本月（诵读 {{ personal.monthSongduDays || 0 }} 天 / 随施 {{ personal.monthSuishiDays || 0 }} 天 / 再读 {{ personal.monthZaiduDays || 0 }} 天）<span class="spacer" /><span class="title-sub">{{ currentMonthLabel }} · 共 {{ personal.monthPosts || 0 }} 条</span></div>
             <!-- 获木鱼是累计数（接口没有按月的），所以标了“累计”；
                  原型还有“收评论”“被复诵”：个人统计接口里没有（只有我发出的评论数），不放 -->
             <div class="side-row"><span>获木鱼（累计）</span><b>{{ personal.myLikesReceived || 0 }}</b></div>
@@ -513,7 +515,9 @@ const summary = ref({ total: 0, finishedThisMonth: 0, currentBook: null })
 // 初值把下面模板里读到的键都带上，否则 TS 按字面量收窄后会报“属性不存在”
 const awaken = ref({ todayRecitations: 0, todayGifts: 0, rereadingBooks: 0, finishedThisMonth: 0, totalReadDays: 0, currentBook: null })
 // 【PROTO-AUDIT-20261123 P9】我的本月（三类型拆分）+ 我的书摘计数
-const personal = ref({ monthSongdu: 0, monthSuishi: 0, monthZaidu: 0, monthPosts: 0, myLikesReceived: 0, myStreakDays: 0 })
+// 【FABUSHI-DELTA-20261212 C15 · D7】本月的三个数用「天数」（monthSongduDays 等，C7 后端加的），条数那三个键页面不再显示
+const PERSONAL_EMPTY = { monthSongduDays: 0, monthSuishiDays: 0, monthZaiduDays: 0, monthPosts: 0, myLikesReceived: 0, myStreakDays: 0 }
+const personal = ref({ ...PERSONAL_EMPTY })
 /** 【P9B 2026-11-23】只取条数用于按钮徽标，书摘列表在独立页 /fabushi/highlights */
 const highlightCount = ref(0)
 const currentMonthLabel = computed(() => {
@@ -584,9 +588,9 @@ const loadAwaken = async () => {
 const loadPersonal = async () => {
   try {
     const { data } = await getFabushiPersonalStats()
-    personal.value = data || { monthSongdu: 0, monthSuishi: 0, monthZaidu: 0, monthPosts: 0, myLikesReceived: 0, myStreakDays: 0 }
+    personal.value = data || { ...PERSONAL_EMPTY }
   } catch (e) {
-    personal.value = { monthSongdu: 0, monthSuishi: 0, monthZaidu: 0, monthPosts: 0, myLikesReceived: 0, myStreakDays: 0 }
+    personal.value = { ...PERSONAL_EMPTY }
   }
 }
 const loadRecords = async () => {
