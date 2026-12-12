@@ -1,10 +1,10 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-08 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-13 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(358 个)
+## 接口清单(359 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -110,11 +110,12 @@
 | POST | `/api/fabushi/posts/{id}/attachments` | `hasAuthority('fabushi:create')` | addAttachment | FabushiPostController.java |
 | GET | `/api/fabushi/posts/{id}/comments` | `hasAuthority('fabushi:view')` | listComments | FabushiPostController.java |
 | POST | `/api/fabushi/posts/{id}/comments` | `hasAuthority('fabushi:create')` | addComment | FabushiPostController.java |
+| DELETE | `/api/fabushi/posts/{id}/comments/{cid}` | `hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')` | removeComment | FabushiPostController.java |
 | POST | `/api/fabushi/posts/{id}/like` | `hasAuthority('fabushi:create')` | toggleLike | FabushiPostController.java |
 | PUT | `/api/fabushi/posts/{id}/offline` | `hasAuthority('fabushi:content:manage')` | offline | FabushiPostController.java |
 | GET | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:view')` | list | FabushiRecitationController.java |
 | POST | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:create')` | create | FabushiRecitationController.java |
-| DELETE | `/api/fabushi/posts/{id}/recitations/{rid}` | `hasAuthority('fabushi:create')` | remove | FabushiRecitationController.java |
+| DELETE | `/api/fabushi/posts/{id}/recitations/{rid}` | `hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')` | remove | FabushiRecitationController.java |
 | PUT | `/api/fabushi/posts/{id}/restore` | `hasAuthority('fabushi:content:manage')` | restore | FabushiPostController.java |
 | PUT | `/api/fabushi/posts/{id}/restore-deleted` | `hasAuthority('fabushi:content:manage')` | restoreDeleted | FabushiPostController.java |
 | DELETE | `/api/fabushi/posts/{postId}/attachments/{attachmentId}` | `hasAuthority('fabushi:create')` | removeAttachment | FabushiPostController.java |

@@ -19,6 +19,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -33,9 +34,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  *
  * <p>C7（成员榜加「天数」）：统计接口的路径登记；真库上成员榜的天数按发布日算，已下架的内容不进天数；个人统计的天数同样按发布日算。</p>
  *
- * <p>夹具：C6 用两个账号，本人 25 条同一秒的内容、别人 1 条晚一秒的。筛选带上本次运行的标记，只命中这两个人发的内容
- * （两个人的名字里也带着这个标记，按关键词搜会连他们发的一起命中）。C7 另用一个账号发四条内容、把其中一条经接口下架。
- * 内容都走夹具直接放进库里，收尾时整份删掉。</p>
+ * <p>C10（删评论、复诵删除放宽）：多登记一条「删评论」；本人删自己的语音评论后库里那一行标了删除、录音标了删除、回收站多一行、
+ * 操作日志多一行；内容管理员能删别人的评论和复诵，录音进管理员自己的回收站；没有管理权限的删别人的回 403、库里没变；
+ * 配了「禁止删除」规则的人被动作守卫拦下回 403、动作没执行、不进操作日志。</p>
+ *
+ * <p>夹具：C6 用两个账号，本人 25 条同一秒的内容、别人 1 条晚一秒的，都是诵读这一类。筛选带上本次运行的标记，只命中这两个人发的内容
+ * （两个人的名字里也带着这个标记，按关键词搜会连他们发的一起命中）。C7、C10 的夹具用别的类型（随施、再读一本），互不影响。
+ * 内容都走夹具直接放进库里，收尾时整份删掉；回收站里替这几段录音写的行由用例自己登记给收尾。</p>
  */
 class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
 
@@ -75,6 +80,7 @@ class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
     void registeredEndpoints_ofBothControllers_areExactlyTheRecordedOnes() {
         assertEndpoints(FabushiPostController.class,
                 "DELETE /api/fabushi/posts/{id}=deleteOwn",
+                "DELETE /api/fabushi/posts/{id}/comments/{cid}=removeComment",
                 "DELETE /api/fabushi/posts/{postId}/attachments/{attachmentId}=removeAttachment",
                 "GET /api/fabushi/posts=page",
                 "GET /api/fabushi/posts/deleted=deletedPage",
@@ -231,6 +237,156 @@ class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(2L, row.path("suishiDays").asLong(-1), "随施天数：二日（两条算 1 天）+ 三日 = 2 天；六日那条已下架不算（算了就是 3）");
         assertEquals(3L, row.path("suishiCount").asLong(-1), "条数：只算还在发布的 3 条");
         assertEquals(0L, row.path("songduDays").asLong(-1), "没发过的那一类是 0");
+    }
+
+    // ==================== C10：删评论、删复诵——本人或内容管理员 ====================
+
+    private static final String RECITE = "复诵移除";
+    private static final String COMMENT = "语音评论删除";
+    private long author;
+    private long speaker;
+    private long moderator;
+    private long stranger;
+    private long viewOnly;
+    private long denied;
+
+    /** 这几条用例共用的账号：规则要在这个人第一次调接口之前绑好（见底座的说明），所以放在用例自己里、按需建一次 */
+    private void seedRemoval() {
+        if (author != 0) return;
+        author = userWith("删除-作者", VIEW, CREATE);
+        speaker = userWith("删除-评论人", VIEW, CREATE);
+        moderator = userWith("删除-管理员", VIEW, CREATE, MANAGE);
+        stranger = userWith("删除-普通人", VIEW, CREATE);
+        viewOnly = userWith("删除-只读", VIEW);
+        denied = userWith("删除-守卫", VIEW, CREATE);
+        // 动作守卫认的实体名是「控制器类名去掉 Controller、首字母小写」：删评论在内容控制器里，删复诵在复诵控制器里
+        denyActions(denied, "删除-守卫-评论", "fabushiPost", "delete");
+        denyActions(denied, "删除-守卫-复诵", "fabushiRecitation", "delete");
+    }
+
+    /** 一条「再读一本」的内容，挂在作者名下（和上面列表、月统计用例的夹具隔开） */
+    private long postForRemoval() {
+        return fx.fabushiPost(author, "zaidu", "IT夹具-" + fx.tag() + "-删除用", LocalDateTime.of(2026, 5, 1, 9, 0));
+    }
+
+    /** 一段录音的文件记录（法布施空间），归 uploader */
+    private long recording(long uploader, String mark) {
+        return fx.file(uploader, "fabushi", "IT夹具-" + fx.tag() + "-" + mark + ".mp3", LocalDateTime.of(2026, 5, 1, 9, 30));
+    }
+
+    /** 回收站里这个文件的那几行登记给收尾（经接口替我们写的，夹具自己不知道编号） */
+    private void recycleBinRowsFollowCleanup(long fileId) {
+        for (Long id : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ?", Long.class, fileId)) {
+            fx.cleanupLater("biz_recycle_bin", id);
+        }
+    }
+
+    @Test
+    void removingOwnAudioComment_deletesTheRowAndTheRecording_addsARecycleBinRow_andIsLogged() throws Exception {
+        seedRemoval();
+        long post = postForRemoval();
+        long voice = recording(speaker, "语音-自删");
+        long comment = fx.fabushiComment(post, speaker, "audio", voice);
+        long logs = logCount(speaker);
+
+        JsonNode data = assertOk(call(speaker, delete(POSTS + "/" + post + "/comments/" + comment)), "本人删自己的语音评论").path("data");
+
+        assertEquals(comment, data.path("id").asLong(-1), "返回被删的那条评论的编号");
+        assertEquals(1L, count("SELECT deleted FROM biz_fabushi_comment WHERE id = ?", comment), "评论那一行标了删除");
+        assertEquals(1L, count("SELECT deleted FROM biz_file WHERE id = ? AND deleted_by = ?", voice, speaker), "录音标了删除，删除人是本人");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ? AND reason = ? AND deleted_by = ?",
+                voice, COMMENT, speaker), "回收站多一行，原因写「语音评论删除」");
+        assertEquals(logs + 1, logCount(speaker), "删评论进操作日志");
+        recycleBinRowsFollowCleanup(voice);
+    }
+
+    @Test
+    void aContentManager_mayRemoveSomebodyElsesCommentAndRecitation_theRecordingsGoToTheManagersRecycleBin() throws Exception {
+        seedRemoval();
+        long post = postForRemoval();
+        long commentVoice = recording(speaker, "语音-被管理员删的评论");
+        long comment = fx.fabushiComment(post, speaker, "audio", commentVoice);
+        long recitationVoice = recording(speaker, "语音-被管理员删的复诵");
+        long recitation = fx.fabushiRecitation(post, speaker, recitationVoice);
+
+        // 复诵放在前面：改之前管理员删别人的复诵是 403（只有发布权限过不了门），「先红」要落在这一句上
+        assertOk(call(moderator, delete(POSTS + "/" + post + "/recitations/" + recitation)), "管理员删别人的复诵");
+        assertOk(call(moderator, delete(POSTS + "/" + post + "/comments/" + comment)), "管理员删别人的语音评论");
+
+        assertEquals(1L, count("SELECT deleted FROM biz_fabushi_comment WHERE id = ?", comment), "评论那一行标了删除");
+        assertEquals(1L, count("SELECT deleted FROM biz_fabushi_recitation WHERE id = ?", recitation), "复诵那一行标了删除");
+        assertEquals(2L, count("SELECT COUNT(*) FROM biz_file WHERE id IN (?, ?) AND deleted = 1 AND deleted_by = ?",
+                commentVoice, recitationVoice, moderator), "两段录音都标了删除，删除人是管理员（录音进的是管理员自己的回收站）");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ? AND reason = ? AND deleted_by = ?",
+                commentVoice, COMMENT, moderator), "评论的录音在回收站里，是管理员删的");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ? AND reason = ? AND deleted_by = ?",
+                recitationVoice, RECITE, moderator), "复诵的录音在回收站里，是管理员删的");
+        recycleBinRowsFollowCleanup(commentVoice);
+        recycleBinRowsFollowCleanup(recitationVoice);
+    }
+
+    /**
+     * 系统管理员也能删别人的评论和复诵，录音进自己（删除人）的回收站。
+     * 这一条只说明「系统管理员走全程没问题」：admin 角色在迁移链里就带着全部法布施权限码（含内容管理），
+     * 所以这里的系统管理员同时持有内容管理码——「只凭管理员身份、没有内容管理码」在完整环境里造不出来，由 FabushiRemovalDoorTest 钉。
+     */
+    @Test
+    void aSystemAdministrator_canRemoveSomebodyElses_commentAndRecitation() throws Exception {
+        seedRemoval();
+        long superAdmin = adminIn(company, "删除-超管", VIEW, CREATE);
+        long post = postForRemoval();
+        long voice = recording(speaker, "语音-被系统管理员删的复诵");
+        long comment = fx.fabushiComment(post, speaker, "text", null);
+        long recitation = fx.fabushiRecitation(post, speaker, voice);
+
+        // 同上：复诵在前
+        assertOk(call(superAdmin, delete(POSTS + "/" + post + "/recitations/" + recitation)), "系统管理员删别人的复诵");
+        assertOk(call(superAdmin, delete(POSTS + "/" + post + "/comments/" + comment)), "系统管理员删别人的评论");
+
+        assertEquals(1L, count("SELECT deleted FROM biz_fabushi_comment WHERE id = ?", comment), "评论那一行标了删除");
+        assertEquals(1L, count("SELECT deleted FROM biz_fabushi_recitation WHERE id = ?", recitation), "复诵那一行标了删除");
+        assertEquals(1L, count("SELECT deleted FROM biz_file WHERE id = ? AND deleted = 1 AND deleted_by = ?",
+                voice, superAdmin), "录音标了删除，删除人是系统管理员");
+        recycleBinRowsFollowCleanup(voice);
+    }
+
+    @Test
+    void aUserWithoutManagePermission_cannotRemoveSomebodyElses_andNothingChanges() throws Exception {
+        seedRemoval();
+        long post = postForRemoval();
+        long voice = recording(speaker, "语音-删不掉的复诵");
+        long comment = fx.fabushiComment(post, speaker, "text", null);
+        long recitation = fx.fabushiRecitation(post, speaker, voice);
+
+        assertBusinessError(call(stranger, delete(POSTS + "/" + post + "/comments/" + comment)),
+                403, 403, null, "只能删除自己的评论", "没有管理权限的人删别人的评论");
+        assertBusinessError(call(stranger, delete(POSTS + "/" + post + "/recitations/" + recitation)),
+                403, 403, null, "只能移除自己的复诵", "没有管理权限的人删别人的复诵");
+        assertDeniedByPermission(call(viewOnly, delete(POSTS + "/" + post + "/comments/" + comment)), "只有查看权限的人删评论");
+        assertDeniedByPermission(call(viewOnly, delete(POSTS + "/" + post + "/recitations/" + recitation)), "只有查看权限的人删复诵");
+
+        assertEquals(0L, count("SELECT deleted FROM biz_fabushi_comment WHERE id = ?", comment), "评论还在");
+        assertEquals(0L, count("SELECT deleted FROM biz_fabushi_recitation WHERE id = ?", recitation), "复诵还在");
+        assertEquals(0L, count("SELECT deleted FROM biz_file WHERE id = ?", voice), "录音还在");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'file' AND biz_id = ?", voice), "回收站里没有它");
+    }
+
+    @Test
+    void aUserWithADenyRule_isStoppedByTheActionGuard_andNothingIsRemoved() throws Exception {
+        seedRemoval();
+        long post = postForRemoval();
+        long voice = recording(denied, "语音-守卫");
+        long comment = fx.fabushiComment(post, denied, "text", null);
+        long recitation = fx.fabushiRecitation(post, denied, voice);
+        long logs = logCount(denied);
+
+        assertDeniedByGuard(call(denied, delete(POSTS + "/" + post + "/comments/" + comment)), "delete", "配了禁止删除的人删自己的评论");
+        assertDeniedByGuard(call(denied, delete(POSTS + "/" + post + "/recitations/" + recitation)), "delete", "配了禁止删除的人删自己的复诵");
+
+        assertEquals(0L, count("SELECT deleted FROM biz_fabushi_comment WHERE id = ?", comment), "被守卫拦下了，评论还在");
+        assertEquals(0L, count("SELECT deleted FROM biz_fabushi_recitation WHERE id = ?", recitation), "被守卫拦下了，复诵还在");
+        assertEquals(0L, count("SELECT deleted FROM biz_file WHERE id = ?", voice), "被守卫拦下了，录音还在");
+        assertEquals(logs, logCount(denied), "被守卫拦下的调用不进操作日志");
     }
 
     // ==================== 取数 ====================

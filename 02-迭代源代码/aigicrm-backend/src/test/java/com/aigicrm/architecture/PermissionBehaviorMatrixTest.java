@@ -85,7 +85,9 @@ class PermissionBehaviorMatrixTest {
             com.aigicrm.module.fabushi.controller.FabushiStatsController.class,
             com.aigicrm.module.fabushi.controller.FabushiBookController.class,
             com.aigicrm.module.fabushi.controller.FabushiPostController.class,
-            com.aigicrm.module.fabushi.controller.FabushiReadController.class})
+            com.aigicrm.module.fabushi.controller.FabushiReadController.class,
+            // 【FABUSHI-DELTA-20261212 C10】复诵移除放宽成「发布权限或内容管理权限」: 复诵控制器入行为矩阵
+            com.aigicrm.module.fabushi.controller.FabushiRecitationController.class})
     static class Ctx {
     }
 
@@ -144,6 +146,9 @@ class PermissionBehaviorMatrixTest {
     @MockitoBean com.aigicrm.module.fabushi.service.FabushiActivityService fabushiActivityService;
     @MockitoBean com.aigicrm.module.fabushi.service.FabushiBookService fabushiBookService;
     @MockitoBean com.aigicrm.module.fabushi.service.FabushiPostService fabushiPostService;
+    // 【FABUSHI-DELTA-20261212 C10】复诵控制器、内容控制器的「删评论」用的两个服务(瘦上下文 Mock 供给)
+    @MockitoBean com.aigicrm.module.fabushi.service.FabushiRecitationService fabushiRecitationService;
+    @MockitoBean com.aigicrm.module.fabushi.service.FabushiCommentService fabushiCommentService;
     @MockitoBean com.aigicrm.module.sea.service.SeaConfigService seaConfigService;
     @MockitoBean com.aigicrm.module.approval.mapper.BizApprovalMapper bizApprovalMapper;
     @MockitoBean com.aigicrm.module.approval.mapper.BizApprovalNodeMapper bizApprovalNodeMapper;
@@ -544,6 +549,65 @@ class PermissionBehaviorMatrixTest {
                         .with(as("fabushi:view")))
                 .andExpect(status().isOk());
         verify(fabushiPostService).markRead(org.mockito.ArgumentMatchers.eq(1L), any());
+    }
+
+    // ==================== 矩阵 J-2: 删评论 / 删复诵——发布权限或内容管理权限（FABUSHI-DELTA-20261212 C10） ====================
+    // 「能删别人的」交给服务层的 manageAllowed 去判; 这里只看门: 两个码各占其一就放行, 并把「有没有管理权」如实交给服务。
+
+    private static final String REMOVE_COMMENT = "/api/fabushi/posts/1/comments/2";
+    private static final String REMOVE_RECITATION = "/api/fabushi/posts/1/recitations/2";
+
+    @Test
+    void fabushiRemoveComment_withCreateOnly_200() throws Exception {
+        org.mockito.Mockito.when(fabushiCommentService.removeData(org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(java.util.Collections.emptyMap());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete(REMOVE_COMMENT).with(csrf()).with(as("fabushi:create")))
+                .andExpect(status().isOk());
+        verify(fabushiCommentService).removeData(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(2L),
+                org.mockito.ArgumentMatchers.eq(false));
+    }
+
+    @Test
+    void fabushiRemoveComment_withContentManage_200() throws Exception {
+        org.mockito.Mockito.when(fabushiCommentService.removeData(org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(java.util.Collections.emptyMap());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete(REMOVE_COMMENT).with(csrf()).with(as("fabushi:content:manage")))
+                .andExpect(status().isOk());
+        verify(fabushiCommentService).removeData(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(2L),
+                org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    @Test
+    void fabushiRemoveComment_withViewOnly_403() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete(REMOVE_COMMENT).with(csrf()).with(as("fabushi:view")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(fabushiCommentService);
+    }
+
+    /** 这一条是先红后绿的落点: 改之前只有发布权限能过门, 持内容管理权限的人删复诵是 403。 */
+    @Test
+    void fabushiRemoveRecitation_withContentManageOnly_200() throws Exception {
+        org.mockito.Mockito.when(fabushiRecitationService.removeData(org.mockito.ArgumentMatchers.eq(1L),
+                        org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(java.util.Collections.emptyMap());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete(REMOVE_RECITATION).with(csrf()).with(as("fabushi:content:manage")))
+                .andExpect(status().isOk());
+        verify(fabushiRecitationService).removeData(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(2L),
+                org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    @Test
+    void fabushiRemoveRecitation_withViewOnly_403() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete(REMOVE_RECITATION).with(csrf()).with(as("fabushi:view")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(fabushiRecitationService);
     }
 
     // ==================== 矩阵 K: 导出——明细页签按字段码裁剪 + 导出留痕（EXPORT-FIELD-SCOPE-DELTA-20261208） ====================

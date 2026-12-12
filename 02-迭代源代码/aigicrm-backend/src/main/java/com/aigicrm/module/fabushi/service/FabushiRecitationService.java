@@ -131,13 +131,16 @@ public class FabushiRecitationService {
     }
 
     /**
-     * 【FABUSHI-DELTA-20261128 R5】复诵移除(发起人本人)：行逻辑删 + 音频服务端软删(回收站+审计)。
+     * 【FABUSHI-DELTA-20261128 R5】复诵移除：行逻辑删 + 音频服务端软删(回收站+审计)。
      * 不走 FileMutationService.deleteFile：fabushi scope 删除要求 fabushi:file:delete 码
-     * (canDeleteFabushiFile)，发起人通常没有——此处授权由「发起人本人」校验承担，
-     * 音频处理结果与删除链同口径(deleted=1 + 回收站记录 + 审计；发起人=上传者)。
+     * (canDeleteFabushiFile)，发起人通常没有——此处授权由下面的校验承担，
+     * 音频处理结果与删除链同口径(deleted=1 + 回收站记录 + 审计)。
+     * 【FABUSHI-DELTA-20261212 C10 · R3 · D3】本人或内容管理员能删：manageAllowed = 超级管理员，或持 fabushi:content:manage。
+     * 录音进的是删除人的回收站（本人删的进自己那一份；管理员删别人的，进管理员的）。
+     * 删别人的不填原因，审计里记着是谁删的（下面那一句的 by:）；删掉的不可找回。
      */
     @Transactional
-    public Map<String, Object> removeData(Long postId, Long recitationId) {
+    public Map<String, Object> removeData(Long postId, Long recitationId, boolean manageAllowed) {
         com.aigicrm.security.SecurityUser user = com.aigicrm.security.SecurityUtils.getCurrentUser();
         if (user == null) {
             throw new BusinessException(401, "未登录");
@@ -146,7 +149,7 @@ public class FabushiRecitationService {
         if (row == null || !postId.equals(row.getPostId())) {
             throw new BusinessException(404, "复诵不存在");
         }
-        if (!user.getUserId().equals(row.getUserId())) {
+        if (!user.getUserId().equals(row.getUserId()) && !manageAllowed) {
             throw new BusinessException(403, "只能移除自己的复诵");
         }
         recitationMapper.deleteById(recitationId);

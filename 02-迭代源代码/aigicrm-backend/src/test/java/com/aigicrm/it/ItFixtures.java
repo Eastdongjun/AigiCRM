@@ -386,6 +386,21 @@ final class ItFixtures {
                 scopeType, userId, title, "published", createdAt);
     }
 
+    /** 【FABUSHI-DELTA-20261212 C10】一条评论：type 取 text / highlight / audio；语音评论给 audioFileId，其余给 null。
+     *  要在它挂的内容和录音文件之后建（收尾时后建的先删） */
+    long fabushiComment(long postId, long userId, String type, Long audioFileId) {
+        return insert("biz_fabushi_comment",
+                "INSERT INTO biz_fabushi_comment (post_id, user_id, type, content, audio_file_id) VALUES (?, ?, ?, ?, ?)",
+                postId, userId, type, "IT夹具-" + tag + "-评论", audioFileId);
+    }
+
+    /** 【FABUSHI-DELTA-20261212 C10】一条复诵。要在它挂的内容和录音文件之后建（收尾时后建的先删） */
+    long fabushiRecitation(long postId, long userId, long audioFileId) {
+        return insert("biz_fabushi_recitation",
+                "INSERT INTO biz_fabushi_recitation (post_id, user_id, audio_file_id, duration_seconds) VALUES (?, ?, ?, ?)",
+                postId, userId, audioFileId, 3);
+    }
+
     /** 把客户改成没有负责人（这样的客户对所有人可见） */
     void unownCustomer(long customerId) {
         jdbc.update("UPDATE biz_customer SET owner_id = NULL WHERE id = ?", customerId);
@@ -503,6 +518,8 @@ final class ItFixtures {
                 case "biz_approval" -> jdbc.update("DELETE FROM biz_approval WHERE id = ?", step.value());
                 case "biz_fabushi_book" -> jdbc.update("DELETE FROM biz_fabushi_book WHERE id = ?", step.value());
                 case "biz_fabushi_post" -> jdbc.update("DELETE FROM biz_fabushi_post WHERE id = ?", step.value());
+                case "biz_fabushi_comment" -> jdbc.update("DELETE FROM biz_fabushi_comment WHERE id = ?", step.value());
+                case "biz_fabushi_recitation" -> jdbc.update("DELETE FROM biz_fabushi_recitation WHERE id = ?", step.value());
                 case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
                 case "biz_incentive_record" -> jdbc.update("DELETE FROM biz_incentive_record WHERE id = ?", step.value());
                 case "biz_incentive_category" -> jdbc.update("DELETE FROM biz_incentive_category WHERE id = ?", step.value());

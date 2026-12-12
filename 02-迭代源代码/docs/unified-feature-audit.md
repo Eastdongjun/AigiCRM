@@ -8,7 +8,7 @@ Generated from local source: `02-迭代源代码`
 - PC API functions: 286
 - Mini Program pages: 55
 - Mini Program API functions: 154
-- Backend endpoints: 358
+- Backend endpoints: 359
 - PC UI actions: 409
 - Mini Program UI actions: 380
 - Backend permission tokens: 93
@@ -1491,6 +1491,7 @@ Generated from local source: `02-迭代源代码`
 | `PUT` | `/api/fabushi/posts/{id}/restore` | `hasAuthority('fabushi:content:manage')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java` |
 | `POST` | `/api/fabushi/posts/{id}/comments` | `hasAuthority('fabushi:create')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java` |
 | `GET` | `/api/fabushi/posts/{id}/comments` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java` |
+| `DELETE` | `/api/fabushi/posts/{id}/comments/{cid}` | `hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java` |
 | `POST` | `/api/fabushi/posts/{id}/like` | `hasAuthority('fabushi:create')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiPostController.java` |
 | `POST` | `/api/fabushi/reads/mark` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiReadController.java` |
 | `GET` | `/api/fabushi/reads/today` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiReadController.java` |
@@ -1511,7 +1512,7 @@ Generated from local source: `02-迭代源代码`
 | `PUT` | `/api/fabushi/settings` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiReadingController.java` |
 | `POST` | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:create')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java` |
 | `GET` | `/api/fabushi/posts/{id}/recitations` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java` |
-| `DELETE` | `/api/fabushi/posts/{id}/recitations/{rid}` | `hasAuthority('fabushi:create')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java` |
+| `DELETE` | `/api/fabushi/posts/{id}/recitations/{rid}` | `hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiRecitationController.java` |
 | `GET` | `/api/fabushi/books/{bookId}/sections` | `hasAuthority('fabushi:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java` |
 | `POST` | `/api/fabushi/books/{bookId}/sections` | `hasAuthority('fabushi:book:manage')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java` |
 | `POST` | `/api/fabushi/books/{bookId}/sections/self` | `hasAuthority('fabushi:create')` | `aigicrm-backend/src/main/java/com/aigicrm/module/fabushi/controller/FabushiSectionController.java` |

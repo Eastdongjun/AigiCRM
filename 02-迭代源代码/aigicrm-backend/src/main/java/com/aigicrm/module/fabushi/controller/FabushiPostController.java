@@ -1,6 +1,7 @@
 package com.aigicrm.module.fabushi.controller;
 
 import com.aigicrm.common.Result;
+import com.aigicrm.module.fabushi.service.FabushiCommentService;
 import com.aigicrm.module.fabushi.service.FabushiPostService;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,8 @@ import java.util.Map;
 public class FabushiPostController {
 
     private final FabushiPostService postService;
+    /** 【FABUSHI-DELTA-20261212 C10】只给「删评论」用（另起一个类，不往内容服务里加回收站依赖） */
+    private final FabushiCommentService commentService;
 
     /**
      * 内容分页(每日诵读/每日随施/再读一本, 全员社区流)。status 传参仅治理门生效
@@ -137,6 +140,17 @@ public class FabushiPostController {
     @PreAuthorize("hasAuthority('fabushi:view')")
     public Result<List<Map<String, Object>>> listComments(@PathVariable Long id) {
         return Result.ok(postService.commentData(id));
+    }
+
+    /**
+     * 删评论（【FABUSHI-DELTA-20261212 C10 · R3 · D3】）：本人或内容管理员。发布权限或内容管理权限都能过门；
+     * 超级管理员、持内容管理权限的能删别人的。行逻辑删除；语音评论的录音进删除人的回收站；进操作日志。
+     */
+    @DeleteMapping("/{id}/comments/{cid}")
+    @PreAuthorize("hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')")
+    public Result<Map<String, Object>> removeComment(@PathVariable Long id, @PathVariable Long cid) {
+        boolean manageAllowed = SecurityUtils.isAdmin() || SecurityUtils.hasAuthority("fabushi:content:manage");
+        return Result.ok(commentService.removeData(id, cid, manageAllowed));
     }
 
     /** 木鱼点赞 toggle(点赞=敲木鱼; 唯一键幂等)。 */

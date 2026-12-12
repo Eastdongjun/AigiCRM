@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-08",
- "count": 358,
+ "generated_at": "2026-12-13",
+ "count": 359,
  "endpoints": [
   {
    "method": "POST",
@@ -615,6 +615,12 @@
    "handler": "addComment"
   },
   {
+   "method": "DELETE",
+   "path": "/api/fabushi/posts/{id}/comments/{cid}",
+   "permission": "hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')",
+   "handler": "removeComment"
+  },
+  {
    "method": "POST",
    "path": "/api/fabushi/posts/{id}/like",
    "permission": "hasAuthority('fabushi:create')",
@@ -641,7 +647,7 @@
   {
    "method": "DELETE",
    "path": "/api/fabushi/posts/{id}/recitations/{rid}",
-   "permission": "hasAuthority('fabushi:create')",
+   "permission": "hasAuthority('fabushi:create') or hasAuthority('fabushi:content:manage')",
    "handler": "remove"
   },
   {
