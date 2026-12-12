@@ -57,9 +57,19 @@
         <span class="table-title">阅读排行榜</span>
         <span class="table-count">{{ monthText }} · 共 {{ rows.length }} 人</span>
       </div>
-      <el-table
-        v-loading="loading"
-        :data="pagedRows"
+      <!-- 【2026-12-12 方三 · 批 1，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA】表格 + 底栏（「共 N 人」+ 分页条）换成公共写法 ProTable：
+           整份榜单交给它（:rows）由它切片；底栏的类名、排在分页条前面的文字照原来的样子 -->
+      <ProTable
+        :loading="loading"
+        v-model:current-page="pageNum"
+        :page-size="pageSize"
+        :rows="rows"
+        :page-sizes="pageSizes(pageSize)"
+        layout="sizes, prev, pager, next, jumper"
+        pager-size="small"
+        background
+        pager-wrap-class="table-footer"
+        @size-change="onSizeChange"
         stripe
         size="small"
         style="width:100%"
@@ -94,20 +104,10 @@
             </div>
           </template>
         </el-table-column>
-      </el-table>
-      <div class="table-footer">
-        <span class="footer-count">共 <b>{{ rows.length }}</b> 人</span>
-        <el-pagination
-          v-model:current-page="pageNum"
-          :page-size="pageSize"
-          :total="rows.length"
-          :page-sizes="pageSizes(pageSize)"
-          layout="sizes, prev, pager, next, jumper"
-          size="small"
-          background
-          @size-change="onSizeChange"
-        />
-      </div>
+        <template #pager-prefix>
+          <span class="footer-count">共 <b>{{ rows.length }}</b> 人</span>
+        </template>
+      </ProTable>
     </div>
   </div>
 </template>
@@ -115,7 +115,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { getIncentiveReadRanking } from '@/api/incentive'
-import { paginate, pageSizes } from '@/utils/pagination'
+import { pageSizes } from '@/utils/pagination'
+import ProTable from '@/components/ProTable.vue'
 import {
   currentMonth,
   medalOf,
@@ -134,7 +135,7 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 
 const monthText = computed(() => monthLabel(period.value))
-const pagedRows = computed(() => paginate(rows.value, pageNum.value, pageSize.value))
+// 切片由 ProTable 做（整份 rows 交给它的 :rows）
 
 const load = async () => {
   loading.value = true
