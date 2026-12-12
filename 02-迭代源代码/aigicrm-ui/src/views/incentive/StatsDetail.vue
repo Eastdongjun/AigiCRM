@@ -22,9 +22,20 @@
 
       <!-- 【2026-12-06】分页：此前整张表一次铺开，记录最多的小类有 272 行（INCENTIVE-DETAIL-PAGING-DELTA-20261206）。
            接口照旧一次取回整个父类的记录，这里切片显示；头部的记录数 / 合计仍是这个细分的全量 -->
-      <el-table
-        v-loading="loading"
-        :data="pagedRecords"
+      <!-- 【2026-12-12 方三 · 批 1，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA】表格 + 分页条换成公共写法 ProTable：
+           筛选后的整份交给它（:rows）由它切片；头部的记录数 / 合计仍是这个细分的全量。
+           有记录就显示分页条：除了翻页，还要能随时切每页条数（只在超过一页时显示的话，切到大页后就切不回来了） -->
+      <ProTable
+        :loading="loading"
+        v-model:current-page="pageNum"
+        v-model:page-size="pageSize"
+        :rows="filteredRecords"
+        :pager-visible="filteredRecords.length > 0"
+        :page-sizes="pageSizes(pageSize)"
+        :layout="PAGER_LAYOUT"
+        pager-class="pager"
+        pager-size="small"
+        background
         stripe
         size="small"
         style="width:100%"
@@ -57,19 +68,7 @@
         <el-table-column label="备注" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || row.preInstallQuestion || '—' }}</template>
         </el-table-column>
-      </el-table>
-      <!-- 有记录就显示分页条：除了翻页，还要能随时切每页条数（只在超过一页时显示的话，切到大页后就切不回来了） -->
-      <el-pagination
-        v-if="filteredRecords.length"
-        v-model:current-page="pageNum"
-        v-model:page-size="pageSize"
-        :total="filteredRecords.length"
-        :page-sizes="pageSizes(pageSize)"
-        :layout="PAGER_LAYOUT"
-        class="pager"
-        size="small"
-        background
-      />
+      </ProTable>
     </div>
     <FilePreview v-model:visible="previewVisible" :url="previewUrl" type="doc" :file-name="previewName" />
   </div>
@@ -85,8 +84,9 @@ import { periodQueryValue } from '@/utils/incentive-period'
 import { SLOT_FIELDS, filterRecordsByCategory, slotFiles, sumScore } from '@/utils/incentive-detail'
 import { getDownloadToken, getToken, refreshDownloadToken } from '@/utils/token'
 import { downloadFile as downloadFileUtil } from '@/utils/download'
-import { PAGINATION_LAYOUT, paginate, pageSizes } from '@/utils/pagination'
+import { PAGINATION_LAYOUT, pageSizes } from '@/utils/pagination'
 import FilePreview from '@/components/FilePreview.vue'
+import ProTable from '@/components/ProTable.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -104,6 +104,7 @@ const records = ref([])
 const totalScore = computed(() => sumScore(records.value))
 
 // ===== 分页与筛选（前端切片；数据量最大是一个父类几百条） =====
+// 切片由 ProTable 做（整份 filteredRecords 交给它的 :rows），这里只管页码、每页条数和筛选
 const DEFAULT_PAGE_SIZE = 20
 const PAGER_LAYOUT = `total, ${PAGINATION_LAYOUT}`
 const pageNum = ref(1)
@@ -118,7 +119,6 @@ const filteredRecords = computed(() => {
       .some((field) => String(field || '').toLowerCase().includes(text))
   )
 })
-const pagedRecords = computed(() => paginate(filteredRecords.value, pageNum.value, pageSize.value))
 // 结果集变了（换了关键词或每页条数）就回到第 1 页，免得停在一个已经不存在的页码上
 watch([keyword, pageSize], () => { pageNum.value = 1 })
 
