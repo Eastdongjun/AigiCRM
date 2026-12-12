@@ -22,9 +22,9 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 从「手写」里放行。另加两行钉「页面里用它们的地方有多少处」：页面每换过去一处，手写那一行改小、这一行改大；这一行降下来不行。
 // 还有一条：页面不许把 v-loading 写在 ProTable 上。它并排画着表格和分页条，Vue 的指令只落在「一个根」的组件上，
 // 写了落不到表格上，加载遮罩不会出来（真实浏览器里试过，遮罩确实没有）。加载中要写它的 :loading 属性。
-// 【2026-12-12 方三 · 批 1】页面换成 ProTable（各一处表格 + 一处分页条），换了几个记几个：
-// incentive/StatsDetail、indicator/index、system/incentive-read-ranking、incentive/RecordTable。
-// 表格 52 / 36 → 48 / 32，分页 43 / 31 → 39 / 27，ProTable 0 → 4。
+// 【2026-12-12 方三 · 批 1】五个页面换成了 ProTable（各一处表格 + 一处分页条）：incentive/StatsDetail、indicator/index、
+// system/incentive-read-ranking、incentive/RecordTable、system/PermCenter（只换了「变更审计」那一处，另外两处表格还是手写的）。
+// 表格 52 / 36 → 47 / 32，分页 43 / 31 → 38 / 26，ProTable 0 → 5。（分页的起点是 43 不是 41：上面 C11、C14 多的那两处也算在「手写」里。）
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -32,14 +32,14 @@ const SRC = resolve(process.cwd(), 'src')
 const SHARED = ['components/ProTable.vue', 'components/CrudDialog.vue']
 
 const BASELINE = [
-  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 48, files: 32 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 39, files: 27 },
+  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 47, files: 32 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 38, files: 26 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
 /** 页面里用公共写法的地方 */
 const VIA_SHARED = [
-  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 4 },
+  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 5 },
   { name: 'CrudDialog', re: /<CrudDialog(?=[\s/>]|$)/, tags: 0 },
 ]
 

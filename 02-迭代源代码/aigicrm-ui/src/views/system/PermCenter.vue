@@ -240,7 +240,12 @@
               <div class="pc-pane-hint">权限相关配置的追加式流水（sys_rule_version），谁在什么时候改了什么</div>
             </div>
           </div>
-          <el-table :data="auditRecords" size="small" border style="width:100%">
+          <!-- 【2026-12-12 方三 · 批 1，PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA】表格 + 分页条换成公共写法 ProTable（服务端分页的用法）：
+               多于一页才显示分页条；分页条原来的样子照旧（只有上一页 / 页码 / 下一页 / 总数，右对齐）。
+               尺寸写空串 = 不指定，用组件库自己的默认尺寸（原来没写尺寸；写 default 会多出一个类，样式不变但 DOM 不一样） -->
+          <ProTable :data="auditRecords" size="small" border style="width:100%" v-model:current-page="auditPage" :page-size="auditSize" :total="auditTotal"
+                    :pager-visible="auditTotal > auditSize" layout="prev, pager, next, total" pager-size=""
+                    pager-style="margin-top:12px;justify-content:flex-end" @current-change="loadAudit">
             <el-table-column prop="createdAt" label="时间" width="170" />
             <el-table-column prop="ruleKey" label="配置项" min-width="240">
               <template #default="scope"><code class="pc-code">{{ scope?.row?.ruleKey }}</code></template>
@@ -248,9 +253,7 @@
             <el-table-column prop="oldValue" label="旧值" min-width="130" />
             <el-table-column prop="newValue" label="新值" min-width="130" />
             <el-table-column prop="operatorName" label="操作人" width="110" />
-          </el-table>
-          <el-pagination v-if="auditTotal > auditSize" v-model:current-page="auditPage" :page-size="auditSize" :total="auditTotal"
-                         layout="prev, pager, next, total" style="margin-top:12px;justify-content:flex-end" @current-change="loadAudit" />
+          </ProTable>
         </div>
       </div>
     </div>
@@ -265,6 +268,7 @@ import PositionRulePanel from './PositionRulePanel.vue'
 import SeaConfigManager from './SeaConfigManager.vue'
 import PermGrantDialog from './PermGrantDialog.vue'
 import FileSpaceDefaults from './FileSpaceDefaults.vue'
+import ProTable from '@/components/ProTable.vue'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { useUserStore } from '@/store/user'
 import { getUserList, getPermCenterPreview, getRuleVersions } from '@/api/system'
