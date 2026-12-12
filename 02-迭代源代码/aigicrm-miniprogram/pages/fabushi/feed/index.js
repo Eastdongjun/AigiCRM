@@ -105,8 +105,9 @@ Page({
   },
 
   // 取第 page 页: 需要显示图片的先取一次下载令牌, 把条目整理成视图字段
+  // 【FABUSHI-DELTA-20261212 C12 · R1】认知广场只看别人的(owner=others, 列表接口的可选入参); 自己发过的在法布施首页觉醒页签的「我的内容」里
   fetchPage(page) {
-    const params = { current: page, size: PAGE_SIZE }
+    const params = { current: page, size: PAGE_SIZE, owner: 'others' }
     if (this.data.active !== 'all') params.scopeType = this.data.active
     const keyword = String(this.data.keyword || '').trim()
     if (keyword) params.keyword = keyword

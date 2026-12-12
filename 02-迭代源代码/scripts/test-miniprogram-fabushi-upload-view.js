@@ -173,7 +173,7 @@ async function run() {
     page.submit()
     await settle(); await settle()
     assert.deepEqual({ success: page.data.success, title: page.data.successTitle, summary: page.data.successSummary },
-      { success: true, title: '每日诵读已发布', summary: '《论语》，语音 2 段，图片 1 张，已进认知广场，等书友来复诵你的声音吧。' })
+      { success: true, title: '每日诵读已发布', summary: '《论语》，语音 2 段，图片 1 张，已存入我的觉醒，书友在认知广场可以复诵你的声音。' })
   })
 
   await check('成功页的文字(再读一本 · 自录章节 / 每日随施 · 无附件)', async () => {
@@ -187,7 +187,7 @@ async function run() {
     page.submit()
     await settle(); await settle()
     assert.deepEqual({ success: page.data.success, title: page.data.successTitle, summary: page.data.successSummary },
-      { success: true, title: '再读一本已发布', summary: '《道德经》第八章 · 上善若水，已进认知广场，等大家来点木鱼吧。' }, '书名去掉已有的书名号, 不重复套')
+      { success: true, title: '再读一本已发布', summary: '《道德经》第八章 · 上善若水，已存入我的觉醒，书友在认知广场可以给它点木鱼。' }, '书名去掉已有的书名号, 不重复套')
 
     // 随施不关联书目: 即使之前选过一本书(数据里还留着), 成功页的说明里也不写书名
     page = open({ scope: 'suishi' })
@@ -200,7 +200,7 @@ async function run() {
     page.submit()
     await settle(); await settle()
     assert.deepEqual({ title: page.data.successTitle, summary: page.data.successSummary },
-      { title: '每日随施已发布', summary: '已进认知广场，等大家来点木鱼吧。' }, '随施不关联书目; 没有附件就不写附件')
+      { title: '每日随施已发布', summary: '已存入我的觉醒，书友在认知广场可以给它点木鱼。' }, '随施不关联书目; 没有附件就不写附件')
   })
 
   // 【FABUSHI-DELTA-20261212 R2】「选书选段」直接删掉：每日诵读只剩一条路——选书，然后写或传文字、图片，对着它朗读背诵。
@@ -233,7 +233,7 @@ async function run() {
     // 请求工具不传 null / undefined（没填的字段不进请求体），所以「不带章节」在请求里就是这个字段不存在
     assert.deepEqual({ scope: sent.data.scopeType, bookId: sent.data.bookId }, { scope: 'songdu', bookId: 1 }, '带着书')
     assert.strictEqual(sent.data.sectionId, undefined, '提交不带章节（请求体里没有这个字段）')
-    assert.equal(p.data.successSummary, '《论语》，语音 1 段，已进认知广场，等书友来复诵你的声音吧。', '成功页的说明里不写段落')
+    assert.equal(p.data.successSummary, '《论语》，语音 1 段，已存入我的觉醒，书友在认知广场可以复诵你的声音。', '成功页的说明里不写段落')
 
     // 切到再读一本：章节照旧拉
     requests.length = 0

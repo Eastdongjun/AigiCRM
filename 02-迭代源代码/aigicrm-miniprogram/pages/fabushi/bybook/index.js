@@ -148,7 +148,8 @@ Page({
   loadPosts(reset) {
     const page = reset ? 1 : (this._page || 1) + 1
     this.setData(reset ? { loading: true } : { loadingMore: true })
-    return getFabushiPosts({ scopeType: 'zaidu', bookId: this._bookId, current: page, size: PAGE_SIZE })
+    // 【FABUSHI-DELTA-20261212 C12 · R1】按书浏览也只看别人的(owner=others), 和认知广场、首页广场页签同一个口径
+    return getFabushiPosts({ scopeType: 'zaidu', bookId: this._bookId, current: page, size: PAGE_SIZE, owner: 'others' })
       .then((res) => {
         const data = res || {}
         // avatarText / avatarTone / timeText 是 WXML 按 item.xxx 读的派生字段, 逐个在这里写出(视图绑定契约要的就是这个“生产处”)

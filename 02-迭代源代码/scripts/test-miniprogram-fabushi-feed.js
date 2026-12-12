@@ -97,7 +97,7 @@ async function run() {
     ], total: 2 } }
     const page = open()
     await settle()
-    assert.deepEqual(postCalls()[0].data, { current: 1, size: 10 }, '“全部”不带类型参数')
+    assert.deepEqual(postCalls()[0].data, { current: 1, size: 10, owner: 'others' }, '“全部”不带类型参数; 只看别人的(FABUSHI-DELTA-20261212 C12: 自己发过的在法布施首页觉醒页签的「我的内容」里)')
     const [first, second] = page.data.posts
     // 小图地址走缩略图接口(此前取原图: 一页帖子就是好几 MB, FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
     assert.deepEqual({ type: first.typeLabel, time: first.timeText, avatar: first.avatarText, tone: first.avatarTone, isNew: first.isNew, url: first.pics[0].url },

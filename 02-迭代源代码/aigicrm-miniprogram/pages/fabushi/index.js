@@ -74,6 +74,13 @@ Page({
     statusChips: STATUS_CHIPS,
     books: [],
     posts: [],
+    // 【FABUSHI-DELTA-20261212 C12 · R1】我的内容(觉醒页签): 自己发过的内容, 服务端分页。进页面就取, 所以初值是「在取」(不出「还没有发布」)
+    mineType: 'all',
+    minePosts: [],
+    mineTotal: 0,
+    minePage: 1,
+    minePageSize: 10,
+    mineLoading: true,
     searchKeyword: '',
     awake: {},
     awakening: vm.awakeningView({}, {}, null),
@@ -150,7 +157,8 @@ Page({
       this.setData({ canCreate: hasPermission('fabushi:create') })
       this.loadPersonal()
       this.refreshReading()
-      if (this.data.activeTab === 'awaken') this.loadAwaken()
+      // 【FABUSHI-DELTA-20261212 C12】停在觉醒页签时「我的内容」也重取一次: 从发布页回来, 刚发的马上能看到
+      if (this.data.activeTab === 'awaken') { this.loadAwaken(); this.loadMine() }
       // 【2026-11-25 修正】路径原来多写了一级(../../../, 从 pages/fabushi/ 出发会指到项目之外), 11-19 起每次 onShow 都在这里抛
       //   “找不到模块”, 提醒检查从来没执行过; 同目录层级下应该是 ../../
       const { checkAndRemind } = require('../../utils/fabushi-reminder')
@@ -256,9 +264,10 @@ Page({
   },
 
   // 广场页签的信息流: 「全部」不传类型。seq: 切换页签或连续搜索时, 旧的应答晚到不能覆盖新的(与认知广场页同一个做法)
+  // 【FABUSHI-DELTA-20261212 C12 · R1】只看别人的(owner=others, 列表接口的可选入参): 自己发过的在觉醒页签的「我的内容」里
   loadPosts(scopeType, keyword) {
     const seq = (this._postSeq = (this._postSeq || 0) + 1)
-    const params = { current: 1, size: 20 }
+    const params = { current: 1, size: 20, owner: 'others' }
     if (scopeType && scopeType !== 'all') params.scopeType = scopeType
     if (keyword) params.keyword = keyword
     this.setData({ loading: true })
@@ -274,6 +283,43 @@ Page({
       this.setData({ loading: false })
       showError(err, '内容加载失败')
     })
+  },
+
+  // 【FABUSHI-DELTA-20261212 C12 · R1】我的内容: 自己发过的内容(owner=me), 服务端分页、每页 10 条, 「全部」不传类型。
+  // 条目的整理(取下载令牌、派生字段)和广场页签同一个 preparePosts。seq 的用法同上
+  loadMine() {
+    const seq = (this._mineSeq = (this._mineSeq || 0) + 1)
+    const params = { owner: 'me', current: this.data.minePage, size: this.data.minePageSize }
+    if (this.data.mineType !== 'all') params.scopeType = this.data.mineType
+    this.setData({ mineLoading: true })
+    getFabushiPosts(params).then((res) => {
+      if (seq !== this._mineSeq) return
+      return preparePosts(res?.records || []).then((minePosts) => {
+        if (seq !== this._mineSeq) return
+        this.setData({ minePosts, mineTotal: Number(res?.total) || 0, mineLoading: false })
+      })
+    }).catch((err) => {
+      if (seq !== this._mineSeq) return
+      this.setData({ mineLoading: false })
+      showError(err, '我的内容加载失败')
+    })
+  },
+
+  // 切类型回第 1 页再取; 点已经选中的不重取
+  onMineType(e) {
+    const value = e.currentTarget.dataset.value
+    if (value === this.data.mineType) return
+    this.setData({ mineType: value, minePage: 1 })
+    this.loadMine()
+  },
+
+  // 翻页条(共用的 pager): 换了每页条数时它给的是第 1 页
+  onMinePager(e) {
+    const detail = e.detail || {}
+    const pageSize = Number(detail.pageSize) || this.data.minePageSize
+    const page = Number(detail.page) || 1
+    this.setData({ minePage: page, minePageSize: pageSize })
+    this.loadMine()
   },
 
   loadShelf() {
@@ -350,7 +396,8 @@ Page({
   onTab(e) {
     const value = e.currentTarget.dataset.value
     this.setData({ activeTab: value, selected: [], manageMode: false })
-    if (value === 'awaken') { this.loadAwaken(); this.refreshReading() }
+    // 【FABUSHI-DELTA-20261212 C12】切回觉醒页签时「我的内容」重取
+    if (value === 'awaken') { this.loadAwaken(); this.refreshReading(); this.loadMine() }
     else if (value === 'square') this.loadPosts(this.data.feedTab)
     else if (value === 'lib') this.loadBooks()
     else if (value === 'shelf') this.loadShelf()

@@ -160,10 +160,10 @@ check('下载令牌: 接口可能给 {token} / {data:{token}} / 字符串, 统�
 })
 check('发布成功页: 标题按类型; 说明里写书名(不重复套书名号)、章节、语音段数、图片张数', () => {
   assert.deepEqual(vm.publishSuccessView('songdu', { bookTitle: '《论语》', sectionTitle: '学而第一', audioCount: 2 }),
-    { title: '每日诵读已发布', summary: '《论语》学而第一，语音 2 段，已进认知广场，等书友来复诵你的声音吧。' })
-  assert.deepEqual(vm.publishSuccessView('suishi', { imageCount: 3 }), { title: '每日随施已发布', summary: '图片 3 张，已进认知广场，等大家来点木鱼吧。' })
-  assert.deepEqual(vm.publishSuccessView('zaidu', {}), { title: '再读一本已发布', summary: '已进认知广场，等大家来点木鱼吧。' })
-  assert.deepEqual(vm.publishSuccessView('other', {}), { title: '内容已发布', summary: '已进认知广场，等大家来点木鱼吧。' }, '认不出的类型叫“内容”')
+    { title: '每日诵读已发布', summary: '《论语》学而第一，语音 2 段，已存入我的觉醒，书友在认知广场可以复诵你的声音。' })
+  assert.deepEqual(vm.publishSuccessView('suishi', { imageCount: 3 }), { title: '每日随施已发布', summary: '图片 3 张，已存入我的觉醒，书友在认知广场可以给它点木鱼。' })
+  assert.deepEqual(vm.publishSuccessView('zaidu', {}), { title: '再读一本已发布', summary: '已存入我的觉醒，书友在认知广场可以给它点木鱼。' })
+  assert.deepEqual(vm.publishSuccessView('other', {}), { title: '内容已发布', summary: '已存入我的觉醒，书友在认知广场可以给它点木鱼。' }, '认不出的类型叫“内容”')
 })
 
 console.log('阅读记录页(原型 C3)')

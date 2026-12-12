@@ -52,6 +52,40 @@
       <view class="me-cell"><text class="me-num">{{personal.myLikesReceived || 0}}</text><text class="me-label">获木鱼</text></view>
       <view class="me-cell"><text class="me-num">{{personal.myComments || 0}}</text><text class="me-label">收评论</text></view>
     </view>
+    <!-- 【FABUSHI-DELTA-20261212 C12 · R1】我的内容: 自己发过的内容。广场页签和认知广场只放别人的以后, 这里是看自己发过的唯一地方。
+         卡片照下面广场页签那一套(改卡片的样子时两处一起改); 木鱼在这里只显示个数, 要点进详情页点。
+         服务端分页, 每页 10 条, 多于一页才出翻页条(共用的 pager) -->
+    <view class="filter-chips mine-chips">
+      <view wx:for="{{scopeOptions}}" wx:key="value" class="filter-chip {{mineType === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onMineType">{{item.label}}</view>
+    </view>
+    <view class="card feed-card" wx:for="{{minePosts}}" wx:key="id" data-id="{{item.id}}" bindtap="openPost">
+      <view class="feed-head">
+        <view class="feed-head-main">
+          <view class="feed-title">
+            <text class="type-tag {{item.scopeType}}">{{item.typeLabel}}</text>
+            <text class="feed-title-text">{{item.title || item.content || '无标题'}}</text>
+            <text wx:if="{{item.isNew}}" class="badge-new">NEW</text>
+          </view>
+          <view class="feed-meta">{{item.userName || '法布施'}}<text wx:if="{{item.bookTitle}}"> · 《{{item.bookTitle}}》</text><text wx:if="{{item.sectionTitle}}"> › {{item.sectionTitle}}</text> · {{item.timeText}}</view>
+        </view>
+        <text class="read {{item.readByMe ? '' : 'unread'}}">{{item.readByMe ? '已读' : '未读'}}</text>
+      </view>
+      <view wx:if="{{item.title}}" class="feed-summary">{{item.content}}</view>
+      <view wx:if="{{item.pics.length}}" class="feed-pics">
+        <view wx:for="{{item.pics}}" wx:for-item="pic" wx:for-index="picIndex" wx:key="id" class="pic-cell">
+          <image class="pic" src="{{pic.url}}" mode="aspectFill" lazy-load="{{true}}" />
+          <text wx:if="{{picIndex === 2 && item.picCount > 3}}" class="anno">+{{item.picCount - 3}}</text>
+        </view>
+      </view>
+      <view class="feed-acts">
+        <text class="mini-action secondary">木鱼 {{item.likeCount || 0}}</text>
+        <text class="mini-action secondary">评论 {{item.commentCount || 0}}</text>
+        <text wx:if="{{item.recitationCount}}" class="mini-action secondary">复诵 {{item.recitationCount}}</text>
+        <text wx:if="{{item.audioCount}}" class="mini-action secondary">语音 {{item.audioCount}} 段</text>
+      </view>
+    </view>
+    <view wx:if="{{!mineLoading && minePosts.length === 0}}" class="card ghost-panel"><view class="gp-sub">还没有发布过这一类内容</view></view>
+    <pager wx:if="{{mineTotal > minePageSize}}" page="{{minePage}}" pageSize="{{minePageSize}}" total="{{mineTotal}}" loading="{{mineLoading}}" bind:change="onMinePager" />
     <view class="card remind-card" bindtap="goSettings">
       <view class="feed-title">提醒 · {{reminder.text}}<text class="chip2 {{reminder.on ? 'green' : ''}}">{{reminder.on ? '已开' : '未开'}}</text></view>
       <view class="book-meta">当日已上传不打扰 · 可改时间可关（闹钟式，非强制）</view>

@@ -15,6 +15,8 @@ const navigations = []     // navigateTo / switchTab / redirectTo
 const actionSheets = []
 const storage = {}
 let fixtures = {}          // 每个场景自己设
+// 【FABUSHI-DELTA-20261212 C12】被扣住、晚一点才回的请求: fixtures.hold 为真时, 内容列表的请求不立刻回, 由用例决定谁先回
+const held = []
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
 function route(opts) {
@@ -24,7 +26,11 @@ function route(opts) {
   if (/\/fabushi\/stats\/personal/.test(url)) return opts.success(ok(pick('personal', {})))
   if (/\/fabushi\/settings/.test(url)) return opts.success(ok(pick('settings', {})))
   if (/\/fabushi\/books(\?|$)/.test(url)) return opts.success(ok(pick('books', { records: [], total: 0 })))
-  if (/\/fabushi\/posts(\?|$)/.test(url)) return opts.success(ok(pick('posts', { records: [], total: 0 })))
+  if (/\/fabushi\/posts(\?|$)/.test(url)) {
+    // 内容列表的夹具可以给固定值, 也可以给函数 (请求参数) => 返回值
+    const posts = pick('posts', { records: [], total: 0 })
+    return opts.success(ok(typeof posts === 'function' ? posts(opts.data || {}) : posts))
+  }
   if (/\/fabushi\/posts\/\d+\/like$/.test(url)) return opts.success(ok(pick('like', { liked: true, likeCount: 5 })))
   if (/\/fabushi\/shelf\/groups/.test(url)) return opts.success(ok(pick('groups', [])))
   if (/\/fabushi\/shelf(\?|$)/.test(url)) return opts.success(ok(pick('shelf', { records: [], groups: [] })))
@@ -36,7 +42,11 @@ function route(opts) {
 }
 
 global.wx = {
-  request: (opts) => { requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data }); route(opts) },
+  request: (opts) => {
+    requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data })
+    if (fixtures.hold && /\/fabushi\/posts(\?|$)/.test(opts.url || '')) { held.push(opts); return }
+    route(opts)
+  },
   getStorageSync: (key) => (Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : 'tok'),
   setStorageSync: (key, value) => { storage[key] = value },
   removeStorageSync: (key) => { delete storage[key] },
@@ -60,6 +70,11 @@ assert.ok(pageConfig, '主页配置已捕获')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30))   // 让“取令牌 → 整理条目”这类多步的 Promise 链都走完
 const tap = (value) => ({ currentTarget: { dataset: { value } } })
+// 【FABUSHI-DELTA-20261212 C12】「我的内容」那几次取数(请求带 owner=me; 广场页签那几次带的是 owner=others)
+const mineCalls = () => requests.filter((r) => /\/fabushi\/posts(\?|$)/.test(r.url) && r.data && r.data.owner === 'me')
+const minePosts = (ids) => ({ records: ids.map((id) => ({ id, scopeType: 'suishi', content: '我的内容' + id, createdAt: TODAY + 'T09:30:00', likeCount: 2, commentCount: 1 })), total: 23 })
+/** 让被扣住的第 index 个请求现在回来(默认最早的那一个) */
+const release = (index = 0) => { const opts = held.splice(index, 1)[0]; route(opts) }
 // “今天 / 昨天”是相对运行当天算的: 夹具里的时间与期望都按运行当天生成, 结果不随日期变。
 // (2026-11-26 修正: 原来写死了 11-25 的日期, 门禁跨过零点后就红了)
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -73,6 +88,7 @@ function open() {
   modals.length = 0
   navigations.length = 0
   actionSheets.length = 0
+  held.length = 0
   const page = Object.create(pageConfig)
   page.data = JSON.parse(JSON.stringify(pageConfig.data))
   page.setData = function (patch, done) { Object.assign(this.data, patch); if (typeof done === 'function') done() }
@@ -164,7 +180,7 @@ async function run() {
     assert.equal(page.data.readingBook.bookId, 20, '没有在读的: 退到第一本')
   })
 
-  await check('信息流: “全部”不传类型; 图片带下载令牌的地址; 类型名与时间; 搜索词原样传给接口', async () => {
+  await check('信息流: “全部”不传类型; 只看别人的(owner=others); 图片带下载令牌的地址; 类型名与时间; 搜索词原样传给接口', async () => {
     fixtures = { posts: { records: [
       { id: 9, scopeType: 'suishi', content: '下班路上的晚霞', createdAt: TODAY + 'T09:30:00', likeCount: 3, commentCount: 1,
         attachments: [{ id: 1, fileId: 101, fileType: 'image' }, { id: 2, fileId: 102, fileType: 'image' }, { id: 3, fileId: 103, fileType: 'image' }, { id: 4, fileId: 104, fileType: 'image' }] },
@@ -190,7 +206,9 @@ async function run() {
     page.onSearchInput({ detail: { value: ' 晚霞 ' } })
     page.onSearch()
     await settle()
-    assert.deepEqual(listCalls().at(-1).data, { current: 1, size: 20, scopeType: 'zaidu', keyword: '晚霞' }, '搜索词去掉首尾空格后传给接口')
+    assert.deepEqual(listCalls().at(-1).data, { current: 1, size: 20, owner: 'others', scopeType: 'zaidu', keyword: '晚霞' }, '搜索词去掉首尾空格后传给接口')
+    // 【FABUSHI-DELTA-20261212 C12 · R1】广场页签只看别人的: 每一次取内容都带 owner=others(列表接口的可选入参; 旧版小程序不传, 看到的是所有人的)
+    assert.deepEqual(listCalls().map((r) => r.data.owner), ['others', 'others', 'others'], '进页面、切类型、搜索三次取内容都带 owner=others')
   })
 
   await check('广场页签点“木鱼”: 调与详情页同一个接口, 就地只改这一条的木鱼数与“我点没点”; 没有发布权限时不发请求', async () => {
@@ -210,6 +228,83 @@ async function run() {
     page.onFeedLike({ currentTarget: { dataset: { id: 9 } } })
     await settle()
     assert.equal(requests.filter((r) => r.method === 'POST').length, 1, '没有发布权限: 不发请求')
+  })
+
+  // 【FABUSHI-DELTA-20261212 C12 · R1】我的内容(觉醒页签): 广场页签和认知广场只放别人的以后, 自己发过的内容在这里看
+  await check('我的内容: 进页面就取(请求带 owner=me、「全部」不带类型、每页 10 条); 回到页面再取一次; 条目照广场的卡片整理; 点卡片进详情', async () => {
+    fixtures = { posts: minePosts([31, 32]) }
+    const page = open()
+    await settle()
+    // onLoad 只取广场页签那一份(owner=others); 「我的内容」是 onShow 和切回觉醒页签时取
+    assert.equal(mineCalls().length, 0, '只 onLoad 时不取')
+    page.onShow()
+    await settle()
+    assert.deepEqual(mineCalls().map((r) => r.data), [{ owner: 'me', current: 1, size: 10 }], '回到页面(进页面、从发布页回来都是 onShow)取一次自己的内容')
+    assert.deepEqual({ ids: page.data.minePosts.map((p) => p.id), total: page.data.mineTotal, loading: page.data.mineLoading }, { ids: [31, 32], total: 23, loading: false })
+    assert.deepEqual({ type: page.data.minePosts[0].typeLabel, time: page.data.minePosts[0].timeText, like: page.data.minePosts[0].likeCount },
+      { type: '每日随施', time: '今天 09:30', like: 2 }, '条目照广场页签同一套整理出类型名、时间')
+    page.onShow()
+    await settle()
+    assert.equal(mineCalls().length, 2, '再回到页面再取一次(刚发的马上能看到)')
+    page.openPost({ currentTarget: { dataset: { id: 31 } } })
+    assert.equal(navigations.at(-1), '/pages/fabushi/detail/index?id=31', '点卡片进详情')
+
+    // 画面抓不到: 模板里「我的内容」的类型筛选、翻页条各接在哪个处理函数上、翻页条多于一页才出——钉住源码
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    const mineBlock = wxml.slice(wxml.indexOf('class="filter-chips mine-chips"'), wxml.indexOf('class="card remind-card"'))
+    assert.ok(wxml.includes('class="filter-chips mine-chips"') && mineBlock.length > 500, '觉醒页签里数字条后面有「我的内容」这一块')
+    assert.ok(mineBlock.includes('bindtap="onMineType"') && mineBlock.includes('bindtap="openPost"'), '类型筛选接 onMineType、卡片接 openPost')
+    assert.ok(mineBlock.includes('<pager wx:if="{{mineTotal > minePageSize}}"') && mineBlock.includes('bind:change="onMinePager"'), '翻页条多于一页才出, 接 onMinePager')
+    assert.equal(typeof pageConfig.onMineType, 'function', '页面脚本里有 onMineType')
+    assert.equal(typeof pageConfig.onMinePager, 'function', '页面脚本里有 onMinePager')
+  })
+
+  await check('我的内容: 切类型回第 1 页再取、请求带类型; 点已经选中的不重取; 翻页条翻页、换每页条数回第 1 页', async () => {
+    fixtures = { posts: () => minePosts([31]) }
+    const page = open()
+    page.onTab(tap('square'))
+    await settle()
+    assert.equal(mineCalls().length, 0, '在广场页签时不取「我的内容」')
+    page.onTab(tap('awaken'))
+    await settle()
+    assert.equal(mineCalls().length, 1, '切回觉醒页签时取')
+    assert.deepEqual(mineCalls().at(-1).data, { owner: 'me', current: 1, size: 10 }, '切回觉醒页签时: 从第 1 页取')
+    page.onMinePager({ detail: { page: 2, pageSize: 10 } })
+    await settle()
+    assert.deepEqual(mineCalls().at(-1).data, { owner: 'me', current: 2, size: 10 }, '翻到第 2 页')
+    page.onMineType(tap('suishi'))
+    await settle()
+    assert.deepEqual(mineCalls().at(-1).data, { owner: 'me', current: 1, size: 10, scopeType: 'suishi' }, '切类型: 带上类型, 并回到第 1 页(不从第 2 页接着看)')
+    const calls = mineCalls().length
+    page.onMineType(tap('suishi'))
+    await settle()
+    assert.equal(mineCalls().length, calls, '点已经选中的类型不重取')
+    page.onMinePager({ detail: { page: 3, pageSize: 10 } })
+    await settle()
+    assert.deepEqual(mineCalls().at(-1).data, { owner: 'me', current: 3, size: 10, scopeType: 'suishi' }, '翻到第 3 页, 类型不变')
+    page.onMinePager({ detail: { page: 1, pageSize: 30 } })
+    await settle()
+    assert.deepEqual(mineCalls().at(-1).data, { owner: 'me', current: 1, size: 30, scopeType: 'suishi' }, '换每页条数: 用新的条数从第 1 页取')
+  })
+
+  await check('我的内容: 连着切类型时, 先发的请求晚回来不会盖掉后一次的结果', async () => {
+    fixtures = { hold: true, posts: (params) => ({ records: [{ id: params.scopeType === 'suishi' ? 41 : 42, scopeType: params.scopeType || 'songdu', content: '内容' }], total: 1 }) }
+    const page = open()
+    page.onShow()
+    while (held.length) release()            // 进页面时被扣住的两次(广场页签一份、「我的内容」一份)都放回来
+    await settle()
+    assert.deepEqual(page.data.minePosts.map((p) => p.id), [42], '第 1 次(全部)先回来')
+    assert.equal(held.length, 0, '前提: 没有还扣着的请求')
+    page.onMineType(tap('suishi'))
+    page.onMineType(tap('zaidu'))
+    assert.deepEqual(held.map((h) => h.data.scopeType), ['suishi', 'zaidu'], '两次取数都被扣住, 还没回')
+    release(1)
+    await settle()
+    assert.deepEqual(page.data.minePosts.map((p) => p.id), [42], '后发的(再读)先回来: 显示它')
+    release(0)
+    await settle()
+    assert.deepEqual(page.data.minePosts.map((p) => p.id), [42], '先发的(随施)晚回来: 不盖掉后一次的结果')
+    assert.equal(page.data.mineLoading, false)
   })
 
   await check('书库页签: 书目带上封面文字(小方块里只放两个字)与底色', async () => {

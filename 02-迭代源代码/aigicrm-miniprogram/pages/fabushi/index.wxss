@@ -5,7 +5,8 @@
    这里的规则同样都限定在 .fb-page 之下(原因见 fabushi-v7.wxss 文件头)。 */
 
 /* ===== 觉醒页签 ===== */
-.fb-page .me-strip + .card { margin-top: 18rpx; }
+/* 数字条后面第一张卡留出间距。【FABUSHI-DELTA-20261212 C12】数字条和卡片之间加了「我的内容」的类型筛选行, 所以选择器从 .me-strip + .card 改成认这一行 */
+.fb-page .mine-chips + .card { margin-top: 18rpx; }
 .fb-page .remind-card { padding: 20rpx 24rpx; }
 .fb-page .remind-card .feed-title { font-size: 24rpx; }
 .fb-page .remind-card .book-meta { margin-top: 6rpx; text-align: center; }

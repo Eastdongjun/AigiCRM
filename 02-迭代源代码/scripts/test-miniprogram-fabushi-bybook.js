@@ -123,7 +123,7 @@ async function run() {
     const page = open()
     await settle(); await settle()
     assert.deepEqual({ shown: page.data.loadedCount, more: page.data.hasMore, query: requests.filter((r) => /\/fabushi\/posts$/.test(r.url))[0].data },
-      { shown: 20, more: true, query: { scopeType: 'zaidu', bookId: 6, current: 1, size: 20 } }, '只取这本书的“再读一本”内容')
+      { shown: 20, more: true, query: { scopeType: 'zaidu', bookId: 6, current: 1, size: 20, owner: 'others' } }, '只取这本书的“再读一本”内容, 只看别人的(FABUSHI-DELTA-20261212 C12)')
     page.onReachBottom(); await settle(); await settle()
     assert.deepEqual({ shown: page.data.loadedCount, more: page.data.hasMore }, { shown: 40, more: false })
     const calls = requests.filter((r) => /\/fabushi\/posts$/.test(r.url)).length

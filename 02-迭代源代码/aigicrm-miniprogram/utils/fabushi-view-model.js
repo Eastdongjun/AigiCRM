@@ -142,7 +142,9 @@ function publishSuccessView(scopeType, form) {
   if (f.audioCount) parts.push(`语音 ${f.audioCount} 段`)
   if (f.imageCount) parts.push(`图片 ${f.imageCount} 张`)
   const head = parts.length ? parts.join('，') + '，' : ''
-  return { title: `${label}已发布`, summary: `${head}已进认知广场，${scopeType === 'songdu' ? '等书友来复诵你的声音吧' : '等大家来点木鱼吧'}。` }
+  // 【FABUSHI-DELTA-20261212 C12 · R1】认知广场只放别人的以后, 自己发的不在广场上出现: 前半句改成「已存入我的觉醒」(在觉醒页签的「我的内容」里看),
+  // 后半句说的是书友那边——诵读可以被复诵, 其余可以被点木鱼
+  return { title: `${label}已发布`, summary: `${head}已存入我的觉醒，${scopeType === 'songdu' ? '书友在认知广场可以复诵你的声音' : '书友在认知广场可以给它点木鱼'}。` }
 }
 
 // 信息流条目(原型 A2 / A1 广场页签): 类型名、时间、NEW、九宫格里的图片(最多 3 张, 取缩略图)、音频段数、谁点了木鱼
