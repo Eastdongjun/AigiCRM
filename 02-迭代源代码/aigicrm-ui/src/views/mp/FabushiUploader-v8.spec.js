@@ -56,6 +56,40 @@ describe('小程序“手机文件上传”页按原型 v7 的配色', () => {
     expect(wrapper.find('.mfbu-done').exists()).toBe(false)
   })
 
+  // 【FABUSHI-DELTA-20261212 R6】三个板块的发布页点「文件」直接跳到相册、到不了「文件」管理：
+  // 这个选文件的控件原来限定了「图片 / 视频 / 音频 / PDF」，iPhone 微信一看到限定了图片视频就直接弹相册。
+  // 文件中心的同类页面没有这个限定，所以它能到文件管理。类型靠选完之后的后缀检查，不靠这个限定。
+  it('选文件的控件不带类型限定：能多选、类型是 file、没有 accept', async () => {
+    hoisted.route = { params: {}, query: { ticket: 'ticket-for-test' } }
+    const wrapper = await mountPage()
+    const created = []
+    const realCreate = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+      const el = realCreate(tag, options)
+      created.push(el)
+      return el
+    })
+    try {
+      vm(wrapper).pickFiles()
+    } finally {
+      spy.mockRestore()
+    }
+    const input = /** @type {HTMLInputElement[]} */ (created.filter((el) => el.tagName === 'INPUT'))
+    expect(input.length, '点「选择手机文件」只建一个选文件的控件').toBe(1)
+    expect(input[0].type).toBe('file')
+    expect(input[0].multiple, '可以多选').toBe(true)
+    expect(input[0].getAttribute('accept'), '不带类型限定（带了 iPhone 微信就只弹相册）').toBeNull()
+    // 类型靠选完之后的后缀检查：选了不支持的类型照常标成失败，不上传
+    const unsupported = new File(['x'], 'a.exe')
+    Object.defineProperty(input[0], 'files', { value: [unsupported], configurable: true })
+    input[0].dispatchEvent(new Event('change'))
+    await flushPromises()
+    const rows = wrapper.findAll('.mfbu-item')
+    expect(rows.length, '选了一个文件: 队列里一行').toBe(1)
+    expect(rows[0].text()).toContain('不支持的类型')
+    expect(vm(wrapper).uploading, '类型不支持的文件不上传').toBe(false)
+  })
+
   it('文件队列：每个文件一行，上传中有进度条，失败的有重试，有成功的是“完成并返回”', async () => {
     hoisted.route = { params: {}, query: { ticket: 'ticket-for-test' } }
     const wrapper = await mountPage()

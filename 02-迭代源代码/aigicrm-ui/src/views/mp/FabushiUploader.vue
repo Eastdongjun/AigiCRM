@@ -52,7 +52,7 @@
 
 <script setup>
 // 【F3a 2026-11-19 spec v2 GAP-B】法布施手机文件 H5 上传页:
-// 与 /mp-file-picker 先例的差异(有意为之): ①多文件队列 ②accept 白名单+分型大小预检
+// 与 /mp-file-picker 先例的差异(有意为之): ①多文件队列 ②选完之后按后缀分型 + 分型大小预检(选文件的控件不限定类型，见 pickFiles)
 // ③鉴权从「URL 带主 JWT」改为短时上传票(先例模式=MP-TOKEN-001 待修弱点, 不复制)。
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
@@ -96,7 +96,8 @@ function pickFiles() {
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
-  input.accept = 'image/*,video/*,audio/*,.pdf'
+  // 【FABUSHI-DELTA-20261212 R6】这里不设 accept：限定了「图片 / 视频」iPhone 微信就直接弹相册，到不了「文件」管理
+  // （文件中心的 FilePicker 没有这个限定，所以它能到）。类型靠下面选完之后的后缀检查。
   input.onchange = () => {
     const files = Array.from(input.files || [])
     files.forEach((file) => {
