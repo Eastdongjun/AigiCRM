@@ -1,6 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
+import { useUserStore } from '@/store/user'
 
 vi.mock('@/api/auth', () => ({
   getUserInfo: vi.fn(),
@@ -16,16 +18,21 @@ vi.mock('element-plus', () => ({
   ElNotification: vi.fn()
 }))
 const push = vi.fn()
+/** 布局看到的当前路由。标签页标题那几条用例会给它一个页面名
+ * @type {{ path: string, fullPath: string, meta: { title?: string } }} */
+const mockRoute = { path: '/dashboard', meta: {}, fullPath: '/dashboard' }
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push }),
-  useRoute: () => ({ path: '/dashboard', meta: {} })
+  useRoute: () => mockRoute
 }))
 
 import LayoutIndex from './index.vue'
 import { getUserInfo } from '@/api/auth'
-import { changePassword } from '@/api/system'
+import { changePassword, getPublicConfig } from '@/api/system'
 /** @type {import('vitest').Mock} */
 const getUserInfoMock = /** @type {any} */ (getUserInfo)
+/** @type {import('vitest').Mock} */
+const getPublicConfigMock = /** @type {any} */ (getPublicConfig)
 
 // 测试哑口令: 非任何真实系统凭据(片段拼接避免凭据字面量)
 const PWD_OLD = ['Old', 'Secret1'].join('')
@@ -120,6 +127,61 @@ describe('layout 个人信息的数据范围（按模块，后端单一源）', 
     const vm = /** @type {any} */ (wrapper.vm)
     expect(vm.scopeModules).toEqual(['customer'])
     expect(vm.scopeRowText('customer')).toBe('仅本人')
+    wrapper.unmount()
+  })
+})
+
+// 【FABUSHI-DELTA-20261212 片 8 · 缺陷③】整页打开内页（刷新、书签、直接输地址）：路由守卫写标题的那一刻系统名称还是默认的品牌名，
+// 名称是布局挂载以后才从接口拿到的，拿来到下一次导航之间没有人再写标题——页面上是新名称、标签页还是旧的。
+// 这里钉的是：名称一到，标题按当前这一页跟着换
+describe('layout 标签页标题跟着系统名称走', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    push.mockClear()
+    mockRoute.meta = { title: '统计看板' }
+    document.title = '统计看板 - AIGICRM'
+    getUserInfoMock.mockResolvedValue({ data: {
+      userId: 1, username: 'spec_user', realName: '测试', avatar: '',
+      deptName: '', officeName: '', roles: [], roleName: '', dataScope: 'self',
+      permissions: ['statistics:view'], menus: []
+    } })
+  })
+
+  afterEach(() => {
+    mockRoute.meta = {}
+    document.title = ''
+  })
+
+  it('系统名称比路由晚到：标题从「页面 - 默认品牌」换成「页面 - 新名称」', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(LayoutIndex, {
+      global: { plugins: [pinia], mocks: { $route: mockRoute } },
+      shallow: true
+    })
+    await flushPromises()
+    expect(document.title, '名称到达前还是守卫写的那一个').toBe('统计看板 - AIGICRM')
+
+    useUserStore().systemName = '运筹马年'
+    await nextTick()
+
+    expect(document.title, '名称到了，标题按当前这一页再写一次').toBe('统计看板 - 运筹马年')
+    wrapper.unmount()
+  })
+
+  it('页面上实际的来法：布局挂载后从公共配置接口拿到名称，标题跟着换', async () => {
+    getPublicConfigMock.mockResolvedValue({ data: { 'system.name': '运筹马年' } })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(LayoutIndex, {
+      global: { plugins: [pinia], mocks: { $route: mockRoute } },
+      shallow: true
+    })
+    await flushPromises()
+
+    expect(useUserStore().systemName, '页面上的名字来自接口').toBe('运筹马年')
+    expect(document.title, '标题跟着接口给的名称换').toBe('统计看板 - 运筹马年')
     wrapper.unmount()
   })
 })

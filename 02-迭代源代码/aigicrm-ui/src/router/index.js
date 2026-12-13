@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isTokenValid, clearToken } from '@/utils/token'
+import { applyDocumentTitle } from '@/utils/document-title'
 import { firstAccessiblePath } from './access'
 
 const routes = [
@@ -407,9 +408,10 @@ const router = createRouter({
 })
 
 // 路由守卫
-// 品牌名唯一来源：登录前用默认品牌；登录后跟随 userStore.systemName（由后端配置下发，见 store/user.js loadSystemConfig）
+// 品牌名与标题的写法在 utils/document-title.js（唯一来源：登录前用默认品牌；登录后跟随 userStore.systemName，
+// 由后端配置下发，见 store/user.js loadSystemConfig）
 // 【2026-10-13】品牌回归 'AIGICRM'（A4 三轮曾统一为运筹马年·市场资源管理系统，已按用户指令撤销）
-const BRAND_NAME = 'AIGICRM'
+// 【FABUSHI-DELTA-20261212 片 8 · 缺陷③】系统名称晚于导航到达时由布局再写一次标题，所以两处共用那一个出处
 const isPublicPath = (to) =>
   to.path === '/login' || to.path === '/mp-file-picker' || to.path === '/mp-fabushi-reader' ||
   to.path === '/mp-fabushi-uploader' // 【F3a】短时上传票鉴权, 无 PC 登录态
@@ -434,7 +436,7 @@ const checkRoutePermission = (to, userStore, next) => {
 }
 
 router.beforeEach(async (to, from, next) => {
-  document.title = (to.meta.title ? to.meta.title + ' - ' : '') + BRAND_NAME
+  applyDocumentTitle(to)
   // /mp-file-picker、/mp-fabushi-reader 为小程序 web-view 容器页(鉴权自治: URL 带 token 直连后端), 不走 PC 登录态
   if (isPublicPath(to)) {
     next()
@@ -451,7 +453,7 @@ router.beforeEach(async (to, from, next) => {
   // 动态 import 避免 router ↔ store 循环依赖。
   const { useUserStore } = await import('@/store/user')
   const userStore = useUserStore()
-  if (userStore.systemName) document.title = (to.meta.title ? to.meta.title + ' - ' : '') + userStore.systemName
+  if (userStore.systemName) applyDocumentTitle(to, userStore.systemName)
   if (!(await ensureUserLoaded(userStore, next))) return
   if (!checkRoutePermission(to, userStore, next)) return
   next()

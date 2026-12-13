@@ -244,6 +244,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElNotification } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { startPermSocket, stopPermSocket } from '@/utils/perm-socket'
+import { applyDocumentTitle } from '@/utils/document-title'
 import { changePassword } from '@/api/system'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 
@@ -429,6 +430,10 @@ const markPermFormDirty = (event) => {
 }
 const clearPermFormDirty = () => { window['__aigicrmFormDirty'] = false }
 watch(() => route.fullPath, clearPermFormDirty)
+
+// 【FABUSHI-DELTA-20261212 片 8 · 缺陷③】整页打开内页（刷新、书签、直接输地址）时，路由守卫写标题的那一刻系统名称还是默认的：
+// 名称是下面挂载以后才从接口拿到的。名称一到（包括在基础设置里改了名称），按当前这一页再写一次
+watch(() => userStore.systemName, (name) => applyDocumentTitle(route, name))
 
 onMounted(async () => {
   try {
