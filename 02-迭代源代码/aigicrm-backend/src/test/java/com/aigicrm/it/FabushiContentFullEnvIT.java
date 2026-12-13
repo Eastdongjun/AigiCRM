@@ -38,6 +38,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 操作日志多一行；内容管理员能删别人的评论和复诵，录音进管理员自己的回收站；没有管理权限的删别人的回 403、库里没变；
  * 配了「禁止删除」规则的人被动作守卫拦下回 403、动作没执行、不进操作日志。</p>
  *
+ * <p>片 8 · 缺陷②（个人统计的「收评论」）：真库上「收到的评论」数的是我的已发布内容下面的评论——删掉的不算、已下架内容下面的不算，
+ * 不是「我发出去的评论」；没发过内容的人是 0。</p>
+ *
  * <p>夹具：C6 用两个账号，本人 25 条同一秒的内容、别人 1 条晚一秒的，都是诵读这一类。筛选带上本次运行的标记，只命中这两个人发的内容
  * （两个人的名字里也带着这个标记，按关键词搜会连他们发的一起命中）。C7、C10 的夹具用别的类型（随施、再读一本），互不影响。
  * 内容都走夹具直接放进库里，收尾时整份删掉；回收站里替这几段录音写的行由用例自己登记给收尾。</p>
@@ -237,6 +240,44 @@ class FabushiContentFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(2L, row.path("suishiDays").asLong(-1), "随施天数：二日（两条算 1 天）+ 三日 = 2 天；六日那条已下架不算（算了就是 3）");
         assertEquals(3L, row.path("suishiCount").asLong(-1), "条数：只算还在发布的 3 条");
         assertEquals(0L, row.path("songduDays").asLong(-1), "没发过的那一类是 0");
+    }
+
+    // ==================== 片 8 · 缺陷②：个人统计的「收评论」 ====================
+
+    /** 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】真库上：「收评论」数的是我的已发布内容下面的评论，不是「我发出去的评论」。
+     *  作者发三条随施：第一条下面三条评论（管理员删掉一条，剩两条）、第二条下面一条评论（内容随后下架）、第三条没有；
+     *  作者去评论人的一条内容下评论了一条。两个人的「收到的」和「发出的」都不相等——错读成哪一个都对不上。
+     *  另外看一个没发过内容的人：是 0，不报错。账号只在这一条用例里用 */
+    @Test
+    void personalStats_commentsReceived_countsTheCommentsUnderMyPublishedContent_notTheOnesIPosted() throws Exception {
+        // 局部变量不叫 author：这个类里已经有一个同名字段（下面删评论那几条用的），重名 Sonar 会报
+        long writer = userWith("收评论-作者", VIEW, CREATE);
+        long commenter = userWith("收评论-评论人", VIEW, CREATE);
+        long manager = userWith("收评论-管理员", VIEW, MANAGE);
+        long newcomer = userWith("收评论-新人", VIEW);
+        LocalDateTime at = LocalDateTime.of(2026, 3, 1, 9, 0);
+        String mark = "IT夹具-" + fx.tag() + "-收评论-";
+        long first = fx.fabushiPost(writer, "suishi", mark + "一", at);
+        long second = fx.fabushiPost(writer, "suishi", mark + "二", at.plusHours(1));
+        fx.fabushiPost(writer, "suishi", mark + "三", at.plusHours(2));
+        long removed = fx.fabushiComment(first, commenter, "text", null);
+        fx.fabushiComment(first, commenter, "text", null);
+        fx.fabushiComment(first, commenter, "text", null);
+        fx.fabushiComment(second, commenter, "text", null);
+        assertOk(call(manager, delete(POSTS + "/" + first + "/comments/" + removed)), "管理员删掉一条评论");
+        assertOk(call(manager, json(put(POSTS + "/" + second + "/offline"), Map.of("reason", mark + "测试下架"))), "下架一条内容");
+        fx.fabushiComment(fx.fabushiPost(commenter, "suishi", mark + "评论人的", at.plusHours(3)), writer, "text", null);
+
+        JsonNode mine = assertOk(call(writer, get(STATS + "/personal")), "作者读个人统计").path("data");
+        JsonNode theirs = assertOk(call(commenter, get(STATS + "/personal")), "评论人读个人统计").path("data");
+        JsonNode fresh = assertOk(call(newcomer, get(STATS + "/personal")), "没发过内容的人读个人统计").path("data");
+
+        assertEquals(2L, mine.path("commentsReceived").asLong(-1), "作者收到的评论：第一条下面删剩的两条；已下架那条下面的不算（算了就是 3）");
+        assertEquals(1L, mine.path("myComments").asLong(-1), "作者发出的评论：他去评论人那里评论的那一条——改之前「收评论」显示的是这个数");
+        assertEquals(1L, theirs.path("commentsReceived").asLong(-1), "评论人收到的评论：只有作者去他那里评论的那一条");
+        assertEquals(3L, theirs.path("myComments").asLong(-1), "评论人发出的评论：删剩的两条 + 已下架内容下面的那一条");
+        assertEquals(0L, fresh.path("commentsReceived").asLong(-1), "没发过内容的人：收到的评论是 0（没有内容编号，拼不出 IN 也不报错）");
+        assertEquals(0L, fresh.path("myComments").asLong(-1), "没发过内容的人：发出的评论也是 0");
     }
 
     // ==================== C10：删评论、删复诵——本人或内容管理员 ====================

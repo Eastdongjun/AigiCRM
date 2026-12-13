@@ -511,6 +511,19 @@ async function run() {
     }
   })
 
+  // 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】觉醒页签数字条的「收评论」原来读的是 myComments, 那是「我发出去的评论」。
+  // 接口另给一个「收到的评论」(commentsReceived), 模板改读它。两个数故意不一样: 一样的话读错了也看不出来
+  await check('觉醒页签的「收评论」读的是收到的评论(commentsReceived), 不再读我发出的评论(myComments)', async () => {
+    fixtures = { settings: { reminderEnabled: 0 }, awake: { todayRecitations: 1, todayGifts: 0, todayPosts: 1 },
+      personal: { monthSongduDays: 2, monthSuishiDays: 3, myLikesReceived: 8, myComments: 9, commentsReceived: 4 } }
+    const page = open()
+    await settle()
+    assert.deepEqual([page.data.personal.myComments, page.data.personal.commentsReceived], [9, 4], '接口数据原样进了页面数据')
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    assert.ok(wxml.includes('<text class="me-num">{{personal.commentsReceived || 0}}</text><text class="me-label">收评论</text>'), '「收评论」读的是收到的评论')
+    assert.equal(wxml.includes('{{personal.myComments'), false, '页面上不再拿「我发出的评论」当数显示')
+  })
+
   console.log(`PASS: test-miniprogram-fabushi-home (${passed} 条)`)
 }
 

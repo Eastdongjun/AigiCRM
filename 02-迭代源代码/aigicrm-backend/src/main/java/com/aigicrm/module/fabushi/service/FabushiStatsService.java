@@ -133,6 +133,8 @@ public class FabushiStatsService {
             data.put("myComments", 0);
             data.put("myReadCount", 0);
             data.put("myLikesReceived", 0);
+            // 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】「收评论」也在，同上
+            data.put("commentsReceived", 0);
             data.put("myReadDays", 0);
             data.put("myStreakDays", 0);
             data.put("myTopCategory", null);
@@ -166,6 +168,13 @@ public class FabushiStatsService {
         data.put("myLikesReceived", myPostIds.isEmpty() ? 0
                 : likeMapper.selectCount(new LambdaQueryWrapper<com.aigicrm.module.fabushi.entity.BizFabushiLike>()
                         .in(com.aigicrm.module.fabushi.entity.BizFabushiLike::getPostId, myPostIds)));
+
+        // 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】「收评论」：我的已发布内容下面的评论数，和每张卡片上「评论 N」是同一个算法
+        // （已发布的评论）。myComments 是「我发出去的评论」，小程序觉醒页签的「收评论」一直错用了它
+        data.put("commentsReceived", myPostIds.isEmpty() ? 0
+                : commentMapper.selectCount(new LambdaQueryWrapper<com.aigicrm.module.fabushi.entity.BizFabushiComment>()
+                        .eq(com.aigicrm.module.fabushi.entity.BizFabushiComment::getStatus, LIT_PUBLISHED)
+                        .in(com.aigicrm.module.fabushi.entity.BizFabushiComment::getPostId, myPostIds)));
 
         // 【UI-STATS-REDESIGN-001 规格二之五与六】下方为阅读四格聚合说明文档, 非代码:
         // 累计已读天数取去重日期数, 连续天数自今日回溯到首个断日且跨月不限窗口,

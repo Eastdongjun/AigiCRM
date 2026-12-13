@@ -51,7 +51,8 @@
       <view class="me-cell"><text class="me-num">{{personal.monthSongduDays || 0}}</text><text class="me-label">本月诵读(天)</text></view>
       <view class="me-cell"><text class="me-num">{{personal.monthSuishiDays || 0}}</text><text class="me-label">本月随施(天)</text></view>
       <view class="me-cell"><text class="me-num">{{personal.myLikesReceived || 0}}</text><text class="me-label">获木鱼</text></view>
-      <view class="me-cell"><text class="me-num">{{personal.myComments || 0}}</text><text class="me-label">收评论</text></view>
+      <!-- 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】「收评论」读收到的评论(commentsReceived)。原来读的是 myComments, 那是「我发出的评论」 -->
+      <view class="me-cell"><text class="me-num">{{personal.commentsReceived || 0}}</text><text class="me-label">收评论</text></view>
     </view>
     <!-- 【FABUSHI-DELTA-20261212 C12 · R1】我的内容: 自己发过的内容。广场页签和认知广场只放别人的以后, 这里是看自己发过的唯一地方。
          卡片照下面广场页签那一套(改卡片的样子时两处一起改); 木鱼在这里只显示个数, 要点进详情页点。

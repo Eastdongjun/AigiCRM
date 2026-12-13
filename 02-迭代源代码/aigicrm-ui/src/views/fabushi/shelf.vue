@@ -150,7 +150,8 @@
             <!-- 【FABUSHI-DELTA-20261212 C15 · D7】括号里的三个数改成天数（按天不按条）；右边的「共 N 条」是条数，不变 -->
             <div class="panel-title">我的本月（诵读 {{ personal.monthSongduDays || 0 }} 天 / 随施 {{ personal.monthSuishiDays || 0 }} 天 / 再读 {{ personal.monthZaiduDays || 0 }} 天）<span class="spacer" /><span class="title-sub">{{ currentMonthLabel }} · 共 {{ personal.monthPosts || 0 }} 条</span></div>
             <!-- 获木鱼是累计数（接口没有按月的），所以标了“累计”；
-                 原型还有“收评论”“被复诵”：个人统计接口里没有（只有我发出的评论数），不放 -->
+                 原型还有“收评论”“被复诵”，这张卡都不放：“被复诵”个人统计接口里没有；
+                 “收评论”接口从片 8 起有了（commentsReceived），这里放不放还没定 -->
             <div class="side-row"><span>获木鱼（累计）</span><b>{{ personal.myLikesReceived || 0 }}</b></div>
             <div class="side-row"><span>本月读完</span><b>{{ awaken.finishedThisMonth || 0 }}<i>本</i></b></div>
             <div class="side-row"><button type="button" class="hl-link" @click="router.push('/fabushi/highlights')">我的书摘 {{ highlightCount }} 条 ›</button></div>

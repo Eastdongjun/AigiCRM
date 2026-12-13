@@ -416,7 +416,7 @@ describe('觉醒总览页签（原型 P9）', () => {
     expect(card.find('.hbar-track i').attributes('style')).toContain('width: 12%')
     await rows[2].find('button').trigger('click')
     expect(hoisted.push).toHaveBeenLastCalledWith('/fabushi/highlights')
-    // “收评论”（接口只有我发出的评论数）、“被复诵”（个人统计里没有）后端没有：不放，也不拿别的数顶替
+    // “收评论”“被复诵”不放，也不拿别的数顶替：“被复诵”个人统计里没有；“收评论”接口从片 8 起有了（commentsReceived），这张卡放不放还没定
     expect(card.text()).not.toContain('收评论')
     expect(card.text()).not.toContain('被复诵')
   })

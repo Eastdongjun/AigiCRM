@@ -1,6 +1,7 @@
 package com.aigicrm.module.fabushi.service;
 
 import com.aigicrm.module.fabushi.entity.BizFabushiBook;
+import com.aigicrm.module.fabushi.entity.BizFabushiComment;
 import com.aigicrm.module.fabushi.entity.BizFabushiLike;
 import com.aigicrm.module.fabushi.entity.BizFabushiPost;
 import com.aigicrm.module.fabushi.entity.BizFabushiReadStatus;
@@ -44,6 +45,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -461,5 +463,86 @@ class FabushiStatsRedesignTest {
                         .map(w -> ((LambdaQueryWrapper<BizFabushiPost>) w).getSqlSelect())
                         .anyMatch(columns -> columns != null && columns.contains("created_at")),
                 "查本月内容的那一句应多取一列创建时间");
+    }
+
+    // ===== 【FABUSHI-DELTA-20261212 片 8 · 缺陷②】个人统计的「收评论」 =====
+
+    /** 评论表的两句计数靠条件认：数「收到的」那一句限在我的内容上（IN post_id），数「我发出的」那一句按人（user_id） */
+    private static boolean isTheReceivedCount(Wrapper<?> wrapper) {
+        return wrapper.getSqlSegment().contains("post_id IN");
+    }
+
+    /** 评论表的两次计数各给一个数。两个数故意不一样：一样的话「收评论」错读成「我发出的」也看不出来 */
+    private void theCommentCountsAnswer(long received, long posted) {
+        when(commentMapper.selectCount(any()))
+                .thenAnswer(call -> isTheReceivedCount(call.getArgument(0)) ? received : posted);
+    }
+
+    @Test
+    void personal_commentsReceived_countsTheCommentsUnderMyPublishedContent_notTheOnesIPosted() {
+        SecurityUser me = new SecurityUser();
+        me.setUserId(5L);
+        me.setUsername("NO005");
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(me);
+        when(postMapper.selectList(any())).thenReturn(List.of(published(301L, 5L, "songdu", LocalDateTime.now())));
+        theCommentCountsAnswer(7L, 2L);
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        Map<String, Object> p = real.personal();
+
+        assertEquals(7L, p.get("commentsReceived"), "收评论：我的内容下面的评论数");
+        assertEquals(2L, p.get("myComments"), "myComments 还是「我发出的评论」，没变");
+
+        // 数「收到」的那一句问的是什么：只数已发布的评论、限在我的内容（301）上
+        ArgumentCaptor<Wrapper<BizFabushiComment>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(commentMapper, times(2)).selectCount((Wrapper<BizFabushiComment>) captor.capture());
+        List<Wrapper<BizFabushiComment>> receivedQueries = captor.getAllValues().stream()
+                .filter(FabushiStatsRedesignTest::isTheReceivedCount).toList();
+        assertEquals(1, receivedQueries.size(), "评论表被问了两次，其中一句是数「收到的」");
+        String where = receivedQueries.get(0).getSqlSegment();
+        assertTrue(where.contains("status =") && where.contains("post_id IN"), "数「收到的」那一句带了评论状态和内容的编号：" + where);
+        Map<String, Object> bound = ((LambdaQueryWrapper<?>) receivedQueries.get(0)).getParamNameValuePairs();
+        assertTrue(bound.containsValue(301L), "限在我的内容上：" + bound);
+        assertTrue(bound.containsValue("published"), "只数已发布的评论：" + bound);
+    }
+
+    @Test
+    void personal_withoutPublishedContent_commentsReceivedIsZero_andNothingIsCounted() {
+        SecurityUser me = new SecurityUser();
+        me.setUserId(5L);
+        me.setUsername("NO005");
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(me);
+        // 没有已发布的内容（查内容的两句都拿回空的）：替身对评论表的计数一律回 9，收评论必须仍是 0
+        when(commentMapper.selectCount(any())).thenReturn(9L);
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        Map<String, Object> p = real.personal();
+
+        assertEquals(0L, p.get("commentsReceived"), "没有已发布的内容就没有收到的评论：不去数，直接是 0（内容编号是空的，拼不出 IN）");
+        assertEquals(9L, p.get("myComments"), "myComments 照旧去数");
+        ArgumentCaptor<Wrapper<BizFabushiComment>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(commentMapper, times(1)).selectCount((Wrapper<BizFabushiComment>) captor.capture());
+        assertEquals(0, captor.getAllValues().stream().filter(FabushiStatsRedesignTest::isTheReceivedCount).count(),
+                "没有内容可数时不问「收到的」那一句");
+    }
+
+    /** 代码里写着「没登录那一支与正常分支保持同键集，前端不用判空」：这里把这句话钉成真的，新加的键两边都要有 */
+    @Test
+    void personal_withoutASession_carriesTheSameKeysInTheSameOrder_asWithOne() {
+        FabushiStatsService real = new FabushiStatsService(
+                null, postMapper, commentMapper, likeMapper, readStatusMapper, sectionMapper, bookMapper, dictService);
+
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(null);
+        List<String> signedOut = new java.util.ArrayList<>(real.personal().keySet());
+        SecurityUser me = new SecurityUser();
+        me.setUserId(5L);
+        me.setUsername("NO005");
+        sec.when(SecurityUtils::getCurrentUser).thenReturn(me);
+        List<String> signedIn = new java.util.ArrayList<>(real.personal().keySet());
+
+        assertTrue(signedIn.contains("commentsReceived"), "正常那一支带 commentsReceived");
+        assertEquals(signedIn, signedOut, "没登录那一支和正常那一支同键集、同顺序");
     }
 }
