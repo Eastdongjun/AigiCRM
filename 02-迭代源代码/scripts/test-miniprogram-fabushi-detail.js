@@ -492,8 +492,11 @@ async function run() {
   // ---- 16. 【C19】模板和样式(源码钉): 三处用的是同一个语音条模板, 原来的系统播放器都换掉了; 「删除」只在有权限的行上 ----
   const wxmlNow = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'detail', 'index.wxml'), 'utf-8')
   assert.ok(wxmlNow.includes('<template name="voice-bar">'), '有一个语音条模板')
-  assert.ok(wxmlNow.includes('catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}"'), '模板里的圆钮: 点了调 onToggleVoice, 带着是哪一段、地址')
-  assert.ok(wxmlNow.includes('<view class="voice-hit" catchtap="onToggleVoice"'), '点的那一层是圆钮外面的一整块(voice-hit), 不只是看得到的圆钮')
+  // 【片 9 · C21 · 你 12-13 定的】整条胶囊都能点: 点的事件绑在胶囊自己上(原来只绑在圆钮外面那一小块上)
+  assert.ok(wxmlNow.includes(`<view class="voice-bar {{playing ? 'playing' : ''}}" aria-role="button" aria-label="{{playing ? '暂停' : '播放'}}" catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}">`), '整条胶囊都能点: 点的事件绑在胶囊自己上, 带着是哪一段、地址; 读屏的只听到一个「播放 / 暂停」')
+  assert.strictEqual((wxmlNow.match(/catchtap="onToggleVoice"/g) || []).length, 1, '模板里只有胶囊自己绑了点的事件 —— 圆钮上不再叠一层')
+  assert.ok(!wxmlNow.includes('voice-hit'), '圆钮外面那一层「专门用来点的」已经不要了')
+  assert.ok(wxmlNow.includes('<view class="voice-lead" aria-hidden="true">'), '圆钮那一块只是样子, 不单独报给读屏的')
   assert.ok(!/<audio[\s>]/.test(wxmlNow), '原来的系统播放器(<audio>)一处都不剩')
   assert.strictEqual((wxmlNow.match(/is="voice-bar"/g) || []).length, 3, '模板用在三处: 正文附件、复诵、语音评论')
   assert.ok(wxmlNow.includes(`is="voice-bar" data="{{ src: item.url, name: item.fileName || '语音附件', dur: item.durText, voiceKey: item.voiceKey,`), '正文附件那一处: 地址、名字、时长、是哪一段')
@@ -510,7 +513,8 @@ async function run() {
     assert.ok(!wxssNow.includes('.' + old), '原来的播放器样式 .' + old + ' 已经拿掉')
   })
   assert.ok(wxssNow.includes('.fb-page .voice-bar { position: relative; display: flex;'), '语音条的样式在, 限定在 .fb-page 之下')
-  assert.ok(wxssNow.includes('.fb-page .voice-hit { position: relative; display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 76rpx; height: 76rpx; }'), '点圆钮的范围和整条一样高(76rpx), 不只是看得到的 56rpx')
+  assert.ok(wxssNow.includes('.fb-page .voice-lead { position: relative; display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 76rpx; height: 76rpx; }'), '圆钮还是在一块 76rpx 见方的格子里居中(样子不变); 能点的是整条胶囊')
+  assert.ok(!wxssNow.includes('.voice-hit'), '「专门用来点的那一层」的样式也拿掉了')
   assert.ok(wxssNow.includes('margin: -16rpx 0 0; padding: 16rpx 0 16rpx 12rpx;'), '「移除 / 删除」可点的范围上下各多 16rpx, 版式不变')
 }
 

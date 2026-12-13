@@ -3,11 +3,12 @@
 <!-- 【FABUSHI-DELTA-20261212 C19 · 片 7 · 你选的 A 圆角胶囊】一条录音: 白色圆钮(播放 / 暂停) + 名字 + 时长 + 一段声波装饰;
      放的时候左边亮起一层更浅的、底部一条浅绿的进度从左往右走。正文附件、复诵、语音评论三处共用(名字、地址、是哪一段由每一处带进来)。
      同一个页面里同时只放一段(放哪一段、放到哪儿了记在页面数据的 voiceKey / voiceFill 里)。
-     点的区域(voice-hit)比看得到的圆钮大: 和整条一样高(76rpx), 圆钮 56rpx 居中 —— 手机上 28px 的圆钮太难点。 -->
+     【片 9 · C21 · 你 12-13 定的】整条胶囊都能点: 点的事件绑在胶囊自己上(原来只绑在圆钮外面那一小块上, 76rpx 见方)。
+     左边的圆钮(.voice-lead)只是一块样子, 不单独报给读屏的 —— 读屏的只听到一个「播放 / 暂停」。 -->
 <template name="voice-bar">
-  <view class="voice-bar {{playing ? 'playing' : ''}}">
+  <view class="voice-bar {{playing ? 'playing' : ''}}" aria-role="button" aria-label="{{playing ? '暂停' : '播放'}}" catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}">
     <view class="voice-lit" style="width: {{fill}};"></view>
-    <view class="voice-hit" catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}">
+    <view class="voice-lead" aria-hidden="true">
       <view class="voice-btn">
         <view wx:if="{{playing}}" class="voice-pause"><view class="voice-pause-bar"></view><view class="voice-pause-bar"></view></view>
         <view wx:else class="voice-play"></view>
