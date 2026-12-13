@@ -742,6 +742,10 @@ local_contracts() {
   # 【FABUSHI-DELTA-20261212 C16】系统名称按年换生肖(名称模板里的生肖占位符按当天换: 12 个年份、跨年那一天、
   #   显示名称的地方都经 brandName()、模板不写死进页面)。新的小程序用例不登记在这里就不会跑
   run node "$ROOT/scripts/test-miniprogram-brand-name.js"
+  # 【FABUSHI-DELTA-20261212 C17】「放一段录音」的公共做法(同一个时间只放一段; 发布页的试听和详情页的语音条共用),
+  #   以及发布页试听的表现(先测后搬: 给这一次纯重构兜底)。新的小程序用例不登记在这里就不会跑
+  run node "$ROOT/scripts/test-miniprogram-audio-player.js"
+  run node "$ROOT/scripts/test-miniprogram-fabushi-upload-preview.js"
   # 【GL-16 2026-11-24】法布施已废止的名称(内容治理→内容管理、分享广场→认知广场)不得再出现在小程序与 PC 前端源码里
   #   + 契约自身的行为测试(隔离夹具: 逐处点名、不误报依赖包与文档、根目录不对不通过)
   run "$ROOT/scripts/check-fabushi-terminology.sh"

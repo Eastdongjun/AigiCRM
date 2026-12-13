@@ -7,6 +7,8 @@ const { showError } = require('../../../utils/feedback')
 const imageEditor = require('../../../utils/fabushi-image-editor')
 // 【2026-11-25 用户裁决】界面按原型 v7 重做外观: 导航标题、成功页的文字、下载令牌的取法由这个纯函数模块统一
 const vm = require('../../../utils/fabushi-view-model')
+// 【FABUSHI-DELTA-20261212 C17】放一段录音的公共做法（原来写在这里的试听那一段抽了出去，详情页的语音条也用它）
+const audioPlayer = require('../../../utils/audio-player')
 
 // 【法布施一期 2026-11-15】发布页: 心得/诵读(文字版)/正能量; 书目可选挂靠
 // (附件图/音/视二期; 提交成功回书目列表/工作台)
@@ -465,28 +467,20 @@ Page({
     }).catch((err) => { this.setData({ uploading: false }); showError(err, '录音上传失败') })
   },
 
+  // 【FABUSHI-DELTA-20261212 C17】试听：播放器本身在 utils/audio-player 里（同一个时间只放一段）。这里只管取地址、记下在放的是第几个
   playAttachment(e) {
     const index = Number(e.currentTarget.dataset.index)
     const item = this.data.attachments[index]
     if (!item || item.fileType !== 'audio') return
-    if (this._playingIndex === index && this._segAudio) {
-      this._segAudio.stop()
-      this._playingIndex = -1
-      this.setData({ playingIndex: -1 })
-      return
-    }
+    if (audioPlayer.isPlaying(index)) { audioPlayer.stop(); return }
     Promise.resolve(this._segToken ? this._segToken : getDownloadToken().then((r) => {
       this._segToken = r && (r.token || (r.data && r.data.token)) || ''
       return this._segToken
     })).then((token) => {
-      if (this._segAudio) this._segAudio.destroy()
-      const a = wx.createInnerAudioContext()
-      a.src = getDownloadUrl({ id: item.fileId }) + (token ? '?token=' + encodeURIComponent(token) : '')
-      a.onEnded(() => { this._playingIndex = -1; this.setData({ playingIndex: -1 }) })
-      a.play()
-      this._segAudio = a
-      this._playingIndex = index
-      this.setData({ playingIndex: index })
+      audioPlayer.play(getDownloadUrl({ id: item.fileId }) + (token ? '?token=' + encodeURIComponent(token) : ''), index, (playing) => {
+        this._playingIndex = playing === null ? -1 : playing
+        this.setData({ playingIndex: this._playingIndex })
+      })
     }).catch((err) => showError(err, '试听失败'))
   },
 
