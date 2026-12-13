@@ -150,9 +150,11 @@
             <!-- 【FABUSHI-DELTA-20261212 C15 · D7】括号里的三个数改成天数（按天不按条）；右边的「共 N 条」是条数，不变 -->
             <div class="panel-title">我的本月（诵读 {{ personal.monthSongduDays || 0 }} 天 / 随施 {{ personal.monthSuishiDays || 0 }} 天 / 再读 {{ personal.monthZaiduDays || 0 }} 天）<span class="spacer" /><span class="title-sub">{{ currentMonthLabel }} · 共 {{ personal.monthPosts || 0 }} 条</span></div>
             <!-- 获木鱼是累计数（接口没有按月的），所以标了“累计”；
-                 原型还有“收评论”“被复诵”，这张卡都不放：“被复诵”个人统计接口里没有；
-                 “收评论”接口从片 8 起有了（commentsReceived），这里放不放还没定 -->
+                 【片 9 · C22 · 你 12-13 定的】原型 v8 这张卡还有“收评论”一行，补上：数的是我发的内容下面收到的评论（个人统计接口的 commentsReceived，
+                 片 8 起有），也是累计数，同样标“累计”。
+                 原型里的“被复诵”这张卡不放：个人统计接口里没有 -->
             <div class="side-row"><span>获木鱼（累计）</span><b>{{ personal.myLikesReceived || 0 }}</b></div>
+            <div class="side-row"><span>收评论（累计）</span><b>{{ personal.commentsReceived || 0 }}</b></div>
             <div class="side-row"><span>本月读完</span><b>{{ awaken.finishedThisMonth || 0 }}<i>本</i></b></div>
             <div class="side-row"><button type="button" class="hl-link" @click="router.push('/fabushi/highlights')">我的书摘 {{ highlightCount }} 条 ›</button></div>
             <div class="side-row">
@@ -517,7 +519,7 @@ const summary = ref({ total: 0, finishedThisMonth: 0, currentBook: null })
 const awaken = ref({ todayRecitations: 0, todayGifts: 0, rereadingBooks: 0, finishedThisMonth: 0, totalReadDays: 0, currentBook: null })
 // 【PROTO-AUDIT-20261123 P9】我的本月（三类型拆分）+ 我的书摘计数
 // 【FABUSHI-DELTA-20261212 C15 · D7】本月的三个数用「天数」（monthSongduDays 等，C7 后端加的），条数那三个键页面不再显示
-const PERSONAL_EMPTY = { monthSongduDays: 0, monthSuishiDays: 0, monthZaiduDays: 0, monthPosts: 0, myLikesReceived: 0, myStreakDays: 0 }
+const PERSONAL_EMPTY = { monthSongduDays: 0, monthSuishiDays: 0, monthZaiduDays: 0, monthPosts: 0, myLikesReceived: 0, commentsReceived: 0, myStreakDays: 0 }
 const personal = ref({ ...PERSONAL_EMPTY })
 /** 【P9B 2026-11-23】只取条数用于按钮徽标，书摘列表在独立页 /fabushi/highlights */
 const highlightCount = ref(0)

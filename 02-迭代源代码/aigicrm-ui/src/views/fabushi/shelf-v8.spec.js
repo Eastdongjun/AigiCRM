@@ -164,7 +164,8 @@ beforeEach(() => {
   getFabushiRecords.mockResolvedValue({ data: monthRecords })
   getFabushiSettings.mockResolvedValue({ data: { reminderEnabled: 0, freqCode: 'daily', remindTime: '20:00', soundEnabled: 1 } })
   getFabushiPersonalStats.mockResolvedValue({ data: {
-    myLikesReceived: 29, myComments: 6, myReadDays: 9, myStreakDays: 3,
+    // 收评论故意和「我发出的评论」(myComments) 给不一样的数：卡片上的「收评论」要的是收到的（片 9 · C22）
+    myLikesReceived: 29, myComments: 6, commentsReceived: 32, myReadDays: 9, myStreakDays: 3,
     monthSongdu: 1, monthSuishi: 3, monthZaidu: 2, monthPosts: 6,
     // 【C15 · D7】天数和条数故意给不一样的数：页面上的本月数字要的是天数
     monthSongduDays: 2, monthSuishiDays: 1, monthZaiduDays: 3,
@@ -400,25 +401,36 @@ describe('觉醒总览页签（原型 P9）', () => {
     expect(feb.filter((cell) => cell.done || cell.today)).toHaveLength(0)
   })
 
-  it('我的本月：三类型天数、获木鱼、本月读完、书摘入口、已读天数、进度条；后端没有的数字不放', async () => {
+  it('我的本月：三类型天数、获木鱼、收评论、本月读完、书摘入口、已读天数、进度条；后端没有的数字不放', async () => {
     const wrapper = await mountQuietly()
     const card = wrapper.find('.aw-month')
     expect(card.find('.panel-title').text()).toBe('我的本月（诵读 2 天 / 随施 1 天 / 再读 3 天）2026 年 11 月 · 共 6 条')
     expect(card.find('.title-sub').text()).toBe('2026 年 11 月 · 共 6 条')
     const rows = card.findAll('.side-row')
     expect(rows[0].text()).toBe('获木鱼（累计）29')
-    expect(rows[1].text()).toBe('本月读完1本')
-    expect(rows[2].text()).toBe('我的书摘 1 条 ›')
-    expect(rows[3].text()).toContain('已读天数')
-    expect(rows[3].text()).toContain('累计 9 天')
-    expect(rows[3].text()).toContain('连续 3 天')
+    // 【片 9 · C22 · 你 12-13 定的】原型 v8 这张卡有「收评论」一行，补上；数的是收到的（commentsReceived），不是发出去的（myComments = 6）
+    expect(rows[1].text()).toBe('收评论（累计）32')
+    expect(rows[2].text()).toBe('本月读完1本')
+    expect(rows[3].text()).toBe('我的书摘 1 条 ›')
+    expect(rows[4].text()).toContain('已读天数')
+    expect(rows[4].text()).toContain('累计 9 天')
+    expect(rows[4].text()).toContain('连续 3 天')
     expect(card.find('.hbar-row').text()).toBe('本月已读3/26')
     expect(card.find('.hbar-track i').attributes('style')).toContain('width: 12%')
-    await rows[2].find('button').trigger('click')
+    await rows[3].find('button').trigger('click')
     expect(hoisted.push).toHaveBeenLastCalledWith('/fabushi/highlights')
-    // “收评论”“被复诵”不放，也不拿别的数顶替：“被复诵”个人统计里没有；“收评论”接口从片 8 起有了（commentsReceived），这张卡放不放还没定
-    expect(card.text()).not.toContain('收评论')
+    // 「被复诵」不放，也不拿别的数顶替：个人统计接口里没有
     expect(card.text()).not.toContain('被复诵')
+    expect(card.text()).not.toContain('收评论（累计）6')
+  })
+
+  it('「收评论」那一行：接口没给这个数（退回旧后端）时是 0，不是空白也不是「发出去的评论」', async () => {
+    const wrapper = await mountQuietly()
+    getFabushiPersonalStats.mockResolvedValue({ data: { myLikesReceived: 3, myComments: 9 } })
+    await vm(wrapper).loadPersonal()
+    await flushPromises()
+    const rows = wrapper.find('.aw-month').findAll('.side-row')
+    expect(rows[1].text(), '收评论').toBe('收评论（累计）0')
   })
 
   it('原来的几个入口都还在：进入书架管理 / 查看阅读记录 / 提醒设置 / 我的书摘 / 去书目浏览', async () => {
