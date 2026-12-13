@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { h, nextTick, ref, shallowReactive } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import ElementPlus, { ElTableColumn } from 'element-plus'
@@ -19,7 +21,9 @@ const TableStub = {
   props: { data: { type: Array, default: () => [] } },
   setup(/** @type {any} */ props, /** @type {any} */ ctx) {
     ctx.expose({ rowsInTable: () => props.data.length })
-    return () => h('div', { class: 'table-stub', ...ctx.attrs }, [
+    // 类名要并在一起：attrs 直接展开在后面的话，页面（或撑满）写在表格上的类名会把替身自己的 table-stub 盖掉
+    const { class: pageClass, ...rest } = ctx.attrs
+    return () => h('div', { class: ['table-stub', pageClass], ...rest }, [
       h('span', { class: 'rows' }, String(props.data.length)),
       ctx.slots.empty ? ctx.slots.empty({ reason: '无数据' }) : null,
       ctx.slots.default?.(),
@@ -299,6 +303,49 @@ describe('ProTable（表格 + 可选的分页条）', () => {
     })
   })
 
+  describe('撑满父容器（fill）——【PAGE-SKELETON… 第八节，2026-12-13】表格包在「算高度」的容器里、分页条在容器外面的那几页（审批 / 提醒 / 公海）用它', () => {
+    it('fill：里面的表格带上撑满的类名，height 替页面写成 100%；分页条和底栏照旧跟在后面，根的结构不变', () => {
+      const { wrapper } = mountPage({ fill: true, total: 95, pagerWrapClass: 'list-pager' })
+
+      expect(tableOf(wrapper).classes(), '撑满的类名').toContain('pro-table-fill')
+      expect(tableOf(wrapper).attributes('height'), '页面没给 height：替它写成 100%').toBe('100%')
+      // 根的结构不变：容器里还是「表格、底栏」两个，谁也没包住谁；表格上只是多了撑满的类名
+      expect(laidOut(wrapper), '根的结构不变').toEqual(['table-stub pro-table-fill', 'list-pager'])
+    })
+
+    it('fill 且页面自己给了 height（数字、带单位的都算）：用页面给的，不替它写', () => {
+      expect(tableOf(mountPage({ fill: true, height: 240 }).wrapper).attributes('height')).toBe('240')
+      expect(tableOf(mountPage({ fill: true, height: '50vh' }).wrapper).attributes('height')).toBe('50vh')
+    })
+
+    it('fill 时页面写在表格上的类名照旧在，和撑满的类名并存', () => {
+      const classes = tableOf(mountPage({ fill: true, class: 'my-table' }).wrapper).classes()
+
+      expect(classes).toContain('my-table')
+      expect(classes).toContain('pro-table-fill')
+    })
+
+    it('不给 fill、或者把它写成 false：表格上没有这个类名，也没有替页面写 height', () => {
+      for (const bindings of [{ total: 95 }, { total: 95, fill: false }]) {
+        const table = tableOf(mountPage(bindings).wrapper)
+
+        expect(table.classes(), JSON.stringify(bindings)).not.toContain('pro-table-fill')
+        expect(table.attributes('height'), JSON.stringify(bindings)).toBeUndefined()
+      }
+    })
+
+    it('源码钉：撑满只有那两句样式、写在这个组件自己的 scoped 样式里（页面的规则盖不到它，它也盖不到页面）；开关的说明里写着容器要是纵向排的 flex', () => {
+      const source = readFileSync(resolve(process.cwd(), 'src/components/ProTable.vue'), 'utf8')
+
+      expect(source).toContain('.pro-table-fill { flex: 1 1 0; min-height: 0; }')
+      expect(source).toContain('<style scoped>')
+      expect(source).toContain('display: flex; flex-direction: column')
+      // 样式块里只有这一条规则：多了别的，就不再是「不给表格加任何默认样式」
+      const styleBlock = source.slice(source.indexOf('<style scoped>'))
+      expect(styleBlock.match(/\.[a-z-]+\s*\{/g), '样式块里的规则').toEqual(['.pro-table-fill {'])
+    })
+  })
+
   describe('前端切片', () => {
     const rows = Array.from({ length: 105 }, (_, i) => ({ id: i + 1 }))
 
@@ -351,6 +398,23 @@ describe('ProTable（表格 + 可选的分页条）', () => {
       expect(wrapper.find('.el-table').attributes('data-v-page')).toBe('')
       expect(wrapper.find('.el-pagination').attributes('data-v-page')).toBe('')
       expect(wrapper.find('.el-table').classes()).toContain('el-table')  // 属性落在它自己的根元素上，没有另包一层
+    })
+
+    it('撑满：配真的 Element Plus 时，表格自己的根元素带着撑满的类名和 height: 100%，并且带着组件的 scoped 标记（撑满那两句样式靠它生效）', async () => {
+      const host = { render: () => h(ProTable, { fill: true, total: 95, currentPage: 1, pageSize: 20, pagerWrapClass: 'list-pager' }) }
+      const wrapper = mount(host, { attachTo: document.body, global: { plugins: [ElementPlus] } })
+      // Element Plus 的表格是在下一个 tick 才把 height 写到根元素上的（挂上去之前它还拿不到自己的根元素）
+      await nextTick()
+
+      const table = /** @type {HTMLElement} */ (wrapper.find('.el-table').element)
+      expect(table.classList.contains('pro-table-fill'), '撑满的类名').toBe(true)
+      expect(table.style.height, 'height').toBe('100%')
+      // 组件自己的 scoped 标记：编号是构建时生成的，只认「带着一个 data-v- 开头的属性」。撑满那句样式写成了 scoped，靠它才落到表格上
+      expect(Array.from(table.attributes).some((a) => /^data-v-[0-9a-f]+$/.test(a.name)), '带着组件的 scoped 标记').toBe(true)
+      // 分页条照旧在表格后面（在底栏里），没有被包进表格里去；容器里就这两样，没有多包一层
+      const siblings = Array.from(table.parentElement.children).map((c) => (c.classList.contains('el-table') ? 'el-table' : c.className))
+      expect(siblings).toEqual(['el-table', 'list-pager'])
+      wrapper.unmount()
     })
 
     it('用户在第 6 页把每页条数改成 50（一共只剩 5 页）：页码回到第 1 页，不是被挤到第 5 页；页码那一栏高亮的也是 1', async () => {

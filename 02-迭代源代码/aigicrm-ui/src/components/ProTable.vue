@@ -26,6 +26,10 @@
 //   底栏「多于一页才显示」的，用 :pager-visible。仓库里 41 个分页条，约 30 个是在底栏里的。
 // 这里顺手做掉的只有一件：改每页条数自动回第 1 页（以前每个页面各写一遍，漏了就是「翻到后面再改条数，看到的是空页」）。
 // 「筛选变了回第 1 页」不归这里——各页筛选的写法差太多，仍由页面自己回。
+// 【第八节 · 2026-12-13】表格包在一层「算高度」的容器里、分页条在容器外面的页面（审批 / 提醒 / 公海）用 fill：
+//   页面把装表格的那一层写成 display: flex; flex-direction: column，表格占掉分页条以外的全部高度（样式在文件末尾，只有那两句），
+//   分页条跟着排在后面；页面不用再拿脚本量高度。页面没给 height 时这里替它写 height="100%"
+//   （Element Plus 对字符串的 height 原样写进元素的 style，表格按自己实际的高度排表头和滚动区）。不给 fill 的页面不受影响。
 //
 // 这个组件用普通的 <script> + setup() 的写法，不用 script setup（仓库里别的组件都是 script setup）。原因：script setup 里
 // 「取页面的属性」（useAttrs() 或模板里的 $attrs）和 defineExpose 同时存在时，类型检查（vue-tsc 3.3）就不再从模板里认插槽，
@@ -66,6 +70,9 @@ export default {
     /** 分页条外面再包一层 div（页面底栏原来的样子）：给了类名或内联样式就包，都不给就不包 */
     pagerWrapClass: { type: [String, Array, Object], default: undefined },
     pagerWrapStyle: { type: [String, Object], default: undefined },
+    /** 撑满父容器：装表格的那一层是纵向排的 flex（页面写 display: flex; flex-direction: column）时用。
+     *  表格占掉分页条以外的全部高度；页面没给 height 时替它写 100%。见文件开头【第八节】那一段 */
+    fill: { type: Boolean, default: false },
   },
   emits: ['update:currentPage', 'update:pageSize', 'current-change', 'size-change', 'change'],
   setup(props, { attrs, emit, expose }) {
@@ -80,8 +87,15 @@ export default {
     /** 交给分页条的每页条数：前端切片时表格是按 effectivePageSize 切的，分页条算页数也得用同一个数
      *  （不给的话它按自己的 10 条算，两边对不上）；服务端分页照旧用页面给的，不给就是分页条自己的默认值 */
     const pagerPageSize = computed(() => (props.rows !== undefined ? effectivePageSize.value : props.pageSize))
-    /** 交给 el-table 的属性：页面的全部照旧，前端切片时加上切好的那一页 */
-    const tableBindings = computed(() => ({ ...attrs, ...ownerScope, ...(pageRows.value ? { data: pageRows.value } : {}) }))
+    /** 撑满时交给 el-table 的两样：撑满的类名（页面自己写在表格上的类名照旧带着），和 height（页面给了就用页面的，没给替它写 100%） */
+    const fillBindings = computed(() => (props.fill ? { class: [attrs.class, 'pro-table-fill'], height: attrs.height ?? '100%' } : {}))
+    /** 交给 el-table 的属性：页面的全部照旧，前端切片时加上切好的那一页，撑满时加上撑满的那两样 */
+    const tableBindings = computed(() => ({
+      ...attrs,
+      ...ownerScope,
+      ...(pageRows.value ? { data: pageRows.value } : {}),
+      ...fillBindings.value,
+    }))
 
     const onUpdatePage = (/** @type {number} */ page) => emit('update:currentPage', page)
     const onUpdateSize = (/** @type {number} */ value) => {
@@ -130,3 +144,10 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+/* 【第八节 · 撑满父容器】页面把装表格的那一层写成 display: flex; flex-direction: column 以后，表格占掉分页条以外的全部高度，
+   分页条（或底栏）跟着排在后面；height（100%）是上面替页面写在表格上的。这是这个组件唯一的一条样式：只有给了 fill 的表格才有这个类名，
+   别的表格一个像素都不受影响。写成 scoped：这条规则只认这个组件自己画出来的表格，页面的规则盖不到它、它也盖不到页面 */
+.pro-table-fill { flex: 1 1 0; min-height: 0; }
+</style>
