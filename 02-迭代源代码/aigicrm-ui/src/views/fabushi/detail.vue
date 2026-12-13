@@ -526,6 +526,11 @@ const reciting = ref(false)
 const savingRecite = ref(false)
 const stopRecite = ref(null)
 const recStartAt = ref(0)
+// 【FABUSHI-DELTA-20261212 片 8 · 缺陷①】复诵录音的时长上限：后端 FabushiPostService.MAX_AUDIO_SECONDS = 300（5 分钟），小程序（duration: 300000）
+// 和发布器（FabushiPublishDialog 的 MAX_AUDIO_SECONDS）都是这个数。这里原来还写着 60 秒（后端 11-28 放宽到 5 分钟时漏了这一处），
+// 录过 60 秒就被页面自己挡掉、到不了后端。
+const MAX_RECITE_SECONDS = 300
+const MAX_RECITE_LABEL = `${MAX_RECITE_SECONDS / 60} 分钟`
 
 const onReciteClick = () => {
   if (reciting.value) {
@@ -557,7 +562,7 @@ const startRecite = async () => {
     recorder.start()
     reciting.value = true
     recStartAt.value = Date.now()
-    ElMessage.info('复诵录音中…再次点击结束（≤60 秒）')
+    ElMessage.info(`复诵录音中…再次点击结束（≤${MAX_RECITE_LABEL}）`)
     stopRecite.value = () => new Promise((resolve) => {
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop())
@@ -565,7 +570,7 @@ const startRecite = async () => {
         reciting.value = false
         savingRecite.value = true
         try {
-          if (seconds > 60) throw new Error('复诵不能超过 60 秒')
+          if (seconds > MAX_RECITE_SECONDS) throw new Error(`复诵不能超过 ${MAX_RECITE_LABEL}`)
           const blob = new Blob(chunks, { type: mime })
           const ext = mime.includes('mp4') ? 'm4a' : 'webm'
           const form = new FormData()

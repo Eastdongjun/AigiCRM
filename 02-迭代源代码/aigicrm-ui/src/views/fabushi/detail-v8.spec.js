@@ -60,7 +60,7 @@ import DetailView from './detail.vue'
 const fabushiApi = /** @type {Record<string, import('vitest').Mock>} */ (/** @type {unknown} */ (fabushiApiModule))
 const {
   getFabushiPostDetail, getFabushiComments, addFabushiComment, markFabushiRead, getFabushiBooks, updateFabushiPost,
-  deleteFabushiPost, getFabushiSettings, getFabushiPersonalStats, getMyFabushiBookmarks,
+  deleteFabushiPost, getFabushiSettings, getFabushiPersonalStats, getMyFabushiBookmarks, addFabushiRecitation,
 } = fabushiApi
 const elMessageBox = /** @type {{ confirm: import('vitest').Mock }} */ (/** @type {unknown} */ (ElMessageBox))
 const elMessage = /** @type {{ warning: import('vitest').Mock, success: import('vitest').Mock }} */ (/** @type {unknown} */ (ElMessage))
@@ -751,5 +751,109 @@ describe('内容详情按 PC 原型 v8：样式约定', () => {
     const backRule = style.match(/\.back-bar\s*\{[^}]*\}/)
     expect(backRule).not.toBeNull()
     expect(backRule && backRule[0]).toMatch(/background:\s*(none|transparent)/)
+  })
+})
+
+// 【FABUSHI-DELTA-20261212 片 8 · 缺陷①】复诵录音的时长上限。后端 FabushiPostService.MAX_AUDIO_SECONDS = 300（5 分钟），小程序（duration: 300000）
+// 和发布器（FabushiPublishDialog 的 MAX_AUDIO_SECONDS）都是这个数；详情页这里原来还写着 60 秒——录过 60 秒就被页面自己挡掉，
+// 根本到不了后端。这里用假的录音环境把「开始 → 再点一次结束 → 算时长 → 提交」整条路走一遍，时钟由测试拨。
+// 下面两个小函数放在这一层的最外面（和 describe 平级），是为了函数不要一层套一层（本机 Sonar 对新代码按 MAJOR 报）
+
+/** MediaRecorder 的替身（stop 时先交出一段数据，再异步触发 onstop；页面会在开始以后把这两个回调挂上来） */
+function makeRecorderFake() {
+  /** @type {{ ondataavailable: ((event: { data: Blob }) => void) | null, onstop: (() => void) | null, started: boolean, start: () => void, stop: () => void }} */
+  const fake = {
+    ondataavailable: null, onstop: null, started: false,
+    start() { this.started = true },
+    stop() {
+      // 交出的是真的 Blob：页面会把它拼进上传的表单
+      if (fake.ondataavailable) fake.ondataavailable({ data: new Blob(['recording-bytes'], { type: 'audio/mp4' }) })
+      queueMicrotask(fireStop)
+    },
+  }
+  function fireStop() { if (fake.onstop) fake.onstop() }
+  return fake
+}
+
+/** 上传接口的应答：页面拿 r.json() 取编号 */
+function uploadResponse() {
+  return { json: () => Promise.resolve({ code: 200, data: { id: 555 } }) }
+}
+
+describe('复诵录音的时长上限：5 分钟（和后端、小程序、发布器是同一个数）', () => {
+  /** MediaRecorder 的替身 */
+  /** @type {ReturnType<makeRecorderFake>} */
+  let recorder
+  /** @type {import('vitest').Mock} */
+  let fetchMock
+  let now
+  let originalSecure
+  let originalMediaDevices
+  const elMessageAll = /** @type {{ warning: import('vitest').Mock, success: import('vitest').Mock, info: import('vitest').Mock, error: import('vitest').Mock }} */ (/** @type {unknown} */ (ElMessage))
+
+  beforeEach(() => {
+    // 浏览器说能录、麦克风给一股假的音频流
+    const stream = { getTracks: () => [{ stop: vi.fn() }] }
+    recorder = makeRecorderFake()
+    vi.stubGlobal('MediaRecorder', Object.assign(function MediaRecorderStub() { return recorder }, { isTypeSupported: () => true }))
+    fetchMock = vi.fn(() => Promise.resolve(uploadResponse()))
+    vi.stubGlobal('fetch', fetchMock)
+    originalSecure = Object.getOwnPropertyDescriptor(window, 'isSecureContext')
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: () => Promise.resolve(stream) }, configurable: true })
+    now = 1700000000000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    addFabushiRecitation.mockResolvedValue({ data: { id: 1 } })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    // 原来没有的属性是自己加的：删掉，不留给后面的用例
+    if (originalSecure) Object.defineProperty(window, 'isSecureContext', originalSecure)
+    else delete /** @type {any} */ (window).isSecureContext
+    if (originalMediaDevices) Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices)
+    else delete /** @type {any} */ (navigator).mediaDevices
+  })
+
+  /** 点「我要复诵」开始录音，等它真的开始 */
+  async function startRecording() {
+    const wrapper = await openDetail()
+    await wrapper.find('.recite-btn').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(recorder.started, '录音已经开始').toBe(true)
+    return wrapper
+  }
+
+  it('开始录音时的提示写的是 5 分钟', async () => {
+    await startRecording()
+    const said = elMessageAll.info.mock.calls[elMessageAll.info.mock.calls.length - 1]?.[0] ?? ''
+    expect(said, '开始录音时的提示').toContain('5 分钟')
+    expect(said, '提示里不再写 60 秒').not.toContain('60')
+  })
+
+  it('录到 300 秒（正好到上限）：能提交，时长按 300 秒报给后端', async () => {
+    const wrapper = await startRecording()
+    now += 300 * 1000
+    await wrapper.find('.recite-btn').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(addFabushiRecitation).toHaveBeenCalledWith('501', { audioFileId: 555, durationSeconds: 300 })
+    expect(elMessageAll.success).toHaveBeenLastCalledWith('复诵已挂到本内容下')
+    expect(elMessageAll.error).not.toHaveBeenCalled()
+  })
+
+  it('录到 301 秒（超了）：不上传、不提交，提示「复诵不能超过 5 分钟」', async () => {
+    const wrapper = await startRecording()
+    now += 301 * 1000
+    await wrapper.find('.recite-btn').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(addFabushiRecitation).not.toHaveBeenCalled()
+    expect(elMessageAll.error).toHaveBeenLastCalledWith('复诵不能超过 5 分钟')
   })
 })
