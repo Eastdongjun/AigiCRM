@@ -49,4 +49,11 @@ describe('document-title：谁在写标题', () => {
   it('布局：系统名称一变，按当前路由再写一次', () => {
     expect(layoutSource, '布局盯着系统名称的那一句').toContain('watch(() => userStore.systemName, (name) => applyDocumentTitle(route, name))')
   })
+
+  // 【片 9 · C23 · 你 12-13 定的】登录页不在布局里，没人替它改标题：公共配置到了以后它自己按当前路由再写一次
+  it('登录页：公共配置到了以后按当前路由再写一次；自己不拼', () => {
+    const loginSource = readFileSync(resolve(process.cwd(), 'src/views/login/index.vue'), 'utf8')
+    expect(loginSource, '配置到了以后写标题那一句').toContain('applyDocumentTitle(router.currentRoute.value, systemName.value)')
+    expect(loginSource, '登录页里不自己写 document.title').not.toContain('document.title')
+  })
 })

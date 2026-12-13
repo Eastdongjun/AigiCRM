@@ -58,6 +58,7 @@ import { login } from '@/api/auth'
 import { getPublicConfig } from '@/api/system'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ForgotPasswordDialog from './ForgotPasswordDialog.vue'
+import { applyDocumentTitle } from '@/utils/document-title'
 import { REMEMBER_KEY_USER, clearRememberedPassword, clearRememberedAuth, loadRememberedAuth, saveRememberedAuth } from './remembered-auth'
 
 const router = useRouter()
@@ -129,6 +130,9 @@ onMounted(async () => {
     if (cfg['system.name']) systemName.value = cfg['system.name']
     if (cfg['system.subtitle']) systemSubtitle.value = cfg['system.subtitle']
     if (cfg['system.logo']) systemLogo.value = '/api/system/configs/logo?t=' + Date.now()
+    // 【片 9 · C23 · 你 12-13 定的】登录页不在布局里，没人替它改标题：公共配置到了以后自己按当前这一页再写一次
+    // （守卫写标题的那一刻名称还没到，写的是默认品牌名）。配置没取到就不动标题
+    applyDocumentTitle(router.currentRoute.value, systemName.value)
   } catch {}
 })
 

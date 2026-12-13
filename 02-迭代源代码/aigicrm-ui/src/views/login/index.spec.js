@@ -9,7 +9,9 @@ vi.mock('element-plus', () => ({
   ElMessageBox: { prompt: vi.fn() }
 }))
 const push = vi.fn()
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+// 【片 9 · C23】登录页写标签页标题时读的是「当前这条路由」（取它的页面名）；这里给的就是登录这一条
+const currentRoute = { value: { meta: { title: '登录' } } }
+vi.mock('vue-router', () => ({ useRouter: () => ({ push, currentRoute }) }))
 // 登录页动态 import('@/store/user') 只用 applyGroupInfo；直接 mock 避免拉入真实
 // store 依赖链(api/reminder、api/approval → utils/request → 真实 router)
 vi.mock('@/store/user', () => ({ useUserStore: () => ({ applyGroupInfo: vi.fn() }) }))
@@ -178,5 +180,39 @@ describe('登录页 B1: 口令不落盘 localStorage', () => {
     await wrapper.vm.handleLogin()
     await flushPromises()
     expect(push).toHaveBeenCalledWith('/dashboard')
+  })
+})
+
+// 【片 9 · C23 · 你 12-13 定的】登录页的标签页标题跟着系统名称换。
+// 登录页不在布局里：布局是「系统名称到了以后替当前这一页再写一次标题」，登录页没有这一步 —— 守卫写的是默认品牌名，
+// 配置到了以后页面上的大字换了、标签页还是「登录 - AIGICRM」。
+describe('登录页：标签页标题跟着系统名称换', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    document.title = ''
+    push.mockClear()
+  })
+
+  it('公共配置到了以后，标题是「登录 - 系统名称」', async () => {
+    getPublicConfig.mockResolvedValue({ data: { 'system.name': '运筹马年' } })
+    mountLogin()
+    await flushPromises()
+    expect(document.title, '标题').toBe('登录 - 运筹马年')
+  })
+
+  it('配置里没有系统名称时，标题是「登录 - 默认品牌名」', async () => {
+    getPublicConfig.mockResolvedValue({ data: {} })
+    mountLogin()
+    await flushPromises()
+    expect(document.title, '标题').toBe('登录 - AIGICRM')
+  })
+
+  it('配置没取到（接口报错）：不去动标题', async () => {
+    document.title = '登录 - 原来是这样'
+    getPublicConfig.mockRejectedValue(new Error('network'))
+    mountLogin()
+    await flushPromises()
+    expect(document.title, '标题没被改').toBe('登录 - 原来是这样')
   })
 })
