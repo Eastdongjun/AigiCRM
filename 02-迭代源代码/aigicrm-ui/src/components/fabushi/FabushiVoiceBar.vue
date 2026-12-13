@@ -1,11 +1,13 @@
 <template>
   <!-- 【FABUSHI-DELTA-20261212 C18 · 片 7 · 你选的 A 圆角胶囊】一条录音：白色圆钮（播放 / 暂停）+ 名字 + 时长 + 一段声波装饰；
        放的时候左边亮起一层更浅的、底部一条浅绿的进度从左往右走。里面是一个不显示的 <audio>，不引第三方播放器。
-       同一个页面里同时只放一段（见脚本）。没有地址时整条不显示。 -->
-  <div v-if="src" class="fx-voice-bar" :class="{ playing }" :style="{ '--fx-fill': fill }">
-    <button type="button" class="fx-voice-btn" :aria-label="playing ? '暂停' : '播放'" @click="toggle">
+       同一个页面里同时只放一段（见脚本）。没有地址时整条不显示。
+       【片 9 · C20 · 你 12-13 定的】整条胶囊都能点：胶囊自己是一个按钮，点名字、时长、声波那一片也是放 / 暂停；
+       左边那个圆钮只是一块样子（不是第二个按钮，也不单独报给读屏的）——读屏的只听到一个「播放 / 暂停」。 -->
+  <button v-if="src" type="button" class="fx-voice-bar" :class="{ playing }" :style="{ '--fx-fill': fill }" :aria-label="playing ? '暂停' : '播放'" @click="toggle">
+    <span class="fx-voice-btn" aria-hidden="true">
       <ElIcon :size="12"><VideoPause v-if="playing" /><VideoPlay v-else /></ElIcon>
-    </button>
+    </span>
     <span class="fx-voice-main">
       <span class="fx-voice-name">{{ name }}</span>
       <span v-if="durationText" class="fx-voice-dur">{{ durationText }}</span>
@@ -23,7 +25,7 @@
       @timeupdate="onTime"
       @loadedmetadata="onMeta"
     />
-  </div>
+  </button>
 </template>
 
 <script>
@@ -99,14 +101,27 @@ onBeforeUnmount(() => { if (playingBar === pause) playingBar = null })
   gap: 10px;
   height: 40px;
   min-width: 0;
+  margin: 0;
   padding: 0 14px 0 6px;
   overflow: hidden;
   box-sizing: border-box;
+  /* 胶囊自己是个按钮：按钮默认的边、字体、行高、对齐都换掉，看上去和原来那条一样
+     （行高要跟着页面：写回按钮自带的 normal，胶囊里的字会上下差不到一个像素） */
+  border: 0;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  appearance: none;
   border-radius: 999px;
   background: linear-gradient(135deg, #16337a 0%, #1d4ed8 60%, #2563eb 100%);
   color: #fff;
+  cursor: pointer;
+  transition: filter .15s ease;
 }
+.fx-voice-bar:hover { filter: brightness(1.08); }
+.fx-voice-bar:focus-visible { outline: 2px solid #a7f3d0; outline-offset: 2px; }
 .fx-voice-btn, .fx-voice-main, .fx-voice-wave { position: relative; z-index: 1; }
+/* 左边的圆钮：只是一块样子，点它和点胶囊上别的地方是同一回事 */
 .fx-voice-btn {
   display: flex;
   flex-shrink: 0;
@@ -114,17 +129,11 @@ onBeforeUnmount(() => { if (playingBar === pause) playingBar = null })
   justify-content: center;
   width: 28px;
   height: 28px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
   background: #fff;
   color: #1d4ed8;
   box-shadow: 0 1px 3px rgba(22, 51, 122, .25);
-  cursor: pointer;
-  transition: transform .15s ease;
 }
-.fx-voice-btn:hover { transform: scale(1.06); }
-.fx-voice-btn:focus-visible { outline: 2px solid #a7f3d0; outline-offset: 2px; }
 .fx-voice-main { display: flex; flex: 1; align-items: baseline; gap: 6px; min-width: 0; }
 .fx-voice-name { overflow: hidden; font-size: 12px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
 .fx-voice-dur { flex-shrink: 0; font-size: 11px; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .74); }
@@ -157,6 +166,6 @@ onBeforeUnmount(() => { if (playingBar === pause) playingBar = null })
 @keyframes fx-voice-wave { from { transform: scaleY(.55); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) {
   .fx-voice-bar.playing .fx-voice-wave i { animation: none; }
-  .fx-voice-btn { transition: none; }
+  .fx-voice-bar { transition: none; }
 }
 </style>

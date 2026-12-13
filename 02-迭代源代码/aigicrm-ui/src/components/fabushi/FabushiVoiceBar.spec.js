@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import FabushiVoiceBar from './FabushiVoiceBar.vue'
 
@@ -45,9 +47,9 @@ afterEach(() => {
 })
 
 describe('FabushiVoiceBar：一条录音', () => {
-  it('没在放时：播放钮、名字、时长；里面是一个不显示的系统播放器；没有地址时整条不显示', () => {
+  it('没在放时：胶囊、名字、时长；里面是一个不显示的系统播放器；没有地址时整条不显示', () => {
     const wrapper = mountBar({ src: SRC, name: '同学', duration: 23 })
-    expect(wrapper.find('.fx-voice-btn').attributes('aria-label'), '按钮的说明').toBe('播放')
+    expect(wrapper.find('.fx-voice-bar').attributes('aria-label'), '胶囊的说明').toBe('播放')
     expect(wrapper.find('.fx-voice-name').text(), '名字').toBe('同学')
     expect(wrapper.find('.fx-voice-dur').text(), '时长按「分:秒」写').toBe('0:23')
     expect(mountBar({ src: SRC, name: '同学', duration: 5 }).find('.fx-voice-dur').text(), '不到 10 秒：秒数前面补 0').toBe('0:05')
@@ -58,16 +60,51 @@ describe('FabushiVoiceBar：一条录音', () => {
     expect(mountBar({ name: '没有地址' }).find('.fx-voice-bar').exists(), '没有地址：什么都不显示').toBe(false)
   })
 
+  it('整条胶囊都能点（12-13 你定的）：胶囊自己是一个按钮，点名字、时长那一片也是放 / 暂停；圆钮不是第二个按钮', async () => {
+    const wrapper = mountBar({ src: SRC, name: '同学', duration: 23 })
+    const { el, play, pause } = armAudio(wrapper)
+    const bar = wrapper.find('.fx-voice-bar')
+    expect(bar.element.tagName, '胶囊是一个按钮').toBe('BUTTON')
+    expect(bar.attributes('type'), '不会提交表单的按钮').toBe('button')
+    expect(wrapper.findAll('button'), '整条里只有这一个按钮').toHaveLength(1)
+    expect(wrapper.find('.fx-voice-btn').element.tagName, '圆钮只是一块样子').toBe('SPAN')
+    expect(wrapper.find('.fx-voice-btn').attributes('aria-hidden'), '圆钮不单独报给读屏的').toBe('true')
+    await wrapper.find('.fx-voice-name').trigger('click')
+    expect(play, '点名字那一片：开始播').toHaveBeenCalledTimes(1)
+    fire(el, 'play')
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.fx-voice-dur').trigger('click')
+    expect(pause, '点时长那一片：暂停').toHaveBeenCalledTimes(1)
+    fire(el, 'pause')
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.fx-voice-wave').trigger('click')
+    expect(play, '点声波那一片：又开始播').toHaveBeenCalledTimes(2)
+    fire(el, 'play')
+    await wrapper.vm.$nextTick()
+    await wrapper.find('span.fx-voice-btn').trigger('click')
+    expect(pause, '点圆钮：暂停').toHaveBeenCalledTimes(2)
+    // 圆钮上要是又叠了一层点的事件：点一下先暂停、冒泡到胶囊又接着播 —— 暂停的次数看不出，开始播的次数看得出
+    expect(play, '点圆钮：只暂停，没有又接着播').toHaveBeenCalledTimes(2)
+  })
+
+  it('源码钉：胶囊写成按钮以后，字体和行高都跟着页面走（按钮自带的行高会让胶囊里的字上下差不到一个像素，12-13 截图对照时抓到过）', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/fabushi/FabushiVoiceBar.vue'), 'utf8')
+    const rule = source.match(/\n\.fx-voice-bar\s*\{[^}]*\}/)
+    expect(rule?.[0], '.fx-voice-bar 那一条样式').toContain('font: inherit;')
+    expect(rule?.[0], '行高跟着页面').toContain('line-height: inherit;')
+    expect(rule?.[0], '不写回按钮自带的行高').not.toContain('line-height: normal')
+  })
+
   it('点了开始播：按钮变成「暂停」、条上标着在放；再点一下暂停', async () => {
     const wrapper = mountBar({ src: SRC, name: '同学' })
     const { el, play, pause } = armAudio(wrapper)
-    await wrapper.find('.fx-voice-btn').trigger('click')
+    await wrapper.find('.fx-voice-bar').trigger('click')
     expect(play, '开始播').toHaveBeenCalledTimes(1)
     fire(el, 'play')
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.fx-voice-bar').classes(), '浏览器说开始放了').toContain('playing')
-    expect(wrapper.find('.fx-voice-btn').attributes('aria-label'), '按钮的说明').toBe('暂停')
-    await wrapper.find('.fx-voice-btn').trigger('click')
+    expect(wrapper.find('.fx-voice-bar').attributes('aria-label'), '胶囊的说明').toBe('暂停')
+    await wrapper.find('.fx-voice-bar').trigger('click')
     expect(pause, '再点一下：暂停').toHaveBeenCalledTimes(1)
     expect(play, '没有重复开始').toHaveBeenCalledTimes(1)
   })
@@ -76,7 +113,7 @@ describe('FabushiVoiceBar：一条录音', () => {
     const wrapper = mountBar({ src: SRC, name: '同学' })
     const { el, play } = armAudio(wrapper)
     expect(fillOf(wrapper), '还没放：0%').toBe('0.0%')
-    await wrapper.find('.fx-voice-btn').trigger('click')
+    await wrapper.find('.fx-voice-bar').trigger('click')
     fire(el, 'play')
     setMedia(el, { duration: 60, currentTime: 15 })
     fire(el, 'timeupdate')
@@ -89,7 +126,7 @@ describe('FabushiVoiceBar：一条录音', () => {
     fire(el, 'ended')
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.fx-voice-bar').classes(), '放完：没在放了').not.toContain('playing')
-    expect(wrapper.find('.fx-voice-btn').attributes('aria-label'), '放完：按钮回到「播放」').toBe('播放')
+    expect(wrapper.find('.fx-voice-bar').attributes('aria-label'), '放完：按钮回到「播放」').toBe('播放')
     expect(fillOf(wrapper), '放完：进度归零').toBe('0.0%')
     expect(play).toHaveBeenCalledTimes(1)
   })
@@ -99,11 +136,11 @@ describe('FabushiVoiceBar：一条录音', () => {
     const second = mountBar({ src: SRC, name: '第二条' })
     const a = armAudio(first)
     const b = armAudio(second)
-    await first.find('.fx-voice-btn').trigger('click')
+    await first.find('.fx-voice-bar').trigger('click')
     fire(a.el, 'play')
     await first.vm.$nextTick()
     expect(first.find('.fx-voice-bar').classes(), '第一条：在放').toContain('playing')
-    await second.find('.fx-voice-btn').trigger('click')
+    await second.find('.fx-voice-bar').trigger('click')
     expect(b.play, '第二条开始播').toHaveBeenCalledTimes(1)
     expect(a.pause, '第一条被停').toHaveBeenCalledTimes(1)
     fire(a.el, 'pause')
@@ -112,10 +149,10 @@ describe('FabushiVoiceBar：一条录音', () => {
     fire(b.el, 'play')
     await second.vm.$nextTick()
     expect(second.find('.fx-voice-bar').classes(), '第二条：在放').toContain('playing')
-    await second.find('.fx-voice-btn').trigger('click')
+    await second.find('.fx-voice-bar').trigger('click')
     expect(b.pause, '第二条自己停下').toHaveBeenCalledTimes(1)
     expect(a.pause, '第二条自己停下时不再去停第一条').toHaveBeenCalledTimes(1)
-    await first.find('.fx-voice-btn').trigger('click')
+    await first.find('.fx-voice-bar').trigger('click')
     expect(a.play, '第一条还能再放').toHaveBeenCalledTimes(2)
   })
 
@@ -135,7 +172,7 @@ describe('FabushiVoiceBar：一条录音', () => {
     const { el, play } = armAudio(wrapper)
     const gate = controllablePlay()
     play.mockImplementation(() => gate.promise)
-    await wrapper.find('.fx-voice-btn').trigger('click')
+    await wrapper.find('.fx-voice-bar').trigger('click')
     fire(el, 'play')
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.fx-voice-bar').classes(), '先说开始放了').toContain('playing')
@@ -143,6 +180,6 @@ describe('FabushiVoiceBar：一条录音', () => {
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.fx-voice-bar').classes(), '被拒了：不算在放').not.toContain('playing')
-    expect(wrapper.find('.fx-voice-btn').attributes('aria-label'), '按钮还是「播放」').toBe('播放')
+    expect(wrapper.find('.fx-voice-bar').attributes('aria-label'), '按钮还是「播放」').toBe('播放')
   })
 })
