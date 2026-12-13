@@ -115,6 +115,14 @@ function reciteText(rows) {
   return `${head}${list.length > 2 ? ` 等 ${list.length} 人` : ''} —— 他人可直接诵读本段`
 }
 
+// 录音时长写成「分:秒」(详情页语音条上显示的那个; 【FABUSHI-DELTA-20261212 C19】); 没有时长就什么都不显示。
+//   与 PC 端 FabushiVoiceBar 的写法是同一个: 四舍五入到秒, 118 秒 → 1:58
+function voiceDurText(seconds) {
+  const total = Math.round(Number(seconds) || 0)
+  if (!total) return ''
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
 // 下载令牌接口回来的可能是 {token} / {data:{token}} / 直接就是字符串: 统一取成字符串。
 // 【2026-11-25 修正】详情页复诵列表、发布页九宫格预览原来直接把整个应答对象拼进地址(成了 object Object), 图片和语音都放不出来
 function downloadTokenOf(res) {
@@ -283,4 +291,4 @@ function recordsView(key, records, personal, awake, now) {
   }
 }
 
-module.exports = { SCOPE_LABEL, STATUS_LABEL, WORK_TITLE, coverText, coverTone, timeText, progressText, awakeningView, reminderView, teamTotals, trendBadge, reciteText, downloadTokenOf, downloadUrl, postView, publishSuccessView, shelfRowView, monthKey, shiftMonth, todayProgressText, recordsView }
+module.exports = { SCOPE_LABEL, STATUS_LABEL, WORK_TITLE, coverText, coverTone, timeText, progressText, awakeningView, reminderView, teamTotals, trendBadge, reciteText, voiceDurText, downloadTokenOf, downloadUrl, postView, publishSuccessView, shelfRowView, monthKey, shiftMonth, todayProgressText, recordsView }

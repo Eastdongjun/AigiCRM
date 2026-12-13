@@ -19,7 +19,7 @@
 .fb-page .attach-grid { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
 .fb-page .attach-thumb { width: 172rpx; height: 120rpx; border-radius: 16rpx; background: var(--mp-tile); }
 .fb-page .attach-video { width: 100%; height: 380rpx; margin-top: 16rpx; border-radius: 16rpx; }
-.fb-page .attach-audio { width: 100%; margin-top: 12rpx; }
+.fb-page .attach-voice { margin-top: 12rpx; }
 .fb-page .attach-note { margin-top: 10rpx; font-size: 18rpx; color: var(--mp-ink4); }
 .fb-page .detail-acts { display: flex; gap: 16rpx; margin-top: 18rpx; padding-top: 16rpx; border-top: 2rpx dashed var(--mp-card-line); }
 
@@ -37,9 +37,29 @@
 .fb-page .recite-title { font-size: 22rpx; font-weight: 800; color: var(--mp-ink); }
 .fb-page .recite-sub { margin-top: 2rpx; font-size: 19rpx; line-height: 1.5; color: var(--mp-ink3); }
 .fb-page .recite-list { margin-top: 14rpx; padding: 4rpx 24rpx; }
-.fb-page .recite-audio { flex: 1; width: auto; min-width: 0; }
-/* 【FABUSHI-DELTA-20261128 R5】仅发起人本人可见的移除入口 */
-.fb-page .recite-remove { flex-shrink: 0; align-self: center; margin-left: 12rpx; font-size: 22rpx; color: #b3402a; }
+.fb-page .recite-row { padding: 12rpx 0; }
+/* 【FABUSHI-DELTA-20261128 R5】发起人本人的行、或有内容管理权限的人看到的每一行(C19), 显示移除入口。
+   上下各留 16rpx 的内边距、再用 -16rpx 的外边距抵掉: 字、间距、行高都和原来一样, 但手指可点的范围上下各多了 8px(C19) */
+.fb-page .recite-remove { flex-shrink: 0; align-self: center; margin: -16rpx 0 0; padding: 16rpx 0 16rpx 12rpx; font-size: 22rpx; color: #b3402a; }
+
+/* 语音条(【FABUSHI-DELTA-20261212 C19】你选的 A 圆角胶囊; 配色和 PC 端 FabushiVoiceBar 是同一套)。正文附件、复诵、语音评论三处共用(模板 voice-bar):
+   白色圆钮(播放 / 暂停) + 名字 + 时长 + 一段声波装饰; 放的时候左边亮起一层更浅的(.voice-lit)、底部一条浅绿的进度(.voice-progress) ——
+   这两条的宽度由页面数据里的 voiceFill 给。
+   点的区域是 .voice-hit(和整条一样高 76rpx、宽 76rpx), 圆钮 .voice-btn 56rpx 在里面居中 —— 看到的还是离左边 10rpx 的圆钮, 可点的大了 */
+.fb-page .voice-bar { position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: 16rpx; min-width: 0; height: 76rpx; padding: 0 24rpx 0 0; overflow: hidden; box-sizing: border-box; border-radius: 999rpx; background: linear-gradient(135deg, #16337a 0%, #1d4ed8 60%, #2563eb 100%); color: #fff; }
+.fb-page .voice-lit { position: absolute; left: 0; top: 0; width: 0; height: 100%; background: rgba(255, 255, 255, .14); }
+.fb-page .voice-hit { position: relative; display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 76rpx; height: 76rpx; }
+.fb-page .voice-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 56rpx; height: 56rpx; border-radius: 50%; background: #fff; box-shadow: 0 2rpx 6rpx rgba(22, 51, 122, .25); }
+.fb-page .voice-play { width: 0; height: 0; margin-left: 4rpx; border-top: 11rpx solid transparent; border-bottom: 11rpx solid transparent; border-left: 18rpx solid #1d4ed8; }
+.fb-page .voice-pause { display: flex; gap: 6rpx; }
+.fb-page .voice-pause-bar { width: 6rpx; height: 22rpx; border-radius: 2rpx; background: #1d4ed8; }
+.fb-page .voice-main { position: relative; display: flex; flex: 1; align-items: baseline; gap: 12rpx; min-width: 0; }
+.fb-page .voice-name { overflow: hidden; font-size: 24rpx; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.fb-page .voice-dur { flex-shrink: 0; font-size: 21rpx; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .74); }
+.fb-page .voice-wave { position: relative; display: flex; flex-shrink: 0; align-items: center; gap: 4rpx; height: 32rpx; }
+.fb-page .voice-wave-line { width: 5rpx; border-radius: 4rpx; background: rgba(255, 255, 255, .5); }
+.fb-page .voice-bar.playing .voice-wave-line { background: #fff; }
+.fb-page .voice-progress { position: absolute; left: 0; bottom: 0; width: 0; height: 6rpx; background: linear-gradient(90deg, #5eead4, #a7f3d0); }
 
 /* 评论 */
 .fb-page .comment-card { padding: 4rpx 24rpx 8rpx; }
@@ -50,7 +70,9 @@
 .fb-page .comment-main { flex: 1; min-width: 0; }
 .fb-page .comment-name { display: flex; align-items: center; gap: 8rpx; font-size: 22rpx; font-weight: 800; color: var(--mp-ink); }
 .fb-page .comment-content { margin-top: 4rpx; font-size: 23rpx; line-height: 1.6; color: var(--mp-ink2); word-break: break-all; }
-.fb-page .comment-audio { width: 100%; margin-top: 8rpx; }
+/* 语音评论: 语音条 + 右边的「删除」; 文字评论的「删除」在名字那一行的最右边(【FABUSHI-DELTA-20261212 C19】本人或内容管理员才有) */
+.fb-page .comment-voice { display: flex; align-items: center; gap: 12rpx; margin-top: 8rpx; }
+.fb-page .comment-remove { margin-left: auto; }
 .fb-page .more-row { padding: 16rpx 0; border-top: 2rpx solid var(--mp-card-line-soft); text-align: center; font-size: 21rpx; color: var(--accent); }
 .fb-page .comment-form { display: flex; align-items: center; gap: 10rpx; padding: 16rpx 0 20rpx; border-top: 2rpx solid var(--mp-card-line-soft); }
 .fb-page .comment-input { flex: 1; min-width: 0; box-sizing: border-box; height: 58rpx; padding: 0 20rpx; border: 2rpx solid var(--mp-card-line); border-radius: 999rpx; font-size: 24rpx; color: var(--mp-ink); background: var(--mp-tile); }

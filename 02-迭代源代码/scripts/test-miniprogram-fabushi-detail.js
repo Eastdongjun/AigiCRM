@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // 法布施详情页(小程序)·评论分页与复诵状态·单元测试(2026-11-24 GL-14, 先红后绿 + 变异自证)
 // 在 node 下驱动真实的 pages/fabushi/detail/index.js(参照 test-miniprogram-customer-filter.js 的 Page 捕获模式),
-// wx.request / wx.uploadFile / 录音管理器都是桩。
+// wx.request / wx.uploadFile / 录音管理器 / 播放器都是桩。
 //
 // 【已确认缝隙(缝由来: 已批准的《GO-LIVE-PLAN-20261124》GL-14 “小程序评论加载更多”与语音兜底)】
 //   页面视图模型 —— 抓评论分页的推进与复位、复诵模式的状态流转;
 //   抓不到: 触底事件是否真的接到 loadMoreComments(WXML 绑定, 由模板绑定契约与开发者工具走查负责)、真机录音。
+// 【FABUSHI-DELTA-20261212 C19(2026-12-13)】加了: 删复诵 / 删评论按三种人(本人、内容管理员、都没有的)看入口和确认框;
+//   语音条(正文附件、复诵、语音评论)点了放哪一段、放到哪儿了、同一时间只放一段。长相抓不到(靠开发者工具里的截图和样例并排看)。
 const assert = require('node:assert/strict')
 
 let post = { id: 501, userId: 7, title: '今日诵读', content: '内容' }   // 详情接口返回的作品(每个场景可以换)
@@ -14,16 +16,26 @@ const FAKE_DOWNLOAD_TOKEN = ['dl-token', 'for-test'].join('-')
 const requests = []      // wx.request 的调用: { url, method, data }
 const uploads = []       // wx.uploadFile 的调用: { filePath, formData }
 const toasts = []
-const modals = []
+const modals = []        // 确认框的标题
+const modalBoxes = []    // 确认框的全部内容(标题、正文、按钮上的字)
 const titles = []        // wx.setNavigationBarTitle 设过的标题
 const pageScrolls = []   // wx.pageScrollTo 被调用的次数(应当一直是 0)
 const previews = []      // wx.previewImage 放大的图片
+const audios = []        // 播放器桩: 页面让放过的每一段
 let modalConfirm = null  // wx.showModal 的 success 回调(用例里显式确认/取消)
 let commentFeed = []     // 接口返回的评论列表(每个场景自己设)
 let recitationFeed = []  // 接口返回的复诵列表(每个场景自己设)
 let attachments = []     // 详情接口返回的附件(每个场景自己设)
 let recorder = null
 let uploadSeq = 0        // 上传序号(每个场景从 0 开始): 第 n 次上传得到的文件 id = 77000 + n
+
+// 三种人(C19): 默认是管理员; 普通同事本人、只有内容管理权限的、既不是本人也没有权限的, 由场景指定。
+//   这三种人都不是 admin 角色, 权限码要一个个给: 进详情页先要有查看权限
+const ME = { userId: 7, username: 'spec_me', roles: [] }
+const MANAGER = { userId: 9, username: 'spec_manager', roles: ['content_manager'] }
+const OTHER = { userId: 9, username: 'spec_other', roles: [] }
+const VIEW_CODES = ['fabushi:view']
+const MANAGE_CODES = ['fabushi:content:manage']
 
 function ok(data) { return { statusCode: 200, data: { code: 200, data } } }
 function route(opts) {
@@ -54,6 +66,23 @@ function makeRecorder() {
   return recorder
 }
 
+function makeAudio() {
+  // 播放器桩(C19): 记下地址、播了几次、先停了几次、停了几次、销毁了几次; 放完 / 放不出来 / 报进度由用例触发
+  const audio = { src: '', plays: 0, pauses: 0, stops: 0, destroys: 0, currentTime: 0, duration: 0, endedHandler: null, errorHandler: null, timeHandler: null }
+  audio.play = () => { audio.plays += 1 }
+  audio.pause = () => { audio.pauses += 1 }
+  audio.stop = () => { audio.stops += 1 }
+  audio.destroy = () => { audio.destroys += 1 }
+  audio.onEnded = (fn) => { audio.endedHandler = fn }
+  audio.onError = (fn) => { audio.errorHandler = fn }
+  audio.onTimeupdate = (fn) => { audio.timeHandler = fn }
+  audio.fireEnded = () => { if (audio.endedHandler) audio.endedHandler() }
+  audio.fireError = () => { if (audio.errorHandler) audio.errorHandler() }
+  audio.fireTime = () => { if (audio.timeHandler) audio.timeHandler() }
+  audios.push(audio)
+  return audio
+}
+
 global.wx = {
   request: (opts) => { requests.push({ url: opts.url, method: opts.method || 'GET', data: opts.data }); route(opts) },
   uploadFile: (opts) => {
@@ -66,7 +95,7 @@ global.wx = {
   setStorageSync: () => {},
   removeStorageSync: () => {},
   showToast: (opts) => toasts.push(opts && opts.title),
-  showModal: (opts) => { modals.push(opts && opts.title); modalConfirm = opts && opts.success },
+  showModal: (opts) => { modals.push(opts && opts.title); modalBoxes.push(opts); modalConfirm = opts && opts.success },
   setNavigationBarTitle: (opts) => titles.push(opts && opts.title),
   nextTick: (fn) => fn(),
   pageScrollTo: () => pageScrolls.push(1),   // 页面脚本不应该调用它(导航契约禁用): 调用了这里会记下来
@@ -75,6 +104,7 @@ global.wx = {
   navigateTo: () => {},
   redirectTo: () => {},
   switchTab: () => {},
+  createInnerAudioContext: () => makeAudio(),
 }
 // 接口域名给一个非空的值: 可播地址必须是完整的网络地址(小程序里相对路径放不出声音), 空域名下看不出差别
 const app = { globalData: { demoMode: false, apiBaseUrl: 'https://api.test', currentUser: { userId: 7, username: 'admin', roles: ['admin'] }, permissions: [] } }
@@ -91,21 +121,34 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 40))   // 多�
 const comment = (n, extra) => Object.assign({ id: n, type: 'text', content: `评论 ${n}`, userName: '同学' }, extra || {})
 const commentPosts = () => requests.filter((r) => /\/comments$/.test(r.url) && r.method === 'POST')
 const recitationPosts = () => requests.filter((r) => /\/recitations$/.test(r.url) && r.method === 'POST')
+// 最近一个确认框的正文 / 按钮上的字
+const lastModal = () => modalBoxes[modalBoxes.length - 1] || {}
+// 发给某个地址(结尾那一段)的 DELETE
+const deletesOf = (tail) => requests.filter((r) => r.method === 'DELETE' && r.url.slice(-tail.length) === tail)
+const tapVoice = (key, src) => ({ currentTarget: { dataset: { key, src } } })
+const tapRemove = (id) => ({ currentTarget: { dataset: { id } } })
 
 async function openPage(comments, options, seed) {
   commentFeed = comments
   recitationFeed = (seed && seed.recitationFeed) || []
   attachments = (seed && seed.attachments) || []
   post = (seed && seed.post) || { id: 501, userId: 7, title: '今日诵读', content: '内容' }
+  // 现在是谁(C19): 不指定 = 管理员(什么权限都有)
+  app.globalData.currentUser = (seed && seed.user) || { userId: 7, username: 'admin', roles: ['admin'] }
+  app.globalData.permissions = !seed || !seed.user ? [] : VIEW_CODES.concat(seed.user === MANAGER ? MANAGE_CODES : [])
+  // 权限「已回填」: 非 admin 的人进页面前会等权限回填(真机上等的是 /auth/info), 这里直接说已经好了
+  app.globalData.permissionsLoaded = true
   makeRecorder()
   uploadSeq = 0
   requests.length = 0
   uploads.length = 0
   toasts.length = 0
   modals.length = 0
+  modalBoxes.length = 0
   titles.length = 0
   pageScrolls.length = 0
   previews.length = 0
+  audios.length = 0
   const page = Object.create(pageConfig)
   page.data = JSON.parse(JSON.stringify(pageConfig.data))
   page.setData = function (patch, done) { Object.assign(this.data, patch); if (typeof done === 'function') done() }
@@ -268,28 +311,207 @@ async function run() {
     { titles, label: page.data.typeLabel, time: page.data.timeText, isNew: page.data.isNew },
     { titles: ['再读作品'], label: '再读一本', time: '2025-01-01', isNew: true }, '再读一本: 标题、类型名、时间、NEW')
 
-  // ---- 13. 【FABUSHI-DELTA-20261128 R5】复诵移除: 自己的行才有入口; 确认后发 DELETE 并刷新 ----
-  page = await openPage([], null, { recitationFeed: [
+  // ---- 13. 【FABUSHI-DELTA-20261128 R5】【C19】复诵移除: 三种人 —— 本人、内容管理员、都没有的 ----
+  //      本人只有自己的行带入口; 内容管理员每一行都带(删别人的时候确认框换一句); 都没有的看不到入口、点了也不发请求
+  const recitations = () => [
     { id: 12, userId: 7, userName: '我', durationSeconds: 30, audioFileId: 77001 },
-    { id: 13, userId: 8, userName: '陈慧', durationSeconds: 42, audioFileId: 77002 },
-  ] })
+    { id: 13, userId: 8, userName: '同事甲', durationSeconds: 122, audioFileId: 77002 },
+  ]
+  page = await openPage([], null, { user: ME, recitationFeed: recitations() })
   await settle()
-  assert.deepStrictEqual(page.data.recitations.map((r) => r.canRemove), [true, false], '只有自己的复诵行带移除入口')
-  page.onRemoveRecitation({ currentTarget: { dataset: { id: 13 } } })
-  assert.strictEqual(modals.length, 0, '别人的复诵: 不弹确认、不发请求')
-  page.onRemoveRecitation({ currentTarget: { dataset: { id: 12 } } })
+  assert.strictEqual(page.data.canManage, false, '本人(普通同事): 没有内容管理权限')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.canRemove), [true, false], '本人: 只有自己的复诵行带移除入口')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.voiceKey), ['rec-12', 'rec-13'], '每一条是语音条: 是哪一段')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.durText), ['0:30', '2:02'], '时长写成「分:秒」')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.voiceName), ['我 · 我的复诵', '同事甲'], '自己那一条的名字后面带「· 我的复诵」')
+  page.onRemoveRecitation(tapRemove(13))
+  assert.deepStrictEqual(modals, [], '别人的复诵: 不弹确认、不发请求')
+  page.onRemoveRecitation(tapRemove(12))
   assert.deepStrictEqual(modals, ['移除复诵'], '自己的复诵: 先弹确认')
-  const deletes = () => requests.filter((r) => r.method === 'DELETE' && /recitations\/12$/.test(r.url))
-  assert.strictEqual(deletes().length, 0, '未确认前不发 DELETE')
+  assert.deepStrictEqual(
+    { content: lastModal().content, confirmText: lastModal().confirmText },
+    { content: '移除后这段复诵录音将进入文件回收站，确定移除？', confirmText: '移除' }, '确认框写的是「移除」')
+  assert.strictEqual(deletesOf('/recitations/12').length, 0, '未确认前不发 DELETE')
   modalConfirm({ confirm: true })
   await settle()
-  assert.strictEqual(deletes().length, 1, '确认后 DELETE /recitations/12')
+  assert.strictEqual(deletesOf('/recitations/12').length, 1, '确认后 DELETE /recitations/12')
   assert.ok(toasts.includes('已移除'), '提示成功')
-  const gets = requests.filter((r) => r.method === 'GET' && /\/recitations$/.test(r.url)).length
-  assert.ok(gets >= 2, '删除后重拉复诵列表')
+  const recitationGets = requests.filter((r) => r.method === 'GET' && /\/recitations$/.test(r.url)).length
+  assert.ok(recitationGets >= 2, '删除后重拉复诵列表')
+  page.onRemoveRecitation(tapRemove(12))
   modalConfirm({ confirm: false })
   await drain()
-  assert.strictEqual(deletes().length, 1, '取消: 不发 DELETE')
+  assert.strictEqual(deletesOf('/recitations/12').length, 1, '取消: 不发 DELETE')
+
+  page = await openPage([], null, { user: MANAGER, recitationFeed: recitations() })
+  await settle()
+  assert.strictEqual(page.data.canManage, true, '内容管理员(不是 admin 角色): 有内容管理权限')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.canRemove), [true, true], '内容管理员: 每一行都带移除入口(包括别人的)')
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.voiceName), ['我', '同事甲'], '都不是他自己的: 名字后面不带「我的复诵」')
+  page.onRemoveRecitation(tapRemove(13))
+  assert.deepStrictEqual(modals, ['移除复诵'], '内容管理员删别人的复诵: 先弹确认')
+  assert.deepStrictEqual(
+    { content: lastModal().content, confirmText: lastModal().confirmText },
+    { content: '这是别人的复诵，删除后录音进入你的文件回收站', confirmText: '删除' }, '确认框换一句: 录音进的是删除人自己的回收站, 按钮写「删除」')
+  modalConfirm({ confirm: true })
+  await settle()
+  assert.strictEqual(deletesOf('/recitations/13').length, 1, '确认后 DELETE /recitations/13')
+  assert.ok(toasts.includes('已移除'), '提示成功')
+
+  page = await openPage([], null, { user: OTHER, recitationFeed: recitations() })
+  await settle()
+  assert.deepStrictEqual(page.data.recitations.map((r) => r.canRemove), [false, false], '既不是本人、也没有内容管理权限: 没有入口')
+  page.onRemoveRecitation(tapRemove(12))
+  page.onRemoveRecitation(tapRemove(13))
+  assert.deepStrictEqual(modals, [], '点了也不弹确认')
+  assert.strictEqual(requests.filter((r) => r.method === 'DELETE').length, 0, '不发请求')
+
+  // ---- 14. 【C19】删评论: 三种人 ----
+  //      本人只有自己写的评论带「删除」; 内容管理员每条都带; 都没有的看不到入口、点了也不发请求
+  const othersComments = () => [
+    comment(21, { userId: 7, content: '我自己写的' }),
+    comment(22, { userId: 8, content: '同事写的' }),
+    comment(23, { userId: 8, type: 'audio', audioFileId: 8801, content: '' })
+  ]
+  page = await openPage(othersComments(), null, { user: ME })
+  await settle()
+  assert.deepStrictEqual(page.data.comments.map((c) => c.canRemove), [true, false, false], '本人: 只有自己写的评论带「删除」')
+  assert.deepStrictEqual(page.data.comments.map((c) => c.voiceKey), ['cmt-21', 'cmt-22', 'cmt-23'], '每条评论是哪一段(语音评论的语音条用)')
+  page.onRemoveComment(tapRemove(22))
+  assert.deepStrictEqual(modals, [], '别人的评论: 不弹确认、不发请求')
+  page.onRemoveComment(tapRemove(21))
+  assert.deepStrictEqual(modals, ['删除评论'], '自己的评论: 先弹确认')
+  assert.deepStrictEqual(
+    { content: lastModal().content, confirmText: lastModal().confirmText },
+    { content: '删除后这条评论不能找回（语音评论的录音进入你的文件回收站）。确定删除？', confirmText: '删除' }, '确认框的正文和按钮')
+  assert.strictEqual(deletesOf('/comments/21').length, 0, '未确认前不发 DELETE')
+  modalConfirm({ confirm: true })
+  await settle()
+  assert.strictEqual(deletesOf('/comments/21').length, 1, '确认后 DELETE /comments/21')
+  assert.strictEqual(requests.find((r) => r.method === 'DELETE' && /\/comments\/21$/.test(r.url)).url.slice(0, -'/comments/21'.length), 'https://api.test/api/fabushi/posts/501', '地址是这条内容的评论')
+  assert.ok(toasts.includes('已删除'), '提示成功')
+  const commentGets = () => requests.filter((r) => r.method === 'GET' && /\/comments$/.test(r.url)).length
+  assert.strictEqual(commentGets(), 2, '删除后重拉评论(标题上的评论数跟着变)')
+  page.onRemoveComment(tapRemove(21))
+  modalConfirm({ confirm: false })
+  await drain()
+  assert.strictEqual(deletesOf('/comments/21').length, 1, '取消: 不发 DELETE')
+
+  page = await openPage(othersComments(), null, { user: MANAGER })
+  await settle()
+  assert.deepStrictEqual(page.data.comments.map((c) => c.canRemove), [true, true, true], '内容管理员: 每条评论都带「删除」')
+  page.onRemoveComment(tapRemove(23))
+  assert.deepStrictEqual(modals, ['删除评论'], '内容管理员删别人的语音评论: 先弹确认')
+  assert.strictEqual(lastModal().content, '删除后这条评论不能找回（语音评论的录音进入你的文件回收站）。确定删除？', '确认框的正文')
+  modalConfirm({ confirm: true })
+  await settle()
+  assert.strictEqual(deletesOf('/comments/23').length, 1, '确认后 DELETE /comments/23')
+
+  page = await openPage(othersComments(), null, { user: OTHER })
+  await settle()
+  assert.deepStrictEqual(page.data.comments.map((c) => c.canRemove), [false, false, false], '既不是本人、也没有内容管理权限: 没有「删除」')
+  page.onRemoveComment(tapRemove(21))
+  page.onRemoveComment(tapRemove(22))
+  assert.deepStrictEqual(modals, [], '点了也不弹确认')
+  assert.strictEqual(requests.filter((r) => r.method === 'DELETE').length, 0, '不发请求')
+
+  // ---- 15. 【C19】语音条: 正文附件、复诵、语音评论三处; 点圆钮放的就是这一行的地址; 同一个时间只放一段; 进度; 先停一下 / 接着放 ----
+  page = await openPage(
+    [comment(31, { userId: 8, type: 'audio', audioFileId: 8801 })], null, {
+      user: ME,
+      recitationFeed: [{ id: 41, userId: 8, userName: '同事甲', durationSeconds: 58, audioFileId: 8802 }],
+      attachments: [{ id: 2, fileId: 6002, fileType: 'audio', durationSeconds: 75 }, { id: 3, fileId: 6003, fileType: 'video' }]
+    })
+  await settle()
+  assert.deepStrictEqual(
+    page.data.attachments.map((a) => [a.voiceKey, a.durText]),
+    [['att-2', '1:15'], ['att-3', '']], '语音附件那一行: 是哪一段、时长(视频附件没有)')
+  const rowUrl = (list, key) => list.find((x) => x.voiceKey === key).url
+  const recUrl = rowUrl(page.data.recitations, 'rec-41')
+  // 语音评论的可播地址在 audioUrl 上(文字评论没有)
+  const cmtUrl = page.data.comments.find((x) => x.voiceKey === 'cmt-31').audioUrl
+  const attUrl = rowUrl(page.data.attachments, 'att-2')
+  assert.deepStrictEqual({ rec: recUrl.split('?')[0], cmt: cmtUrl.split('?')[0], att: attUrl.split('?')[0] }, {
+    rec: 'https://api.test/api/file/download/8802', cmt: 'https://api.test/api/file/download/8801', att: 'https://api.test/api/file/download/6002'
+  }, '三处的地址: 各是各的录音')
+  assert.deepStrictEqual({ key: page.data.voiceKey, fill: page.data.voiceFill, made: audios.length }, { key: '', fill: '0%', made: 0 }, '还没点: 没有在放的, 没建播放器')
+
+  page.onToggleVoice(tapVoice('rec-41', recUrl))
+  assert.deepStrictEqual(audios.map((a) => a.src), [recUrl], '点复诵那一行: 播放器收到的就是这一行的地址')
+  assert.deepStrictEqual({ key: page.data.voiceKey, fill: page.data.voiceFill }, { key: 'rec-41', fill: '0%' }, '页面记下: 在放的是这一段')
+  audios[0].currentTime = 15
+  audios[0].duration = 60
+  audios[0].fireTime()
+  assert.strictEqual(page.data.voiceFill, '25%', '进度: 15 秒 / 共 60 秒')
+  audios[0].currentTime = 90
+  audios[0].fireTime()
+  assert.strictEqual(page.data.voiceFill, '100%', '进度不会超过 100%')
+
+  page.onToggleVoice(tapVoice('cmt-31', cmtUrl))
+  assert.deepStrictEqual({ stops: audios[0].stops, destroys: audios[0].destroys }, { stops: 1, destroys: 1 }, '点另一段: 前一段被停掉、销毁')
+  assert.deepStrictEqual(audios.map((a) => a.src), [recUrl, cmtUrl], '放的是另一段的地址')
+  assert.deepStrictEqual({ key: page.data.voiceKey, fill: page.data.voiceFill }, { key: 'cmt-31', fill: '0%' }, '在放的换成另一段, 进度从头')
+
+  page.onToggleVoice(tapVoice('cmt-31', cmtUrl))
+  assert.deepStrictEqual({ pauses: audios[1].pauses, stops: audios[1].stops, destroys: audios[1].destroys }, { pauses: 1, stops: 0, destroys: 0 }, '正在放的这一段再点一下: 先停一下(不销毁)')
+  assert.deepStrictEqual({ key: page.data.voiceKey, fill: page.data.voiceFill }, { key: '', fill: '0%' }, '页面: 现在没有在放的了')
+  page.onToggleVoice(tapVoice('cmt-31', cmtUrl))
+  assert.deepStrictEqual({ plays: audios[1].plays, made: audios.length, key: page.data.voiceKey }, { plays: 2, made: 2, key: 'cmt-31' }, '再点一下: 接着放(同一个播放器)')
+
+  audios[1].fireEnded()
+  assert.deepStrictEqual({ key: page.data.voiceKey, destroys: audios[1].destroys }, { key: '', destroys: 1 }, '放完: 回到没在放')
+
+  page.onToggleVoice(tapVoice('att-2', attUrl))
+  assert.strictEqual(page.data.voiceKey, 'att-2', '点语音附件那一行: 在放的是它')
+  audios[2].fireError()
+  assert.strictEqual(page.data.voiceKey, '', '放不出来(地址失效、网络断了): 回到没在放')
+  audios[2].fireEnded()
+  assert.strictEqual(page.data.voiceKey, '', '放完的回调再来一次: 不变')
+
+  // 删掉的正是正在放的那一段: 录音跟着停
+  page.onToggleVoice(tapVoice('rec-41', recUrl))
+  const playing = audios[audios.length - 1]
+  page.onRemoveRecitation(tapRemove(41))   // 本人: 别人的复诵, 不弹确认
+  assert.deepStrictEqual(modals, [], '没有入口的: 不弹确认, 录音不受影响')
+  assert.deepStrictEqual({ stops: playing.stops, key: page.data.voiceKey }, { stops: 0, key: 'rec-41' }, '还在放')
+  page.onUnload()
+  assert.deepStrictEqual({ stops: playing.stops, destroys: playing.destroys }, { stops: 1, destroys: 1 }, '页面关掉: 正在放的那一段停掉、销毁')
+  assert.strictEqual(page.data.voiceKey, '', '页面: 没有在放的了')
+
+  page = await openPage([], null, { user: ME, recitationFeed: [{ id: 42, userId: 7, userName: '我', durationSeconds: 20, audioFileId: 77003 }] })
+  await settle()
+  const mineUrl = page.data.recitations[0].url
+  page.onToggleVoice(tapVoice('rec-42', mineUrl))
+  const mineAudio = audios[0]
+  page.onRemoveRecitation(tapRemove(42))
+  modalConfirm({ confirm: true })
+  await settle()
+  assert.deepStrictEqual({ stops: mineAudio.stops, destroys: mineAudio.destroys, key: page.data.voiceKey }, { stops: 1, destroys: 1, key: '' }, '删掉的正是正在放的那一条: 录音停掉、销毁')
+  page.onUnload()
+
+  // ---- 16. 【C19】模板和样式(源码钉): 三处用的是同一个语音条模板, 原来的系统播放器都换掉了; 「删除」只在有权限的行上 ----
+  const wxmlNow = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'detail', 'index.wxml'), 'utf-8')
+  assert.ok(wxmlNow.includes('<template name="voice-bar">'), '有一个语音条模板')
+  assert.ok(wxmlNow.includes('catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}"'), '模板里的圆钮: 点了调 onToggleVoice, 带着是哪一段、地址')
+  assert.ok(wxmlNow.includes('<view class="voice-hit" catchtap="onToggleVoice"'), '点的那一层是圆钮外面的一整块(voice-hit), 不只是看得到的圆钮')
+  assert.ok(!/<audio[\s>]/.test(wxmlNow), '原来的系统播放器(<audio>)一处都不剩')
+  assert.strictEqual((wxmlNow.match(/is="voice-bar"/g) || []).length, 3, '模板用在三处: 正文附件、复诵、语音评论')
+  assert.ok(wxmlNow.includes(`is="voice-bar" data="{{ src: item.url, name: item.fileName || '语音附件', dur: item.durText, voiceKey: item.voiceKey,`), '正文附件那一处: 地址、名字、时长、是哪一段')
+  assert.ok(wxmlNow.includes(`is="voice-bar" data="{{ src: item.url, name: item.voiceName, dur: item.durText, voiceKey: item.voiceKey,`), '复诵那一处')
+  assert.ok(wxmlNow.includes(`is="voice-bar" data="{{ src: item.audioUrl, name: '语音评论', dur: '', voiceKey: item.voiceKey,`), '语音评论那一处')
+  assert.ok(wxmlNow.includes(`playing: voiceKey === item.voiceKey, fill: voiceKey === item.voiceKey ? voiceFill : '0%'`), '在放的是哪一段、放到哪儿了, 三处读的是同一份页面数据')
+  assert.ok(wxmlNow.includes(`wx:if="{{item.canRemove}}" class="recite-remove" catchtap="onRemoveRecitation" data-id="{{item.id}}"`), '复诵的「移除」: 只在带入口的行上')
+  assert.strictEqual((wxmlNow.match(/catchtap="onRemoveComment" data-id="\{\{item\.id\}\}"[^>]*>删除/g) || []).length, 2, '评论的「删除」有两处入口: 文字评论在名字那一行, 语音评论在语音条旁边')
+  assert.strictEqual((wxmlNow.match(/class="recite-remove comment-remove" catchtap="onRemoveComment"/g) || []).length, 2, '两处都带着 canRemove 这个条件')
+  // 「移除 / 删除」三处（复诵 1 处、文字评论 1 处、语音评论 1 处）都必须带着 item.canRemove 这个条件：少一处，没权限的人就看得见入口
+  assert.strictEqual((wxmlNow.match(/<text wx:if="\{\{item\.canRemove/g) || []).length, 3, '三处「移除 / 删除」都带着 canRemove 这个条件')
+  const wxssNow = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'detail', 'index.wxss'), 'utf-8')
+  ;['attach-audio', 'recite-audio', 'comment-audio'].forEach((old) => {
+    assert.ok(!wxssNow.includes('.' + old), '原来的播放器样式 .' + old + ' 已经拿掉')
+  })
+  assert.ok(wxssNow.includes('.fb-page .voice-bar { position: relative; display: flex;'), '语音条的样式在, 限定在 .fb-page 之下')
+  assert.ok(wxssNow.includes('.fb-page .voice-hit { position: relative; display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 76rpx; height: 76rpx; }'), '点圆钮的范围和整条一样高(76rpx), 不只是看得到的 56rpx')
+  assert.ok(wxssNow.includes('margin: -16rpx 0 0; padding: 16rpx 0 16rpx 12rpx;'), '「移除 / 删除」可点的范围上下各多 16rpx, 版式不变')
 }
 
 run().then(() => {

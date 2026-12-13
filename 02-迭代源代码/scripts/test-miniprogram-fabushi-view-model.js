@@ -307,4 +307,17 @@ check('书架格子下面的小字: 已读完且没有页数写“读完”; 想
   assert.equal(vm.shelfRowView({ status: 'reading' }, 0).subText, '暂无进度')
 })
 
+console.log('语音条上的时长')
+check('秒数写成「分:秒」: 和 PC 端语音条是同一个写法', () => {
+  assert.equal(vm.voiceDurText(23), '0:23', '23 秒')
+  assert.equal(vm.voiceDurText(118), '1:58', '超过一分钟')
+  assert.equal(vm.voiceDurText(300), '5:00', '复诵的上限 5 分钟')
+  assert.equal(vm.voiceDurText(61.6), '1:02', '四舍五入到秒')
+})
+check('没有时长: 什么都不显示(不是 0:00)', () => {
+  assert.equal(vm.voiceDurText(null), '', '没有')
+  assert.equal(vm.voiceDurText(0), '', '0')
+  assert.equal(vm.voiceDurText('abc'), '', '不是数字')
+})
+
 console.log(`PASS: test-miniprogram-fabushi-view-model (${passed} 条)`)

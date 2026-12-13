@@ -1,5 +1,29 @@
 <!-- 整页放在一个滚动容器里: “落点”(从认知广场的 ⋯ 菜单跳来时指定的评论输入框 / 复诵条)靠滚动容器的 scroll-into-view 实现。
      页面脚本里不用 wx.pageScrollTo —— 导航契约禁用它(会破坏返回时的滚动位置保持)。 -->
+<!-- 【FABUSHI-DELTA-20261212 C19 · 片 7 · 你选的 A 圆角胶囊】一条录音: 白色圆钮(播放 / 暂停) + 名字 + 时长 + 一段声波装饰;
+     放的时候左边亮起一层更浅的、底部一条浅绿的进度从左往右走。正文附件、复诵、语音评论三处共用(名字、地址、是哪一段由每一处带进来)。
+     同一个页面里同时只放一段(放哪一段、放到哪儿了记在页面数据的 voiceKey / voiceFill 里)。
+     点的区域(voice-hit)比看得到的圆钮大: 和整条一样高(76rpx), 圆钮 56rpx 居中 —— 手机上 28px 的圆钮太难点。 -->
+<template name="voice-bar">
+  <view class="voice-bar {{playing ? 'playing' : ''}}">
+    <view class="voice-lit" style="width: {{fill}};"></view>
+    <view class="voice-hit" catchtap="onToggleVoice" data-key="{{voiceKey}}" data-src="{{src}}">
+      <view class="voice-btn">
+        <view wx:if="{{playing}}" class="voice-pause"><view class="voice-pause-bar"></view><view class="voice-pause-bar"></view></view>
+        <view wx:else class="voice-play"></view>
+      </view>
+    </view>
+    <view class="voice-main">
+      <text class="voice-name">{{name}}</text>
+      <text wx:if="{{dur}}" class="voice-dur">{{dur}}</text>
+    </view>
+    <view class="voice-wave">
+      <view class="voice-wave-line" style="height: 8rpx;"></view><view class="voice-wave-line" style="height: 16rpx;"></view><view class="voice-wave-line" style="height: 24rpx;"></view><view class="voice-wave-line" style="height: 32rpx;"></view><view class="voice-wave-line" style="height: 24rpx;"></view><view class="voice-wave-line" style="height: 16rpx;"></view>
+      <view class="voice-wave-line" style="height: 10rpx;"></view><view class="voice-wave-line" style="height: 18rpx;"></view><view class="voice-wave-line" style="height: 26rpx;"></view><view class="voice-wave-line" style="height: 20rpx;"></view><view class="voice-wave-line" style="height: 12rpx;"></view><view class="voice-wave-line" style="height: 8rpx;"></view>
+    </view>
+    <view class="voice-progress" style="width: {{fill}};"></view>
+  </view>
+</template>
 <view class="fb-page detail-page">
 <scroll-view scroll-y class="detail-scroll" scroll-into-view="{{intoView}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
 <view class="detail-body">
@@ -22,13 +46,15 @@
       <view wx:if="{{post.title}}" class="detail-title">{{post.title}}</view>
       <view class="detail-text">{{post.content}}</view>
 
-      <!-- 附件: 书页(图片)九宫格里取缩略图, 点击放大查看原图; 视频、语音用系统播放器 -->
+      <!-- 附件: 书页(图片)九宫格里取缩略图, 点击放大查看原图; 视频用系统播放器; 语音是语音条(C19, 模板 voice-bar) -->
       <view wx:if="{{imageUrls.length}}" class="attach-grid">
         <image wx:for="{{imageThumbs}}" wx:key="*this" wx:for-index="imgIndex" class="attach-thumb" src="{{item}}" mode="aspectFill" data-index="{{imgIndex}}" bindtap="previewImage" />
       </view>
       <block wx:for="{{attachments}}" wx:key="id">
         <video wx:if="{{item.fileType === 'video' && item.url}}" class="attach-video" src="{{item.url}}" controls />
-        <audio wx:if="{{item.fileType === 'audio' && item.url}}" class="attach-audio" name="语音附件" author="" src="{{item.url}}" controls />
+        <view wx:if="{{item.fileType === 'audio' && item.url}}" class="attach-voice">
+          <template is="voice-bar" data="{{ src: item.url, name: item.fileName || '语音附件', dur: item.durText, voiceKey: item.voiceKey, playing: voiceKey === item.voiceKey, fill: voiceKey === item.voiceKey ? voiceFill : '0%' }}" />
+        </view>
       </block>
       <view wx:if="{{imageUrls.length}}" class="attach-note">书页点击放大查看</view>
 
@@ -68,10 +94,9 @@
       <text class="mini-action {{reciteMode ? 'warn' : ''}}" bindtap="toggleRecite">{{reciteMode ? '停止并提交' : '我要复诵'}}</text>
     </view>
     <view wx:if="{{recitations.length}}" class="card recite-list">
-      <view wx:for="{{recitations}}" wx:key="id" class="stats-list-row {{index === recitations.length - 1 ? 'last' : ''}}">
-        <text class="row-main-text">{{item.userName || '同事'}}<text wx:if="{{item.durationSeconds}}"> · {{item.durationSeconds}}s</text></text>
-        <audio wx:if="{{item.url}}" class="recite-audio" name="{{item.userName || '同事'}}的复诵" author="" src="{{item.url}}" controls />
-        <!-- 【FABUSHI-DELTA-20261128 R5】仅发起人本人的行显示移除（服务端仍强校验） -->
+      <view wx:for="{{recitations}}" wx:key="id" class="stats-list-row recite-row {{index === recitations.length - 1 ? 'last' : ''}}">
+        <template wx:if="{{item.url}}" is="voice-bar" data="{{ src: item.url, name: item.voiceName, dur: item.durText, voiceKey: item.voiceKey, playing: voiceKey === item.voiceKey, fill: voiceKey === item.voiceKey ? voiceFill : '0%' }}" />
+        <!-- 【FABUSHI-DELTA-20261128 R5】仅发起人本人的行显示移除（服务端仍强校验）；【FABUSHI-DELTA-20261212 C19】内容管理员也能删别人的 -->
         <text wx:if="{{item.canRemove}}" class="recite-remove" catchtap="onRemoveRecitation" data-id="{{item.id}}">移除</text>
       </view>
     </view>
@@ -83,9 +108,16 @@
       <view wx:for="{{comments}}" wx:key="id" class="comment-row">
         <view class="comment-ico {{item.type === 'highlight' ? 'highlight' : ''}}">{{item.avatarText}}</view>
         <view class="comment-main">
-          <view class="comment-name">{{item.userName || '同事'}}<text wx:if="{{item.typeLabel}}" class="type-tag {{item.typeClass}}">{{item.typeLabel}}</text></view>
+          <view class="comment-name">{{item.userName || '同事'}}<text wx:if="{{item.typeLabel}}" class="type-tag {{item.typeClass}}">{{item.typeLabel}}</text>
+            <!-- 【FABUSHI-DELTA-20261212 C19】「删除」: 本人或内容管理员。语音评论的入口在语音条旁边(下面), 文字评论的在这里 -->
+            <text wx:if="{{item.canRemove && !(item.type === 'audio' && item.audioUrl)}}" class="recite-remove comment-remove" catchtap="onRemoveComment" data-id="{{item.id}}">删除</text>
+          </view>
           <view wx:if="{{item.content}}" class="comment-content">{{item.content}}</view>
-          <audio wx:if="{{item.type === 'audio' && item.audioUrl}}" class="comment-audio" name="{{item.userName || '同事'}}的语音评论" author="" src="{{item.audioUrl}}" controls />
+          <!-- 语音评论是语音条(C19, 模板 voice-bar), 地址用评论的录音编号拼(带下载令牌) -->
+          <view wx:if="{{item.type === 'audio' && item.audioUrl}}" class="comment-voice">
+            <template is="voice-bar" data="{{ src: item.audioUrl, name: '语音评论', dur: '', voiceKey: item.voiceKey, playing: voiceKey === item.voiceKey, fill: voiceKey === item.voiceKey ? voiceFill : '0%' }}" />
+            <text wx:if="{{item.canRemove}}" class="recite-remove comment-remove" catchtap="onRemoveComment" data-id="{{item.id}}">删除</text>
+          </view>
         </view>
       </view>
       <view wx:if="{{hasMoreComments}}" class="more-row" bindtap="loadMoreComments">加载更多评论（{{comments.length}}/{{commentsTotal}}）</view>

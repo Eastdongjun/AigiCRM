@@ -20,6 +20,8 @@ function makeAudio() {
   audio.stop = () => { audio.stops += 1 }
   audio.destroy = () => { audio.destroys += 1 }
   audio.onEnded = (fn) => { audio.endedHandler = fn }
+  // 【C19】公共播放器放一段时还会登记「放不出来」的回调(发布页的试听不关心它, 给个空的)
+  audio.onError = () => {}
   audio.fireEnded = () => { if (audio.endedHandler) audio.endedHandler() }
   audios.push(audio)
   return audio

@@ -1,12 +1,36 @@
 const { hasPermission, requireLogin } = require('../../../utils/auth')
 const { whenPermissionsReady } = require('../../../utils/permission-ready')
-const { getFabushiPostDetail, getFabushiComments, addFabushiComment, toggleFabushiLike, markFabushiRead, updateFabushiPost, deleteFabushiPost, getFabushiRecitations, addFabushiRecitation, removeFabushiRecitation } = require('../../../api/fabushi')
+const { getFabushiPostDetail, getFabushiComments, addFabushiComment, toggleFabushiLike, markFabushiRead, updateFabushiPost, deleteFabushiPost, getFabushiRecitations, addFabushiRecitation, removeFabushiRecitation, removeFabushiComment } = require('../../../api/fabushi')
 const { getDownloadToken, getDownloadUrl, uploadFile } = require('../../../api/file')
 const { showError } = require('../../../utils/feedback')
+// 【FABUSHI-DELTA-20261212 C19】语音条(正文附件、复诵、语音评论三处): 同一个时间只放一段
+const audioPlayer = require('../../../utils/audio-player')
 // 【2026-11-25 用户裁决】界面按原型 v7 重做外观: 页面上的文字(类型名、时间、谁复诵了)由这个纯函数模块从接口数据算出来;
 //   下载令牌的取法(downloadTokenOf)也在那里 —— 令牌接口回来的可能是 {token} / {data:{token}} / 字符串
 const vm = require('../../../utils/fabushi-view-model')
 const tokenOf = vm.downloadTokenOf
+
+// 现在登录的人是谁(编号; 没有就是空串)
+const myUserId = () => String(getApp().globalData.currentUser?.userId || '')
+// 评论类型的底色(类型名 typeLabel 在 loadComments 里按同样的口径写): 重点描述青色、语音诵读诵读蓝、文字评论没有
+const COMMENT_TYPE_CLASS = { highlight: 'cyan', audio: 'songdu' }
+
+// 语音条跟着播放器变(C19): 现在在放的是哪一段、放到哪儿了 —— 页面数据里的 voiceKey / voiceFill
+function voiceChanged(page, playing) {
+  page._voiceFill = '0%'
+  page.setData({ voiceKey: playing || '', voiceFill: '0%' })
+}
+function voiceMoved(page, current, duration) {
+  if (!duration) return
+  const fill = Math.min(100, Math.round(current / duration * 1000) / 10) + '%'
+  if (fill === page._voiceFill) return
+  page._voiceFill = fill
+  page.setData({ voiceFill: fill })
+}
+// 删掉的正是那条正在放的（或先停了一下的）录音: 整个停掉, 不该还在响
+function stopVoiceOf(row) {
+  if (row && (audioPlayer.isPlaying(row.voiceKey) || audioPlayer.isPaused(row.voiceKey))) audioPlayer.stop()
+}
 
 Page({
   data: {
@@ -24,6 +48,11 @@ Page({
     likeCount: 0,
     liked: false,
     canCreate: false,
+    // 【C19】有内容管理权限: 能删别人的复诵和评论(服务端强校验)
+    canManage: false,
+    // 【C19】现在在放的是哪一条语音(att-编号 / rec-编号 / cmt-编号; 没有在放的 = '')、放到哪儿了(宽度百分比)
+    voiceKey: '',
+    voiceFill: '0%',
     commentText: '',
     submitting: false,
     highlightChecked: false,
@@ -51,7 +80,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
-    this.setData({ canCreate: hasPermission('fabushi:create') })
+    this.setData({ canCreate: hasPermission('fabushi:create'), canManage: hasPermission('fabushi:content:manage') })
   },
 
   onLoad(options) {
@@ -62,7 +91,11 @@ Page({
         setTimeout(() => wx.navigateBack(), 300)
         return
       }
-      this.setData({ id: options.id || '', canCreate: hasPermission('fabushi:create') })
+      this.setData({
+        id: options.id || '',
+        canCreate: hasPermission('fabushi:create'),
+        canManage: hasPermission('fabushi:content:manage')
+      })
       // 认知广场的 ⋯ 菜单跳过来时可以指定落点: comment = 评论输入框, recite = 复诵条
       this._focus = options.focus || ''
       this.loadDetail()
@@ -71,7 +104,8 @@ Page({
   },
 
   onHide() { this.discardRecording() },
-  onUnload() { this.discardRecording() },
+  // 【C19】页面关掉: 正在放的那一段录音跟着停(原来用的是页面自带的播放器, 页面关了它也没了)
+  onUnload() { this.discardRecording(); audioPlayer.stop() },
 
   loadDetail() {
     const id = this.data.id
@@ -120,7 +154,13 @@ Page({
       const token = tokenOf(res)
       // 下载地址后面接令牌; 地址自带参数(缩略图)时用 & 接
       const sign = (url) => url + (token ? (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : '')
-      const attachments = rows.map((item) => ({ ...item, url: sign(getDownloadUrl({ id: item.fileId })) }))
+      // 【C19】语音附件那一行是语音条: 是哪一段(voiceKey)、时长写成「分:秒」(durText) —— WXML 里按 item.xxx 读的, 这里逐个写出
+      const attachments = rows.map((item) => ({
+        ...item,
+        url: sign(getDownloadUrl({ id: item.fileId })),
+        voiceKey: 'att-' + item.id,
+        durText: item.fileType === 'audio' ? vm.voiceDurText(item.durationSeconds) : ''
+      }))
       // 书页(图片)列两份地址: 九宫格里的书页小图取缩略图, 点击放大查看用原图。
       // 【2026-12-06】此前小图也取原图(FABUSHI-FEED-THUMBNAIL-DELTA-20261206)
       const images = attachments.filter((item) => item.fileType === 'image')
@@ -138,13 +178,17 @@ Page({
       const comments = res || []
       // 【F2】audio 评论补可播 URL(与附件同 download-token 通道)
       const needUrl = comments.some((c) => c.type === 'audio' && c.audioFileId)
+      const myId = myUserId()
       const decorate = (token) => comments.map((c) => {
         // 头像首字与底色、评论类型名是 WXML 按 item.xxx 读的派生字段, 逐个写出(视图绑定契约要的就是这个“生产处”)
         const view = {
           avatarText: String(c.userName || '同').slice(0, 1),
           avatarTone: vm.coverTone(c.userId),
           typeLabel: c.type === 'highlight' ? '重点描述' : (c.type === 'audio' ? '语音诵读' : ''),
-          typeClass: c.type === 'highlight' ? 'cyan' : (c.type === 'audio' ? 'songdu' : '')
+          typeClass: COMMENT_TYPE_CLASS[c.type] || '',
+          // 【C19】语音评论那一行是语音条(cmt-编号); 「删除」入口: 本人或内容管理员(服务端强校验)
+          voiceKey: 'cmt-' + c.id,
+          canRemove: (!!myId && String(c.userId) === myId) || this.data.canManage
         }
         if (c.type === 'audio' && c.audioFileId) {
           return { ...c, ...view, audioUrl: getDownloadUrl({ id: c.audioFileId }) + (token ? '?token=' + encodeURIComponent(token) : '') }
@@ -250,10 +294,18 @@ Page({
         // 【2026-11-25 修正】原来只有域名后面那一段路径(前面没有接口域名, 小程序里放不出声音), 而且令牌的位置放的是
         //   整个应答对象(拼出来是 object Object) —— 复诵列表里的音频一直播不出来。
         // 【FABUSHI-DELTA-20261128 R5】自己的复诵行才给「移除」入口(服务端仍强校验发起人本人)。
-        const myId = String((getApp().globalData.currentUser || {}).userId || '')
+        // 【FABUSHI-DELTA-20261212 C10 / C19】现在本人的, 或有内容管理权限的, 都能删(服务端强校验)。
+        // 【C19】每一行是语音条: 是哪一段(voiceKey)、名字(voiceName: 自己的那一条后面带「· 我的复诵」)、时长写成「分:秒」(durText)
+        //   —— WXML 里按 item.xxx 读的, 这里逐个写出
+        const myId = myUserId()
+        const canManage = this.data.canManage
         rows.forEach((r) => {
           r.url = r.audioFileId ? getDownloadUrl({ id: r.audioFileId }) + (token ? '?token=' + encodeURIComponent(token) : '') : ''
-          r.canRemove = !!myId && String(r.userId) === myId
+          const mine = !!myId && String(r.userId) === myId
+          r.canRemove = mine || canManage
+          r.voiceKey = 'rec-' + r.id
+          r.voiceName = (r.userName || '同事') + (mine ? ' · 我的复诵' : '')
+          r.durText = vm.voiceDurText(r.durationSeconds)
         })
         this.setData({ recitations: rows, recitationCount: rows.length, reciteText: vm.reciteText(rows) })
       })
@@ -318,23 +370,58 @@ Page({
   },
 
   // 【FABUSHI-DELTA-20261128 R5】移除自己的复诵（服务端强校验发起人；音频随行软删进回收站）
+  // 【FABUSHI-DELTA-20261212 C10 / C19】内容管理员也能删别人的: 录音进的是删除人自己的回收站, 确认框换一句
   onRemoveRecitation(e) {
     const rid = Number(e.currentTarget.dataset.id)
     const row = (this.data.recitations || []).find((r) => Number(r.id) === rid)
     if (!row || !row.canRemove) return
+    const mine = String(row.userId) === myUserId()
     wx.showModal({
       title: '移除复诵',
-      content: '移除后这段复诵录音将进入文件回收站，确定移除？',
-      confirmText: '移除',
+      content: mine ? '移除后这段复诵录音将进入文件回收站，确定移除？' : '这是别人的复诵，删除后录音进入你的文件回收站',
+      confirmText: mine ? '移除' : '删除',
       confirmColor: '#c0392b',
       success: (res) => {
         if (!res.confirm) return
         removeFabushiRecitation(this.data.id, rid).then(() => {
+          stopVoiceOf(row)
           wx.showToast({ title: '已移除', icon: 'success' })
           this.loadRecitations()
         }).catch((err) => showError(err, '移除失败'))
       }
     })
+  },
+
+  // 【FABUSHI-DELTA-20261212 C19】删评论: 本人或内容管理员(接口是 C10 加的)。确认 → 调接口 → 重拉评论(标题上的评论数跟着变)
+  onRemoveComment(e) {
+    const cid = Number(e.currentTarget.dataset.id)
+    const row = (this.data.comments || []).find((c) => Number(c.id) === cid)
+    if (!row?.canRemove) return
+    wx.showModal({
+      title: '删除评论',
+      content: '删除后这条评论不能找回（语音评论的录音进入你的文件回收站）。确定删除？',
+      confirmText: '删除',
+      confirmColor: '#c0392b',
+      success: (res) => {
+        if (!res.confirm) return
+        removeFabushiComment(this.data.id, cid).then(() => {
+          stopVoiceOf(row)
+          wx.showToast({ title: '已删除', icon: 'success' })
+          this.loadComments()
+        }).catch((err) => showError(err, '删除失败'))
+      }
+    })
+  },
+
+  // ===== 【FABUSHI-DELTA-20261212 C19】语音条: 正文附件、复诵、语音评论三处共用一个模板; 点圆钮放 / 停 =====
+  onToggleVoice(e) {
+    const { key, src } = e.currentTarget.dataset
+    if (!key || !src) return
+    // 正在放的就是这一段: 点一下 = 先停一下; 先停下的那一段: 点一下 = 接着放
+    if (audioPlayer.isPlaying(key)) { audioPlayer.pause(); return }
+    if (audioPlayer.isPaused(key)) { audioPlayer.resume(); return }
+    const page = this
+    audioPlayer.play(src, key, (playing) => voiceChanged(page, playing), (current, duration) => voiceMoved(page, current, duration))
   },
 
   onCommentInput(e) {
