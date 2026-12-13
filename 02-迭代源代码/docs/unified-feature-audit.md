@@ -142,19 +142,19 @@ Generated from local source: `02-迭代源代码`
 
 | Label | Handler | Permission Hint | Source |
 | --- | --- | --- | --- |
-| 去公海池发起捞取 | `router.push('/sea')` | `` | `aigicrm-ui/src/views/approval/index.vue:96` |
-| 0" size="small" type="primary" plain @click="switchTab('mine')">查看我发起的 条 | `` | `` | `aigicrm-ui/src/views/approval/index.vue:97` |
-| (icon/button) | `openDetail(row)` | `` | `aigicrm-ui/src/views/approval/index.vue:103` |
-| (icon/button) | `handleApprove(row)` | `canApprove` | `aigicrm-ui/src/views/approval/index.vue:134` |
-| (icon/button) | `handleReject(row)` | `canReject` | `aigicrm-ui/src/views/approval/index.vue:137` |
-| 转交 | `openTransfer(node)` | `canTransferNode && (node.status === 'pending' || node.status === 'waiting')` | `aigicrm-ui/src/views/approval/index.vue:216` |
-| 关闭 | `detailVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:230` |
-| 驳回 | `handleReject(selectedApproval)` | `` | `aigicrm-ui/src/views/approval/index.vue:231` |
-| 通过 | `handleApprove(selectedApproval)` | `` | `aigicrm-ui/src/views/approval/index.vue:237` |
-| 取消 | `transferVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:258` |
-| 确认转交 | `confirmTransfer` | `` | `aigicrm-ui/src/views/approval/index.vue:259` |
-| 取消 | `extendApproveVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:276` |
-| 通过并延期 | `confirmExtendApprove` | `` | `aigicrm-ui/src/views/approval/index.vue:277` |
+| 去公海池发起捞取 | `router.push('/sea')` | `` | `aigicrm-ui/src/views/approval/index.vue:112` |
+| 0" size="small" type="primary" plain @click="switchTab('mine')">查看我发起的 条 | `` | `` | `aigicrm-ui/src/views/approval/index.vue:113` |
+| (icon/button) | `openDetail(row)` | `` | `aigicrm-ui/src/views/approval/index.vue:119` |
+| (icon/button) | `handleApprove(row)` | `canApprove` | `aigicrm-ui/src/views/approval/index.vue:150` |
+| (icon/button) | `handleReject(row)` | `canReject` | `aigicrm-ui/src/views/approval/index.vue:153` |
+| 转交 | `openTransfer(node)` | `canTransferNode && (node.status === 'pending' || node.status === 'waiting')` | `aigicrm-ui/src/views/approval/index.vue:221` |
+| 关闭 | `detailVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:235` |
+| 驳回 | `handleReject(selectedApproval)` | `` | `aigicrm-ui/src/views/approval/index.vue:236` |
+| 通过 | `handleApprove(selectedApproval)` | `` | `aigicrm-ui/src/views/approval/index.vue:242` |
+| 取消 | `transferVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:263` |
+| 确认转交 | `confirmTransfer` | `` | `aigicrm-ui/src/views/approval/index.vue:264` |
+| 取消 | `extendApproveVisible = false` | `` | `aigicrm-ui/src/views/approval/index.vue:281` |
+| 通过并延期 | `confirmExtendApprove` | `` | `aigicrm-ui/src/views/approval/index.vue:282` |
 | 清空全部 | `clearAdvFilter` | `` | `aigicrm-ui/src/views/customer/AdvFilterDialog.vue:54` |
 | 取消 | `showAdvFilter = false` | `` | `aigicrm-ui/src/views/customer/AdvFilterDialog.vue:55` |
 | 确定 | `showAdvFilter = false` | `` | `aigicrm-ui/src/views/customer/AdvFilterDialog.vue:56` |
@@ -383,12 +383,12 @@ Generated from local source: `02-迭代源代码`
 | 标记已处理 | `markProcessed` | `` | `aigicrm-ui/src/views/reminder/detail.vue:73` |
 | 返回列表 | `goBack` | `` | `aigicrm-ui/src/views/reminder/detail.vue:79` |
 | 清除本页 | `handleClearAll` | `` | `aigicrm-ui/src/views/reminder/index.vue:26` |
-| 详情 | `openDetail(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:68` |
-| 已处理 | `handleProcessShare(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:71` |
-| 已处理 | `handleProcessShare(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:74` |
-| 已跟进 | `handleFollowUp(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:77` |
-| 已跟进 | `` | `` | `aigicrm-ui/src/views/reminder/index.vue:78` |
-| 申请延期 | `handleExtend(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:79` |
+| 详情 | `openDetail(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:86` |
+| 已处理 | `handleProcessShare(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:89` |
+| 已处理 | `handleProcessShare(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:92` |
+| 已跟进 | `handleFollowUp(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:95` |
+| 已跟进 | `` | `` | `aigicrm-ui/src/views/reminder/index.vue:96` |
+| 申请延期 | `handleExtend(row)` | `` | `aigicrm-ui/src/views/reminder/index.vue:97` |
 | 保存 | `handleSave` | `` | `aigicrm-ui/src/views/score/entry.vue:18` |
 | 查看排行 | `goRanking` | `` | `aigicrm-ui/src/views/score/entry.vue:20` |
 | 导出 | `handleExport` | `` | `aigicrm-ui/src/views/score/entry.vue:21` |
@@ -400,12 +400,12 @@ Generated from local source: `02-迭代源代码`
 | 批量导入 | `showImportDialog=true` | `canImport` | `aigicrm-ui/src/views/sea/index.vue:16` |
 | 导出 | `handleExport` | `canExport` | `aigicrm-ui/src/views/sea/index.vue:18` |
 | 重置 | `resetFilters` | `` | `aigicrm-ui/src/views/sea/index.vue:53` |
-| 捞取 | `handleClaim(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:97` |
-| 编辑 | `handleEdit(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:104` |
-| 删除 | `handleDelete(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:105` |
-| 下载导入模板 | `handleDownloadTemplate` | `` | `aigicrm-ui/src/views/sea/index.vue:117` |
-| (icon/button) | `showImportDialog=false` | `` | `aigicrm-ui/src/views/sea/index.vue:132` |
-| 开始导入 | `handleImport` | `` | `aigicrm-ui/src/views/sea/index.vue:132` |
+| 捞取 | `handleClaim(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:114` |
+| 编辑 | `handleEdit(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:121` |
+| 删除 | `handleDelete(row)` | `` | `aigicrm-ui/src/views/sea/index.vue:122` |
+| 下载导入模板 | `handleDownloadTemplate` | `` | `aigicrm-ui/src/views/sea/index.vue:133` |
+| (icon/button) | `showImportDialog=false` | `` | `aigicrm-ui/src/views/sea/index.vue:148` |
+| 开始导入 | `handleImport` | `` | `aigicrm-ui/src/views/sea/index.vue:148` |
 | 公海池 | `router.push('/sea')` | `` | `aigicrm-ui/src/views/sea/records.vue:8` |
 | 刷新 | `loadAll` | `` | `aigicrm-ui/src/views/statistics/index.vue:22` |
 | 上传Logo | `` | `` | `aigicrm-ui/src/views/system/BasicSettings.vue:28` |
