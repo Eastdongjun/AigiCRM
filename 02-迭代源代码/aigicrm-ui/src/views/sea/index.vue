@@ -64,9 +64,26 @@
     </div>
 
     <!-- 表格 -->
+    <!-- 【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 第八节 · 2026-12-13】表格和分页条一起交给 ProTable（撑满摆法）：
+         装表格的这一层是纵向排的 flex，表格占掉分页条以外的全部高度，不再拿脚本量；底栏的类名、里面的文字照旧 -->
     <div class="sea-table-wrap">
-      <div class="sea-table-inner" ref="tableWrapRef">
-        <el-table v-loading="listLoading" :data="tableData" :height="tableHeight" stripe size="small" :empty-text="emptyTableText">
+      <div class="sea-table-inner">
+        <ProTable
+          v-model:current-page="query.current"
+          v-model:page-size="query.size"
+          :total="total"
+          :page-sizes="pageSizes(query.size)"
+          layout="sizes, prev, pager, next, jumper"
+          fill
+          class="sea-table"
+          :loading="listLoading"
+          :data="tableData"
+          stripe
+          size="small"
+          :empty-text="emptyTableText"
+          pager-wrap-class="sea-pager"
+          @change="loadData"
+        >
           <el-table-column prop="customerCode" label="编号" width="140" />
           <el-table-column label="客户名称" min-width="180" show-overflow-tooltip>
             <template #default="{row}">
@@ -105,11 +122,10 @@
               <el-button v-if="row.canDelete&&row.status==='available'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             </template>
           </el-table-column>
-        </el-table>
-      </div>
-      <div class="sea-pager">
-        <span class="sea-pager-info">{{ total>0?(query.current-1)*query.size+1:0 }}-{{ Math.min(query.current*query.size,total) }} / 共 {{ total }} 条</span>
-        <el-pagination v-model:current-page="query.current" v-model:page-size="query.size" :total="total" :page-sizes="pageSizes(query.size)" layout="sizes, prev, pager, next, jumper" size="small" @change="loadData" @size-change="query.current = 1" />
+          <template #pager-prefix>
+            <span class="sea-pager-info">{{ total>0?(query.current-1)*query.size+1:0 }}-{{ Math.min(query.current*query.size,total) }} / 共 {{ total }} 条</span>
+          </template>
+        </ProTable>
       </div>
     </div>
 
@@ -151,12 +167,13 @@ import { useUserStore } from '@/store/user'
 import { pageSizes } from '@/utils/pagination'
 import { confirmAction } from '@/utils/confirm'
 import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
+// 【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 第八节】表格 + 分页条交给 ProTable（撑满摆法）；
+// 表格高度不再拿脚本量（原来的 useTableHeight，捞取记录页还在用，那个文件不动）
+import ProTable from '@/components/ProTable.vue'
 // 【B7/C9 2026-10-08】公海状态映射收敛到 utils/status-maps.js 唯一来源，删除本地副本
 import { SEA_CLAIM_STATUS, statusOf } from '@/utils/status-maps'
 // 【C9 二轮 2026-10-08】深蓝指标条全局组件
 import MetricStrip from '@/components/MetricStrip.vue'
-// 【D6 2026-10-04】表格高度统一走共享 composable（替代本页内联的 ResizeObserver 实现）
-import { useTableHeight } from './useTableHeight'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -335,8 +352,7 @@ const getReasonText = (r) => ({ protection_expired: '保护期满', abandoned: '
 const getStatusText = (s) => statusOf(SEA_CLAIM_STATUS, s).text
 const getStatusType = (s) => statusOf(SEA_CLAIM_STATUS, s).type
 
-// 【D6 2026-10-04】表格高度：与 records.vue 共用 useTableHeight（容器实测 + ResizeObserver）
-const { tableWrapRef, tableHeight } = useTableHeight()
+// 【第八节】表格的高度改由样式撑满（.sea-table-inner 是纵向排的 flex，ProTable 用 fill），这里不再量
 
 usePermissionRefresh(loadData)
 
@@ -380,7 +396,13 @@ onMounted(async () => {
 
 /* Table */
 .sea-table-wrap { flex:1; min-height:0; display:flex; flex-direction:column; background:#fff; border-radius: var(--radius-md); box-shadow:0 1px 3px rgba(0,0,0,.04); overflow:hidden }
-.sea-table-inner { flex:1; min-height:0; padding:8px 12px 0 }
+/* 【第八节】装表格的这一层改成纵向排的 flex：表格占掉分页条以外的全部高度（ProTable 的 fill），不再拿脚本量。
+   原来这一层上面留 8px、左右各留 12px 的内边距（下面不留），只有表格在里面，分页条在它外面紧跟着。
+   现在分页条进了这一层、排在最后：上面那 8px 还留在这一层上，左右各 12px 挪到表格自己的外边距上，位置和原来一样——
+   包括原来的一个特点：表格的下沿比分页条的上沿低 8px，表格底下那 8px 被分页条盖着、看不见
+   （原来表格的高度是连上面那 8px 内边距一起量的）。这次不改它，只保证换前换后一样 */
+.sea-table-inner { flex:1; min-height:0; display:flex; flex-direction:column; padding-top:8px }
+.sea-table { margin:0 12px -8px; width:auto }
 .sea-page :deep(.el-table td.el-table__cell), .sea-page :deep(.el-table th.el-table__cell) { height:38px; padding:3px 0 }
 .sea-link { color:var(--el-color-primary); cursor:pointer; font-weight:500 } .sea-link:hover { color:var(--el-color-primary-light-3); text-decoration:underline }
 /* 入池天数按停留时长分档（此前一律橙色，与「待审批/超期」语义混用）；

@@ -1,6 +1,6 @@
 // 「表格 + 分页条交给 ProTable（撑满摆法）」的写法钉——各页共用的一份判法
 // （【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 第八节，2026-12-13】）。钉的是做法本身，换了写法就红；
-// 页面之间不同的地方（装表格的那一层的类名、底栏的类名、分页条的接法）由用例文件 components/ProTableFillPin.spec.js 里每一页的登记给。
+// 页面之间不同的地方（装表格的那一层的类名、底栏的类名、表格的类名、分页条的接法）由用例文件 components/ProTableFillPin.spec.js 里每一页的登记给。
 // 用例的 it(…) 标题写在用例文件里，这里只放判法（变异自证是按标题点名的）。
 import { expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -33,14 +33,15 @@ export function styleRuleOf(page, selector) {
 }
 
 /**
- * ① 表格和分页条都在 ProTable 里：给了 fill；底栏的类名照旧；分页条的接法照旧；加载中写 :loading
- * @param {{ file: string, pagerClass: string, wiring: string[], noChange?: boolean }} page
+ * ① 表格和分页条都在 ProTable 里：给了 fill；表格 / 底栏的类名照旧；分页条的接法照旧；加载中写 :loading
+ * @param {{ file: string, pagerClass: string, wiring: string[], tableClass?: string, noChange?: boolean }} page
  *   wiring = 分页条上应当原样留着的接法；noChange = 这一页不听「变了」（change）
  */
 export function checkFillTag(page) {
   const tag = proTableTagOf(sourceOf(page))
   expect(tag, '页面里有一处 ProTable').not.toBe('')
   expect(tag, '撑满：表格占掉分页条以外的全部高度').toMatch(/\sfill(?=[\s/>])/)
+  if (page.tableClass) expect(tag, '表格的类名（留白写在它身上）').toContain(`class="${page.tableClass}"`)
   expect(tag, '底栏的类名照旧').toContain(`pager-wrap-class="${page.pagerClass}"`)
   for (const text of page.wiring) expect(tag, `接法照旧：${text}`).toContain(text)
   if (page.noChange) expect(tag, '不听「变了」（听了的话筛选时会多取一次数）').not.toMatch(/@change=/)
