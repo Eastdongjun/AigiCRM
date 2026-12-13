@@ -51,10 +51,16 @@
           <span class="art-img-note">图片 {{ imageAttachments.length }} 张 · 点击放大查看</span>
         </div>
         <div v-if="mediaAttachments.length" class="art-media">
-          <div v-for="item in mediaAttachments" :key="item.id" class="art-media-item">
-            <audio v-if="item.fileType === 'audio'" :src="attachmentUrl(item)" controls class="attachment-audio" />
+          <!-- 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音附件从系统播放器换成语音条，和说明排在同一行；视频还是系统播放器 -->
+          <div v-for="item in mediaAttachments" :key="item.id" class="art-media-item" :class="{ 'is-audio': item.fileType === 'audio' }">
+            <FabushiVoiceBar
+              v-if="item.fileType === 'audio'"
+              :src="attachmentUrl(item)"
+              :name="item.fileName || '语音附件'"
+              :duration="Number(item.durationSeconds) || 0"
+            />
             <video v-else-if="item.fileType === 'video'" :src="attachmentUrl(item)" controls class="attachment-video" />
-            <span class="attachment-name">{{ item.fileName || item.fileType }}</span>
+            <span class="attachment-name">{{ item.fileType === 'audio' ? '语音附件' : (item.fileName || item.fileType) }}</span>
           </div>
         </div>
 
@@ -83,14 +89,12 @@
 
         <div v-if="recitations.length" class="recite-sec">
           <div class="recite-title">复诵（他人对本段也进行朗读/背诵，不必自建诵读）</div>
-          <!-- 左侧那一小段波形是固定的装饰（与认知广场卡片里的同一段），不代表真实波形 -->
+          <!-- 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】每一行：语音条（名字 + 时长，放的时候进度从左往右亮）· 复诵几秒 · 时间 · 移除 -->
           <div v-for="item in pagedRecitations" :key="item.id" class="recite-row">
-            <span class="recite-wave"><i v-for="h in WAVE" :key="h" :style="{ height: h + 'px' }" /></span>
-            <b class="recite-name">{{ item.userName || '同事' }}</b>
+            <FabushiVoiceBar :src="recitationAudioUrl(item)" :name="recitationName(item)" :duration="Number(item.durationSeconds) || 0" />
             <span class="recite-sub"><template v-if="item.durationSeconds">复诵 {{ item.durationSeconds }} 秒 · </template>{{ formatTime(item.createdAt) }}</span>
-            <audio v-if="recitationAudioUrl(item)" :src="recitationAudioUrl(item)" controls class="recite-audio" />
-            <!-- 【FABUSHI-DELTA-20261128 R5】仅发起人本人的行显示移除（服务端仍强校验） -->
-            <button v-if="Number(item.userId) === Number(userStore.userId)" type="button" class="recite-remove" @click="removeRecitation(item)">移除</button>
+            <!-- 【FABUSHI-DELTA-20261212 C10 / C18】本人的行，或有内容管理权限的，都有「移除」 -->
+            <button v-if="canRemoveRecitation(item)" type="button" class="recite-remove" @click="removeRecitation(item)">移除</button>
           </div>
         </div>
 
@@ -104,8 +108,14 @@
             <div class="cmt-ava">{{ (comment.userName || '同').slice(0, 1) }}</div>
             <div class="cmt-main">
               <div class="cmt-name">{{ comment.userName || '同事' }}<span class="cmt-time">{{ formatTime(comment.createdAt) }}</span></div>
-              <div class="cmt-text">{{ comment.content }}</div>
+              <div v-if="comment.content" class="cmt-text">{{ comment.content }}</div>
+              <!-- 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音评论：原来放不出来，现在是语音条（地址用评论的录音编号拼） -->
+              <div v-if="isAudioComment(comment) && commentAudioUrl(comment)" class="cmt-voice">
+                <FabushiVoiceBar :src="commentAudioUrl(comment)" name="语音评论" />
+              </div>
             </div>
+            <!-- 【FABUSHI-DELTA-20261212 C10 / C18】本人的评论，或有内容管理权限的，都有「删除」 -->
+            <button v-if="canRemoveComment(comment)" type="button" class="recite-remove cmt-remove" @click="removeComment(comment)">删除</button>
           </div>
         </div>
 
@@ -203,10 +213,12 @@ import { refreshDownloadToken, getDownloadToken } from '@/utils/token'
 import {
   getFabushiPostDetail, getFabushiComments, addFabushiComment, toggleFabushiLike, markFabushiRead, getFabushiBooks,
   updateFabushiPost, deleteFabushiPost, addFabushiRecitation, removeFabushiRecitation, getFabushiSettings,
-  getFabushiPersonalStats, getMyFabushiBookmarks,
+  getFabushiPersonalStats, getMyFabushiBookmarks, removeFabushiComment,
 } from '@/api/fabushi'
 import { usePagedList } from '@/composables/usePagedList'
 import FabushiMuyu from '@/components/fabushi/FabushiMuyu.vue'
+// 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音条：正文附件、复诵、语音评论三处共用
+import FabushiVoiceBar from '@/components/fabushi/FabushiVoiceBar.vue'
 // 【2026-11-26 按 PC 原型 v8】原型的通用件（标签、NEW、右栏卡片、书脊 …）
 import '@/assets/fabushi-v8.css'
 
@@ -215,6 +227,11 @@ const router = useRouter()
 const userStore = useUserStore()
 const canCreate = computed(() => userStore.hasPermission('fabushi:create'))
 const isOwner = computed(() => !!post.value.userId && !!userStore.userId && Number(post.value.userId) === Number(userStore.userId))
+// 【FABUSHI-DELTA-20261212 C10 / C18】内容管理权限：能删别人的复诵、评论（服务端还会再校验一次）；条件名字里带 can，动作门禁契约按它认
+const canManage = computed(() => userStore.hasPermission('fabushi:content:manage'))
+const isMine = (userId) => !!userStore.userId && Number(userId) === Number(userStore.userId)
+const canRemoveRecitation = (item) => isMine(item.userId) || canManage.value
+const canRemoveComment = (comment) => isMine(comment.userId) || canManage.value
 
 const loading = ref(false)
 const post = ref({ title: '', userName: '', createdAt: '', scopeType: 'songdu', content: '', bookId: null, userId: null })
@@ -340,8 +357,11 @@ const loadAuthorCard = () => {
   }).catch(() => { myBookmarkCount.value = null })
 }
 
-// 复诵行左侧那一小段波形（固定的装饰，与认知广场卡片里的同一段）
-const WAVE = [6, 12, 8, 14, 10, 15, 7]
+// 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】复诵那一行语音条上的名字：本人的那一条后面带上「· 我的复诵」
+const recitationName = (item) => `${item.userName || '同事'}${isMine(item.userId) ? ' · 我的复诵' : ''}`
+// 语音评论：评论上带着录音编号，地址和附件走同一条下载通道
+const isAudioComment = (comment) => comment.type === 'audio' && !!comment.audioFileId
+const commentAudioUrl = (comment) => `/api/file/download/${comment.audioFileId}?token=${encodeURIComponent(fileToken.value)}`
 
 // ===== 【P3 v8】落点：认知广场卡片“⋯”菜单里的“查看评论 / 我要复诵”链过来时带 ?focus= =====
 //   focus=comment → 滚到评论输入框，把光标放进去（没有评论权限时没有输入框，就滚到评论区）
@@ -500,16 +520,37 @@ const toggleLike = async () => {
 // ===== 【D14 计划切片 3】复诵（PC 录音=MediaRecorder；mp4 优先、webm 回退——Safari 不支持 webm 音频回放） =====
 const recitationAudioUrl = (item) => `/api/file/download/${item.audioFileId}?token=${encodeURIComponent(fileToken.value)}`
 
-// 【FABUSHI-DELTA-20261128 R5】移除自己的复诵（服务端强校验发起人；音频软删进回收站）
+// 移除复诵（录音软删进回收站）。【FABUSHI-DELTA-20261128 R5】原来只有发起人本人能删；
+//   【FABUSHI-DELTA-20261212 C10 / C18】现在本人的，或有内容管理权限的，都能删；删别人的时候确认框换一句：录音进的是删除人自己的回收站
 const removeRecitation = async (item) => {
+  const mine = isMine(item.userId)
   try {
-    await ElMessageBox.confirm('移除后这段复诵录音将进入文件回收站，确定移除？', '移除复诵', {
-      type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      mine ? '移除后这段复诵录音将进入文件回收站，确定移除？' : '这是别人的复诵，删除后录音进入你的文件回收站',
+      '移除复诵',
+      { type: 'warning', confirmButtonText: mine ? '移除' : '删除', cancelButtonText: '取消' },
+    )
   } catch (e) { return }
   try {
     await removeFabushiRecitation(route.params.id, item.id)
     ElMessage.success('已移除')
+    await loadDetail()
+  } catch (e) {
+    // 全局拦截器已提示
+  }
+}
+
+// 【FABUSHI-DELTA-20261212 C18】删评论：本人或内容管理员（接口是 C10 加的）。确认 → DELETE → 重新拉详情（评论和计数一起更新）。
+//   删掉的评论不能找回；语音评论的录音进删除人自己的文件回收站
+const removeComment = async (comment) => {
+  try {
+    await ElMessageBox.confirm('删除后这条评论不能找回（语音评论的录音进入你的文件回收站）。确定删除？', '删除评论', {
+      type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
+    })
+  } catch (e) { return }
+  try {
+    await removeFabushiComment(route.params.id, comment.id)
+    ElMessage.success('已删除')
     await loadDetail()
   } catch (e) {
     // 全局拦截器已提示
@@ -693,7 +734,8 @@ onBeforeUnmount(() => {
 .art-img-note { color: var(--text-muted); font-size: 11.5px; line-height: 1.7; }
 .art-media { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .art-media-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.attachment-audio { width: 320px; max-width: 100%; height: 32px; }
+/* 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音附件那一行：语音条在前、说明在后（视频还是上下排） */
+.art-media-item.is-audio { flex-direction: row; align-items: center; gap: 10px; }
 .attachment-video { max-width: 100%; max-height: 320px; border-radius: 6px; }
 .attachment-name { color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
 
@@ -745,15 +787,12 @@ onBeforeUnmount(() => {
   .recite-btn.flash { animation: none; box-shadow: 0 0 0 3px var(--el-color-primary-light-7); background-color: var(--el-color-primary-light-8); }
 }
 
-/* 复诵区（原型 .recite-sec / .recite-row / .recite-wave） */
+/* 复诵区（原型 .recite-sec / .recite-row）。【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】每一行的波形 + 姓名 + 播放器并成了语音条（FabushiVoiceBar），
+   这一行里剩下的是：语音条 · 复诵几秒 · 时间（靠右）· 移除 */
 .recite-sec { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--fx-line); }
 .recite-title { margin-bottom: 2px; color: var(--text-primary); font-size: 12.5px; font-weight: 700; }
 .recite-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--fx-line-soft); }
-.recite-wave { display: flex; flex-shrink: 0; align-items: flex-end; gap: 2px; width: 34px; height: 16px; }
-.recite-wave i { width: 3px; border-radius: 2px; background: var(--primary-color); opacity: .7; }
-.recite-name { flex-shrink: 0; color: var(--text-primary); font-size: 12px; font-weight: 700; }
-.recite-sub { flex-shrink: 0; color: var(--text-muted); font-size: 11px; }
-.recite-audio { flex-shrink: 0; width: 240px; max-width: 46%; height: 32px; margin-left: auto; }
+.recite-sub { flex-shrink: 0; margin-left: auto; color: var(--text-muted); font-size: 11px; }
 /* 【FABUSHI-DELTA-20261128 R5】仅发起人本人可见的移除入口 */
 .recite-remove { flex-shrink: 0; border: none; background: none; padding: 0 2px; font-size: 11px; color: var(--el-color-danger); cursor: pointer; }
 .recite-remove:hover { text-decoration: underline; }
@@ -769,6 +808,9 @@ onBeforeUnmount(() => {
 .cmt-name { color: var(--text-primary); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
 .cmt-time { margin-left: 6px; color: var(--text-placeholder); font-size: 10.5px; font-weight: 400; }
 .cmt-text { margin-top: 3px; color: var(--text-secondary); font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音评论的语音条；「删除」靠右、贴着名字那一行 */
+.cmt-voice { display: flex; align-items: center; gap: 10px; max-width: 420px; margin-top: 6px; }
+.cmt-remove { margin-left: auto; align-self: flex-start; white-space: nowrap; }
 .comment-empty { padding: 10px 0; color: var(--text-muted); font-size: 12px; }
 
 /* 底部：输入框一行 + 右侧“发布评论”（原型 .cmt-input）。多行文本框留着，起步只有一行，随内容长高（最多 4 行）。

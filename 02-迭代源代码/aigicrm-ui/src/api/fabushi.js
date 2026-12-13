@@ -228,3 +228,5 @@ export function getFabushiRecitations(id) { return request.get(`/fabushi/posts/$
 export function addFabushiRecitation(id, data) { return request.post(`/fabushi/posts/${id}/recitations`, data) }
 // 【FABUSHI-DELTA-20261128 R5】复诵移除（仅发起人本人，服务端强校验）
 export function removeFabushiRecitation(postId, rid) { return request.delete(`/fabushi/posts/${postId}/recitations/${rid}`) }
+// 【FABUSHI-DELTA-20261212 C18】删评论（接口是 C10 加的：本人或内容管理员）
+export function removeFabushiComment(postId, commentId) { return request.delete(`/fabushi/posts/${postId}/comments/${commentId}`) }

@@ -31,7 +31,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 vi.mock('@/api/fabushi', () => ({
   getFabushiPostDetail: vi.fn(), getFabushiComments: vi.fn(), addFabushiComment: vi.fn(), toggleFabushiLike: vi.fn(),
   markFabushiRead: vi.fn(), getFabushiBooks: vi.fn(), updateFabushiPost: vi.fn(), deleteFabushiPost: vi.fn(),
-  getFabushiRecitations: vi.fn(), addFabushiRecitation: vi.fn(), removeFabushiRecitation: vi.fn(), getFabushiSettings: vi.fn(),
+  getFabushiRecitations: vi.fn(), addFabushiRecitation: vi.fn(), removeFabushiRecitation: vi.fn(), removeFabushiComment: vi.fn(), getFabushiSettings: vi.fn(),
   getFabushiPersonalStats: vi.fn(), getMyFabushiBookmarks: vi.fn(),
 }))
 vi.mock('@/utils/token', () => ({
@@ -328,7 +328,7 @@ describe('内容详情按 PC 原型 v8：正文卡的上半部分', () => {
     expect(wrapper.find('.art-body').findAll('p').map((p) => p.text())).toEqual(['第一行', '第二行'])
   })
 
-  it('附件：图片是一排缩略图（取缩略图接口的图）、点击放大用原图；语音 / 视频保留播放器；附件里没有标注信息，就不放“已标注”的章', async () => {
+  it('附件：图片是一排缩略图（取缩略图接口的图）、点击放大用原图；语音是语音条、视频保留播放器；附件里没有标注信息，就不放“已标注”的章', async () => {
     getFabushiPostDetail.mockResolvedValue({
       data: detail({ attachments: [
         attachment(1, 'image'), attachment(2, 'image'), attachment(3, 'audio'), attachment(4, 'video'), attachment(5, 'file'),
@@ -344,10 +344,13 @@ describe('内容详情按 PC 原型 v8：正文卡的上半部分', () => {
     // 点开任意一张，都能在同一组里翻看全部原图
     for (const pic of pics) expect(pic.props('previewSrcList')).toEqual([fileUrl(81), fileUrl(82)])
     expect(wrapper.find('.art-imgs').text()).toContain('图片 2 张 · 点击放大查看')
-    // 语音、视频还是能播的播放器；其它文件只列文件名
-    const audio = wrapper.find('.art-media audio[controls]')
-    expect(audio.exists()).toBe(true)
-    expect(audio.attributes('src')).toBe(fileUrl(83))
+    // 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音附件是语音条（名字 + 一个不显示的 audio），后面跟说明；视频还是系统播放器；其它文件只列文件名
+    const voice = wrapper.find('.art-media .fx-voice-bar')
+    expect(voice.exists(), '语音附件换成语音条').toBe(true)
+    expect(voice.find('.fx-voice-name').text(), '语音条上的名字').toBe('附件-3')
+    expect(voice.find('audio').attributes('src'), '语音条里的 audio 带着地址').toBe(fileUrl(83))
+    expect(voice.find('audio').attributes('controls'), '不再是系统播放器').toBeUndefined()
+    expect(wrapper.find('.art-media .is-audio .attachment-name').text(), '语音条后面的说明').toBe('语音附件')
     expect(wrapper.find('.art-media video[controls]').attributes('src')).toBe(fileUrl(84))
     expect(wrapper.find('.art-media').text()).toContain('附件-5')
     expect(wrapper.text()).not.toContain('已标注')
@@ -402,7 +405,7 @@ describe('内容详情按 PC 原型 v8：正文卡的上半部分', () => {
 })
 
 describe('内容详情按 PC 原型 v8：复诵、评论、输入框', () => {
-  it('复诵区：标题照原型；每条是波形 + 姓名 + 时长 · 时间，右侧是能播的播放器', async () => {
+  it('复诵区：标题照原型；每一行是语音条（名字 + 时长）· 复诵几秒 · 时间，说明靠右', async () => {
     getFabushiPostDetail.mockResolvedValue({
       data: detail({ recitationCount: 7, recitations: range(7, (n) => recitation(n)) }),
     })
@@ -412,25 +415,30 @@ describe('内容详情按 PC 原型 v8：复诵、评论、输入框', () => {
     expect(sec.find('.recite-title').text()).toBe('复诵（他人对本段也进行朗读/背诵，不必自建诵读）')
     const rows = sec.findAll('.recite-row')
     expect(rows).toHaveLength(5)
-    expect(rows[0].findAll('.recite-wave i')).toHaveLength(7)
-    expect(rows[0].find('.recite-name').text()).toBe('同学')
+    // 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】原来的波形 + 姓名 + 系统播放器并成一条语音条
+    const bar = rows[0].find('.fx-voice-bar')
+    expect(bar.exists(), '每一行一条语音条').toBe(true)
+    expect(bar.find('.fx-voice-name').text(), '语音条上的名字（别人的：只写名字）').toBe('同学')
+    expect(bar.find('.fx-voice-dur').text(), '时长').toBe('0:12')
+    expect(bar.find('audio').attributes('src'), '语音条里的 audio 带着地址').toBe(fileUrl(901))
+    expect(bar.find('audio').attributes('controls'), '不再是系统播放器').toBeUndefined()
     expect(rows[0].find('.recite-sub').text()).toBe('复诵 12 秒 · 2026-11-20 09:30')
-    // 播放器靠右，在最后
-    const audio = rows[0].find('audio.recite-audio[controls]')
-    expect(audio.exists()).toBe(true)
-    expect(audio.attributes('src')).toBe(fileUrl(901))
-    expect(rows[0].element.lastElementChild).toBe(audio.element)
+    // 行里的顺序：语音条 → 说明（有移除入口时再往后）
+    expect(orderOf(childClasses(rows[0]), 'fx-voice-bar', 'recite-sub')).toEqual([0, 1])
     // 没有时长就只写时间；没有复诵就不出这一块
     getFabushiPostDetail.mockResolvedValue({
       data: detail({ recitationCount: 1, recitations: [recitation(1, { durationSeconds: null })] }),
     })
     const one = await openDetail()
     expect(one.find('.recite-sub').text()).toBe('2026-11-20 09:30')
+    expect(one.find('.fx-voice-dur').exists(), '没有时长：语音条上不写时长').toBe(false)
     getFabushiPostDetail.mockResolvedValue({ data: detail() })
     expect((await openDetail()).find('.recite-sec').exists()).toBe(false)
   })
 
-  it('复诵移除(R5)：只有自己的行有「移除」；确认后发 DELETE 并重拉详情，取消不发', async () => {
+  it('复诵移除(R5 / C10 / C18)：本人的行有「移除」；有内容管理权限的人，别人的行也有（确认框换一句）', async () => {
+    // 只有发布权限的普通人（默认的「*」等于什么都有，这里要先收窄）
+    hoisted.permissions = ['fabushi:create']
     getFabushiPostDetail.mockResolvedValue({
       data: detail({ recitationCount: 2, recitations: [
         recitation(1, { userId: 7, userName: '我' }),
@@ -440,43 +448,142 @@ describe('内容详情按 PC 原型 v8：复诵、评论、输入框', () => {
     const wrapper = await openDetail()
     expectQuiet('复诵移除')
     const rows = wrapper.findAll('.recite-row')
-    expect(rows[0].find('.recite-remove').exists()).toBe(true)
-    expect(rows[1].find('.recite-remove').exists()).toBe(false)
+    expect(rows[0].find('.recite-remove').exists(), '自己的行').toBe(true)
+    expect(rows[1].find('.recite-remove').exists(), '别人的行：没有管理权限就看不到').toBe(false)
+    expect(rows[0].find('.fx-voice-name').text(), '自己的那一条：名字后面带上「我的复诵」').toBe('我 · 我的复诵')
+    expect(rows[1].find('.fx-voice-name').text(), '别人的那一条：只写名字').toBe('陈慧')
     // 自己的行：确认 → DELETE → 重拉详情 → 成功提示
     fabushiApi.removeFabushiRecitation.mockResolvedValue({ data: { id: 1 } })
     elMessageBox.confirm.mockResolvedValue({})
+    const detailCallsBefore = getFabushiPostDetail.mock.calls.length
+    const commentCallsBefore = getFabushiComments.mock.calls.length
     await rows[0].find('.recite-remove').trigger('click')
     await flushPromises()
     expect(fabushiApi.removeFabushiRecitation).toHaveBeenCalledTimes(1)
     expect(fabushiApi.removeFabushiRecitation.mock.calls[0]).toEqual(['501', 1])
+    expect(elMessageBox.confirm.mock.calls[0][0], '删自己的：确认框是原来那一句').toBe('移除后这段复诵录音将进入文件回收站，确定移除？')
+    expect(elMessageBox.confirm.mock.calls[0][1], '确认框的标题').toBe('移除复诵')
+    expect(elMessageBox.confirm.mock.calls[0][2].confirmButtonText, '删自己的：按钮写「移除」').toBe('移除')
     expect(elMessage.success).toHaveBeenCalledWith('已移除')
-    expect(getFabushiPostDetail.mock.calls.length).toBeGreaterThanOrEqual(2)
-    // 别人的行：入口本来就不在；取消也不发
+    expect(getFabushiPostDetail.mock.calls.length, '删完重拉详情').toBeGreaterThan(detailCallsBefore)
+    expect(getFabushiComments.mock.calls.length, '重拉详情时评论也重拉').toBeGreaterThan(commentCallsBefore)
+    // 取消也不发
     const callsBefore = fabushiApi.removeFabushiRecitation.mock.calls.length
     elMessageBox.confirm.mockRejectedValue('cancel')
     await rows[0].find('.recite-remove').trigger('click')
     await flushPromises()
     expect(fabushiApi.removeFabushiRecitation.mock.calls.length).toBe(callsBefore)
+
+    // 有内容管理权限的人：别人的行也有「移除」；确认框换一句；删的是别人的那一条
+    hoisted.permissions = ['fabushi:create', 'fabushi:content:manage']
+    const manager = await openDetail()
+    const managed = manager.findAll('.recite-row')
+    expect(managed[0].find('.recite-remove').exists(), '自己的行').toBe(true)
+    expect(managed[1].find('.recite-remove').exists(), '别人的行：有内容管理权限就有').toBe(true)
+    elMessageBox.confirm.mockResolvedValue({})
+    const managerDetailCallsBefore = getFabushiPostDetail.mock.calls.length
+    await managed[1].find('.recite-remove').trigger('click')
+    await flushPromises()
+    const reciteCalls = fabushiApi.removeFabushiRecitation.mock.calls
+    expect(reciteCalls[reciteCalls.length - 1], '删的是别人的那一条').toEqual(['501', 2])
+    const confirmCalls = elMessageBox.confirm.mock.calls
+    expect(confirmCalls[confirmCalls.length - 1][0], '删别人的：确认框换一句').toBe('这是别人的复诵，删除后录音进入你的文件回收站')
+    expect(confirmCalls[confirmCalls.length - 1][1], '确认框的标题不变').toBe('移除复诵')
+    expect(confirmCalls[confirmCalls.length - 1][2].confirmButtonText, '删别人的：按钮写「删除」').toBe('删除')
+    expect(getFabushiPostDetail.mock.calls.length, '删完重拉详情').toBeGreaterThan(managerDetailCallsBefore)
   })
 
-  it('评论：头像字 + 姓名 + 时间 + 内容；没有评论时照实说“还没有评论”', async () => {
+  it('评论：头像字 + 姓名 + 时间 + 内容；语音评论是语音条；没有评论时照实说“还没有评论”', async () => {
     const wrapper = await openDetail()
     expectQuiet('评论（空）')
     expect(wrapper.find('.cmt-list .comment-empty').text()).toBe('还没有评论')
     expect(wrapper.findAll('.cmt')).toHaveLength(0)
 
     getFabushiComments.mockResolvedValue({
-      data: [comment(1, { userName: '陈慧', content: '“不争”这段重点。' }), comment(2, { userName: null })],
+      data: [
+        comment(1, { userName: '陈慧', content: '“不争”这段重点。' }), comment(2, { userName: null }),
+        comment(3, { type: 'audio', audioFileId: 931, content: '' }), comment(4, { type: 'audio', audioFileId: 932, content: '读第二段' }),
+        // 语音评论的录音已经删了（没有录音编号）：不能出一条放不出来的语音条
+        comment(5, { type: 'audio', audioFileId: null, content: '录音已失效' }),
+      ],
     })
     const two = await openDetail()
     const items = two.findAll('.cmt')
-    expect(items).toHaveLength(2)
+    expect(items).toHaveLength(5)
     expect(items[0].find('.cmt-ava').text()).toBe('陈')
     expect(items[0].find('.cmt-name').text()).toContain('陈慧')
     expect(items[0].find('.cmt-time').text()).toBe('2026-11-20 09:00')
     expect(items[0].find('.cmt-text').text()).toBe('“不争”这段重点。')
     expect(items[1].find('.cmt-ava').text()).toBe('同')
     expect(two.find('.cmt-list .comment-empty').exists()).toBe(false)
+    // 【FABUSHI-DELTA-20261212 C18 · 片 7 A 圆角胶囊】语音评论：原来只显示文字、放不出来；现在是语音条，地址用评论的录音编号拼
+    const voice = items[2].find('.cmt-voice .fx-voice-bar')
+    expect(voice.exists(), '语音评论是语音条').toBe(true)
+    expect(voice.find('.fx-voice-name').text(), '名字').toBe('语音评论')
+    expect(voice.find('audio').attributes('src'), '地址用评论的录音编号拼').toBe(fileUrl(931))
+    expect(items[2].find('.cmt-text').exists(), '语音评论没有正文：不留一行空的正文').toBe(false)
+    expect(items[3].find('.cmt-text').text(), '语音评论带了标题：标题照常显示').toBe('读第二段')
+    expect(items[3].find('.cmt-voice audio').attributes('src')).toBe(fileUrl(932))
+    // 没有录音编号的语音评论：不出语音条，文字照常显示
+    expect(items[4].find('.fx-voice-bar').exists(), '没有录音编号的语音评论：不出语音条').toBe(false)
+    expect(items[4].find('.cmt-text').text(), '没有录音编号的语音评论：文字照常显示').toBe('录音已失效')
+    // 不是语音评论的，没有语音条
+    expect(items[0].find('.fx-voice-bar').exists()).toBe(false)
+  })
+
+  it('评论删除(C10 / C18)：本人或内容管理员有「删除」；确认后发 DELETE 并重拉详情；取消不发', async () => {
+    // 只有发布权限的普通人（默认的「*」等于什么都有，这里要先收窄）
+    hoisted.permissions = ['fabushi:create']
+    getFabushiComments.mockResolvedValue({
+      data: [
+        comment(1, { userId: 7, content: '我写的' }), comment(2, { userId: 8, content: '别人写的' }),
+        comment(3, { type: 'audio', audioFileId: 933, content: '', userId: 8 }),
+      ],
+    })
+    const wrapper = await openDetail()
+    expectQuiet('评论删除')
+    const items = wrapper.findAll('.cmt')
+    expect(items[0].find('.cmt-remove').exists(), '自己的评论').toBe(true)
+    expect(items[1].find('.cmt-remove').exists(), '别人的文字评论：没有管理权限就看不到').toBe(false)
+    expect(items[2].find('.cmt-remove').exists(), '别人的语音评论：同上').toBe(false)
+    // 自己的评论：确认 → DELETE → 重拉详情 → 成功提示
+    fabushiApi.removeFabushiComment.mockResolvedValue({ data: { id: 1 } })
+    elMessageBox.confirm.mockResolvedValue({})
+    const detailCallsBefore = getFabushiPostDetail.mock.calls.length
+    const commentCallsBefore = getFabushiComments.mock.calls.length
+    await items[0].find('.cmt-remove').trigger('click')
+    await flushPromises()
+    expect(fabushiApi.removeFabushiComment).toHaveBeenCalledTimes(1)
+    expect(fabushiApi.removeFabushiComment.mock.calls[0]).toEqual(['501', 1])
+    expect(elMessageBox.confirm.mock.calls[0][0], '确认框的说明').toBe('删除后这条评论不能找回（语音评论的录音进入你的文件回收站）。确定删除？')
+    expect(elMessageBox.confirm.mock.calls[0][1], '确认框的标题').toBe('删除评论')
+    expect(elMessage.success).toHaveBeenCalledWith('已删除')
+    expect(getFabushiPostDetail.mock.calls.length, '删完重拉详情').toBeGreaterThan(detailCallsBefore)
+    expect(getFabushiComments.mock.calls.length, '重拉详情时评论重拉').toBeGreaterThan(commentCallsBefore)
+    // 取消也不发
+    const callsBefore = fabushiApi.removeFabushiComment.mock.calls.length
+    elMessageBox.confirm.mockRejectedValue('cancel')
+    await items[0].find('.cmt-remove').trigger('click')
+    await flushPromises()
+    expect(fabushiApi.removeFabushiComment.mock.calls.length).toBe(callsBefore)
+
+    // 有内容管理权限的人：别人的（文字、语音）评论都有「删除」；删的是点的那一条
+    hoisted.permissions = ['fabushi:create', 'fabushi:content:manage']
+    const manager = await openDetail()
+    const managed = manager.findAll('.cmt')
+    expect(managed[1].find('.cmt-remove').exists(), '别人的文字评论').toBe(true)
+    expect(managed[2].find('.cmt-remove').exists(), '别人的语音评论').toBe(true)
+    elMessageBox.confirm.mockResolvedValue({})
+    await managed[2].find('.cmt-remove').trigger('click')
+    await flushPromises()
+    const removeCalls = fabushiApi.removeFabushiComment.mock.calls
+    expect(removeCalls[removeCalls.length - 1], '删的是别人的语音评论那一条').toEqual(['501', 3])
+  })
+
+  it('删评论接口：DELETE /fabushi/posts/:id/comments/:cid（钉源码）', () => {
+    // 接口模块在这份用例里整体换成了替身，地址对不对只能看源码（后端这个接口是片 4 的 C10 加的：本人或内容管理员）
+    const apiSource = readFileSync('src/api/fabushi.js', 'utf-8')
+    expect(apiSource, '删评论接口的地址和方法').toContain('export function removeFabushiComment(postId, commentId) { return request.delete(`/fabushi/posts/${postId}/comments/${commentId}`) }')
   })
 
   it('分页条：复诵的在评论的之前；顺序是 复诵区 → 复诵翻页 → 评论 → 评论翻页 → 输入框', async () => {
