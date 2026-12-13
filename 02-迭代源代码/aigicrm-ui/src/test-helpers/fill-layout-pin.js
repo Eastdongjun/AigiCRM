@@ -34,7 +34,8 @@ export function styleRuleOf(page, selector) {
 
 /**
  * ① 表格和分页条都在 ProTable 里：给了 fill；底栏的类名照旧；分页条的接法照旧；加载中写 :loading
- * @param {{ file: string, pagerClass: string, wiring: string[] }} page wiring = 分页条上应当原样留着的接法
+ * @param {{ file: string, pagerClass: string, wiring: string[], noChange?: boolean }} page
+ *   wiring = 分页条上应当原样留着的接法；noChange = 这一页不听「变了」（change）
  */
 export function checkFillTag(page) {
   const tag = proTableTagOf(sourceOf(page))
@@ -42,6 +43,7 @@ export function checkFillTag(page) {
   expect(tag, '撑满：表格占掉分页条以外的全部高度').toMatch(/\sfill(?=[\s/>])/)
   expect(tag, '底栏的类名照旧').toContain(`pager-wrap-class="${page.pagerClass}"`)
   for (const text of page.wiring) expect(tag, `接法照旧：${text}`).toContain(text)
+  if (page.noChange) expect(tag, '不听「变了」（听了的话筛选时会多取一次数）').not.toMatch(/@change=/)
   expect(tag, '加载中写 :loading（写在 ProTable 上的 v-loading 出不来遮罩）').toMatch(/:loading="/)
 }
 
