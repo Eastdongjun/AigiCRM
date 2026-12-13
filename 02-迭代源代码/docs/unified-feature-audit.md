@@ -5,12 +5,12 @@ Generated from local source: `02-迭代源代码`
 ## Summary
 
 - PC routes: 47
-- PC API functions: 286
+- PC API functions: 287
 - Mini Program pages: 55
-- Mini Program API functions: 154
+- Mini Program API functions: 155
 - Backend endpoints: 359
 - PC UI actions: 409
-- Mini Program UI actions: 386
+- Mini Program UI actions: 389
 - Backend permission tokens: 93
 - Permission dictionary tokens: 107
 - Runtime permission dictionary tokens: 99
@@ -249,14 +249,14 @@ Generated from local source: `02-迭代源代码`
 | 确认下架 | `doOffline` | `` | `aigicrm-ui/src/views/fabushi/content.vue:131` |
 | 修改 | `openEdit` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:28` |
 | 删除 | `removePost` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:29` |
-| · 已被复诵 次 | `onReciteClick` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:74` |
-| 发布评论 | `submitComment` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:127` |
-| 我的书摘 条 › | `goHighlights` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:149` |
-| 在线阅读 | `openReader` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:166` |
-| 去书目浏览 | `goLibrary` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:167` |
-| 本书动态 | `goBookFeed` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:168` |
-| 取消 | `editVisible = false` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:186` |
-| 保存 | `saveEdit` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:187` |
+| · 已被复诵 次 | `onReciteClick` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:80` |
+| 发布评论 | `submitComment` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:137` |
+| 我的书摘 条 › | `goHighlights` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:159` |
+| 在线阅读 | `openReader` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:176` |
+| 去书目浏览 | `goLibrary` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:177` |
+| 本书动态 | `goBookFeed` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:178` |
+| 取消 | `editVisible = false` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:196` |
+| 保存 | `saveEdit` | `` | `aigicrm-ui/src/views/fabushi/detail.vue:197` |
 | 查询 | `resetPage` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:33` |
 | 重置 | `resetByBook` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:34` |
 | 书目详情 | `goBookDetail` | `` | `aigicrm-ui/src/views/fabushi/feed.vue:79` |
@@ -290,26 +290,26 @@ Generated from local source: `02-迭代源代码`
 | 0 ? 'default' : 'primary'" size="small" @click="openPublish('suishi')"> | `` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:59` |
 | 继续精读 | `openPublish('zaidu')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:76` |
 | 去选书 | `goLibrary` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:77` |
-| 继续阅读 | `openReader(heroBook)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:238` |
-| 1" size="small" plain @click="switchHero">换一本 | `` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:239` |
-| 去书目浏览 | `goLibrary` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:249` |
-| (icon/button) | `toggleManage` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:281` |
-| 置顶 | `batch('pin')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:288` |
-| 取消置顶 | `batch('unpin')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:289` |
-| 移出书架 | `batch('remove')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:290` |
-| 加入分组 | `batch('group')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:294` |
-| 取消 | `selected = []` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:297` |
-| (icon/button) | `openReader(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:369` |
-| (icon/button) | `togglePin(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:374` |
-| 上移 | `move(book, -1)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:375` |
-| 下移 | `move(book, 1)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:376` |
-| 移出 | `remove(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:377` |
-| ＋ 新建分组 | `groupDialogVisible = true` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:415` |
-| 保存设置 | `saveSettings` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:454` |
-| 改名 | `renameGroup(g)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:465` |
-| 删除 | `removeGroup(g)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:466` |
-| 新建 | `createGroup` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:473` |
-| 关闭 | `groupDialogVisible = false` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:475` |
+| 继续阅读 | `openReader(heroBook)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:239` |
+| 1" size="small" plain @click="switchHero">换一本 | `` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:240` |
+| 去书目浏览 | `goLibrary` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:250` |
+| (icon/button) | `toggleManage` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:282` |
+| 置顶 | `batch('pin')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:289` |
+| 取消置顶 | `batch('unpin')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:290` |
+| 移出书架 | `batch('remove')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:291` |
+| 加入分组 | `batch('group')` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:295` |
+| 取消 | `selected = []` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:298` |
+| (icon/button) | `openReader(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:370` |
+| (icon/button) | `togglePin(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:375` |
+| 上移 | `move(book, -1)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:376` |
+| 下移 | `move(book, 1)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:377` |
+| 移出 | `remove(book)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:378` |
+| ＋ 新建分组 | `groupDialogVisible = true` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:416` |
+| 保存设置 | `saveSettings` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:455` |
+| 改名 | `renameGroup(g)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:466` |
+| 删除 | `removeGroup(g)` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:467` |
+| 新建 | `createGroup` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:474` |
+| 关闭 | `groupDialogVisible = false` | `` | `aigicrm-ui/src/views/fabushi/shelf.vue:476` |
 | 刷新 | `loadData` | `` | `aigicrm-ui/src/views/fabushi/stats.vue:22` |
 | 导出报表（CSV） | `exportStats` | `userStore.hasPermission('fabushi:stats:export')` | `aigicrm-ui/src/views/fabushi/stats.vue:23` |
 | 导出 | `exportMonthly` | `userStore.hasPermission('fabushi:stats:export')` | `aigicrm-ui/src/views/fabushi/stats.vue:222` |
@@ -344,8 +344,8 @@ Generated from local source: `02-迭代源代码`
 | 导出 | `exportPersonRank` | `userStore.hasPermission('incentive:person-rank:export')` | `aigicrm-ui/src/views/incentive/PersonRankTableView.vue:9` |
 | 导出 | `exportRank()` | `userStore.hasPermission('incentive:rank:export')` | `aigicrm-ui/src/views/incentive/RankTableView.vue:11` |
 | 客户完整档案 | `goCustomer` | `` | `aigicrm-ui/src/views/incentive/RecordDetailDialog.vue:13` |
-| 追加 | `startReplace(row)` | `` | `aigicrm-ui/src/views/incentive/RecordTable.vue:68` |
-| 删除 | `handleDeleteRecord(row)` | `` | `aigicrm-ui/src/views/incentive/RecordTable.vue:69` |
+| 追加 | `startReplace(row)` | `` | `aigicrm-ui/src/views/incentive/RecordTable.vue:71` |
+| 删除 | `handleDeleteRecord(row)` | `` | `aigicrm-ui/src/views/incentive/RecordTable.vue:72` |
 | 清除 | `detailKeyword=''` | `` | `aigicrm-ui/src/views/incentive/SearchDetailDialog.vue:51` |
 | (icon/button) | `preview(f.id, f.type, f.label, previewableOf(r))` | `` | `aigicrm-ui/src/views/incentive/SearchDetailDialog.vue:124` |
 | (icon/button) | `downloadFile(f.id, f.label)` | `` | `aigicrm-ui/src/views/incentive/SearchDetailDialog.vue:125` |
@@ -646,19 +646,22 @@ Generated from local source: `02-迭代源代码`
 | 后至前 | `onOrderTap` | `` | `aigicrm-miniprogram/pages/fabushi/bybook/index.wxml:28` |
 | 前至后 | `onOrderTap` | `` | `aigicrm-miniprogram/pages/fabushi/bybook/index.wxml:29` |
 | · NEW · 木鱼 · 复诵 详情 | `goDetail` | `` | `aigicrm-miniprogram/pages/fabushi/bybook/index.wxml:38` |
-| 木鱼 | `toggleLike` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:36` |
-| 评论 | `focusComments` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:37` |
-| 修改 | `startEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:45` |
-| 删除 | `removePost` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:46` |
-| 取消 | `cancelEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:53` |
-| 保存 | `saveEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:54` |
-| (button) | `toggleRecite` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:68` |
-| 移除 | `onRemoveRecitation` | `{{item.canRemove}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:75` |
-| 加载更多评论（/） | `loadMoreComments` | `{{hasMoreComments}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:91` |
-| 重点 | `toggleHighlight` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:95` |
-| 语音 | `enterVoice` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:96` |
-| (button) | `submitComment` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:97` |
-| s · 停止并发送 | `stopVoice` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:101` |
+| (button) | `onToggleVoice` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:10` |
+| 木鱼 | `toggleLike` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:62` |
+| 评论 | `focusComments` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:63` |
+| 修改 | `startEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:71` |
+| 删除 | `removePost` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:72` |
+| 取消 | `cancelEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:79` |
+| 保存 | `saveEdit` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:80` |
+| (button) | `toggleRecite` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:94` |
+| 移除 | `onRemoveRecitation` | `{{item.canRemove}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:100` |
+| 删除 | `onRemoveComment` | `{{item.canRemove && !(item.type === 'audio' && item.audioUrl)}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:113` |
+| 删除 | `onRemoveComment` | `{{item.canRemove}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:119` |
+| 加载更多评论（/） | `loadMoreComments` | `{{hasMoreComments}}` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:123` |
+| 重点 | `toggleHighlight` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:127` |
+| 语音 | `enterVoice` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:128` |
+| (button) | `submitComment` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:129` |
+| s · 停止并发送 | `stopVoice` | `` | `aigicrm-miniprogram/pages/fabushi/detail/index.wxml:133` |
 | 搜索 | `onSearch` | `` | `aigicrm-miniprogram/pages/fabushi/feed/index.wxml:10` |
 | (button) | `onFilterTap` | `` | `aigicrm-miniprogram/pages/fabushi/feed/index.wxml:13` |
 | 只看未读 | `onToggleUnread` | `` | `aigicrm-miniprogram/pages/fabushi/feed/index.wxml:14` |
@@ -689,39 +692,39 @@ Generated from local source: `02-迭代源代码`
 | 每日随施 | `goUpload` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:23` |
 | 再读一本 | `goUpload` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:31` |
 | (button) | `onTab` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:42` |
-| (button) | `onMineType` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:60` |
-| NEW · 《》 › · 3}}" class="anno">+ 木鱼 评论 复诵 语音 段 | `openPost` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:62` |
-| 提醒 · 当日已上传不打扰 · 可改时间可关（闹钟式，非强制） | `goSettings` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:90` |
-| 当前精读 续读 | `goReadReading` | `{{readingBook}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:94` |
-| 还没有在读的书 去书库挑一本，按章节精读，进度会记在这里 | `goBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:106` |
-| 阅读记录 › | `goRecords` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:111` |
-| 进入认知广场 › | `goFeed` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:112` |
-| 提醒设置 › | `goSettings` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:113` |
-| (button) | `onFeedTab` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:120` |
-| 搜索 | `onSearch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:128` |
-| NEW · 《》 › · 3}}" class="anno">+ 木鱼 评论 复诵 语音 段 | `openPost` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:131` |
-| 木鱼 | `onFeedLike` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:152` |
-| 进入认知广场（完整信息流）› | `goFeed` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:159` |
-| 《》电子书 · · 页 · 人参与 › | `goShelfBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:165` |
-| 全部书目 › | `goBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:177` |
-| (button) | `toggleManage` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:184` |
-| 继续读 | `goReadReading` | `{{!manageMode && readingBook}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:186` |
-| (button) | `onShelfStatusFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:199` |
-| 全部分组 | `onGroupFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:203` |
-| (button) | `onGroupFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:204` |
-| 置顶 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:216` |
-| 取消置顶 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:217` |
-| 移出书架 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:218` |
-| 加入分组 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:219` |
-| 顶 › | `onShelfTap` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:226` |
-| › | `changeShelfStatus` | `{{!manageMode}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:232` |
-| (button) | `onGroupManage` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:239` |
-| ＋ 新建分组 | `onNewGroup` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:243` |
-| ‹ 上个月 | `onStatsPrevMonth` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:260` |
-| 下个月 › | `onStatsNextMonth` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:262` |
-| 团队 | `onStatsScope` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:265` |
-| 个人 | `onStatsScope` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:266` |
-| 阅读记录（打卡日历）› | `goRecords` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:353` |
+| (button) | `onMineType` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:61` |
+| NEW · 《》 › · 3}}" class="anno">+ 木鱼 评论 复诵 语音 段 | `openPost` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:63` |
+| 提醒 · 当日已上传不打扰 · 可改时间可关（闹钟式，非强制） | `goSettings` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:91` |
+| 当前精读 续读 | `goReadReading` | `{{readingBook}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:95` |
+| 还没有在读的书 去书库挑一本，按章节精读，进度会记在这里 | `goBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:107` |
+| 阅读记录 › | `goRecords` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:112` |
+| 进入认知广场 › | `goFeed` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:113` |
+| 提醒设置 › | `goSettings` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:114` |
+| (button) | `onFeedTab` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:121` |
+| 搜索 | `onSearch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:129` |
+| NEW · 《》 › · 3}}" class="anno">+ 木鱼 评论 复诵 语音 段 | `openPost` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:132` |
+| 木鱼 | `onFeedLike` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:153` |
+| 进入认知广场（完整信息流）› | `goFeed` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:160` |
+| 《》电子书 · · 页 · 人参与 › | `goShelfBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:166` |
+| 全部书目 › | `goBook` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:178` |
+| (button) | `toggleManage` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:185` |
+| 继续读 | `goReadReading` | `{{!manageMode && readingBook}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:187` |
+| (button) | `onShelfStatusFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:200` |
+| 全部分组 | `onGroupFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:204` |
+| (button) | `onGroupFilter` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:205` |
+| 置顶 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:217` |
+| 取消置顶 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:218` |
+| 移出书架 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:219` |
+| 加入分组 | `onBatch` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:220` |
+| 顶 › | `onShelfTap` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:227` |
+| › | `changeShelfStatus` | `{{!manageMode}}` | `aigicrm-miniprogram/pages/fabushi/index.wxml:233` |
+| (button) | `onGroupManage` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:240` |
+| ＋ 新建分组 | `onNewGroup` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:244` |
+| ‹ 上个月 | `onStatsPrevMonth` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:261` |
+| 下个月 › | `onStatsNextMonth` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:263` |
+| 团队 | `onStatsScope` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:266` |
+| 个人 | `onStatsScope` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:267` |
+| 阅读记录（打卡日历）› | `goRecords` | `` | `aigicrm-miniprogram/pages/fabushi/index.wxml:354` |
 | ‹ 上个月 | `onPrevMonth` | `` | `aigicrm-miniprogram/pages/fabushi/records/index.wxml:6` |
 | 下个月 › | `onNextMonth` | `` | `aigicrm-miniprogram/pages/fabushi/records/index.wxml:11` |
 | (button) | `onFreqTap` | `` | `aigicrm-miniprogram/pages/fabushi/settings/index.wxml:23` |
@@ -1058,6 +1061,7 @@ Generated from local source: `02-迭代源代码`
 | `getFabushiRecitations` | `GET` | `/fabushi/posts/${id}/recitations` | `aigicrm-ui/src/api/fabushi.js` |
 | `addFabushiRecitation` | `POST` | `/fabushi/posts/${id}/recitations` | `aigicrm-ui/src/api/fabushi.js` |
 | `removeFabushiRecitation` | `DELETE` | `/fabushi/posts/${postId}/recitations/${rid}` | `aigicrm-ui/src/api/fabushi.js` |
+| `removeFabushiComment` | `DELETE` | `/fabushi/posts/${postId}/comments/${commentId}` | `aigicrm-ui/src/api/fabushi.js` |
 | `getFolderTree` | `GET` | `/file/folders` | `aigicrm-ui/src/api/file.js` |
 | `getFileList` | `GET` | `/file/list` | `aigicrm-ui/src/api/file.js` |
 | `createFolder` | `POST` | `/file/folders` | `aigicrm-ui/src/api/file.js` |
@@ -1332,6 +1336,7 @@ Generated from local source: `02-迭代源代码`
 | `getFabushiRecitations` | `GET` | `/api/fabushi/posts/${id` | `aigicrm-miniprogram/api/fabushi.js` |
 | `addFabushiRecitation` | `GET` | `/api/fabushi/posts/${id` | `aigicrm-miniprogram/api/fabushi.js` |
 | `removeFabushiRecitation` | `GET` | `/api/fabushi/posts/${postId` | `aigicrm-miniprogram/api/fabushi.js` |
+| `removeFabushiComment` | `GET` | `/api/fabushi/posts/${postId` | `aigicrm-miniprogram/api/fabushi.js` |
 | `encodeDownloadPath` | `GET` | `/api/file/list` | `aigicrm-miniprogram/api/file.js` |
 | `getStorageInfo` | `GET` | `/api/file/storage` | `aigicrm-miniprogram/api/file.js` |
 | `getStorageApplyInfo` | `GET` | `/api/file/storage/apply-info` | `aigicrm-miniprogram/api/file.js` |
