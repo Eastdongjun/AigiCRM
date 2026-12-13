@@ -1,58 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { PickerStub, pickerStubs, pick } from '@/test-helpers/picker-stubs'
+// 【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 第八节，2026-12-13】假接口和替身改成和 pager.spec.js 共用的一份
+// （原来写在这里；公海池页多了一份分页的用例，两份各抄一遍 Sonar 会算成重复行）。要写在 import 页面的前面。
+import { state, pageStubs } from '@/test-helpers/sea-page'
 
 // 【阶段 0 · 先测后搬 · PERSON-PICKER-DELTA-20261208】公海池页的部门树筛选。
 // 钉的是页面怎么接线(树选项来自 getScopeDepts、选了部门后重查列表并带上所选部门), 树控件用替身。
-
-const state = vi.hoisted(() => ({
-  store: { hasPermission: vi.fn(), refreshBadges: vi.fn() },
-  push: vi.fn(),
-  api: {
-    getSeaList: vi.fn(),
-    getSeaStatistics: vi.fn(),
-    getVisibleSeaConfigs: vi.fn(),
-    deleteSeaPool: vi.fn(),
-    importSeaCustomers: vi.fn(),
-    exportSeaCustomers: vi.fn(),
-  },
-  customerApi: { downloadImportTemplate: vi.fn() },
-  systemApi: { getDictData: vi.fn(), getScopeDepts: vi.fn() },
-  approvalApi: { submitApproval: vi.fn() },
-  confirm: { confirmAction: vi.fn() },
-  message: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
-}))
-
-vi.mock('@/store/user', () => ({ useUserStore: () => state.store }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: state.push }) }))
-vi.mock('element-plus', () => ({ ElMessage: state.message }))
-vi.mock('@/api/sea', () => ({
-  getSeaList: state.api.getSeaList,
-  getSeaStatistics: state.api.getSeaStatistics,
-  getVisibleSeaConfigs: state.api.getVisibleSeaConfigs,
-  deleteSeaPool: state.api.deleteSeaPool,
-  importSeaCustomers: state.api.importSeaCustomers,
-  exportSeaCustomers: state.api.exportSeaCustomers,
-}))
-vi.mock('@/api/customer', () => ({ downloadImportTemplate: state.customerApi.downloadImportTemplate }))
-vi.mock('@/api/system', () => ({ getDictData: state.systemApi.getDictData, getScopeDepts: state.systemApi.getScopeDepts }))
-vi.mock('@/api/approval', () => ({ submitApproval: state.approvalApi.submitApproval }))
-vi.mock('@/utils/confirm', () => ({ confirmAction: state.confirm.confirmAction }))
 
 import SeaIndex from './index.vue'
 
 const stubs = {
   ...pickerStubs,
-  'el-tree-select': PickerStub,
-  'el-button': { props: ['disabled', 'loading', 'type', 'size', 'link'], template: '<button class="btn-stub"><slot /></button>' },
-  'el-input': { template: '<input />' },
+  ...pageStubs,
   'el-table': { template: '<div class="table"><slot /></div>' }, 'el-table-column': { template: '<div />' },
-  'el-tag': { props: ['closable', 'size', 'type'], template: '<span class="tag"><slot /></span>' },
   'el-pagination': { template: '<div class="pager" />' },
-  'el-dialog': { template: '<div class="el-stub"><slot name="header" /><slot /><slot name="footer" /></div>' },
-  'el-upload': { template: '<div class="upload"><slot /><slot name="tip" /></div>' },
-  'el-alert': { props: ['title', 'type'], template: '<div class="alert">{{ title }}</div>' },
-  'el-icon': { template: '<i><slot /></i>' },
 }
 
 // 夹具: 部门/池名都是编的; 树形状照 /common/scope/depts 应答(deptName + children)
