@@ -339,6 +339,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # 【2026-12-13 · CI-FIX-FFMPEG】视频预览的转码要用 ffmpeg：「真的视频」那条集成用例要它在 PATH 上。
+      # GitHub 的 ubuntu 镜像里没有它——不装的话接口回 503、那条用例会红（12-13 推送后 CI 49074407504 就是这样红的：
+      # 本机有 ffmpeg 所以整套验证是绿的）。装上，CI 才真跑这条路径，不是把它跳过去。
+      - name: 安装 ffmpeg（视频预览的集成用例要用）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && ffmpeg -version | head -1
       - name: 真库集成测试 (空库模式)
         working-directory: 02-迭代源代码
         run: bash scripts/it/run-it.sh
