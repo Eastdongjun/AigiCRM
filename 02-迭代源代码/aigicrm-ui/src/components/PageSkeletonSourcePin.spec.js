@@ -25,6 +25,9 @@ import { countInFiles, countInSource, listSourceFiles } from '../test-helpers/so
 // 【2026-12-12 方三 · 批 1】五个页面换成了 ProTable（各一处表格 + 一处分页条）：incentive/StatsDetail、indicator/index、
 // system/incentive-read-ranking、incentive/RecordTable、system/PermCenter（只换了「变更审计」那一处，另外两处表格还是手写的）。
 // 表格 52 / 36 → 47 / 32，分页 43 / 31 → 38 / 26，ProTable 0 → 5。（分页的起点是 43 不是 41：上面 C11、C14 多的那两处也算在「手写」里。）
+// 【2026-12-13 方三 · 第八节】「表格包在一层算高度的容器里、分页条在容器外面」的页面换成 ProTable（撑满摆法，一处表格 + 一处分页条）。
+// 表格高度从「脚本量」改成「样式撑满」（ProTable 的 fill），页面里量高度的那些脚本一并拿掉。
+// 先换 approval/index：表格 47 / 32 → 46 / 31，分页 38 / 26 → 37 / 25，ProTable 5 → 6。（每换一页改一次数，数字只往紧改。）
 
 const SRC = resolve(process.cwd(), 'src')
 
@@ -32,14 +35,14 @@ const SRC = resolve(process.cwd(), 'src')
 const SHARED = ['components/ProTable.vue', 'components/CrudDialog.vue']
 
 const BASELINE = [
-  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 47, files: 32 },
-  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 38, files: 26 },
+  { name: '表格', re: /<el-table(?=[\s/>]|$)/, tags: 46, files: 31 },
+  { name: '分页', re: /<el-pagination(?=[\s/>]|$)/, tags: 37, files: 25 },
   { name: '弹窗', re: /<el-dialog(?=[\s/>]|$)/, tags: 65, files: 48 },
 ]
 
 /** 页面里用公共写法的地方 */
 const VIA_SHARED = [
-  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 5 },
+  { name: 'ProTable', re: /<ProTable(?=[\s/>]|$)/, tags: 6 },
   { name: 'CrudDialog', re: /<CrudDialog(?=[\s/>]|$)/, tags: 0 },
 ]
 

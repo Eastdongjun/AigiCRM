@@ -86,9 +86,25 @@
     </div>
 
     <!-- 表格区域 -->
+    <!-- 【PAGE-SKELETON-PROTABLE-CRUDDIALOG-DELTA-20261212 · 第八节 · 2026-12-13】表格和分页条一起交给 ProTable（撑满摆法）：
+         装表格的这一层是纵向排的 flex，表格占掉分页条以外的全部高度，不再拿脚本量；底栏的类名、里面的文字照旧 -->
     <div class="table-area">
-      <div class="table-wrap" ref="tableWrapRef">
-      <el-table v-loading="listLoading" :data="tableData" stripe style="width: 100%" size="small" :height="tableHeight">
+      <div class="table-wrap">
+      <ProTable
+        v-model:current-page="query.current"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="pageSizes(query.size)"
+        layout="sizes, prev, pager, next, jumper"
+        fill
+        :loading="listLoading"
+        :data="tableData"
+        stripe
+        style="width: 100%"
+        size="small"
+        pager-wrap-class="list-pager"
+        @change="loadData"
+      >
         <template #empty>
           <div class="ap-empty">
             <p class="ap-empty-text">{{ emptyTabText }}</p>
@@ -139,21 +155,10 @@
             </el-button>
           </template>
         </el-table-column>
-      </el-table>
-      </div>
-
-      <div class="list-pager">
-        <span>{{ total > 0 ? (query.current - 1) * query.size + 1 : 0 }}-{{ Math.min(query.current * query.size, total) }}条 / 共{{ total }}条</span>
-        <el-pagination
-          v-model:current-page="query.current"
-          v-model:page-size="query.size"
-          :total="total"
-          :page-sizes="pageSizes(query.size)"
-          layout="sizes, prev, pager, next, jumper"
-          @size-change="query.current = 1"
-          size="small"
-          @change="loadData"
-        />
+        <template #pager-prefix>
+          <span>{{ total > 0 ? (query.current - 1) * query.size + 1 : 0 }}-{{ Math.min(query.current * query.size, total) }}条 / 共{{ total }}条</span>
+        </template>
+      </ProTable>
       </div>
     </div>
 
@@ -281,7 +286,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -293,6 +298,7 @@ import { pageSizes } from '@/utils/pagination'
 import MetricStrip from '@/components/MetricStrip.vue'
 import OrgTreeSelect from '@/components/OrgTreeSelect.vue'
 import PersonPicker from '@/components/PersonPicker.vue'
+import ProTable from '@/components/ProTable.vue'
 // 【C9 三轮 2026-10-09】审批状态映射收口到 utils/status-maps.js 唯一来源（pending=warning 橙，与页签/时间线同色）；
 // 【A2/C10 三轮】表格空值占位唯一口径 dashIfEmpty
 import { APPROVAL_STATUS, statusOf } from '@/utils/status-maps'
@@ -582,29 +588,13 @@ const formatExtraData = (value) => {
   }
 }
 
-// 表格高度：动态计算可用高度，保证分页器完整显示、不被裁切
-const tableWrapRef = ref(null)
-const tableHeight = ref(300)
-let resizeObserver = null
-const updateTableHeight = () => {
-  if (tableWrapRef.value) tableHeight.value = tableWrapRef.value.clientHeight
-}
-
 usePermissionRefresh(() => { loadData(); loadStats() })
 
+// 【第八节 · 2026-12-13】表格的高度改由样式撑满（.table-wrap 是纵向排的 flex、ProTable 带 fill），这里不再量高度
 onMounted(() => {
   loadData()
   loadStats()
   loadDeptTree()
-  nextTick(updateTableHeight)
-  if (tableWrapRef.value) {
-    resizeObserver = new ResizeObserver(updateTableHeight)
-    resizeObserver.observe(tableWrapRef.value)
-  }
-})
-
-onBeforeUnmount(() => {
-  if (resizeObserver) resizeObserver.disconnect()
 })
 </script>
 
@@ -642,7 +632,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
 }
-.table-wrap { flex: 1; min-height: 0; }
+/* 【第八节 · 2026-12-13】纵向排的 flex：表格撑满分页条以外的全部高度（ProTable 带 fill），不再拿脚本量 */
+.table-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .table-area :deep(.el-table td.el-table__cell),
 .table-area :deep(.el-table th.el-table__cell) {
   height: 40px;
