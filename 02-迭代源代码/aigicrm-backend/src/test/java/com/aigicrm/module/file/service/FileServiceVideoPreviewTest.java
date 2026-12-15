@@ -38,6 +38,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -52,7 +53,8 @@ import static org.mockito.Mockito.when;
  * 这两件事只有单元这一层看得到——完整环境的钉（{@code FileControllerFullEnvIT}）不看日志。</p>
  *
  * <p>夹具：上传目录、预览缓存目录都在本用例的临时目录里；源文件由用例自己写成什么就是什么。
- * 「ffmpeg 跑了但没成功」那条要机器上真有 ffmpeg，没有就跳过（完整环境那条用例同样需要它）。</p>
+ * 「ffmpeg 跑了但没成功」那条用自己写的假 ffmpeg（{@link #fakeFfmpeg}），哪台机器上都跑得成；
+ * 另有一条用机器上真 ffmpeg 的，没有就跳过（完整环境那条用例同样需要它）。</p>
  *
  * <p>转码名额（2026-12-12，同一份变更单的配套）：转码是同步的，同一时刻最多 {@link FileService#VIDEO_PREVIEW_MAX_CONCURRENT} 个；
  * 名额满了不排队，回 503 并带 {@code Retry-After}。名额怎么发、怎么还、缓存命中要不要名额，只有这一层看得清
@@ -130,7 +132,10 @@ class FileServiceVideoPreviewTest {
 
     @Test
     void preview_whenFfmpegRejectsTheFile_answers503_andTheLogCarriesWhatItPrinted() throws Exception {
-        assumeTrue(ffmpegOnPath(), "这台机器的 PATH 里没有 ffmpeg，量不了");
+        // 用自己写的假 ffmpeg，不看这台机器装的是哪一版、开头有多长（见 fakeFfmpeg）。
+        // 2026-12-15 之前这条用例用机器上的真 ffmpeg、断言日志里带开头的「ffmpeg version」：本机 ffmpeg 的开头短，留得下来；
+        // CI 机器上 ffmpeg 的版本信息一行就四千多字节，服务按设计只留末尾 2048 字节，所以只在 CI 上红
+        ReflectionTestUtils.setField(svc, "ffmpegPath", fakeFfmpeg(uploadDir).toString());
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         preview(response);
@@ -142,10 +147,28 @@ class FileServiceVideoPreviewTest {
         assertEquals(1, warnings.size(), "只记一行告警: " + warnings);
         assertTrue(warnings.get(0).contains("视频预览转码失败") && warnings.get(0).contains("fileId=" + FILE_ID),
                 "告警里要有是哪个文件: " + warnings.get(0));
-        assertTrue(warnings.get(0).contains("退出码="), "告警里要有退出码: " + warnings.get(0));
-        assertTrue(warnings.get(0).contains("ffmpeg version"), "告警里要带上 ffmpeg 自己说的话: " + warnings.get(0));
+        assertTrue(warnings.get(0).contains("退出码=" + FAKE_EXIT), "告警里要有进程自己的退出码: " + warnings.get(0));
+        assertTrue(warnings.get(0).contains(FAKE_TAIL), "告警里要带上 ffmpeg 最后说的那句报错: " + warnings.get(0));
+        assertFalse(warnings.get(0).contains(FAKE_BANNER_HEAD),
+                "ffmpeg 的输出只留末尾 2048 字节，开头那一行不该进日志: " + warnings.get(0));
         assertEquals(0, filesIn(cacheDir), "失败的转码不留临时文件");
         assertEquals(FileService.VIDEO_PREVIEW_MAX_CONCURRENT, svc.previewSlots.availablePermits(), "没转成，名额要还回去");
+    }
+
+    /** 机器上真有 ffmpeg 时再用真的跑一遍：各版本说的话不一样，只看「它说的被带进日志了」 */
+    @Test
+    void preview_whenTheRealFfmpegRejectsTheFile_whatItSaidIsCarriedIntoTheLog() throws Exception {
+        assumeTrue(ffmpegOnPath(), "这台机器的 PATH 里没有 ffmpeg，量不了");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        preview(response);
+
+        assertEquals(503, response.getStatus(), "转码失败：503");
+        List<String> warnings = warningLines();
+        assertEquals(1, warnings.size(), "只记一行告警: " + warnings);
+        assertTrue(warnings.get(0).contains("ffmpeg: "), "告警里要有 ffmpeg 说的话这一栏: " + warnings.get(0));
+        String said = warnings.get(0).substring(warnings.get(0).indexOf("ffmpeg: ") + "ffmpeg: ".length()).trim();
+        assertFalse(said.isEmpty(), "ffmpeg 拒绝文件时一定说了话，要带进日志: " + warnings.get(0));
     }
 
     @Test
@@ -216,6 +239,27 @@ class FileServiceVideoPreviewTest {
             if (!entry.isBlank() && Files.isExecutable(Path.of(entry, "ffmpeg"))) return true;
         }
         return false;
+    }
+
+    /** 假 ffmpeg 输出的第一行（真的 ffmpeg 也是这一句开头）。服务只留末尾 2048 字节，这一行不该进日志 */
+    private static final String FAKE_BANNER_HEAD = "ffmpeg version 4.4.2";
+    /** 假 ffmpeg 最后说的那句报错（真的 ffmpeg 拒绝一个文件时，最后也是这样一句） */
+    private static final String FAKE_TAIL = "Invalid data found when processing input";
+    private static final int FAKE_EXIT = 3;
+
+    /**
+     * 照 CI 机器（Ubuntu）上 ffmpeg 的样子写一个假的：开头一大段版本和编译参数（一行四千多字节），最后才是报错，然后以非零退出。
+     * 本机 ffmpeg 的开头短，留得下来；CI 上开头一定被截掉——2026-12-13 起真库集成测试那个任务就是红在这里。
+     */
+    private static Path fakeFfmpeg(Path dir) throws IOException {
+        Path script = dir.resolve("fake-ffmpeg");
+        Files.writeString(script, "#!/bin/sh\n"
+                + "printf '%s\\n' '" + FAKE_BANNER_HEAD + " Copyright (c) 2000-2022 the FFmpeg developers'\n"
+                + "printf '%s\\n' 'configuration: " + "x".repeat(4096) + "'\n"
+                + "printf '%s\\n' 'source.mp4: " + FAKE_TAIL + "'\n"
+                + "exit " + FAKE_EXIT + "\n", StandardCharsets.UTF_8);
+        assertTrue(script.toFile().setExecutable(true), "假的 ffmpeg 要能执行");
+        return script;
     }
 
     /** 本地存储用不到 OSS，给个空的替身 */
