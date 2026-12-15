@@ -1,4 +1,5 @@
 package com.aigicrm.module.system.service;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,6 +14,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.enums.DataScopeType;
 import com.aigicrm.common.enums.RoleCode;
+import com.aigicrm.common.scope.ScopeDecision;
+import com.aigicrm.common.scope.UserManageScope;
 import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.customer.mapper.BizCustomerShareMapper;
@@ -351,12 +354,62 @@ public class SysUserService {
     }
 
     /**
+     * 【PERM-CODE-TIER-DELTA-20261215】非 admin 新增 / 编辑用户时，目标部门 / 办事处 / 组织必须在
+     * 「用户管理」档位 (system, user_manage) 的部门范围内——取代原先按「可见部门」的口径
+     * （原口径下行政的可视范围是本办事处，配了「用户管理 = 本大区及以下」也管不到大区里别的办事处）。
+     * 不能只看请求里的 orgId（前端表单不传），deptId / officeId / orgId 一起判。
+     * <ul>
+     *   <li>全公司：仍受本集团边界约束（与 {@link #assertTargetOrgVisible} 的 all 分支同口径，防跨集团）；</li>
+     *   <li>带部门维度的档位：每个目标都要在部门范围内；</li>
+     *   <li>按人划的档位（仅本人 / 直接下级 / 下级链）：新增做不了；编辑不另限部门（入口已按人判过）。</li>
+     * </ul>
+     * @param creating true=新增；false=编辑（可能调动部门）
+     */
+    private void assertTargetInUserManageScope(Long deptId, Long officeId, Long orgId, boolean creating) {
+        if (SecurityUtils.isAdmin()) return;
+        List<Long> targets = nonNullTargets(deptId, officeId, orgId);
+        if (targets.isEmpty()) return; // 请求里没带任何部门 / 办事处 / 组织: 没有目标可判(新增由 syncDefaultOrg 保证至少有 orgId)
+        ScopeDecision d = UserManageScope.deptScope(scopeResolver, SecurityUtils.getCurrentUser());
+        if (d.isAll()) {
+            assertTargetsInCurrentGroup(deptId, officeId, orgId);
+            return;
+        }
+        if (!UserManageScope.isDeptBased(d)) {
+            if (creating) throw new BusinessException(403, "你的「用户管理」范围是按人划的，不能新增用户");
+            return;
+        }
+        for (Long target : targets) {
+            if (!d.canAccessDept(target)) {
+                throw new BusinessException(403, "无权在该部门下新增或修改用户：该部门不在你的「用户管理」范围内");
+            }
+        }
+    }
+
+    private void assertTargetsInCurrentGroup(Long deptId, Long officeId, Long orgId) {
+        for (Long target : nonNullTargets(deptId, officeId, orgId)) {
+            if (!isTargetOrgVisible(target, null, java.util.Set.of())) {
+                throw new BusinessException(403, "无权在其他集团的部门下新增或修改用户");
+            }
+        }
+    }
+
+    private List<Long> nonNullTargets(Long deptId, Long officeId, Long orgId) {
+        List<Long> targets = new ArrayList<>();
+        if (deptId != null) targets.add(deptId);
+        if (officeId != null) targets.add(officeId);
+        if (orgId != null) targets.add(orgId);
+        return targets;
+    }
+
+    /**
      * 【P0 2026-10-17 用户管理越界】非 admin 创建/更新用户时，目标部门/办事处/组织必须在
      * 调用者可见范围内。不能只看请求里的 orgId（前端表单根本不传），必须同时校验 deptId/officeId；
      * 可见范围来源：OrgScopeResolver.resolveVisibleDeptIds（与人员详情读权限同源）；
      * 组织管理员额外允许其管辖组织子树（SecurityUtils.getCurrentManagedOrgIds + dept 子树）。
      * all 范围用户仍受本集团边界约束（与 applyGroupScope/列表同口径）。
      * 【审查 perm-3 2026-10-18】公开复用：岗位分配时校验岗位所属组织也在同一可见口径内。
+     * 【PERM-CODE-TIER-DELTA-20261215】用户的新增 / 编辑改走 {@link #assertTargetInUserManageScope}；
+     * 本方法只剩岗位分配（目标是岗位所属组织，不是用户）在用。
      */
     public void assertTargetOrgVisible(Long deptId, Long officeId, Long orgId) {
         Set<Long> targets = new LinkedHashSet<>();
@@ -448,8 +501,9 @@ public class SysUserService {
         // (无岗位时 user.org_id → dept.group_id)。此前新建用户从不落 org_id ⇒ 集团归属
         // 恒空 ⇒ 非 admin 租户白名单表查询恒空(fail-closed,详见 V2026.09.23.3 迁移注记)
         syncDefaultOrg(user);
-        // 【P0 2026-10-17】非 admin 只能在自己的可见组织内建人（含 syncDefaultOrg 推导出的 orgId）
-        assertTargetOrgVisible(user.getDeptId(), user.getOfficeId(), user.getOrgId());
+        // 【PERM-CODE-TIER-DELTA-20261215】非 admin 只能在「用户管理」档位的部门范围内建人
+        // （含 syncDefaultOrg 推导出的 orgId）；原 P0 2026-10-17 的「可见组织」口径见方法注释
+        assertTargetInUserManageScope(user.getDeptId(), user.getOfficeId(), user.getOrgId(), true);
         // 【PERSON-PICKER-DELTA-20261208】账号类型只有管理员能定：不是管理员的，忽略前端传的值（落库默认 normal）
         user.setAccountKind(resolveAccountKindForCreate(user.getAccountKind()));
         userMapper.insert(user);
@@ -495,12 +549,13 @@ public class SysUserService {
         java.util.List<Long> targetRoleIds = effectiveRoleIds(user);
         validateUpdateRoles(user, targetRoleIds);
 
-        // 【P0 2026-10-17】非 admin 更新目标用户时，目标部门/办事处/组织必须在可见范围内；
-        // orgId 与 create 同口径随部门重算（前端不传 orgId，不能作为唯一校验依据）。
+        // 【PERM-CODE-TIER-DELTA-20261215】非 admin 编辑目标用户时，目标部门/办事处/组织必须在「用户管理」
+        // 档位的部门范围内（原 P0 2026-10-17 的「可见组织」口径换成档位）；orgId 与 create 同口径随部门重算
+        // （前端不传 orgId，不能作为唯一校验依据）。按人划的档位不另限部门（入口已按人判过）。
         SysDept targetDept = user.getDeptId() != null ? deptMapper.selectById(user.getDeptId()) : null;
         Long effectiveOrgId = computeEffectiveOrgId(user, targetDept);
-        assertTargetOrgVisible(user.getDeptId(), user.getOfficeId(),
-                user.getDeptId() != null ? effectiveOrgId : user.getOrgId());
+        assertTargetInUserManageScope(user.getDeptId(), user.getOfficeId(),
+                user.getDeptId() != null ? effectiveOrgId : user.getOrgId(), false);
 
         applyUserFields(existing, user, effectiveOrgId);
         userMapper.updateById(existing);

@@ -19,10 +19,13 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 # 【WP1.5 2026-11-13 锁定决策#7】(statistics,view) 数据范围档退役: statistics:view 只做入口码,
 # 统计面统一走 (customer,view) 单一源(CustomerVisibilityService)——原"双 key 并存待拍板"行删除,
 # 消费点已清零(grep 证), 存量配置行走 V2026.11.13.1 清理。
-AXIS='customer|view|\.module\("customer"\)|客户列表/详情/导出/统计基础口径(统计来源动作, WP1.5 单一源)
+AXIS='customer|view|\.module\(LIT_CUSTOMER\)|客户列表/详情/导出/统计基础口径(统计来源动作, WP1.5 单一源; 各消费类里模块名是同文件常量 LIT_CUSTOMER, 取值由 check-perm-center-contract.sh 钉)
 customer|edit|canAccessCustomer\(SecurityUtils\.getCurrentUser\(\), "edit"|编辑范围(canEdit, 池内客户另走池 PERM_EDIT)
 customer|delete|canAccessCustomer\(SecurityUtils\.getCurrentUser\(\), "delete"|删除范围
 customer|finance_edit|canAccessCustomer\(SecurityUtils\.getCurrentUser\(\), "finance_edit"|开票回款编辑范围(2026-11-03 拆码)
+customer|date_edit|canAccessCustomer\(SecurityUtils\.getCurrentUser\(\), "date_edit"|注册日·修改范围(PERM-CODE-TIER-DELTA-20261215, 原跟随客户·编辑; V2026.12.15.1 回填)
+customer|invoice_date_edit|canAccessCustomer\(SecurityUtils\.getCurrentUser\(\), "invoice_date_edit"|最近开票日·修改范围(PERM-CODE-TIER-DELTA-20261215, 原跟随客户·编辑; V2026.12.15.1 回填)
+customer|import|resolveModuleUsers\(SecurityUtils\.getCurrentUser\(\), LIT_CUSTOMER, "import"\)|客户导入: 模板里指定的负责人必须落在这一档内(PERM-CODE-TIER-DELTA-20261215)
 file|view|matrixActionOf\(action\)|文件组织矩阵 view 档(view/download 归此档)
 file|manage|case P_UPLOAD, P_RENAME, P_REPLACE, P_SHARE, P_EDIT -> "manage"|文件矩阵 manage 档(upload/rename/replace/share/edit)
 file|delete|case P_DELETE -> P_DELETE|文件矩阵 delete 档(拍板③独立)
@@ -30,9 +33,11 @@ approval|view|resolveModuleUsers\(SecurityUtils\.getCurrentUser\(\), LIT_APPROVA
 reminder|view|resolveModuleUsers\(SecurityUtils\.getCurrentUser\(\), LIT_REMINDER\)|提醒可见集(仅 view 档)
 sea|view|resolveModuleUsers\(SecurityUtils\.getCurrentUser\(\), "sea"\)|公海列表可见集(池级编辑走池名单, 不入此表)
 incentive|stats_view|resolveModuleUsers\(user, "incentive", "stats_view"\)|四项激励独立数据范围(2026-11-05 拍板B, V2026.11.05.7 回填; 其余 7 档为生产死配置见 design.md 已知问题#2)
+incentive|rank_view|resolveModuleUsers\(user, "incentive", "rank_view"\)|四项激励·排行独立数据范围(PERM-CODE-TIER-DELTA-20261215; V2026.12.15.1 从 stats_view 逐行拷贝回填)
 task|view|resolveModuleUsersWithinGroup\(SecurityUtils\.getCurrentUser\(\), "task"\)|任务分派可见集(仅 view, WithinGroup 集团收口)
 score|view|resolveModuleUsersWithinGroup\(SecurityUtils\.getCurrentUser\(\), "score"\)|学分录入/排行可见集(仅 view, WithinGroup 集团收口)
 system|view|resolveModuleUsersWithinGroup\(SecurityUtils\.getCurrentUser\(\), "system"\)|系统日志可见集(仅 view, admin 全集团; WithinGroup 集团收口)
+system|user_manage|\.module\(MODULE\)\.action\(ACTION\)|用户管理范围: 用户新增 / 编辑 / 删除按它判(PERM-CODE-TIER-DELTA-20261215, 不再要求组织管理员身份; 判法集中在 UserManageScope, 两个常量的取值由 check-perm-center-contract.sh 钉)
 fabushi|stats_view|resolveModuleUsers\(user, "fabushi", "stats_view"\)|法布施团队统计可见集(2026-11-15 一期, 照 incentive stats_view 模式; 内容流社区型全员可见不设范围档)
 fabushi|file_view|resolveModuleUsers\(user, LIT_FABUSHI, "file_view"\)|法布施文件可见范围(2026-11-17 阶段二, OWNER 锚=上传人; 默认 all 公司级, 可收窄大区/办事处/部门/self)
 fabushi|file_delete|canDeleteFabushiFile|法布施文件删除范围(2026-11-17 阶段二, OWNER 锚; 功能码 fabushi:file:delete + 数据范围)
@@ -106,4 +111,4 @@ if [ "$java_axis" != "$shell_axis" ]; then
 fi
 jcnt=$(echo "$java_axis" | grep -c .)
 
-echo "PASS: 配置面=消费面 对账($cnt 档位: customer×4 / file×3 / approval+reminder+sea 仅 view; statistics:view 数据范围档已退役(WP1.5 锁定决策#7, 统计走 customer:view 单一源); Java写入校验集 $jcnt 档对账一致)"
+echo "PASS: 配置面=消费面 对账($cnt 档位: customer×7 / file×4 / approval+reminder+sea 仅 view / system×2 / incentive×2 / fabushi×3 / task+score 仅 view; statistics:view 数据范围档已退役(WP1.5 锁定决策#7, 统计走 customer:view 单一源); Java写入校验集 $jcnt 档对账一致)"

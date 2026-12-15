@@ -449,6 +449,14 @@ public class AuthorizationService {
             case "customer:edit": return "edit";
             case "customer:delete": return "delete";
             case "customer:finance:edit": return "finance_edit";
+            // 【PERM-CODE-TIER-DELTA-20261215】三个码各有独立档位(通用规则会把日期码算成 edit、把导入算成 import 以外的尾段)
+            case "customer:date:edit": return "date_edit";
+            case "customer:invoice-date:edit": return "invoice_date_edit";
+            case "customer:import": return "import";
+            // 【PERM-CODE-TIER-DELTA-20261215】用户管理三码共用「用户管理」档位(不再要求组织管理员身份)
+            case "system:user:add":
+            case "system:user:edit":
+            case "system:user:delete": return "user_manage";
             case "file:view": return "view";
             // 【文件专项 P0 修复】manage 组五码(matrixActionOf 同表): upload/edit/share 旧表漏列,
             // 槽锚(dominantAnchor/legacyScope)须与 FolderPermissionService 消费一致
@@ -458,8 +466,9 @@ public class AuthorizationService {
             case "file:acl:manage":
             case "file:folder:manage": return "manage";
             case "file:delete": return "delete";
-            case "incentive:stats:view":
-            case "incentive:rank:view": return "stats_view";
+            // 【PERM-CODE-TIER-DELTA-20261215】激励排行查看改读独立档 rank_view(统计仍读 stats_view)
+            case "incentive:stats:view": return "stats_view";
+            case "incentive:rank:view": return "rank_view";
             case "approval:view":
             case "reminder:view":
             case "sea:view":

@@ -11,15 +11,15 @@ Generated from local source: `02-迭代源代码`
 - Backend endpoints: 359
 - PC UI actions: 409
 - Mini Program UI actions: 389
-- Backend permission tokens: 93
+- Backend permission tokens: 92
 - Permission dictionary tokens: 107
 - Runtime permission dictionary tokens: 99
 - Compatibility/deprecated dictionary tokens: 8
 - Local migration permission tokens: 114
 - Backend permissions missing in dictionary or local migrations: 0
-- Runtime dictionary permissions not directly seen in backend annotations: 9
+- Runtime dictionary permissions not directly seen in backend annotations: 10
 - Runtime dictionary permissions referenced outside backend annotations: 7
-- Runtime dictionary permissions not seen in backend annotations or code references: 2
+- Runtime dictionary permissions not seen in backend annotations or code references: 3
 - UI permission tokens missing in backend, dictionary, and local migrations: 0
 - Frontend code permission tokens: 76
 - Frontend code permission tokens missing in known sources: 0
@@ -187,10 +187,10 @@ Generated from local source: `02-迭代源代码`
 | 取消 | `goBack` | `` | `aigicrm-ui/src/views/customer/add.vue:40` |
 | (icon/button) | `handleSubmit` | `` | `aigicrm-ui/src/views/customer/add.vue:41` |
 | 更新 | `saveInvoiceDate` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:14` |
-| + 录入阶段数据 | `openStageDialog(null)` | `canWriteFinance` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:33` |
-| 编辑 | `openStageDialog(row)` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:64` |
-| 取消 | `showStageDialog=false` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:173` |
-| 保存 | `handleSaveStageAmount` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:174` |
+| + 录入阶段数据 | `openStageDialog(null)` | `canWriteFinance` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:35` |
+| 编辑 | `openStageDialog(row)` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:66` |
+| 取消 | `showStageDialog=false` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:175` |
+| 保存 | `handleSaveStageAmount` | `` | `aigicrm-ui/src/views/customer/detail/FinanceTab.vue:176` |
 | 保存指标 | `handleSaveIndicator` | `` | `aigicrm-ui/src/views/customer/detail/IndicatorTab.vue:26` |
 | 保存 | `saveInvoiceDate` | `` | `aigicrm-ui/src/views/customer/detail/InfoTab.vue:60` |
 | 取消 | `invoiceDateEditing = false` | `` | `aigicrm-ui/src/views/customer/detail/InfoTab.vue:61` |
@@ -478,7 +478,7 @@ Generated from local source: `02-迭代源代码`
 | 取消 | `poolDialogVisible = false` | `` | `aigicrm-ui/src/views/system/SeaConfigManager.vue:161` |
 | 确定 | `submitPool` | `` | `aigicrm-ui/src/views/system/SeaConfigManager.vue:162` |
 | 离职交接/调动 | `lifecycleRef?.open()` | `userStore.isAdmin() || userStore.hasPermission('system:user:edit')` | `aigicrm-ui/src/views/system/UserFilterBar.vue:9` |
-| 新增用户 | `openDialog()` | `` | `aigicrm-ui/src/views/system/UserFilterBar.vue:10` |
+| 新增用户 | `openDialog()` | `userStore.isAdmin() || userStore.hasPermission('system:user:add')` | `aigicrm-ui/src/views/system/UserFilterBar.vue:11` |
 | 取消 | `dialogVisible = false` | `` | `aigicrm-ui/src/views/system/UserFormDialog.vue:90` |
 | 保存 | `handleSave` | `` | `aigicrm-ui/src/views/system/UserFormDialog.vue:91` |
 | 重试 | `retryLoad` | `` | `aigicrm-ui/src/views/system/UserTable.vue:7` |
@@ -1452,7 +1452,7 @@ Generated from local source: `02-迭代源代码`
 | `GET` | `/api/customer/{id}/invoices` | `hasAuthority('customer:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
 | `GET` | `/api/customer/{id}/invoices/summary` | `hasAuthority('customer:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
 | `GET` | `/api/customer/{id}/stage-amounts` | `hasAuthority('customer:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
-| `POST` | `/api/customer/{id}/stage-amounts` | `hasAuthority('finance:manage') or hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
+| `POST` | `/api/customer/{id}/stage-amounts` | `hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
 | `GET` | `/api/customer/{id}/indicator` | `hasAuthority('customer:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
 | `POST` | `/api/customer/{id}/indicator` | `hasAuthority('customer:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
 | `PUT` | `/api/customer/{id}/relationship` | `hasAuthority('customer:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java` |
@@ -1747,11 +1747,11 @@ Generated from local source: `02-迭代源代码`
 | `GET` | `/api/system/rule-versions` | `hasAuthority('system:config:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysRuleVersionController.java` |
 | `GET` | `/api/system/users` | `hasAnyAuthority('system:user:view','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
 | `GET` | `/api/system/users/{id}` | `hasAnyAuthority('system:user:view','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
-| `POST` | `/api/system/users` | `hasAnyAuthority('system:user:add','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
-| `PUT` | `/api/system/users/{id}` | `hasAnyAuthority('system:user:edit','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
-| `POST` | `/api/system/users/{id}/reset-password` | `hasAnyAuthority('system:user:edit','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
+| `POST` | `/api/system/users` | `hasAuthority('system:user:add')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
+| `PUT` | `/api/system/users/{id}` | `hasAuthority('system:user:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
+| `POST` | `/api/system/users/{id}/reset-password` | `hasAuthority('system:user:edit')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
 | `POST` | `/api/system/users/change-password` | `` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
-| `DELETE` | `/api/system/users/{id}` | `hasAnyAuthority('system:user:delete','system:org:admin')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
+| `DELETE` | `/api/system/users/{id}` | `hasAuthority('system:user:delete')` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/controller/SysUserController.java` |
 | `GET` | `/api/task/list` | `hasAuthority('task:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/task/controller/TaskController.java` |
 | `GET` | `/api/task/statistics` | `hasAuthority('task:view')` | `aigicrm-backend/src/main/java/com/aigicrm/module/task/controller/TaskController.java` |
 | `POST` | `/api/task` | `hasAuthority('task:manage')` | `aigicrm-backend/src/main/java/com/aigicrm/module/task/controller/TaskController.java` |
@@ -1898,6 +1898,7 @@ Generated from local source: `02-迭代源代码`
 - `customer:invoice-date:edit`: 最近开票日编辑（字段）
 - `fabushi:book:view`: 书目管理
 - `fabushi:content:view`: 内容管理
+- `finance:manage`: 客户财务管理
 - `incentive:person-rank:export`: 个人排行导出（前端导出门码, 后端不作为端点守卫(用户裁决 2026-09-23 独立导出码, 前端 CSV 导出, 与消费侧契约白名单同口径)）
 - `incentive:rank:export`: 客户排行导出（前端导出门码, 后端不作为端点守卫(用户裁决 2026-11-05 独立导出码, 前端 CSV 导出, 与消费侧契约白名单同口径)）
 - `sea:claim`: 公海捞取
@@ -1917,6 +1918,7 @@ Generated from local source: `02-迭代源代码`
 
 - `fabushi:book:view`: 书目管理
 - `fabushi:content:view`: 内容管理
+- `finance:manage`: 客户财务管理
 
 ### Compatibility Or Deprecated Dictionary Permissions Excluded From Runtime Drift
 
@@ -1933,18 +1935,20 @@ Generated from local source: `02-迭代源代码`
 
 | Permission | Code Reference | Context |
 | --- | --- | --- |
-| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java:489` | `if (!SecurityUtils.hasAuthority("contact:view")) return Result.ok(List.of());` |
-| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:17` | `private static final String LIT_CONTACT_VIEW = "contact:view";` |
-| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:37` | `return SecurityUtils.hasAuthority("customer:date:edit");` |
-| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:75` | `"customer:date:edit", "customer:invoice-date:edit");` |
-| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:42` | `return SecurityUtils.hasAuthority("customer:invoice-date:edit");` |
-| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:75` | `"customer:date:edit", "customer:invoice-date:edit");` |
-| `incentive:person-rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:71` | `"incentive:person-rank:export", "incentive:rank:export",` |
-| `incentive:rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:71` | `"incentive:person-rank:export", "incentive:rank:export",` |
+| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/controller/CustomerController.java:490` | `if (!SecurityUtils.hasAuthority("contact:view")) return Result.ok(List.of());` |
+| `contact:view` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:21` | `private static final String LIT_CONTACT_VIEW = "contact:view";` |
+| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:43` | `return SecurityUtils.hasAuthority("customer:date:edit");` |
+| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:47` | `Map.entry("customer:date:edit", new String[]{LIT_CUSTOMER, "date_edit"}),` |
+| `customer:date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:88` | `"customer:date:edit", "customer:invoice-date:edit");` |
+| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/customer/service/FieldPermissionService.java:48` | `return SecurityUtils.hasAuthority("customer:invoice-date:edit");` |
+| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:48` | `Map.entry("customer:invoice-date:edit", new String[]{LIT_CUSTOMER, "invoice_date_edit"}),` |
+| `customer:invoice-date:edit` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:88` | `"customer:date:edit", "customer:invoice-date:edit");` |
+| `incentive:person-rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:84` | `"incentive:person-rank:export", "incentive:rank:export",` |
+| `incentive:rank:export` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:84` | `"incentive:person-rank:export", "incentive:rank:export",` |
 | `sea:claim` | `aigicrm-backend/src/main/java/com/aigicrm/module/approval/service/ApprovalSubmitFlow.java:165` | `&& !SecurityUtils.hasAuthority("sea:claim")) {` |
-| `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:72` | `"system:role:grant", "system:menu:edit");` |
+| `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/PermissionMetadataService.java:85` | `"system:role:grant", "system:menu:edit");` |
 | `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysRoleService.java:31` | `private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";` |
-| `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysUserService.java:40` | `private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";` |
+| `system:role:grant` | `aigicrm-backend/src/main/java/com/aigicrm/module/system/service/SysUserService.java:43` | `private static final String LIT_SYSTEM_ROLE_GRANT = "system:role:grant";` |
 
 ### UI Permission Tokens Missing In Known Sources
 

@@ -371,15 +371,16 @@ public class CustomerController {
         return Result.ok(customerService.getStageAmountSummary(id));
     }
 
-    // 【2026-11-03 拆码】新增第三通道 customer:finance:edit(开票回款编辑, 带自己的数据范围), 旧两支原样保留
-    @PreAuthorize("hasAuthority('finance:manage') or hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))")
+    // 【2026-11-03 拆码】新增第三通道 customer:finance:edit(开票回款编辑, 带自己的数据范围)
+    // 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(持码不看范围)退役, 通道从三支减为两支:
+    // 「开票回款编辑」+ 它的档位, 或 (customer:edit ∧ finance:view ∧ 编辑范围)。
+    @PreAuthorize("hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))")
     @PostMapping("/{id}/stage-amounts")
     public Result<Void> saveStageAmount(@PathVariable Long id,
                                         @RequestBody com.aigicrm.module.customer.dto.StageAmountRequest req) {
         // 【E1 2026-10-21 产品拍板"放开"】阶段总额保存与发票/回款端点统一对象校验:
-        // assertCanManageFinance(持 finance:manage 的专职财务可对任意客户保存, 录财务 ≠ 编辑
-        // 客户资料; 未持者维持 assertCanEdit 口径)。原 assertCanEdit 使"仅持 finance:manage"
-        // 用户在 @PreAuthorize 放行后仍被拒(BusinessException 400), 与 finance.md §2
+        // assertCanManageFinance(开票回款编辑 + 范围; 未持者维持 assertCanEdit 口径)。原 assertCanEdit
+        // 使"仅持财务编辑码"的用户在 @PreAuthorize 放行后仍被拒(BusinessException 400), 与 finance.md §2
         // "两类持有者都可操作"的承诺矛盾(2026-10-12 已登记缺口, 详见该文档闭环记录)。
         accessService.assertCanManageFinance(id);
         customerService.saveStageAmount(id, req);

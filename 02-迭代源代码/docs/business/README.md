@@ -40,7 +40,7 @@
 | 角色级 */* 数据范围 | 允许管理员改 | 【2026-12-01】ROLE 级 `*/*` 行是角色全局默认范围而非死配置;`RolePermScopeService` 放行该轴编辑(行政 office→region 场景) |
 | 数据范围档位 | 11 档 | 【2026-12-06 PERM-SCOPE-DELTA-20261206】`DataScopeType.activeTiers()`;托管档 `org_and_children` 退役;详见 [visibility.md](visibility.md) §1 |
 | `customer.auto_share` | 已下线(配置项留痕,不再读取) | 【2026-12-06】「新客户默认共享规则」整张卡片下线,客户可见范围只由档位决定;`CustomerScopeService` 不再读它 |
-| 组织管理员的数据范围 | 不放大 | 【2026-12-06】`sys_org_admin` 只决定能管哪些用户;INV-09 |
+| 组织管理员的数据范围 | 不放大 | 【2026-12-06】`sys_org_admin` 不放大数据范围;【2026-12-15 PERM-CODE-TIER-DELTA-20261215】起只管部门,谁能管用户改由权限码 + 「用户管理」档位决定([system-admin.md](system-admin.md) §1);INV-09 |
 | 私人空间文件 | 仅上传者本人可见 | 【DEC-020,裁决 2026-11-27,落地 2026-12-06】admin/上级/授权都不参与;唯一对外通路=上传者主动分享;INV-08 |
 
 ## 已裁决口径(2026-09-24 批)

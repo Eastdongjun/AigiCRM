@@ -201,20 +201,20 @@ public class PermissionMatrixTest {
                         + " 处——守卫缺失, 权限将无兜底");
     }
 
-    /** 财务写入端点三通道口径(钉随 2026-11-03 拆码裁决):
-     *  ①finance:manage 财务代录全通 ②customer:finance:edit 独立财务编辑码(带自己的数据范围)
-     *  ③customer:edit∧finance:view 旧通道(整卡编辑范围)——三通道任一命中, 再过行级对象守卫。
+    /** 财务写入端点口径(钉随 2026-11-03 拆码裁决 → PERM-CODE-TIER-DELTA-20261215 方案甲):
+     *  ①customer:finance:edit 开票回款编辑(带自己的数据范围) ②customer:edit∧finance:view(整卡编辑范围)
+     *  ——两通道任一命中, 再过行级对象守卫。finance:manage(持码不看范围)已退役, 不得再回到注解里。
      *  【死码清理 2026-11-08】逐笔开票/回款 8 个休眠写端点(addInvoice/confirmInvoice/voidInvoice/
      *  deleteInvoice/addPayment/confirmPayment/voidPayment/deletePayment)已删, 本钉重锚到存活的
-     *  阶段总额写端点 saveStageAmount(同款三通道口径)。 */
+     *  阶段总额写端点 saveStageAmount(同款口径)。 */
     @Test
     void customerFinanceMutationEndpoints_requireCustomerEditAndFinanceView() throws Exception {
         Class<com.aigicrm.module.customer.controller.CustomerController> controller =
                 com.aigicrm.module.customer.controller.CustomerController.class;
 
         assertPreAuthorize(controller.getDeclaredMethod("saveStageAmount", Long.class,
-                        com.aigicrm.module.customer.dto.StageAmountRequest.class),
-                "hasAuthority('finance:manage') or hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))");
+                com.aigicrm.module.customer.dto.StageAmountRequest.class),
+                "hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))");
     }
 
     /** 客户分享的产品口径：读取共享列表用 customer:view，新增/撤回共享沿用 customer:edit；
@@ -374,7 +374,12 @@ public class PermissionMatrixTest {
                 "hasAuthority('system:dept:edit')");
     }
 
-    /** 系统核心管理入口必须保留用户、角色、集团各自的读写删权限边界，组织管理员只能走 org-admin 兼容口。 */
+    /**
+     * 系统核心管理入口必须保留用户、角色、集团各自的读写删权限边界。
+     * 【PERM-CODE-TIER-DELTA-20261215】用户四个写入口的入口码只认功能码: system:org:admin 不再是替代入口,
+     * 能管谁 / 能建在哪个部门由「用户管理」档位判(OrgAdminService.canManageUser / canCreateUserIn),
+     * 不再在控制器里问「是不是组织管理员」。读取两个入口照旧留给组织管理员(任命组织管理员要能选到人)。
+     */
     @Test
     void systemUserRoleAndGroupEndpoints_keepPreciseManagementPermissionsAndOrgAdminGuards() throws Exception {
         Class<com.aigicrm.module.system.controller.SysUserController> userController =
@@ -386,14 +391,14 @@ public class PermissionMatrixTest {
                 "hasAnyAuthority('system:user:view','system:org:admin')");
         assertPreAuthorize(userController.getDeclaredMethod("create",
                         com.aigicrm.module.system.dto.SysUserRequest.class),
-                "hasAnyAuthority('system:user:add','system:org:admin')");
+                "hasAuthority('system:user:add')");
         assertPreAuthorize(userController.getDeclaredMethod("update", Long.class,
                         com.aigicrm.module.system.dto.SysUserRequest.class),
-                "hasAnyAuthority('system:user:edit','system:org:admin')");
+                "hasAuthority('system:user:edit')");
         assertPreAuthorize(userController.getDeclaredMethod("resetPassword", Long.class),
-                "hasAnyAuthority('system:user:edit','system:org:admin')");
+                "hasAuthority('system:user:edit')");
         assertPreAuthorize(userController.getDeclaredMethod("delete", Long.class),
-                "hasAnyAuthority('system:user:delete','system:org:admin')");
+                "hasAuthority('system:user:delete')");
 
         Path userSrc = Paths.get("src/main/java/com/aigicrm/module/system/controller/SysUserController.java")
                 .toAbsolutePath().normalize();
@@ -404,10 +409,12 @@ public class PermissionMatrixTest {
         } catch (IOException e) {
             throw new IllegalStateException("读取 SysUserController 源码失败", e);
         }
-        assertTrue(userBody.contains("SecurityUtils.isOrgAdmin()") && userBody.contains("orgAdminService.canManageOrg"),
-                "SysUserController.create 必须保留组织管理员目标组织范围守卫");
+        assertTrue(userBody.contains("orgAdminService.canCreateUserIn("),
+                "SysUserController.create 必须保留「用户管理」档位的目标部门守卫");
         assertTrue(userBody.contains("orgAdminService.canManageUser(id)") && countSubstring(userBody, "无权操作该用户") >= 3,
-                "SysUserController update/reset/delete 必须保留组织管理员目标用户范围守卫");
+                "SysUserController update/reset/delete 必须保留「用户管理」档位的目标用户范围守卫");
+        assertTrue(!userBody.contains("isOrgAdmin()") && !userBody.contains("canManageOrg("),
+                "SysUserController 不得再按「是不是组织管理员」放行——权限一律码 + 档位, 不挂在这个身份上");
 
         Class<com.aigicrm.module.system.controller.SysRoleController> roleController =
                 com.aigicrm.module.system.controller.SysRoleController.class;

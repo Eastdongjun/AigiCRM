@@ -261,21 +261,32 @@ const PERMISSION_SCOPE_TARGETS = Object.freeze({
   'customer:delete': { module: 'customer', action: 'delete' },
   // 【2026-11-03 拆码】开票回款编辑带独立数据范围(行政管大区财务不碰客户资料的正解)
   'customer:finance:edit': { module: 'customer', action: 'finance_edit' },
+  // 【PERM-CODE-TIER-DELTA-20261215】两个日期码、客户导入各有自己的档位(原: 跟随客户·编辑 / 只看码不看范围)。
+  // 与后端 PermCenterService.SCOPE_TARGETS 的对应行 parity 同步, check-perm-scope-targets-parity.sh 双侧对账
+  'customer:date:edit': { module: 'customer', action: 'date_edit' },
+  'customer:invoice-date:edit': { module: 'customer', action: 'invoice_date_edit' },
+  'customer:import': { module: 'customer', action: 'import' },
   'reminder:view': { module: 'reminder', action: 'view' },
   'approval:view': { module: 'approval', action: 'view' },
   'task:view': { module: 'task', action: 'view' },
   'sea:view': { module: 'sea', action: 'view' },
   'system:log:view': { module: 'system', action: 'view' },
+  // 【PERM-CODE-TIER-DELTA-20261215】用户新增 / 编辑 / 删除共用「用户管理」档位(不再要求组织管理员身份)
+  'system:user:add': { module: 'system', action: 'user_manage' },
+  'system:user:edit': { module: 'system', action: 'user_manage' },
+  'system:user:delete': { module: 'system', action: 'user_manage' },
   // 【2026-11-03 范围对账修复】摘 incentive:view/file:view(后端零消费的死配置:
   // 激励可见性=分享制+授权面板, 文件=文件夹权限);
   // 补 score(后端真实消费却没露出入口的漏配)。
   // 【WP1.5 2026-11-13 锁定决策#7】摘 statistics:view——(statistics,view) 数据范围档退役,
   // statistics:view 只做入口码, 统计项按来源动作(customer:view 等)过滤, 配置面不再露出该档
   'score:view': { module: 'score', action: 'view' },
-  // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】两码共用 (incentive, stats_view) 独立档位,
-  // 与统计分析档位解耦; 存量由 V2026.11.05.7 回填拷贝, 后端 IncentiveService.statsVisibleUserIds 同步改读
+  // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】统计读 (incentive, stats_view) 独立档位, 与统计分析档位解耦;
+  // 存量由 V2026.11.05.7 回填拷贝, 后端 IncentiveService.statsVisibleUserIds 同步改读
   'incentive:stats:view': { module: 'incentive', action: 'stats_view' },
-  'incentive:rank:view': { module: 'incentive', action: 'stats_view' },
+  // 【PERM-CODE-TIER-DELTA-20261215】激励排行查看改读独立档 rank_view: 两个码各有一行下拉、各选各的档位
+  // (存量由 V2026.12.15.1 从 stats_view 逐行拷贝回填)
+  'incentive:rank:view': { module: 'incentive', action: 'rank_view' },
   // 【法布施一期 2026-11-15】团队统计独立档(与后端 PermCenterService.SCOPE_TARGETS 的
   // {fabushi, stats_view} 行 parity 同步, check-perm-scope-targets-parity.sh 双侧对账)
   'fabushi:stats:view': { module: 'fabushi', action: 'stats_view' },
@@ -305,7 +316,8 @@ const panelLinkOf = (item) => {
 // 未接入范围矩阵的模块: 标注真实控制面, 避免管理员误以为配置生效
 const SCOPE_OWNER_HINTS = {
   // 【2026-11-03 明确化】开关码的灰字直接写跟随谁, 免得"模块自身规则"让人再问一遍
-  finance: '跟随客户范围(查看类=客户·查看, manage=全集团代录)',
+  // 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(全集团代录、不看范围)已废弃: 录财务走「开票回款编辑」+ 档位
+  finance: '跟随客户范围(查看类=客户·查看, 录入=开票回款编辑)',
   contact: '跟随客户范围(查看=客户·查看, 管理=客户·编辑)',
   incentive: '激励授权面板(分享制+授权表, 不走组织范围)',
   file: '文件夹权限',
@@ -328,12 +340,12 @@ const isScopeDriven = (item) => {
 // 按码覆盖提示优先(同前缀下不同码可属不同控制面, 如 incentive:stats:view≠incentive:view 的分享制)
 const PERMISSION_HINT_OVERRIDES = {
   'incentive:stats:view': '四项激励独立数据范围(与统计分析档位解耦, 可分别勾选)',
-  'incentive:rank:view': '四项激励独立数据范围(与统计分析档位解耦, 可分别勾选)',
+  'incentive:rank:view': '四项激励·排行独立数据范围(与统计各选各的档位)',
 }
 const scopeOwnerOf = (item) => {
   if (item?.adminOnly) return '仅管理员可用'
   if (item?.requiresOrgAdmin) return '需组织管理员身份'
-  if (item?.isField) return '跟随客户编辑范围'
+  if (item?.isField) return '字段级权限(按这一行自己的档位)'
   const perm = item.permission || ''
   if (PERMISSION_HINT_OVERRIDES[perm]) return PERMISSION_HINT_OVERRIDES[perm]
   return SCOPE_OWNER_HINTS[perm.split(':')[0]] || '由模块自身规则控制'

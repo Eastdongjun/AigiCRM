@@ -124,14 +124,25 @@ class LifecycleApproverTest {
             return mock(PermissionCacheService.class);
         }
 
+        /** 【PERM-CODE-TIER-DELTA-20261215】档位解析器替身: 默认任何请求都按「全公司」解析; s1–s4 临时改它, 用完改回 */
         @Bean
-        LifecycleService lifecycleService(JdbcTemplate jdbc, BizApprovalConfigMapper m, PermissionCacheService p) {
-            return new LifecycleService(jdbc, m, p);
+        com.aigicrm.common.scope.OrgScopeResolver orgScopeResolver() {
+            com.aigicrm.common.scope.OrgScopeResolver all = mock(com.aigicrm.common.scope.OrgScopeResolver.class);
+            when(all.resolveScope(any())).thenReturn(com.aigicrm.common.scope.ScopeDecision.all());
+            return all;
+        }
+
+        @Bean
+        LifecycleService lifecycleService(JdbcTemplate jdbc, BizApprovalConfigMapper m, PermissionCacheService p,
+                                          com.aigicrm.common.scope.OrgScopeResolver orgScopeResolver) {
+            // 交接 / 调动 / 回滚要先过「用户管理」档位: 这组用例大多只验审批人解析, 档位按「全公司」放行
+            return new LifecycleService(jdbc, m, p, orgScopeResolver);
         }
     }
 
     @Autowired LifecycleService svc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.aigicrm.common.scope.OrgScopeResolver orgScopeResolver;
 
     static final long ADMIN = 1L;      // 申请操作人(非 admin 语境由 mockStatic 控制)
     static final long ROLE9 = 9L;
@@ -173,9 +184,100 @@ class LifecycleApproverTest {
     private Map<String, Object> createHandoverAs(long userId, boolean admin) {
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(userId);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(userId));
             m.when(SecurityUtils::isAdmin).thenReturn(admin);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             return svc.createHandover(userId == U_C ? ADMIN : userId, U_B, "测试交接", false, false, false);
+        }
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】交接 / 调动 / 回滚要先过「用户管理」档位, 这里给操作人一个身份 */
+    private static com.aigicrm.security.SecurityUser caller(long userId) {
+        com.aigicrm.security.SecurityUser su = new com.aigicrm.security.SecurityUser();
+        su.setUserId(userId);
+        return su;
+    }
+
+    /** 把共享的档位替身临时改成给定结果, 返回「改回去」的动作(上下文是各个用例共用的, 用完必须改回) */
+    private Runnable userManageTierBecomes(com.aigicrm.common.scope.ScopeDecision decision) {
+        when(orgScopeResolver.resolveScope(any())).thenReturn(decision);
+        return () -> when(orgScopeResolver.resolveScope(any()))
+                .thenReturn(com.aigicrm.common.scope.ScopeDecision.all());
+    }
+
+    /** 按部门划的「用户管理」档位: 只含部门 4 */
+    private static com.aigicrm.common.scope.ScopeDecision dept4Only() {
+        com.aigicrm.common.scope.ScopeDecision d = new com.aigicrm.common.scope.ScopeDecision();
+        d.setVisibleDeptIds(List.of(4L));
+        d.setVisibleUserIds(List.of());
+        return d;
+    }
+
+    @Test
+    void s1_handover_targetOutsideUserManageTier_isRefused() {
+        // 【PERM-CODE-TIER-DELTA-20261215】持用户编辑码、但目标人不在「用户管理」档位内 → 403, 且不落单
+        jdbc.update("INSERT INTO sys_user (id, username, real_name, dept_id, status) VALUES (40,'other','别的部门的人',6,1)");
+        Runnable restore = userManageTierBecomes(dept4Only());
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> svc.createHandover(ADMIN, 40L, "交接给别的部门的人", false, false, false));
+            assertEquals(403, ex.getCode());
+            assertTrue(ex.getMessage().contains("用户管理"), "实际=" + ex.getMessage());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM biz_lifecycle_request", Integer.class), "被拒的请求不落单");
+        } finally {
+            restore.run();
+        }
+    }
+
+    @Test
+    void s2_handover_targetsInsideUserManageTier_goesOnToApproverResolution() {
+        Runnable restore = userManageTierBecomes(dept4Only());
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
+            Map<String, Object> req = svc.createHandover(ADMIN, U_B, "同部门的人", false, false, false);
+            assertEquals(U_A, ((Number) req.get("approver_id")).longValue());
+        } finally {
+            restore.run();
+        }
+    }
+
+    @Test
+    void s3_orgMove_targetDeptOutsideUserManageTier_isRefused() {
+        // 人在档位内、要调去的部门不在 → 403
+        Runnable restore = userManageTierBecomes(dept4Only());
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> svc.createOrgMove(U_C, 6L, "调去档位外的部门"));
+            assertEquals(403, ex.getCode());
+            assertTrue(ex.getMessage().contains("目标部门"), "实际=" + ex.getMessage());
+        } finally {
+            restore.run();
+        }
+    }
+
+    @Test
+    void s4_admin_isNotBoundByTheTier() {
+        // 档位连一个人都不含, 管理员照样能调动
+        Runnable restore = userManageTierBecomes(com.aigicrm.common.scope.ScopeDecision.none());
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(ADMIN);
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
+            Map<String, Object> req = svc.createOrgMove(U_C, 6L, "管理员调动");
+            assertNotNull(req.get("id"));
+        } finally {
+            restore.run();
         }
     }
 
@@ -210,6 +312,7 @@ class LifecycleApproverTest {
         jdbc.update("UPDATE sys_user SET status=0 WHERE id=?", U_A);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_A);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_A));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             Long requestId = jdbc.queryForObject("SELECT id FROM biz_lifecycle_request", Long.class);
@@ -244,6 +347,7 @@ class LifecycleApproverTest {
         Long id = jdbc.queryForObject("SELECT id FROM biz_lifecycle_request", Long.class);
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_A);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_A));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             BusinessException ex = assertThrows(BusinessException.class,
@@ -257,6 +361,7 @@ class LifecycleApproverTest {
         jdbc.update("DELETE FROM biz_approval_config WHERE flow_type='handover'");
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             BusinessException ex = assertThrows(BusinessException.class,
@@ -269,6 +374,7 @@ class LifecycleApproverTest {
                 + "VALUES ('handover','交接','ROLE','[10]',1)");
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             BusinessException ex2 = assertThrows(BusinessException.class,
@@ -282,6 +388,7 @@ class LifecycleApproverTest {
     void t7_orgMoveSameChainWithSnapshot() {
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_C);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_C));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             Map<String, Object> req = svc.createOrgMove(U_C, 6L, "调动");
@@ -295,6 +402,7 @@ class LifecycleApproverTest {
     void t8_approverEqualsApplicantRejected() {
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::getCurrentUserId).thenReturn(U_A);
+            m.when(SecurityUtils::getCurrentUser).thenReturn(caller(U_A));
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             m.when(() -> SecurityUtils.hasAuthority("system:user:edit")).thenReturn(true);
             BusinessException ex = assertThrows(BusinessException.class,

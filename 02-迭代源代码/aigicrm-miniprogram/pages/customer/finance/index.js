@@ -103,9 +103,10 @@ Page({
   },
 
   // 【P1 2026-12-01】权限派生字段统一重算
+  // 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(不看范围)退役: 录财务 = 开票回款编辑 + 它的数据范围, 或 客户编辑 + 财务查看
   applyPermissionState() {
     const demo = getApp().globalData.demoMode
-    this.setData({ canEdit: demo || hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')) })
+    this.setData({ canEdit: demo || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')) })
   },
 
   onPermissionChanged() {

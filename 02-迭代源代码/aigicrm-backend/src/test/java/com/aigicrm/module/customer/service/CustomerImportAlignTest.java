@@ -213,6 +213,71 @@ class CustomerImportAlignTest {
         verify(service, never()).create(any(BizCustomer.class), anyBoolean());
     }
 
+    // ===== 【PERM-CODE-TIER-DELTA-20261215】模板里指定的负责人必须在导入人「客户导入」档位内 =====
+
+    @Test
+    void listener_specifiedOwner_isCheckedAgainstTheImportTier_beforeAnythingIsCreated() {
+        CustomerWriteService service = mock(CustomerWriteService.class);
+        when(service.existsByNameGlobal("档内客户", null)).thenReturn(false);
+        when(service.resolveOwnerByName("李四")).thenReturn(55L);
+        doNothing().when(service).create(any(BizCustomer.class), anyBoolean());
+
+        CustomerImportDTO dto = new CustomerImportDTO();
+        dto.setCustomerName("档内客户");
+        dto.setOwnerName("李四");
+
+        CustomerImportResult result = new CustomerImportResult();
+        new CustomerImportListener(service, 7L, 3L, result).invoke(dto, null);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(service);
+        order.verify(service).assertImportOwnerInRange(55L);
+        order.verify(service).create(any(BizCustomer.class), eq(true));
+        assertEquals(1, result.getSuccessCount());
+    }
+
+    @Test
+    void listener_ownerOutsideImportTier_failsRowWithoutCreate() {
+        // 以前只看码: 有导入码就能把客户导给全公司任何一个人; 现在不在档位内 → 这一行失败
+        CustomerWriteService service = mock(CustomerWriteService.class);
+        when(service.existsByNameGlobal("越界客户", null)).thenReturn(false);
+        when(service.resolveOwnerByName("王五")).thenReturn(66L);
+        org.mockito.Mockito.doThrow(new BusinessException(403, "DATA_SCOPE_DENIED", "负责人不在你的「客户导入」范围内"))
+                .when(service).assertImportOwnerInRange(66L);
+
+        CustomerImportDTO dto = new CustomerImportDTO();
+        dto.setCustomerName("越界客户");
+        dto.setOwnerName("王五");
+
+        CustomerImportResult result = new CustomerImportResult();
+        new CustomerImportListener(service, 7L, 3L, result).invoke(dto, null);
+
+        assertEquals(0, result.getSuccessCount());
+        assertEquals(1, result.getFailures().size());
+        assertTrue(result.getFailures().get(0).getReason().contains("客户导入"), "实际: " + result.getFailures().get(0).getReason());
+        // 拒绝的话后面带上负责人姓名: 一份文件里可能有好几行, 要让人看得出是哪个人不在范围内
+        assertTrue(result.getFailures().get(0).getReason().endsWith("：王五"), "实际: " + result.getFailures().get(0).getReason());
+        assertEquals("越界客户", result.getFailures().get(0).getCustomerName(), "失败行要带上客户名, 方便在结果里找");
+        verify(service, never()).create(any(BizCustomer.class), anyBoolean());
+    }
+
+    @Test
+    void listener_blankOwner_doesNotConsultTheImportTier() {
+        // 留空 = 归导入人自己, 自己永远在自己的档位里: 不判、也不会因为档位配窄了连自己都导不进去
+        CustomerWriteService service = mock(CustomerWriteService.class);
+        when(service.existsByNameGlobal("自建客户", null)).thenReturn(false);
+        when(service.resolveOwnerByName(null)).thenReturn(null);
+        doNothing().when(service).create(any(BizCustomer.class), anyBoolean());
+
+        CustomerImportDTO dto = new CustomerImportDTO();
+        dto.setCustomerName("自建客户");
+
+        CustomerImportResult result = new CustomerImportResult();
+        new CustomerImportListener(service, 7L, 3L, result).invoke(dto, null);
+
+        verify(service, never()).assertImportOwnerInRange(any());
+        assertEquals(1, result.getSuccessCount());
+    }
+
     @Test
     void listener_lastInvoiceDate_neverLands() {
         CustomerWriteService service = mock(CustomerWriteService.class);

@@ -38,7 +38,6 @@ export const PERMISSION_CODES = Object.freeze({
   FILE_UPLOAD: 'file:upload',
   FILE_VERSION_ROLLBACK: 'file:version:rollback',
   FILE_VIEW: 'file:view',
-  FINANCE_MANAGE: 'finance:manage',
   FINANCE_VIEW: 'finance:view',
   INCENTIVE_ADD: 'incentive:add',
   INCENTIVE_EDIT: 'incentive:edit',

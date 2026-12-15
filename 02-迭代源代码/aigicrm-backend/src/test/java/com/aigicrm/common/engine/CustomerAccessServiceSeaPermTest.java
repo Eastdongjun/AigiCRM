@@ -286,22 +286,29 @@ class CustomerAccessServiceSeaPermTest {
         }
     }
 
-    // ===== 【决策6 2026-10-18 用户裁决·财务代录】finance:manage 放开财务对象归属 =====
+    // ===== 【决策6 2026-10-18 用户裁决·财务代录】→ 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage 退役 =====
 
     @Test
-    void assertCanManageFinance_financeManageHolder_nonOwner_passes() {
-        // 财务专责(非负责人100≠owner 200)持 finance:manage → 财务写路径放行(录财务≠编辑客户)
+    void assertCanManageFinance_retiredFinanceManageHolder_nonOwner_rejected() {
+        // 以前: 财务专责(非负责人 100 ≠ owner 200)只持 finance:manage 就放行(录财务 ≠ 编辑客户)
+        // 2026-12-15 起这个码退役、不再放行: 没有「开票回款编辑」也没有「客户编辑」→ 落回编辑口径被拒
         BizCustomer cust = customer(200L);
         try (MockedStatic<SecurityUtils> ms = mockStatic(SecurityUtils.class)) {
             ms.when(SecurityUtils::isAdmin).thenReturn(false);
             ms.when(SecurityUtils::getCurrentUserId).thenReturn(100L);
             ms.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
             ms.when(() -> SecurityUtils.hasAuthority("finance:manage")).thenReturn(true);
-            // 【审查 backend-4】对象校验需客户存在且同集团
+            ms.when(() -> SecurityUtils.hasAuthority("customer:finance:edit")).thenReturn(false);
+            ms.when(() -> SecurityUtils.hasAuthority("customer:edit")).thenReturn(false);
+            // 【审查 backend-4】对象校验需客户存在且同集团(这一步仍在权限判断之前)
             when(customerMapper.selectTenantIdById(1L)).thenReturn(1L);
             when(customerMapper.selectById(1L)).thenReturn(cust);
-            // 注意: 不 stub canEdit 依赖(即便编辑范围判定会拒绝,也不应走到)
-            org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> svc.assertCanManageFinance(1L));
+            when(seaPoolMapper.selectOne(any())).thenReturn(null);
+
+            com.aigicrm.common.BusinessException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                    com.aigicrm.common.BusinessException.class, () -> svc.assertCanManageFinance(1L));
+            org.junit.jupiter.api.Assertions.assertEquals(403, ex.getCode());
+            org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("无权编辑"), "实际: " + ex.getMessage());
         }
     }
 

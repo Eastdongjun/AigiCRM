@@ -129,9 +129,9 @@ public class CustomerAccessService {
         if (user == null) return false;
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(user)
-                .module("customer")
+                .module(LIT_CUSTOMER)
                 .action(action)
-                .anchor(rolePermScopeService.anchorOf(user, "customer", action))
+                .anchor(rolePermScopeService.anchorOf(user, LIT_CUSTOMER, action))
                 .targetOwnerId(customer.getOwnerId())
                 .targetDeptId(customer.getDeptId())
                 .build();
@@ -174,27 +174,78 @@ public class CustomerAccessService {
         }
     }
 
+    private static final String LIT_CUSTOMER = "customer";
+    private static final String LIT_FINANCE_EDIT = "customer:finance:edit";
+    private static final String LIT_REGISTER_DATE = "注册日";
+    private static final String LIT_INVOICE_DATE = "最近开票日";
+
     /**
-     * 【决策6 2026-10-18 用户裁决·财务代录】财务记录(发票/回款)写路径的对象校验:
-     * 持 finance:manage 的财务专责可对任意客户录财务(录财务 ≠ 编辑客户资料,不要求是负责人);
-     * 未持该码者维持原口径=assertCanEdit(负责人/编辑范围)。@PreAuthorize 已在控制器层
-     * 要求 finance:manage 或 (customer:edit+finance:view),这里只放宽对象归属维度。
+     * 财务记录(发票/回款)写路径的对象校验。
+     * 【PERM-CODE-TIER-DELTA-20261215 用户裁决 2026-12-15】finance:manage(持码可对任意客户录财务、不看范围)退役:
+     * 录财务一律走「开票回款编辑」(customer:finance:edit) + 它自己的数据范围, 或 (customer:edit ∧ 编辑范围)。
      * 【审查 backend-4 2026-10-18】权限码放行前必须先过客户存在/未删/同集团校验——
-     * 否则代录可对任意 id（含已删/他集团）落发票回款，并把孤儿数据写进台账。
-     * 【2026-11-03 用户裁决拆码】新增独立通道 customer:finance:edit(开票回款编辑):
+     * 否则可对任意 id（含已删/他集团）落发票回款，并把孤儿数据写进台账。
+     * 【2026-11-03 用户裁决拆码】独立通道 customer:finance:edit(开票回款编辑):
      * 带自己的数据范围(role_perm_scope customer×finance_edit, 未配置默认 OWNER/self),
-     * 行政场景正解=勾该码+范围大区, 不再借道 customer:edit 获得整卡编辑权;
-     * 旧两支(finance:manage 全通 / customer:edit∧编辑范围)原样保留, 三通道任一命中即放行。
+     * 行政场景正解=勾该码+范围大区, 不再借道 customer:edit 获得整卡编辑权。
+     * 历史注释: 2026-10-18 决策6 曾让持 finance:manage 的财务专责不看范围全通, 2026-12-15 起不再有这一支。
      */
     public void assertCanManageFinance(Long customerId) {
         assertFinanceCustomerWritable(customerId);
-        if (SecurityUtils.hasAuthority("finance:manage")) {
-            return;
-        }
-        if (SecurityUtils.hasAuthority("customer:finance:edit") && canFinanceEdit(customerId)) {
+        if (SecurityUtils.hasAuthority(LIT_FINANCE_EDIT) && canFinanceEdit(customerId)) {
             return;
         }
         assertCanEdit(customerId);
+    }
+
+    /**
+     * 【PERM-CODE-TIER-DELTA-20261215】注册日的范围校验: customer:date:edit 有独立档位槽 (customer, date_edit)。
+     * 功能码由 FieldPermissionService 判, 这里只判「这个客户在不在这个码的档位里」。
+     * 池内客户沿用池的编辑权限(与 canEdit 同口径); 非池客户按档位槽判定(锚点取这一行配置的锚, 未配置默认按人)。
+     * 调用前提: update 已先过 assertCanEdit(保存整张客户表单仍要「客户编辑」)。
+     */
+    public void assertCanEditRegisterDate(BizCustomer customer) {
+        assertDateFieldInRange(customer,
+                () -> canAccessCustomer(SecurityUtils.getCurrentUser(), "date_edit", customer), LIT_REGISTER_DATE);
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】最近开票日的范围校验: 档位槽 (customer, invoice_date_edit), 口径同注册日 */
+    public void assertCanEditInvoiceDate(BizCustomer customer) {
+        assertDateFieldInRange(customer,
+                () -> canAccessCustomer(SecurityUtils.getCurrentUser(), "invoice_date_edit", customer), LIT_INVOICE_DATE);
+    }
+
+    /** 池内客户先按池的编辑权限判(不去问档位——池内客户的归属本来就不按档位走), 非池客户才按档位槽判 */
+    private void assertDateFieldInRange(BizCustomer customer, java.util.function.BooleanSupplier inTier, String fieldLabel) {
+        if (poolEditAllowed(customer.getId()) || inTier.getAsBoolean()) {
+            return;
+        }
+        log.warn("用户 {} 尝试修改客户 {} 的{}: 该客户不在这个码的数据范围内",
+                SecurityUtils.getCurrentUserId(), customer.getId(), fieldLabel);
+        throw new BusinessException(403, "DATA_SCOPE_DENIED",
+                "该客户不在你的「" + fieldLabel + "·修改」数据范围内，不能修改" + fieldLabel);
+    }
+
+    /** 客户在公海池内且操作人有这个池的编辑权限(与 canEdit 的池分支同口径) */
+    private boolean poolEditAllowed(Long customerId) {
+        com.aigicrm.module.sea.entity.BizSeaPool pool = findActivePool(customerId);
+        return pool != null && pool.getPoolId() != null
+                && seaConfigService.hasPoolPerm(pool.getPoolId(), com.aigicrm.module.sea.service.SeaConfigService.PERM_EDIT,
+                        SecurityUtils.getCurrentUser());
+    }
+
+    /**
+     * 【PERM-CODE-TIER-DELTA-20261215】客户导入: 模板里指定的负责人必须在导入人「客户导入」档位
+     * (customer, import) 内——以前只看码, 有码就能把客户导给全公司任何一个人。
+     * 档位按人解析(没单独配过的按默认范围行 = 仅本人), null = 不限。
+     * 留空负责人(归导入人本人)不走这里。
+     */
+    public void assertImportOwnerInRange(Long ownerId) {
+        List<Long> visible = scopeResolver.resolveModuleUsers(SecurityUtils.getCurrentUser(), LIT_CUSTOMER, "import");
+        if (visible == null || (ownerId != null && visible.contains(ownerId))) {
+            return;
+        }
+        throw new BusinessException(403, "DATA_SCOPE_DENIED", "负责人不在你的「客户导入」范围内，不能把客户导给这个人");
     }
 
     /**

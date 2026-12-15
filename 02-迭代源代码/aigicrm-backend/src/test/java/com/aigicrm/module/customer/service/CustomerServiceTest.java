@@ -310,8 +310,110 @@ class CustomerServiceTest {
             sec.when(() -> SecurityUtils.hasAuthority("customer:invoice-date:edit")).thenReturn(false);
             sec.when(() -> SecurityUtils.hasAuthority("customer:date:edit")).thenReturn(true); // 持注册日码也不放行开票日
             BusinessException ex = assertThrows(BusinessException.class, () -> service.update(requested));
-            assertTrue(ex.getMessage().contains("仅授权人员"), "拒绝文案须指明仅授权人员可维护: " + ex.getMessage());
+            // 【PERM-CODE-TIER-DELTA-20261215】文案不再说「仅授权人员」, 直接点出要哪个权限(与权限中心里的名称一致)
+            assertTrue(ex.getMessage().contains("最近开票日编辑"), "拒绝文案须指明要「最近开票日编辑」权限: " + ex.getMessage());
+            assertEquals("FIELD_PERM_REQUIRED", ex.getErrorCode());
         }
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】有「最近开票日编辑」码、但这个客户不在该码的档位里 → 403, 不落库 */
+    @Test
+    void update_rejectsInvoiceDateChange_whenTheCustomerIsOutsideTheInvoiceDateTier() {
+        BizCustomer existing = new BizCustomer();
+        existing.setId(72L);
+        existing.setLastInvoiceDate(java.time.LocalDate.of(2026, 1, 1));
+        existing.setRegisterDate(java.time.LocalDate.of(2025, 6, 1));
+        BizCustomer requested = new BizCustomer();
+        requested.setId(72L);
+        requested.setLastInvoiceDate(java.time.LocalDate.of(2026, 9, 1));
+        requested.setRegisterDate(java.time.LocalDate.of(2025, 6, 1));
+
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        when(customerMapper.selectById(72L)).thenReturn(existing);
+        when(customerMapper.selectByIdForUpdate(72L)).thenReturn(existing);
+        com.aigicrm.common.engine.CustomerAccessService access =
+                mock(com.aigicrm.common.engine.CustomerAccessService.class);
+        when(access.canEdit(72L)).thenReturn(true);
+        when(access.isInSeaPool(72L)).thenReturn(false);
+        org.mockito.Mockito.doThrow(new BusinessException(403, "DATA_SCOPE_DENIED", "不在档位内"))
+                .when(access).assertCanEditInvoiceDate(existing);
+        CustomerService service = newService(mock(BizInvoiceMapper.class), mock(BizPaymentMapper.class),
+                customerMapper, mock(OrgScopeResolver.class), mock(BizContactMapper.class), access);
+
+        try (org.mockito.MockedStatic<SecurityUtils> sec = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::isAdmin).thenReturn(false);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:invoice-date:edit")).thenReturn(true);
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.update(requested));
+            assertEquals(403, ex.getCode());
+            assertEquals("DATA_SCOPE_DENIED", ex.getErrorCode());
+        }
+        verify(customerMapper, org.mockito.Mockito.never()).updateById(any(BizCustomer.class));
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】有「修改客户保护日期」码、但这个客户不在该码的档位里 → 403, 不落库 */
+    @Test
+    void update_rejectsRegisterDateChange_whenTheCustomerIsOutsideTheRegisterDateTier() {
+        BizCustomer existing = new BizCustomer();
+        existing.setId(9L);
+        existing.setLastInvoiceDate(java.time.LocalDate.of(2026, 1, 1));
+        existing.setRegisterDate(java.time.LocalDate.of(2025, 6, 1));
+        BizCustomer requested = new BizCustomer();
+        requested.setId(9L);
+        requested.setLastInvoiceDate(java.time.LocalDate.of(2026, 1, 1));
+        requested.setRegisterDate(java.time.LocalDate.of(2025, 9, 1));
+
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        when(customerMapper.selectById(9L)).thenReturn(existing);
+        when(customerMapper.selectByIdForUpdate(9L)).thenReturn(existing);
+        com.aigicrm.common.engine.CustomerAccessService access =
+                mock(com.aigicrm.common.engine.CustomerAccessService.class);
+        when(access.canEdit(9L)).thenReturn(true);
+        when(access.isInSeaPool(9L)).thenReturn(false);
+        org.mockito.Mockito.doThrow(new BusinessException(403, "DATA_SCOPE_DENIED", "不在档位内"))
+                .when(access).assertCanEditRegisterDate(existing);
+        CustomerService service = newService(mock(BizInvoiceMapper.class), mock(BizPaymentMapper.class),
+                customerMapper, mock(OrgScopeResolver.class), mock(BizContactMapper.class), access);
+
+        try (org.mockito.MockedStatic<SecurityUtils> sec = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::isAdmin).thenReturn(false);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:date:edit")).thenReturn(true);
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.update(requested));
+            assertEquals(403, ex.getCode());
+        }
+        verify(customerMapper, org.mockito.Mockito.never()).updateById(any(BizCustomer.class));
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】两个日期没改值就不判档位: 持码人改别的字段, 不受日期档位影响 */
+    @Test
+    void update_doesNotConsultTheDateTiers_whenTheDatesAreUntouched() {
+        BizCustomer existing = new BizCustomer();
+        existing.setId(10L);
+        existing.setLastInvoiceDate(java.time.LocalDate.of(2026, 1, 1));
+        existing.setRegisterDate(java.time.LocalDate.of(2025, 6, 1));
+        BizCustomer requested = new BizCustomer();
+        requested.setId(10L);
+        requested.setRemark("只改备注");
+        requested.setLastInvoiceDate(java.time.LocalDate.of(2026, 1, 1));
+        requested.setRegisterDate(java.time.LocalDate.of(2025, 6, 1));
+
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        when(customerMapper.selectById(10L)).thenReturn(existing);
+        when(customerMapper.selectByIdForUpdate(10L)).thenReturn(existing);
+        com.aigicrm.common.engine.CustomerAccessService access =
+                mock(com.aigicrm.common.engine.CustomerAccessService.class);
+        when(access.canEdit(10L)).thenReturn(true);
+        when(access.isInSeaPool(10L)).thenReturn(false);
+        CustomerService service = newService(mock(BizInvoiceMapper.class), mock(BizPaymentMapper.class),
+                customerMapper, mock(OrgScopeResolver.class), mock(BizContactMapper.class), access);
+
+        try (org.mockito.MockedStatic<SecurityUtils> sec = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::isAdmin).thenReturn(false);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:invoice-date:edit")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:date:edit")).thenReturn(true);
+            service.update(requested);
+        }
+        verify(access, org.mockito.Mockito.never()).assertCanEditInvoiceDate(any(BizCustomer.class));
+        verify(access, org.mockito.Mockito.never()).assertCanEditRegisterDate(any(BizCustomer.class));
     }
 
     /** 注册日守卫不变: 无 customer:date:edit 权限改注册日仍按原口径拒绝(开票日未动) */

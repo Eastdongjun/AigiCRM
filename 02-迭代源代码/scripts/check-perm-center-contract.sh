@@ -4,10 +4,11 @@
 # 核心约束:
 #   A. 唯一可写入口: 权限配置只在 权限中心(2026-11-05 用户令"权限中心收敛到系统设置里面":
 #      系统设置内「权限中心」页签, 独立侧栏菜单节点已删 V2026.11.05.1); 角色管理功能勾选弹窗只读
-#   B. customer:finance:edit 拆码: 迁移 seed + 守卫三通道(manage/finance:edit/edit∧view) + 对象级 finance_edit 范围
+#   B. customer:finance:edit 拆码: 迁移 seed + 守卫两通道(finance:edit / edit∧view; finance:manage 2026-12-15 废弃) + 对象级 finance_edit 范围
 #   C. 公海名单按角色引用: 四列 + isInScope 角色交集判定 + UI 角色多选
 #   D. 激励授权按角色批量: grant 展开 roleIds 成员并集
 #   E. 生效预览 + 审计: preview 端点复用引擎; 范围/激励授权变更记 sys_rule_version
+#   G. 权限一律「权限码 + 数据范围档位」(PERM-CODE-TIER-DELTA-20261215): 四个新档位槽前后端成对; 用户管理不挂组织管理员身份
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -104,10 +105,46 @@ grep -Fq "recordGrantVersion" "$BE/com/aigicrm/module/incentive/controller/Incen
 
 # ---- F. 四项激励独立数据范围(2026-11-05 用户拍板 B) ----
 grep -Fq "'incentive:stats:view': { module: 'incentive', action: 'stats_view' }" "$UI/views/system/PermScopeManager.vue" || fail 'PermScopeManager must map incentive:stats:view to (incentive,stats_view) scope target'
-grep -Fq "'incentive:rank:view': { module: 'incentive', action: 'stats_view' }" "$UI/views/system/PermScopeManager.vue" || fail 'PermScopeManager must map incentive:rank:view to the same (incentive,stats_view) scope target'
+# 【PERM-CODE-TIER-DELTA-20261215】排行改读独立档 rank_view(用户 12-15 答复第 5 条: 两个码各选各的档位), 不再与统计共用 stats_view
+grep -Fq "'incentive:rank:view': { module: 'incentive', action: 'rank_view' }" "$UI/views/system/PermScopeManager.vue" || fail 'PermScopeManager must map incentive:rank:view to its own (incentive,rank_view) scope target'
+grep -Fq "'incentive:rank:view': { module: 'incentive', action: 'stats_view' }" "$UI/views/system/PermScopeManager.vue" && fail 'PermScopeManager must not map incentive:rank:view to the shared stats_view target any more'
 # 【2026-11-25 重锚】统计可见范围的解析自 3e53984e 起在 IncentiveStatsService 里, 钉跟着指过去
 grep -Fq 'resolveModuleUsers(user, "incentive", "stats_view")' "$BE/com/aigicrm/module/incentive/service/IncentiveStatsService.java" || fail 'IncentiveStatsService stats scope must read (incentive,stats_view) independent action'
-grep -Fq '{"incentive", "stats_view"' "$BE/com/aigicrm/module/system/service/PermCenterService.java" || fail 'PermCenter preview must include (incentive,stats_view) scope row'
+grep -Fq 'resolveModuleUsers(user, "incentive", "rank_view")' "$BE/com/aigicrm/module/incentive/service/IncentiveStatsService.java" || fail 'IncentiveStatsService rank scope must read (incentive,rank_view) independent action'
+# 【PERM-CODE-TIER-DELTA-20261215 Sonar 清理】这两个模块名在类里是常量(重复字面量 java:S1192): 先钉常量的取值, 再钉用法
+grep -Fq 'String LIT_INCENTIVE = "incentive";' "$BE/com/aigicrm/module/system/service/PermCenterService.java" || fail 'PermCenterService.LIT_INCENTIVE must stay "incentive"'
+grep -Fq '{LIT_INCENTIVE, "stats_view"' "$BE/com/aigicrm/module/system/service/PermCenterService.java" || fail 'PermCenter preview must include (incentive,stats_view) scope row'
+grep -Fq '{LIT_INCENTIVE, "rank_view"' "$BE/com/aigicrm/module/system/service/PermCenterService.java" || fail 'PermCenter preview must include (incentive,rank_view) scope row'
 [ -f "$MIG/V2026.11.05.7__incentive_stats_scope_action_backfill.sql" ] || fail 'migration must backfill (statistics,view) rows to (incentive,stats_view)'
 
-echo 'PASS: 统一权限中心契约一致（唯一可写入口=系统设置内权限中心页签/finance:edit 拆码三通道/公海与激励按角色/生效预览/审计入册）'
+# ---- G. 权限一律「权限码 + 数据范围档位」(PERM-CODE-TIER-DELTA-20261215, 用户 12-15 批准开工) ----
+# 四个新档位槽: 前端映射 ↔ 后端生效预览, 一一成对
+for pair in \
+  "'customer:date:edit': { module: 'customer', action: 'date_edit' }|{LIT_CUSTOMER, \"date_edit\"" \
+  "'customer:invoice-date:edit': { module: 'customer', action: 'invoice_date_edit' }|{LIT_CUSTOMER, \"invoice_date_edit\"" \
+  "'customer:import': { module: 'customer', action: 'import' }|{LIT_CUSTOMER, \"import\"" \
+  "'system:user:add': { module: 'system', action: 'user_manage' }|{\"system\", \"user_manage\""; do
+  fe="${pair%%|*}"
+  be="${pair##*|}"
+  grep -Fq "$fe" "$UI/views/system/PermScopeManager.vue" || fail "PermScopeManager must map $fe"
+  grep -Fq "$be" "$BE/com/aigicrm/module/system/service/PermCenterService.java" || fail "PermCenter preview must include scope row $be"
+done
+grep -Fq "'system:user:edit': { module: 'system', action: 'user_manage' }" "$UI/views/system/PermScopeManager.vue" || fail 'PermScopeManager must map system:user:edit to (system,user_manage)'
+grep -Fq "'system:user:delete': { module: 'system', action: 'user_manage' }" "$UI/views/system/PermScopeManager.vue" || fail 'PermScopeManager must map system:user:delete to (system,user_manage)'
+# 用户管理不再挂「组织管理员」身份: 三个写入口只认功能码, 判定只按档位(按人 / 按部门两路)
+grep -Fq "hasAuthority('system:user:add')" "$BE/com/aigicrm/module/system/controller/SysUserController.java" || fail 'create must require system:user:add only'
+# 模块名、动作名在类里是常量(重复字面量 java:S1192): 先钉两个常量的取值, 再钉两条判定路径都读这两个常量
+grep -Fq 'public static final String MODULE = "system";' "$BE/com/aigicrm/common/scope/UserManageScope.java" || fail 'UserManageScope.MODULE must stay "system"'
+grep -Fq 'public static final String ACTION = "user_manage";' "$BE/com/aigicrm/common/scope/UserManageScope.java" || fail 'UserManageScope.ACTION must stay "user_manage"'
+grep -Fq '.module(MODULE).action(ACTION)' "$BE/com/aigicrm/common/scope/UserManageScope.java" || fail 'UserManageScope must resolve the (system,user_manage) slot'
+grep -Fq 'resolveModuleUsers(user, MODULE, ACTION)' "$BE/com/aigicrm/common/scope/UserManageScope.java" || fail 'UserManageScope person path must read (system,user_manage)'
+# 客户导入: 模板里指定的负责人必须在导入人的「客户导入」档位内
+grep -Fq 'private static final String LIT_CUSTOMER = "customer";' "$BE/com/aigicrm/common/engine/CustomerAccessService.java" || fail 'CustomerAccessService.LIT_CUSTOMER must stay "customer"'
+grep -Fq 'resolveModuleUsers(SecurityUtils.getCurrentUser(), LIT_CUSTOMER, "import")' "$BE/com/aigicrm/common/engine/CustomerAccessService.java" || fail 'import range must read the (customer,import) slot for the current user'
+grep -Fq 'assertImportOwnerInRange' "$BE/com/aigicrm/module/customer/listener/CustomerImportListener.java" || fail 'import listener must check the named owner against the importer tier'
+# 客户财务管理(finance:manage, 持码不看范围)已废弃: 不得再回到任何入口的授权表达式里
+grep -Fq "hasAuthority('finance:manage')" "$BE/com/aigicrm/module/customer/controller/CustomerController.java" && fail 'CustomerController must not grant on the retired code finance:manage'
+grep -Fq "public static final Set<String> REQUIRES_ORG_ADMIN = Set.of();" "$BE/com/aigicrm/module/system/service/PermissionMetadataService.java" || fail 'no code may require the org-admin identity any more'
+[ -f "$MIG/V2026.12.15.1__perm_code_tier_delta.sql" ] || fail 'migration V2026.12.15.1 (perm code + tier backfill) missing'
+
+echo 'PASS: 统一权限中心契约一致（唯一可写入口=系统设置内权限中心页签/finance:edit 拆码两通道/公海与激励按角色/生效预览/审计入册/码 + 档位四新槽）'

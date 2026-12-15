@@ -95,6 +95,9 @@ const SCOPE_MODELS = {
   customer: 'tier', reminder: 'tier', approval: 'tier', task: 'tier', score: 'tier', statistics: 'tier',
   file: 'folder', sea: 'pool', incentive: 'grant',
   'incentive:stats_view': 'tier', 'fabushi:stats_view': 'tier',
+  // 【PERM-CODE-TIER-DELTA-20261215】四个新档位槽 + 激励·排行独立档(同 ModuleScopeModels 的槽层登记)
+  'customer:date_edit': 'tier', 'customer:invoice_date_edit': 'tier', 'customer:import': 'tier',
+  'system:user_manage': 'tier', 'incentive:rank_view': 'tier',
 }
 
 function mockApi() {
@@ -253,18 +256,88 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
     // 【WP1.5 2026-11-13 锁定决策#7】statistics:view 数据范围档退役(只做入口码, 统计走 customer:view 单一源)
     // 【PERM-SCOPE-DELTA-20261202 Q4】公海按池名单、激励记录按专项授权 → 不给档位下拉;
     // 但四项激励统计/法布施团队统计是独立档位槽(module:action 槽层模型), 仍走档位
+    // 【PERM-CODE-TIER-DELTA-20261215】两个日期码、客户导入、三个用户码各有自己的档位(权限一律「码 + 档位」)
     for (const p of ['customer:view', 'customer:edit', 'customer:delete', 'customer:finance:edit',
       'reminder:view', 'approval:view', 'task:view', 'system:log:view', 'score:view',
-      'incentive:stats:view', 'incentive:rank:view', 'fabushi:stats:view']) {
+      'incentive:stats:view', 'incentive:rank:view', 'fabushi:stats:view',
+      'customer:date:edit', 'customer:invoice-date:edit', 'customer:import',
+      'system:user:add', 'system:user:edit', 'system:user:delete']) {
       expect(vm.isScopeDriven({ permission: p }), p).toBe(true)
     }
-    for (const p of ['system:user:add', 'system:role:edit', 'sea:config', 'customer:date',
+    for (const p of ['system:role:edit', 'sea:config', 'customer:export', 'customer:add', 'contact:view', 'finance:view',
       'sea:view', 'incentive:view', 'incentive:edit', 'file:view', 'system:menu:view', 'statistics:view']) {
       expect(vm.isScopeDriven({ permission: p }), p).toBe(false)
     }
     // 公海/激励记录/文件 行给直达入口而不是档位下拉
     expect(vm.panelLinkOf({ permission: 'sea:view' })?.pane).toBe('sea')
     expect(vm.panelLinkOf({ permission: 'incentive:view' })?.pane).toBe('incentive')
+  })
+
+  // 【PERM-CODE-TIER-DELTA-20261215】激励排行查看: 自己的一行下拉, 读写 (incentive, rank_view), 不再与统计共用 stats_view
+  it('激励排行查看读写自己的档位 (incentive, rank_view), 与激励统计互不影响', async () => {
+    getRolePermScopesMock.mockResolvedValue({
+      data: [{ module: 'incentive', action: 'rank_view', scope_level: 'office', anchor: 'ORG' }],
+    })
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    const rankItem = { id: 21, label: '激励排行查看', permission: 'incentive:rank:view' }
+    const statsItem = { id: 20, label: '激励统计查看', permission: 'incentive:stats:view' }
+    // 已保存的排行档回显在排行这一行; 统计那一行没有自己的行, 仍回落角色旧默认(仅本人)
+    expect(vm.scopeOf(rankItem)).toBe('office')
+    expect(vm.anchorOf(rankItem)).toBe('ORG')
+    expect(vm.scopeOf(statsItem)).toBe('self')
+
+    updateRolePermScopesMock.mockClear()
+    await vm.saveScope(rankItem, 'region')
+    await flushPromises()
+    // 只换档位、没另选锚点: 沿用这一行已保存的锚点(按组织)
+    expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
+      { module: 'incentive', action: 'rank_view', scopeLevel: 'region', anchor: 'ORG' },
+    ])
+    wrapper.unmount()
+  })
+
+  // 【PERM-CODE-TIER-DELTA-20261215】两个日期码、客户导入、三个用户码: 保存写到各自的档位槽; 已保存的档能回显
+  it('两个日期码、客户导入、三个用户码各存各的档位槽', async () => {
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    const rows = [
+      [{ id: 31, label: '修改客户保护日期', permission: 'customer:date:edit' }, { module: 'customer', action: 'date_edit' }],
+      [{ id: 32, label: '最近开票日编辑', permission: 'customer:invoice-date:edit' }, { module: 'customer', action: 'invoice_date_edit' }],
+      [{ id: 33, label: '客户导入', permission: 'customer:import' }, { module: 'customer', action: 'import' }],
+      [{ id: 34, label: '用户新增', permission: 'system:user:add' }, { module: 'system', action: 'user_manage' }],
+      [{ id: 35, label: '用户编辑', permission: 'system:user:edit' }, { module: 'system', action: 'user_manage' }],
+      [{ id: 36, label: '用户删除', permission: 'system:user:delete' }, { module: 'system', action: 'user_manage' }],
+    ]
+    for (const [row, slot] of rows) {
+      updateRolePermScopesMock.mockClear()
+      await vm.saveScope(row, 'region')
+      await flushPromises()
+      expect(updateRolePermScopes).toHaveBeenCalledWith('admin', [
+        { module: slot.module, action: slot.action, scopeLevel: 'region', anchor: 'OWNER' },
+      ])
+    }
+    wrapper.unmount()
+  })
+
+  it('已保存的「用户管理」档同时回显在用户新增 / 编辑 / 删除三行上; 日期档不串到客户·编辑', async () => {
+    getRolePermScopesMock.mockResolvedValue({
+      data: [
+        { module: 'system', action: 'user_manage', scope_level: 'region', anchor: 'ORG' },
+        { module: 'customer', action: 'date_edit', scope_level: 'self', anchor: 'OWNER' },
+      ],
+    })
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    for (const permission of ['system:user:add', 'system:user:edit', 'system:user:delete']) {
+      expect(vm.scopeOf({ permission }), permission).toBe('region')
+      expect(vm.anchorOf({ permission }), permission).toBe('ORG')
+    }
+    expect(vm.scopeOf({ permission: 'customer:date:edit' })).toBe('self')
+    // 客户·编辑自己没有配 → 回落角色旧默认, 不跟着日期档走
+    expect(vm.scopeOf({ permission: 'customer:edit' })).toBe('self')
+    expect(vm.scopeOf({ permission: 'customer:invoice-date:edit' })).toBe('self')
+    wrapper.unmount()
   })
 
   it('旧后端未下发模型时按档位处理(回退口径不变)', async () => {
@@ -383,8 +456,9 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
   })
 
   it('未接入映射的权限码不写入范围配置', async () => {
+    // 用户新增 2026-12-15 起已接入「用户管理」档位(见上面几条), 这里换一个确实没有档位的码
     const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
-    await wrapper.vm.saveScope({ id: 3, label: '新增人员', permission: 'system:user:add' }, 'office')
+    await wrapper.vm.saveScope({ id: 3, label: '角色编辑', permission: 'system:role:edit' }, 'office')
     await flushPromises()
 
     expect(updateRolePermScopes).not.toHaveBeenCalled()

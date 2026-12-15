@@ -85,6 +85,7 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long viewer;
     private long financer;
     private long financeEditor;
+    private long retiredFinancer;
     private long stranger;
     private long colleague;
     private long secondColleague;
@@ -109,8 +110,18 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         adder = userWith("客户-只能新建", VIEW, ADD);
         editor = userWith("客户-编辑", VIEW, EDIT, ADD);
         viewer = userWith("客户-只读", VIEW);
-        financer = userWith("客户-财务主管", VIEW, FINANCE, "finance:manage");
+        // 【PERM-CODE-TIER-DELTA-20261215】财务主管 = 「开票回款编辑」码 + 这个码自己的档位（全公司）：不是管理员，照样能录别人的客户。
+        // 旧的 finance:manage 已废弃（菜单停用、不再是任何入口的通行证）
+        financer = fx.user("客户-财务主管", company, null, null);
+        ItFixtures.Role financerRole = fx.role("客户-财务主管", "self");
+        fx.grantRole(financer, financerRole);
+        for (String permission : new String[] {VIEW, FINANCE, "customer:finance:edit"}) {
+            fx.grantPermission(financerRole, permission);
+        }
+        fx.roleScope(financerRole, "customer", "finance_edit", "all", "OWNER");
         financeEditor = userWith("客户-财务编辑", VIEW, FINANCE, "customer:finance:edit");
+        // 只持旧码 finance:manage 的人：这个码停用后登录态里已经没有它，等于没有财务编辑的入口
+        retiredFinancer = userWith("客户-只持旧财务码", VIEW, FINANCE, "finance:manage");
         stranger = userWith("客户-别人", VIEW, EDIT, ADD, DELETE);
         colleague = userWith("客户-同事", VIEW);
         secondColleague = userWith("客户-第二个同事", VIEW);
@@ -441,12 +452,14 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertOk(call(owner, json(post(BASE + "/" + mine + "/stage-amounts"), firstHalf)), "负责人（有编辑码和财务查看码）保存");
         assertOk(call(financer, json(post(BASE + "/" + mine + "/stage-amounts"), Map.of("periodYear", 2026, "periodType", "FY", "invoiceAmount", 1))),
-                "财务主管保存别人的客户");
+                "持开票回款编辑码、档位是全公司的人保存别人的客户");
         assertOk(call(financeEditor, json(post(BASE + "/" + financeOwn + "/stage-amounts"), Map.of("periodYear", 2026, "periodType", "H2", "paymentAmount", 2))),
                 "持财务编辑码的人保存自己范围内的客户");
         assertBusinessError(call(financeEditor, json(post(BASE + "/" + mine + "/stage-amounts"), firstHalf)), 403, 403, null,
                 "无权编辑该客户", "持财务编辑码的人保存范围外的客户");
         assertDeniedByPermission(call(editor, json(post(BASE + "/" + mine + "/stage-amounts"), firstHalf)), "没有财务码、只有编辑码的人");
+        // 【PERM-CODE-TIER-DELTA-20261215】旧的 finance:manage 不再是入口：只持它的人连入口都进不去
+        assertDeniedByPermission(call(retiredFinancer, json(post(BASE + "/" + mine + "/stage-amounts"), firstHalf)), "只持已废弃的 finance:manage 的人");
 
         assertEquals(0, new BigDecimal("20.50").compareTo(amountOf(mine, "H2", "invoice_amount")), "负责人保存的那一行");
         assertEquals(0, new BigDecimal("1.00").compareTo(amountOf(mine, "FY", "invoice_amount")), "财务主管保存的那一行");

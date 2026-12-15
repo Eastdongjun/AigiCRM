@@ -328,9 +328,16 @@ if rg -n "mode==='invoice'|tab==='invoice'|tab==='payment'|\\|\\| '开票记录'
   echo "FAIL: mobile finance WXML must not keep mode/tab fallback branching logic"
   exit 1
 fi
-# 【2026-11-03 拆码钉随重锚】财务编辑入口=三通道(finance:manage ∨ customer:finance:edit ∨ customer:edit∧finance:view), 与后端 @PreAuthorize 同口径
-if ! rg -Fq "hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view'))" "$ROOT/aigicrm-miniprogram/pages/customer/finance/form/index.js"; then
-  echo "FAIL: mobile finance form entry must match backend gate (finance:manage OR customer:finance:edit OR customer:edit AND finance:view)"
+# 【2026-11-03 拆码钉随重锚】财务编辑入口与后端 @PreAuthorize 同口径
+# 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage 退役, 三通道减为两通道(customer:finance:edit ∨ customer:edit∧finance:view)
+if ! rg -Fq "hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view'))" "$ROOT/aigicrm-miniprogram/pages/customer/finance/form/index.js"; then
+  echo "FAIL: mobile finance form entry must match backend gate (customer:finance:edit OR customer:edit AND finance:view)"
+  exit 1
+fi
+# 退役码不得再出现在小程序财务入口的判定里(finance:manage 已从后端移除、常量表里也不再生成, 再认它就是死配置);
+# 注释里提到它不算
+if rg -n "hasPermission\('finance:manage'\)|PERMISSION_CODES\.FINANCE_MANAGE" "$ROOT/aigicrm-miniprogram/pages/customer/finance"; then
+  echo "FAIL: mobile finance pages must not gate on the retired code finance:manage"
   exit 1
 fi
 

@@ -37,6 +37,7 @@ public class LifecycleService {
     private static final String LIT_STATUS = "status";
     private static final String LIT_APPROVER_ID = "approver_id";
     private static final String LIT_DEPT_ID = "dept_id";
+    private static final String LIT_ORG_ID = "org_id";
     private static final String LIT_REMINDER = "reminder";
     private static final String LIT_AND_DELETED_0 = "=? AND deleted=0";
     private static final String LIT_HANDOVER = "HANDOVER";
@@ -61,6 +62,9 @@ public class LifecycleService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.aigicrm.module.incentive.service.IncentiveService incentiveService;
 
+    /** 【PERM-CODE-TIER-DELTA-20261215】交接 / 调动 / 回滚的目标人要在操作人的「用户管理」档位内 */
+    private final com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
+
     // ==================== 创建 ====================
 
     @Transactional
@@ -71,6 +75,8 @@ public class LifecycleService {
         if (fromUserId.equals(toUserId)) throw new BusinessException("离职人与继任人不能是同一人");
         requireActiveUser(fromUserId);
         requireActiveUser(toUserId);
+        requireUserInManageScope(fromUserId);
+        requireUserInManageScope(toUserId);
         ApproverSnapshot snapshot = resolveApproverSnapshot("handover");
         Long approver = snapshot.userId();
         Long applicant = SecurityUtils.getCurrentUserId();
@@ -93,6 +99,8 @@ public class LifecycleService {
         }
         Long oldDept = longVal(user.get(LIT_DEPT_ID));
         if (toDeptId.equals(oldDept)) throw new BusinessException("人员已在目标部门");
+        requireUserInManageScope(userId);
+        requireDeptInManageScope(toDeptId);
         ApproverSnapshot snapshot = resolveApproverSnapshot("org_move");
         Long approver = snapshot.userId();
         Long applicant = SecurityUtils.getCurrentUserId();
@@ -102,6 +110,31 @@ public class LifecycleService {
         long id = insertRequest("ORG_MOVE", applicant, userId, null, toDeptId,
                 reason, false, false, false, approver, null, snapshot.json());
         return requestView(id);
+    }
+
+    // ==================== 【PERM-CODE-TIER-DELTA-20261215】目标人 / 目标部门要在「用户管理」档位内 ====================
+
+    /** 离职人、继任人、被调动的人、被回滚的请求当事人：都要在操作人的「用户管理」档位内；admin 不限 */
+    private void requireUserInManageScope(Long userId) {
+        if (SecurityUtils.isAdmin() || userId == null) return;
+        Map<String, Object> u = user(userId);
+        if (u == null) return; // 存在性由各自的 requireActiveUser / 回滚前置校验负责
+        Long deptId = longVal(u.get(LIT_DEPT_ID));
+        if (deptId == null) deptId = longVal(u.get(LIT_ORG_ID));
+        if (!com.aigicrm.common.scope.UserManageScope.coversUser(scopeResolver, SecurityUtils.getCurrentUser(), userId, deptId)) {
+            throw new BusinessException(403, "该人员不在你的「用户管理」范围内，不能发起交接或调动");
+        }
+    }
+
+    /** 调动的目标部门：带部门维度的档位要在部门范围内；按人划的档位不另限部门 */
+    private void requireDeptInManageScope(Long deptId) {
+        if (SecurityUtils.isAdmin()) return;
+        com.aigicrm.common.scope.ScopeDecision d =
+                com.aigicrm.common.scope.UserManageScope.deptScope(scopeResolver, SecurityUtils.getCurrentUser());
+        if (d.isAll() || !com.aigicrm.common.scope.UserManageScope.isDeptBased(d)) return;
+        if (!d.canAccessDept(deptId)) {
+            throw new BusinessException(403, "目标部门不在你的「用户管理」范围内，不能把人员调动过去");
+        }
     }
 
     private long insertRequest(String type, Long applicant, Long subject, Long targetUser, Long targetDept,
@@ -196,6 +229,7 @@ public class LifecycleService {
         if (req == null) throw new BusinessException(LIT_X);
         if (!"approved".equals(req.get(LIT_STATUS))) throw new BusinessException("只有已通过的请求可以回滚");
         if (req.get("rolled_back_at") != null) throw new BusinessException("该请求已回滚");
+        requireUserInManageScope(longVal(req.get(LIT_SUBJECT_USER_ID)));
         String type = String.valueOf(req.get("request_type"));
         Map<String, Integer> counts = LIT_HANDOVER.equals(type)
                 ? rollbackHandover(id)
@@ -244,7 +278,7 @@ public class LifecycleService {
         if (target == null) throw new BusinessException("继任人不存在");
         Long toDept = longVal(target.get(LIT_DEPT_ID));
         Long toOffice = longVal(target.get("office_id"));
-        Long toOrg = longVal(target.get("org_id"));
+        Long toOrg = longVal(target.get(LIT_ORG_ID));
         if (toDept == null) throw new BusinessException("继任人未配置部门/组织，无法交接组织快照");
         if (toOffice == null) throw new BusinessException("继任人未配置办事处，无法交接客户/提醒组织快照");
         if (toOrg == null) toOrg = toOffice;
@@ -353,7 +387,7 @@ public class LifecycleService {
         if (user == null) throw new BusinessException("人员不存在");
         Long oldDept = longVal(user.get(LIT_DEPT_ID));
         Long oldOffice = longVal(user.get("office_id"));
-        Long oldOrg = longVal(user.get("org_id"));
+        Long oldOrg = longVal(user.get(LIT_ORG_ID));
         Long toOffice = nearestOffice(toDept);
         Long toOrg = toDept;
 

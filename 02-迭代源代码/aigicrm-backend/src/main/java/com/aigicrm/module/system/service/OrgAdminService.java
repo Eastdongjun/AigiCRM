@@ -21,6 +21,12 @@ import java.util.Map;
  * 组织管理员服务（sys_org_admin）。
  * 自旧 SysOrgService 迁移：只保留组织管理员相关方法，组织树 CRUD 已并入 SysDeptService。
  * 守卫逻辑、去重、返回结构与原实现完全一致。
+ *
+ * <p>【PERM-CODE-TIER-DELTA-20261215】组织管理员这个身份只管部门这一块（任命 / 移除组织管理员，
+ * 部门增删改见 SysDeptService），不再决定谁能管用户。用户新增 / 编辑 / 删除 / 重置密码改按
+ * 「用户管理」档位 (system, user_manage) 判——管理员在权限中心勾码、选档位，勾给谁谁生效；
+ * 判法在 {@link com.aigicrm.common.scope.UserManageScope}，本类的 canManageUser / canCreateUserIn
+ * 只负责加上「管理员放行」「不得操作系统管理员账号」两道闸。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -33,6 +39,7 @@ public class OrgAdminService {
     private final SysUserMapper userMapper;
     private final com.aigicrm.security.PermissionCacheService permissionCacheService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final com.aigicrm.common.scope.OrgScopeResolver scopeResolver;
 
     /** 【2026-08-14 缓存自愈】用户级权限版本递增：evict 漏网/Redis 写失败时缓存与 DB 版本比对自愈 */
     private void bumpPermVersion(Long userId) {
@@ -101,16 +108,38 @@ public class OrgAdminService {
         return orgAdminMapper.selectManagedOrgIds(userId);
     }
 
-    /** 检查当前用户是否能管理目标用户 */
+    /**
+     * 当前用户能不能管这个目标用户（编辑 / 删除 / 重置密码，以及离职交接 / 组织移动 / 回滚）。
+     * 【PERM-CODE-TIER-DELTA-20261215】改按「用户管理」档位判，不再要求组织管理员身份。
+     * 两道闸不随这次改：
+     * 管理员（admin 角色）全通；
+     * 【2026-08-15 安全审计 H1】不得操作 admin 角色账号（重置密码拿临时口令 / 删除即接管全系统），
+     * 角色硬校验放在范围之前——与目标在不在范围内无关，任何 admin 角色账号一律拒绝
+     * （此前持 system:org:admin 者在这道闸前短路放行，现同样受限）。
+     */
     public boolean canManageUser(Long targetUserId) {
-        if (SecurityUtils.hasAuthority(LIT_SYSTEM_ORG_ADMIN)) return true;
-        if (!SecurityUtils.isOrgAdmin()) return false;
-        // 【2026-08-15 安全审计 H1】组织管理员不得操作 admin 角色账号(重置密码拿临时口令/删除即接管全系统),
-        // 角色硬校验放在组织范围之前——与目标是否在本组织无关, 任何 admin 角色账号一律拒绝
+        if (SecurityUtils.isAdmin()) return true;
+        if (targetUserId == null) return false;
         if (hasAdminRole(targetUserId)) return false;
         SysUser target = userMapper.selectById(targetUserId);
-        if (target == null || target.getOrgId() == null) return false;
-        return SecurityUtils.getCurrentManagedOrgIds().contains(target.getOrgId());
+        if (target == null) return false;
+        return com.aigicrm.common.scope.UserManageScope.coversUser(scopeResolver, SecurityUtils.getCurrentUser(),
+                targetUserId, target.getDeptId() != null ? target.getDeptId() : target.getOrgId());
+    }
+
+    /**
+     * 当前用户能不能在这些目标（部门 / 办事处 / 组织，新用户还没有人，所以按部门判）下新增用户。
+     * 【PERM-CODE-TIER-DELTA-20261215】按「用户管理」档位的部门范围判；按人划的档位不能新增。
+     */
+    public boolean canCreateUserIn(Long deptId, Long officeId, Long orgId) {
+        if (SecurityUtils.isAdmin()) return true;
+        return com.aigicrm.common.scope.UserManageScope.coversDepts(scopeResolver, SecurityUtils.getCurrentUser(),
+                deptId, officeId, orgId);
+    }
+
+    /** 操作人的「用户管理」档位是不是按人划的（按人划的档位新增不了用户——提示语要说出真实原因） */
+    public boolean userManageIsPersonScoped() {
+        return com.aigicrm.common.scope.UserManageScope.isPersonScoped(scopeResolver, SecurityUtils.getCurrentUser());
     }
 
     /** 目标用户是否持有系统管理员角色（角色码经绑定参数传入，走 sys_user_role 关联查询） */
@@ -122,23 +151,10 @@ public class OrgAdminService {
         return cnt != null && cnt > 0;
     }
 
-    /** 检查当前用户是否能管理目标组织 */
+    /** 检查当前用户是否能管理目标组织（只用于任命 / 移除组织管理员） */
     public boolean canManageOrg(Long targetOrgId) {
         if (SecurityUtils.hasAuthority(LIT_SYSTEM_ORG_ADMIN)) return true;
         if (!SecurityUtils.isOrgAdmin()) return false;
         return SecurityUtils.getCurrentManagedOrgIds().contains(targetOrgId);
-    }
-
-    /** 获取当前用户可管理的用户ID列表（空=全部） */
-    public java.util.List<Long> getManageableUserIds() {
-        if (SecurityUtils.hasAuthority(LIT_SYSTEM_ORG_ADMIN)) return java.util.Collections.emptyList();
-        if (!SecurityUtils.isOrgAdmin()) return java.util.List.of(SecurityUtils.getCurrentUserId());
-        List<Long> orgIds = SecurityUtils.getCurrentManagedOrgIds();
-        return userMapper.selectList(
-                new LambdaQueryWrapper<SysUser>()
-                        .in(SysUser::getOrgId, orgIds)
-                        .eq(SysUser::getStatus, 1)
-                        .eq(SysUser::getDeleted, 0)
-        ).stream().map(SysUser::getId).toList();
     }
 }

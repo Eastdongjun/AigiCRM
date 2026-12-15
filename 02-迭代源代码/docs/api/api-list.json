@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-13",
+ "generated_at": "2026-12-15",
  "count": 359,
  "endpoints": [
   {
@@ -389,7 +389,7 @@
   {
    "method": "POST",
    "path": "/api/customer/{id}/stage-amounts",
-   "permission": "hasAuthority('finance:manage') or hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))",
+   "permission": "hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))",
    "handler": "saveStageAmount"
   },
   {
@@ -2075,7 +2075,7 @@
   {
    "method": "POST",
    "path": "/api/system/users",
-   "permission": "hasAnyAuthority('system:user:add','system:org:admin')",
+   "permission": "hasAuthority('system:user:add')",
    "handler": "create"
   },
   {
@@ -2087,7 +2087,7 @@
   {
    "method": "DELETE",
    "path": "/api/system/users/{id}",
-   "permission": "hasAnyAuthority('system:user:delete','system:org:admin')",
+   "permission": "hasAuthority('system:user:delete')",
    "handler": "delete"
   },
   {
@@ -2099,13 +2099,13 @@
   {
    "method": "PUT",
    "path": "/api/system/users/{id}",
-   "permission": "hasAnyAuthority('system:user:edit','system:org:admin')",
+   "permission": "hasAuthority('system:user:edit')",
    "handler": "update"
   },
   {
    "method": "POST",
    "path": "/api/system/users/{id}/reset-password",
-   "permission": "hasAnyAuthority('system:user:edit','system:org:admin')",
+   "permission": "hasAuthority('system:user:edit')",
    "handler": "resetPassword"
   },
   {

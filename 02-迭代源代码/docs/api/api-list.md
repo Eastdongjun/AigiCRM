@@ -1,6 +1,6 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-13 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-15 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
@@ -72,7 +72,7 @@
 | POST | `/api/customer/{id}/shares` | `hasAuthority('customer:edit')` | addShares | CustomerController.java |
 | DELETE | `/api/customer/{id}/shares/{userId}` | `hasAuthority('customer:edit')` | removeShare | CustomerController.java |
 | GET | `/api/customer/{id}/stage-amounts` | `hasAuthority('customer:view')` | getStageAmounts | CustomerController.java |
-| POST | `/api/customer/{id}/stage-amounts` | `hasAuthority('finance:manage') or hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))` | saveStageAmount | CustomerController.java |
+| POST | `/api/customer/{id}/stage-amounts` | `hasAuthority('customer:finance:edit') or (hasAuthority('customer:edit') and hasAuthority('finance:view'))` | saveStageAmount | CustomerController.java |
 | DELETE | `/api/draft/{draftType}` | `isAuthenticated()` | delete | FormDraftController.java |
 | GET | `/api/draft/{draftType}` | `isAuthenticated()` | get | FormDraftController.java |
 | PUT | `/api/draft/{draftType}` | `isAuthenticated()` | save | FormDraftController.java |
@@ -353,12 +353,12 @@
 | PUT | `/api/system/rules/{id}` | `hasAuthority('system:rule:edit')` | update | SysPermissionRuleController.java |
 | POST | `/api/system/task/check-expire` | `hasAuthority('system:task:run')` | checkExpire | ScheduledTaskController.java |
 | GET | `/api/system/users` | `hasAnyAuthority('system:user:view','system:org:admin')` | page | SysUserController.java |
-| POST | `/api/system/users` | `hasAnyAuthority('system:user:add','system:org:admin')` | create | SysUserController.java |
+| POST | `/api/system/users` | `hasAuthority('system:user:add')` | create | SysUserController.java |
 | POST | `/api/system/users/change-password` | `登录即可` | changePassword | SysUserController.java |
-| DELETE | `/api/system/users/{id}` | `hasAnyAuthority('system:user:delete','system:org:admin')` | delete | SysUserController.java |
+| DELETE | `/api/system/users/{id}` | `hasAuthority('system:user:delete')` | delete | SysUserController.java |
 | GET | `/api/system/users/{id}` | `hasAnyAuthority('system:user:view','system:org:admin')` | getById | SysUserController.java |
-| PUT | `/api/system/users/{id}` | `hasAnyAuthority('system:user:edit','system:org:admin')` | update | SysUserController.java |
-| POST | `/api/system/users/{id}/reset-password` | `hasAnyAuthority('system:user:edit','system:org:admin')` | resetPassword | SysUserController.java |
+| PUT | `/api/system/users/{id}` | `hasAuthority('system:user:edit')` | update | SysUserController.java |
+| POST | `/api/system/users/{id}/reset-password` | `hasAuthority('system:user:edit')` | resetPassword | SysUserController.java |
 | POST | `/api/task` | `hasAuthority('task:manage')` | create | TaskController.java |
 | GET | `/api/task/list` | `hasAuthority('task:view')` | list | TaskController.java |
 | GET | `/api/task/statistics` | `hasAuthority('task:view')` | statistics | TaskController.java |

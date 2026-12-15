@@ -30,7 +30,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -262,11 +261,15 @@ class SysUserAccountKindAndManagerGuardTest {
         return u;
     }
 
-    /** 以管理员或普通用户的身份走一遍 create（照 SysUserOrgBoundaryTest 里「可见部门」那条的打桩） */
+    /** 以管理员或普通用户的身份走一遍 create（照 SysUserOrgBoundaryTest 里「用户管理档位」那条的打桩） */
     private void createAs(boolean admin, SysUser payload) {
         when(roleMapper.selectById(11L)).thenReturn(role(11L));
         when(deptMapper.selectById(100L)).thenReturn(dept(100L, 1L));
-        when(scopeResolver.resolveVisibleDeptIds(any())).thenReturn(Optional.of(List.of(100L)));
+        // 【PERM-CODE-TIER-DELTA-20261215】非管理员建人按「用户管理」档位的部门范围判: 这里给「部门 100」
+        com.aigicrm.common.scope.ScopeDecision dept100 = new com.aigicrm.common.scope.ScopeDecision();
+        dept100.setVisibleDeptIds(List.of(100L));
+        dept100.setVisibleUserIds(List.of());
+        when(scopeResolver.resolveScope(any())).thenReturn(dept100);
         try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::isAdmin).thenReturn(admin);
             sec.when(() -> SecurityUtils.hasAuthority(anyString())).thenReturn(admin);

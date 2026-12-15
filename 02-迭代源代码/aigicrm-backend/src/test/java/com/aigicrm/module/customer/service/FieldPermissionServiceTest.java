@@ -30,6 +30,8 @@ class FieldPermissionServiceTest {
             BusinessException ex = assertThrows(BusinessException.class, FieldPermissionService::requireRegisterDate);
             assertEquals(400, ex.getCode());
             assertEquals("FIELD_PERM_REQUIRED", ex.getErrorCode());
+            // 【PERM-CODE-TIER-DELTA-20261215】提示语点出要哪个权限(与权限中心里的名称一致), 不再点角色名
+            assertEquals("注册日录入后，只有被授予「修改客户保护日期」权限的人可以修改", ex.getMessage());
         }
     }
 
@@ -40,6 +42,20 @@ class FieldPermissionServiceTest {
             BusinessException ex = assertThrows(BusinessException.class, FieldPermissionService::requireInvoiceDate);
             assertEquals(400, ex.getCode());
             assertEquals("FIELD_PERM_REQUIRED", ex.getErrorCode());
+            assertEquals("最近开票日由开票记录自动推导，只有被授予「最近开票日编辑」权限的人可以修改", ex.getMessage());
+        }
+    }
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】提示语里不得再出现角色名: 谁能改由权限中心的勾选决定 */
+    @Test
+    void messages_doNotNameRoles() {
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            String register = assertThrows(BusinessException.class, FieldPermissionService::requireRegisterDate).getMessage();
+            String invoice = assertThrows(BusinessException.class, FieldPermissionService::requireInvoiceDate).getMessage();
+            for (String role : new String[] {"总监", "行政", "管理员", "销售员", "组织管理员"}) {
+                assertFalse(register.contains(role), "注册日提示语不该点角色: " + register);
+                assertFalse(invoice.contains(role), "最近开票日提示语不该点角色: " + invoice);
+            }
         }
     }
 

@@ -64,19 +64,25 @@ public class RolePermScopeService {
     }
 
     /**
-     * 【T7 2026-11-12】动作轴消费档白名单(与 scripts/check-scope-axis-contract.sh 声明表同源 15 档,
+     * 【T7 2026-11-12】动作轴消费档白名单(与 scripts/check-scope-axis-contract.sh 声明表同源,
      * 契约④双向对账防两处漂移): 写入面校验——后端永不消费的 (module,action) 档位拒绝入库,
      * 防"勾了不生效"的死配置新增(存量死档清单见 docs/permission/role-perm-scope-dead-configs.md,
      * 属数据治理另走清理迁移)。`*` 通配仅限历史存量行, 配置面禁写。
      */
     private static final java.util.Set<String> CONSUMED_AXIS = java.util.Set.of(
             "customer|view", "customer|edit", "customer|delete", "customer|finance_edit",
+            // 【PERM-CODE-TIER-DELTA-20261215】注册日 / 最近开票日 / 客户导入 三个独立档位(V2026.12.15.1 回填)
+            "customer|date_edit", "customer|invoice_date_edit", "customer|import",
             "file|view", "file|manage", "file|delete", "file|version_rollback",
             "fabushi|file_view", "fabushi|file_delete",
             // 【WP1.5 2026-11-13 锁定决策#7】statistics|view 数据范围档退役: statistics:view 只做入口码,
             // 统计项按来源动作(customer:view 等)过滤——本表移除后写入面拒绝新增该档(存量行走清理迁移)
             "sea|view", "incentive|stats_view",
+            // 【PERM-CODE-TIER-DELTA-20261215】激励排行独立档位(V2026.12.15.1 从 stats_view 逐行拷贝回填)
+            "incentive|rank_view",
             "task|view", "score|view", "system|view",
+            // 【PERM-CODE-TIER-DELTA-20261215】用户管理档位: 用户新增 / 编辑 / 删除按它判, 不再要求组织管理员身份
+            "system|user_manage",
             "approval|view", "reminder|view",
             // 【法布施一期 2026-11-15】团队统计独立数据范围档(照 incentive stats_view 拍板 B 模式,
             // V2026.11.16.1 从 (incentive,stats_view) 逐行拷贝回填; 内容流社区型全员可见不设范围档)

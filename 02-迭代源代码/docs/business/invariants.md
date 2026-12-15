@@ -50,7 +50,7 @@
 **验证**: `FolderPrivateScopeTest`(8 例)+`FileServicePermissionTest` 私人列表 SQL/下载用例+`FolderTypeDefaultServiceTest`/`FileGrantServiceTest` 拒绝私人授权用例;契约 `scripts/check-private-space-ownership.py`(带负例自证,随门禁跑);测试服 `verify-file-perm-config-e2e.mjs`。
 
 ### INV-09 可见范围只来自显式档位
-**表述**: 「仅本人」就是当前个人。客户可见范围**只**由数据范围档位决定,不得被任何隐式通道放大:「新客户默认共享规则」(`customer.auto_share`)已下线,组织管理员通道(`sys_org_admin`)只用于管人、不放大数据范围。无登录态或范围为空时 fail-closed(返回空,不是全部)。
+**表述**: 「仅本人」就是当前个人。客户可见范围**只**由数据范围档位决定,不得被任何隐式通道放大:「新客户默认共享规则」(`customer.auto_share`)已下线,组织管理员通道(`sys_org_admin`)不放大数据范围(2026-12-15 起它只管部门,连「谁能管用户」也改由权限码 + 「用户管理」档位决定,见 [system-admin.md](system-admin.md) §1)。无登录态或范围为空时 fail-closed(返回空,不是全部)。
 **来源**: 用户裁决 2026-12-06(PERM-SCOPE-DELTA-20261206:共享规则下线、组织管理员通道只留管人)与 2026-11-27「仅本人=严格本人」。
 **验证**: `CustomerServiceTest.customerList_selfScopeWithSubordinates_staysSelfOnly`/`customerList_emptyScope_failsClosed`/`countByScopeFor_usesSameChainAsList`;`UserDetailsServiceImplTest.orgAdmin_keepsDataScopeAndStillGetsManagedOrgs`;测试服 `verify-perm-scope-delta.sh`/`verify-perm-matrix.sh`。
 

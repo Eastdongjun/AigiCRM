@@ -180,7 +180,7 @@ class SysUserDataScopeOverrideTest {
         SysUserService service = newService();
         SysUser user = validCreatePayload();
         user.setRoleId(99L);
-        when(scopeResolver.resolveVisibleDeptIds(any())).thenReturn(java.util.Optional.of(List.of(1L)));
+        // 【PERM-CODE-TIER-DELTA-20261215】超管不问「用户管理」档位(以前这里给可见部门打桩, 现在不再被读到)
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(true);
             m.when(() -> SecurityUtils.hasAuthority("system:role:grant")).thenReturn(true);

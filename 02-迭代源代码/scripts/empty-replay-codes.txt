@@ -7,6 +7,7 @@ file:edit
 file:delete
 file:share
 file:folder:manage
-finance:manage
+# 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage 已退役(V2026.12.15.1 停用菜单行并从角色解绑),
+# 不再是断言码; 录财务走 customer:finance:edit + 它的数据范围。
 customer:finance:edit
 customer:invoice-date:edit

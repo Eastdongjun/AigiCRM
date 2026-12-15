@@ -26,8 +26,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 【审查 backend-4 2026-10-18】finance:manage 财务代录的客户对象校验：
- * 代录仍保留权限码放行，但客户必须存在、未删除、且非 admin 不得跨集团。
+ * 【审查 backend-4 2026-10-18】财务写路径的客户对象校验：
+ * 客户必须存在、未删除、且非 admin 不得跨集团。
+ * 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(持码不看范围)退役: 录财务只剩两通道——
+ * 「开票回款编辑」+ 它的数据范围, 或 (客户编辑 + 编辑范围)。
  */
 class CustomerFinanceGuardTest {
 
@@ -43,8 +45,9 @@ class CustomerFinanceGuardTest {
         return c;
     }
 
+    /** 以前: 只持 finance:manage 就能对同集团的任何客户录财务; 现在这个码不再放行, 落回「客户编辑」通道被拒 */
     @Test
-    void financeManage_sameGroupWritableCustomer_passes() {
+    void retiredFinanceManageCode_alone_noLongerPasses() {
         when(customerMapper.selectTenantIdById(1L)).thenReturn(1L);
         when(customerMapper.selectById(1L)).thenReturn(customer(1L));
 
@@ -52,8 +55,13 @@ class CustomerFinanceGuardTest {
             sec.when(SecurityUtils::isAdmin).thenReturn(false);
             sec.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
             sec.when(() -> SecurityUtils.hasAuthority("finance:manage")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:finance:edit")).thenReturn(false);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:edit")).thenReturn(false);
 
-            assertDoesNotThrow(() -> svc.assertCanManageFinance(1L));
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> svc.assertCanManageFinance(1L));
+            assertEquals(403, ex.getCode());
+            assertTrue(ex.getMessage().contains("无权编辑该客户"), "实际: " + ex.getMessage());
         }
     }
 
@@ -94,16 +102,47 @@ class CustomerFinanceGuardTest {
     void admin_alsoChecksCurrentGroup() {
         when(customerMapper.selectTenantIdById(1L)).thenReturn(1L);
         when(customerMapper.selectById(1L)).thenReturn(customer(1L));
+        OrgScopeResolver scopeResolver = mock(OrgScopeResolver.class);
+        when(scopeResolver.canAccess(any())).thenReturn(true);
+        CustomerAccessService svc2 = new CustomerAccessService(customerMapper, mock(BizCustomerShareMapper.class),
+                scopeResolver, mock(BizSeaPoolMapper.class), mock(SeaConfigService.class), mock(RolePermScopeService.class));
 
         try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::isAdmin).thenReturn(true);
             sec.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+            sec.when(SecurityUtils::getCurrentUser).thenReturn(new com.aigicrm.security.SecurityUser());
             sec.when(() -> SecurityUtils.hasAuthority("finance:manage")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:finance:edit")).thenReturn(true);
 
-            assertDoesNotThrow(() -> svc.assertCanManageFinance(1L));
+            assertDoesNotThrow(() -> svc2.assertCanManageFinance(1L));
         }
         // 全系统 admin 收口: admin 也必须按当前集团校验 tenant_id
         verify(customerMapper).selectTenantIdById(1L);
+    }
+
+    /** 管理员只持已退役的 finance:manage、也没有「开票回款编辑」: 落回客户编辑通道(管理员本来就有) */
+    @Test
+    void admin_withOnlyTheRetiredCode_fallsBackToCustomerEdit() {
+        when(customerMapper.selectTenantIdById(1L)).thenReturn(1L);
+        when(customerMapper.selectById(1L)).thenReturn(customer(1L));
+        OrgScopeResolver scopeResolver = mock(OrgScopeResolver.class);
+        when(scopeResolver.canAccess(any())).thenReturn(true);
+        CustomerAccessService svc2 = new CustomerAccessService(customerMapper, mock(BizCustomerShareMapper.class),
+                scopeResolver, mock(BizSeaPoolMapper.class), mock(SeaConfigService.class), mock(RolePermScopeService.class));
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::isAdmin).thenReturn(true);
+            sec.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+            sec.when(SecurityUtils::getCurrentUser).thenReturn(new com.aigicrm.security.SecurityUser());
+            sec.when(() -> SecurityUtils.hasAuthority("finance:manage")).thenReturn(true);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:finance:edit")).thenReturn(false);
+            sec.when(() -> SecurityUtils.hasAuthority("customer:edit")).thenReturn(true);
+
+            assertDoesNotThrow(() -> svc2.assertCanManageFinance(1L));
+            // 走的是客户编辑范围(action=edit), 不是别的槽
+            verify(scopeResolver).canAccess(org.mockito.ArgumentMatchers.argThat(
+                    req -> req != null && "edit".equals(req.getAction())));
+        }
     }
 
     @Test

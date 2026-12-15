@@ -29,6 +29,8 @@ public class PermissionMetadataService {
     private static final String LIT_STATS_VIEW = "stats_view";
     private static final String LIT_FABUSHI = "fabushi";
     private static final String LIT_CUSTOMER = "customer";
+    private static final String LIT_SYSTEM = "system";
+    private static final String LIT_USER_MANAGE = "user_manage";
     private static final String LIT_MODULE = "module";
     private static final String LIT_SCOPE_AXIS = "scopeAxis";
     private static final String LIT_DEPRECATED = "deprecated";
@@ -43,14 +45,23 @@ public class PermissionMetadataService {
             Map.entry("customer:edit", new String[]{LIT_CUSTOMER, "edit"}),
             Map.entry("customer:delete", new String[]{LIT_CUSTOMER, "delete"}),
             Map.entry("customer:finance:edit", new String[]{LIT_CUSTOMER, "finance_edit"}),
+            // 【PERM-CODE-TIER-DELTA-20261215】三个码从「跟随客户·编辑 / 无范围」改成各有自己的档位
+            Map.entry("customer:date:edit", new String[]{LIT_CUSTOMER, "date_edit"}),
+            Map.entry("customer:invoice-date:edit", new String[]{LIT_CUSTOMER, "invoice_date_edit"}),
+            Map.entry("customer:import", new String[]{LIT_CUSTOMER, "import"}),
             Map.entry("reminder:view", new String[]{"reminder", "view"}),
             Map.entry("approval:view", new String[]{"approval", "view"}),
             Map.entry("task:view", new String[]{"task", "view"}),
             Map.entry("sea:view", new String[]{"sea", "view"}),
-            Map.entry("system:log:view", new String[]{"system", "view"}),
+            Map.entry("system:log:view", new String[]{LIT_SYSTEM, "view"}),
+            // 【PERM-CODE-TIER-DELTA-20261215】用户管理档位: 三个码共用 (system, user_manage)
+            Map.entry("system:user:add", new String[]{LIT_SYSTEM, LIT_USER_MANAGE}),
+            Map.entry("system:user:edit", new String[]{LIT_SYSTEM, LIT_USER_MANAGE}),
+            Map.entry("system:user:delete", new String[]{LIT_SYSTEM, LIT_USER_MANAGE}),
             Map.entry("score:view", new String[]{"score", "view"}),
             Map.entry("incentive:stats:view", new String[]{"incentive", LIT_STATS_VIEW}),
-            Map.entry("incentive:rank:view", new String[]{"incentive", LIT_STATS_VIEW}),
+            // 【PERM-CODE-TIER-DELTA-20261215】激励排行查看改读独立档 rank_view(原与统计共用 stats_view)
+            Map.entry("incentive:rank:view", new String[]{"incentive", "rank_view"}),
             Map.entry("fabushi:stats:view", new String[]{LIT_FABUSHI, LIT_STATS_VIEW}),
             Map.entry("fabushi:view", new String[]{LIT_FABUSHI, "file_view"}),
             Map.entry("fabushi:file:delete", new String[]{LIT_FABUSHI, "file_delete"}),
@@ -61,9 +72,13 @@ public class PermissionMetadataService {
             "system:group:add", "system:group:edit", "system:group:delete", "system:task:run",
             "system:recycle:restore", "system:recycle:purge", "file:acl:manage");
 
-    /** 持码仍需组织管理员身份(canManageUser) */
-    public static final Set<String> REQUIRES_ORG_ADMIN = Set.of(
-            "system:user:add", "system:user:edit", "system:user:delete");
+    /**
+     * 持码仍需组织管理员身份(canManageUser)。
+     * 【PERM-CODE-TIER-DELTA-20261215】2026-12-15 起为空: 用户新增 / 编辑 / 删除不再要求组织管理员身份,
+     * 改按档位槽 (system, user_manage) 判(管理员在权限中心给这三个码选档位, 勾给谁谁生效)。
+     * 常量保留: /auth/info 的元数据里仍有 requiresOrgAdmin 这一栏, 前端据此画「需组织管理员」标签。
+     */
+    public static final Set<String> REQUIRES_ORG_ADMIN = Set.of();
 
     /** 无独立后端端点/纯前端或旁路码(契约校验白名单) */
     public static final Set<String> NO_ENDPOINT = Set.of(

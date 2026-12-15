@@ -173,6 +173,12 @@ public class CustomerWriteService {
         return owner.getId();
     }
 
+    /** 【PERM-CODE-TIER-DELTA-20261215】导入时指定的负责人必须在导入人「客户导入」档位内(判定在 CustomerAccessService);
+     *  留空负责人不走这里。抛 BusinessException, 由导入监听器转为该行失败。 */
+    public void assertImportOwnerInRange(Long ownerId) {
+        customerAccessService.assertImportOwnerInRange(ownerId);
+    }
+
     /** 【A3 2026-10-20】取号重试上限: 首次 + 2 次退让(并发建客常见为 2~3 方同抢一号) */
     private static final int CODE_GEN_MAX_ATTEMPTS = 3;
 
@@ -476,22 +482,28 @@ public class CustomerWriteService {
      *         叠加会双重延长; 到期日统一由 update 末尾的 calculateExpireDates 重算, 此处不重复算)
      */
     private boolean protectCustomerDateFields(BizCustomer existing, BizCustomer requested) {
-        // 【裁决 2026-11-02 用户名单】最近开票日人工维护: 持 customer:invoice-date:edit(行政/总监/admin
-        // 绑定, 持码角色=行政/总监/admin, 名单以权限中心绑定为准)可直改——覆盖 2026-09-24"纯推导任何角色不可直改"裁决。
+        // 【裁决 2026-11-02 用户名单】最近开票日人工维护: 持 customer:invoice-date:edit 的人可直改(谁持有以权限中心的
+        // 勾选为准)——覆盖 2026-09-24"纯推导任何角色不可直改"裁决。
         // 人工设定=新基准语义(与开票前移同款); 自动推导"只前进"与其共存(更晚开票照常前移, 作废回算跟随剩余真实票)。
+        // 【PERM-CODE-TIER-DELTA-20261215】两个日期码各有自己的档位: 持码 ≠ 任意客户——
+        // 改了值还要这个客户在该码的档位里(CustomerAccessService.assertCanEditRegisterDate / InvoiceDate),
+        // 没改值的照旧原样写回、不判范围。
         boolean invoiceDateManuallyChanged = fieldChanged(existing.getLastInvoiceDate(), requested.getLastInvoiceDate());
         if (invoiceDateManuallyChanged) {
             FieldPermissionService.requireInvoiceDate();
+            customerAccessService.assertCanEditInvoiceDate(existing);
         }
         if (!invoiceDateManuallyChanged) {
             requested.setLastInvoiceDate(existing.getLastInvoiceDate());
         }
-        // 注册日仍为受控可改字段: customer:date:edit 权限(总监0/行政05/admin 绑定)
+        // 注册日仍为受控可改字段: customer:date:edit 权限(谁持有以权限中心的勾选为准)
         if (!FieldPermissionService.canEditRegisterDate()) {
             if (fieldChanged(existing.getRegisterDate(), requested.getRegisterDate())) {
                 FieldPermissionService.requireRegisterDate();
             }
             requested.setRegisterDate(existing.getRegisterDate());
+        } else if (fieldChanged(existing.getRegisterDate(), requested.getRegisterDate())) {
+            customerAccessService.assertCanEditRegisterDate(existing);
         }
         return invoiceDateManuallyChanged;
     }

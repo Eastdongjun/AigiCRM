@@ -34,6 +34,7 @@ vi.mock('./LifecycleDialog.vue', () => ({ default: { template: '<div class="life
 
 import UserFilterBar from './UserFilterBar.vue'
 import { UserListKey, useUserList } from '@/composables/useUserList'
+import { useUserStore } from '@/store/user'
 
 const stubs = {
   ...pickerStubs,
@@ -95,5 +96,40 @@ describe('system/UserFilterBar.vue 的部门筛选树接线', () => {
     expect(/** @type {any} */ (tree.vm).$attrs.data).toEqual([])
     expect(wrapper.text()).toContain('人员管理')
     expect(wrapper.text()).toContain('共 0 人')
+  })
+})
+
+// 【PERM-CODE-TIER-DELTA-20261215】「新增用户」按钮看「用户新增」权限码, 不再要求组织管理员身份
+// (权限一律「码 + 档位」: 能建在哪些部门由「用户管理」档位决定, 后端判; 按钮只看码)
+describe('system/UserFilterBar.vue 的「新增用户」按钮门控', () => {
+  /** 挂载筛选条并设好登录人的权限码 / 角色 / 组织管理员标记 */
+  async function mountBarAs(permissions = [], roles = [], orgAdmin = false) {
+    const wrapper = await mountBar()
+    const store = useUserStore()
+    store.permissions = new Set(permissions)
+    store.roles = roles
+    store.orgAdmin = orgAdmin
+    await flushPromises()
+    return wrapper
+  }
+
+  it('有「用户新增」码、既不是管理员也不是组织管理员: 按钮在', async () => {
+    const wrapper = await mountBarAs(['system:user:add'], ['sales'], false)
+    expect(wrapper.text()).toContain('新增用户')
+  })
+
+  it('是组织管理员、但没有「用户新增」码: 按钮不在(这个身份不再换来用户管理的入口)', async () => {
+    const wrapper = await mountBarAs([], ['sales'], true)
+    expect(wrapper.text()).not.toContain('新增用户')
+  })
+
+  it('系统管理员: 按钮在', async () => {
+    const wrapper = await mountBarAs([], ['admin'], false)
+    expect(wrapper.text()).toContain('新增用户')
+  })
+
+  it('只有「用户编辑」码: 没有新增按钮', async () => {
+    const wrapper = await mountBarAs(['system:user:edit'], ['sales'], false)
+    expect(wrapper.text()).not.toContain('新增用户')
   })
 })

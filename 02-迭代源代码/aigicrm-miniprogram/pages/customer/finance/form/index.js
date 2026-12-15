@@ -50,7 +50,7 @@ Page({
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
     if (!this._loadedOnce) return
-    if (!(hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')))) {
+    if (!(hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')))) {
       wx.showToast({ title: '没有操作权限', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 300)
     }
@@ -60,7 +60,8 @@ Page({
     if (!requireLogin()) return
     return whenPermissionsReady(() => {
       // 【2026-11-03 拆码对齐】后端第三通道 customer:finance:edit(开票回款编辑, 带独立数据范围)
-      if (!getApp().globalData.demoMode && !(hasPermission('finance:manage') || hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')))) {
+      // 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(不看范围)退役, 只剩两通道, 与后端 saveStageAmount 同口径
+      if (!getApp().globalData.demoMode && !(hasPermission('customer:finance:edit') || (hasPermission('customer:edit') && hasPermission('finance:view')))) {
         wx.showToast({ title: '没有财务编辑权限', icon: 'none' })
         wx.navigateBack()
         return

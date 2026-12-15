@@ -7,7 +7,8 @@
       </div>
       <div class="filter-actions">
         <el-button v-if="userStore.isAdmin() || userStore.hasPermission('system:user:edit')" @click="lifecycleRef?.open()">离职交接/调动</el-button>
-        <el-button v-if="userStore.isAdmin() || userStore.isOrgAdmin()" type="primary" :icon="Plus" @click="openDialog()">新增用户</el-button>
+        <!-- 【PERM-CODE-TIER-DELTA-20261215】新增用户看「用户新增」码(能建在哪些部门由它的「用户管理」档位决定), 不再要求组织管理员身份 -->
+        <el-button v-if="userStore.isAdmin() || userStore.hasPermission('system:user:add')" type="primary" :icon="Plus" @click="openDialog()">新增用户</el-button>
       </div>
     </div>
     <div class="filter-row">

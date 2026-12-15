@@ -103,19 +103,30 @@ public class PermActionRegistry {
      * file:manage 码已退役 → (file,manage) 槽的**全部五个动作码**
      * (matrixActionOf: upload/rename/replace/share/edit→manage; acl/folder:manage 同组);
      * (system,view) 槽 → system:log:view(动作轴通用规则为 log_view, 需显式映射)。
+     * 【PERM-CODE-TIER-DELTA-20261215】(system,user_manage) 槽 → 用户新增 / 编辑 / 删除三个码
+     * (通用规则会给出 user_add / user_edit / user_delete 三个槽, 实际是同一个「用户管理」档位)。
      */
     private static final Map<String, List<String>> SLOT_CODE_OVERRIDES = Map.of(
             "file|manage", List.of("file:acl:manage", "file:folder:manage",
                     "file:upload", "file:edit", "file:share"),
-            "system|view", List.of("system:log:view"));
+            "system|view", List.of("system:log:view"),
+            "system|user_manage", List.of("system:user:add", "system:user:edit", "system:user:delete"));
+
+    /** 【PERM-CODE-TIER-DELTA-20261215】用户管理三码共用的槽动作(用户新增 / 编辑 / 删除同一个档位) */
+    private static final java.util.Set<String> USER_MANAGE_CODES = java.util.Set.of(
+            "system:user:add", "system:user:edit", "system:user:delete");
 
     /** 码的槽动作(与迁移 .2 通用规则同构: 两段=尾段/三段=中段_尾段转义)。
      *  【V2026.11.13.4】file 家族 manage 组五码显式归 (file,manage) 槽(matrixActionOf 同表):
-     *  upload/rename 形态的通用规则会给出 upload/edit/... 等尾段, 统一归 manage。 */
+     *  upload/rename 形态的通用规则会给出 upload/edit/... 等尾段, 统一归 manage。
+     *  【PERM-CODE-TIER-DELTA-20261215】用户管理三码归 (system,user_manage) 槽。 */
     private static String slotActionOf(String code) {
         if (code.equals("file:upload") || code.equals("file:edit") || code.equals("file:share")
                 || code.equals("file:acl:manage") || code.equals("file:folder:manage")) {
             return "manage";
+        }
+        if (USER_MANAGE_CODES.contains(code)) {
+            return "user_manage";
         }
         int first = code.indexOf(':');
         int last = code.lastIndexOf(':');

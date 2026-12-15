@@ -53,6 +53,10 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
             // 3.1 负责人按姓名指定（【客户导入对齐 2026-12-01 Q2=B】）, 留空时归导入操作人本人，
             // 查无、停用、重名、无客户查看权限的行一律失败——异常由下方 catch 转为行级失败
             Long ownerId = customerService.resolveOwnerByName(dto.getOwnerName());
+            // 【PERM-CODE-TIER-DELTA-20261215】指定的负责人还要在导入人「客户导入」档位内(留空 = 归自己, 不判)
+            if (ownerId != null) {
+                assertOwnerInsideImportTier(ownerId, dto);
+            }
             customer.setOwnerId(ownerId != null ? ownerId : currentUserId);
 
             // 4. 复用现有创建逻辑（create 内对缺失注册日做当天兜底; ownerAssignAllowed=true
@@ -82,6 +86,19 @@ public class CustomerImportListener implements ReadListener<CustomerImportDTO> {
 
     private void addWarning(int row, String customerName, String reason) {
         result.getWarnings().add(new CustomerImportResult.FailDetail(row, customerName, reason));
+    }
+
+    /**
+     * 【PERM-CODE-TIER-DELTA-20261215】负责人不在导入人「客户导入」档位内时拒绝这一行，并把负责人姓名带在提示后面：
+     * 一份文件里可能有好几行，要让人看得出是哪个人不在范围内
+     */
+    private void assertOwnerInsideImportTier(Long ownerId, CustomerImportDTO dto) {
+        try {
+            customerService.assertImportOwnerInRange(ownerId);
+        } catch (com.aigicrm.common.BusinessException e) {
+            throw new com.aigicrm.common.BusinessException(e.getCode(), e.getErrorCode(),
+                    e.getMessage() + "：" + dto.getOwnerName().trim());
+        }
     }
 
     private BizCustomer toEntity(CustomerImportDTO dto) {

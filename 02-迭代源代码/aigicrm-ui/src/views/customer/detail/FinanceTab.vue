@@ -28,8 +28,10 @@
           </span>
           <el-tag size="small" :type="coreType === 'core' ? 'success' : coreType === 'quasi' ? 'warning' : 'info'" effect="dark">{{ coreTypeLabel }}</el-tag>
           <!-- 【裁决 2026-11-02】财务写入口不再被 readonly(公海/共享只读入口)锁定: 只读锁客户资料编辑,
-               不锁财务代录(行政/财务专责代非本人客户录开票回款)——与后端 2026-10-18 代录口径(finance:manage
-               放开对象归属)对齐, 此前"后端放、前端藏"两头不一致 -->
+               不锁财务代录(行政/财务专责代非本人客户录开票回款)——与后端代录口径
+               对齐, 此前"后端放、前端藏"两头不一致。
+               【PERM-CODE-TIER-DELTA-20261215】录财务 = 「开票回款编辑」+ 它的数据范围, 或 客户编辑 + 财务查看;
+               finance:manage(不看范围)已废弃, 这里不再认 -->
           <el-button v-if="canWriteFinance" size="small" type="primary" @click="openStageDialog(null)">+ 录入阶段数据</el-button>
         </div>
       </div>
@@ -214,14 +216,15 @@ const saveInvoiceDate = async () => {
 
 // 【2026-11-01 审计修复】财务写门控统一为后端口径(原仅判 readonly, 只持 finance:view 者可见可点、保存必 403)
 // 【裁决 2026-11-02】readonly(公海/共享只读入口)不再参与财务写门控——只读锁客户资料编辑不锁财务代录,
-// 与后端 2026-10-18 代录口径(finance:manage 放开对象归属)对齐; 组件不再消费 readonly。
+// 与后端代录口径对齐; 组件不再消费 readonly。
 // 【T3 2026-11-11 审计整改】补第三通道 customer:finance:edit(2026-11-03 拆码, 开票回款编辑,
 // 行政生产配置=finance:view+本码)——此前漏掉导致只持该码者无录入按钮;
-// 与 CustomerController:358 三通道 @PreAuthorize、MP finance/index.js:112 同口径。
+// 与 CustomerController saveStageAmount 的 @PreAuthorize、MP finance/index.js 同口径。
+// 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(持码不看范围)退役, 只剩两通道:
+// 「开票回款编辑」+ 它的数据范围, 或 (客户编辑 ∧ 财务查看 + 编辑范围)。
 const userStore = useUserStore()
 const canWriteFinance = computed(() =>
-  userStore.hasPermission(PERMISSION_CODES.FINANCE_MANAGE)
-  || userStore.hasPermission(PERMISSION_CODES.CUSTOMER_FINANCE_EDIT)
+  userStore.hasPermission(PERMISSION_CODES.CUSTOMER_FINANCE_EDIT)
   || (userStore.hasPermission(PERMISSION_CODES.CUSTOMER_EDIT) && userStore.hasPermission(PERMISSION_CODES.FINANCE_VIEW)))
 
 const stageRows = computed(() => stageSummary.value.rows || [])

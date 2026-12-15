@@ -89,7 +89,8 @@ export function useCustomerForm() {
   // 【2026-09-13】新建专用默认值：只在"新增"时有意义，编辑加载时必须以库内真实值覆盖（含 null）。
   // registerDate 默认"今天"若在编辑态继续生效，后端 protectCustomerDateFields 会把它判成
   // "注册日被修改" → 普通销售编辑 register_date 为空的客户直接报错
-  // "注册日和最近开票日录入后仅总监或行政可修改"（存不了）；总监/行政则把 NULL 静默写成今天。
+  // "注册日和最近开票日录入后仅总监或行政可修改"（存不了，原文案）；总监/行政则把 NULL 静默写成今天。
+  // 【PERM-CODE-TIER-DELTA-20261215】这两个日期码自 2026-12-15 起各有自己的数据范围档位: 持码还要这个客户在该码的档位里才能改。
   const CREATE_DEFAULTS = {
     hasTerminal: 0,
     // 【L2 2026-10-04】默认注册日改本地日期（此前 toISOString 取 UTC 日期，东八区凌晨默认成昨天）

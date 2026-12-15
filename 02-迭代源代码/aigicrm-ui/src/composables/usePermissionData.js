@@ -39,7 +39,8 @@ const permModules = computed(() => {
     { name: '文件管理', items: [] },
     // 【2026-11-05 用户令"四项激励里可按角色设置数据范围"】权限矩阵建「四项激励」模块组:
     // incentive 全家族码(view/add/edit/delete/统计/排行/导出/阅读)归位此组(与 PC 侧栏新组对齐),
-    // 其中 incentive:stats:view/rank:view 带 (incentive,stats_view) 独立范围行(用户拍板 B)
+    // 其中 incentive:stats:view 带 (incentive,stats_view) 独立范围行(用户拍板 B);
+    // 【PERM-CODE-TIER-DELTA-20261215】incentive:rank:view 改带自己的 (incentive,rank_view) 行(两个码各选各的档位)
     { name: '四项激励', items: [] },
     // 【2026-11-16 菜单收敛】提醒/审批/任务合并为「流程协同」显示组；权限码不变
     { name: '流程协同', items: [] },
@@ -134,7 +135,7 @@ const permOverview = computed(() => [
     icon: '🏢', title: '组织管理权限',
     tag: '组织管理 → 管理',
     tagType: 'danger',
-    desc: '指定组织的管理员，能管理该组织及下级的所有用户。在各组织的「管理」入口按组织配置。',
+    desc: '指定组织的管理员：组织架构里能看到该组织及下级，并可在管辖范围内任命组织管理员。在各组织的「管理」入口按组织配置。用户归谁管不在这里配：在「权限中心 → 功能与范围」里按「用户新增 / 编辑 / 删除」的档位配。',
     buttons: [{ label: '前往配置 →', type: 'warning', href: '/system/org' }]
   },
   {

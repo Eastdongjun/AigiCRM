@@ -35,6 +35,7 @@ import java.util.Map;
 public class PermCenterService {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_CUSTOMER = "customer";
+    private static final String LIT_INCENTIVE = "incentive";
     // 预览行的三个计数键(与前端生效预览表列一致)
     private static final String KEY_VISIBLE_USERS = "visibleUserCount";
     private static final String KEY_VISIBLE_DEPTS = "visibleDeptCount";
@@ -59,19 +60,27 @@ public class PermCenterService {
             {LIT_CUSTOMER, "edit", "客户·编辑"},
             {LIT_CUSTOMER, "delete", "客户·删除"},
             {LIT_CUSTOMER, "finance_edit", "开票回款·编辑"},
+            // 【PERM-CODE-TIER-DELTA-20261215】三个新档位槽: 注册日 / 最近开票日各按自己的档判,
+            // 客户导入只能把客户导给档位内的人(与前端 PermScopeManager.PERMISSION_SCOPE_TARGETS 同步)
+            {LIT_CUSTOMER, "date_edit", "注册日·修改(customer:date:edit)"},
+            {LIT_CUSTOMER, "invoice_date_edit", "最近开票日·修改(customer:invoice-date:edit)"},
+            {LIT_CUSTOMER, "import", "客户导入(customer:import)"},
             {"reminder", "view", "提醒·查看"},
             {"approval", "view", "审批·查看"},
             {"task", "view", "任务·查看"},
             {"sea", "view", "公海·查看"},
             {"system", "view", "日志·查看(system:log:view, 审计日志共用)"},
+            // 【PERM-CODE-TIER-DELTA-20261215】用户管理: 用户新增 / 编辑 / 删除按这一档判
+            {"system", "user_manage", "用户管理(system:user:add / edit / delete)"},
             // 【2026-11-03 范围对账】摘 incentive/file 死配置行, 补 score 真消费行。
             // 【WP1.5 2026-11-13 锁定决策#7】(statistics,view) 数据范围档退役: statistics:view
             // 只做入口码, 统计可见人员改按来源动作 (customer,view) 单一源(CustomerVisibilityService),
             // 与 PermScopeManager 前端映射/CONSUMED_AXIS/V2026.11.13.1 存量清理四处同步
             {"score", "view", "学分·查看"},
-            // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】incentive:stats:view/rank:view 两码
-            // 共用 (incentive, stats_view) 独立档位(同一数据族), 与统计分析档位解耦
-            {"incentive", "stats_view", "四项激励·统计/排行数据范围(激励统计查看+激励排行查看共用)"},
+            // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】激励统计查看改读 stats_view 这一档
+            // 【PERM-CODE-TIER-DELTA-20261215】激励排行查看改读独立的 rank_view 档，两码各选各的档位
+            {LIT_INCENTIVE, "stats_view", "四项激励·统计数据范围(激励统计查看)"},
+            {LIT_INCENTIVE, "rank_view", "四项激励·排行数据范围(激励排行查看)"},
             // 【法布施一期 2026-11-15】团队统计独立档(照 incentive stats_view 模式), 与前端
             // PermScopeManager.PERMISSION_SCOPE_TARGETS 的 fabushi:stats:view 行 parity 同步
             {"fabushi", "stats_view", "法布施·团队统计数据范围"},
@@ -96,7 +105,7 @@ public class PermCenterService {
         // 公海各池判定(引擎方法本就接受任意 SecurityUser)
         data.put("seaPools", buildPoolRows(target));
         // 激励专项授权四开关(无行=默认: 分享可见开, 其余关)
-        data.put("incentive", buildIncentiveGrant(target));
+        data.put(LIT_INCENTIVE, buildIncentiveGrant(target));
         // 【T8 2026-11-12】文件授权清单: 该用户命中的类型/夹例外授权行
         data.put("fileGrants", buildFileGrants(target, userId));
         data.put("menuVisibility", buildMenuVisibility(userId));

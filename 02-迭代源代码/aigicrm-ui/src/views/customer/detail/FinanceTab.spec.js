@@ -3,9 +3,11 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { ref, nextTick } from 'vue'
 import ElementPlus from 'element-plus'
 import FinanceTab from './FinanceTab.vue'
-// 【2026-11-01 审计修复】组件新增财务写门控(finance:manage∨edit∧view), 默认授权可写视角;
+// 【2026-11-01 审计修复】组件新增财务写门控, 默认授权可写视角;
 // 【2026-11-02】改为可参数化权限集合(个别用例清空/收窄以验证无权视角), beforeEach 复位
-const mockPermCodes = new Set(['finance:manage', 'customer:edit', 'finance:view'])
+// 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage 退役, 写门控只剩两通道:
+// 「开票回款编辑」+ 它的数据范围, 或 (客户编辑 ∧ 财务查看)——默认集合按第二通道给
+const mockPermCodes = new Set(['customer:edit', 'finance:view'])
 vi.mock('@/store/user', () => ({ useUserStore: () => ({ hasPermission: (code) => mockPermCodes.has(code) }) }))
 import { CustomerDetailKey } from '@/composables/useCustomerDetail'
 
@@ -76,7 +78,6 @@ async function settle(wrapper) {
 describe('客户详情 FinanceTab 阶段总额制(2026-10-10)', () => {
   beforeEach(() => {
     mockPermCodes.clear()
-    mockPermCodes.add('finance:manage')
     mockPermCodes.add('customer:edit')
     mockPermCodes.add('finance:view')
   })
@@ -117,8 +118,8 @@ describe('客户详情 FinanceTab 阶段总额制(2026-10-10)', () => {
     expect(wrapper.findAll('button').some((b) => b.text().trim() === '编辑')).toBe(true)
   })
 
-  // 【T3 2026-11-11 审计整改】第三通道: 只持 customer:finance:edit(行政生产配置=finance:view+本码,
-  // 不持 finance:manage/customer:edit)也必须有录入入口——此前漏该通道导致行政无按钮
+  // 【T3 2026-11-11 审计整改】开票回款编辑通道: 只持 customer:finance:edit(行政生产配置=finance:view+本码,
+  // 不持 customer:edit)也必须有录入入口——此前漏该通道导致行政无按钮
   it('只持 customer:finance:edit(第三通道)也显示录入与编辑', async () => {
     mockPermCodes.clear()
     mockPermCodes.add('finance:view')
@@ -140,6 +141,25 @@ describe('客户详情 FinanceTab 阶段总额制(2026-10-10)', () => {
       expect(text).not.toContain('+ 录入阶段数据')
       expect(wrapper.findAll('button').every((b) => b.text().trim() !== '编辑')).toBe(true)
     }
+  })
+
+  // 【PERM-CODE-TIER-DELTA-20261215 方案甲】只持已退役的 finance:manage 不再是写入口(后端也不再认这个码)
+  it('只持已退役的 finance:manage 时没有录入与编辑入口', async () => {
+    mockPermCodes.clear()
+    mockPermCodes.add('finance:manage')
+    const { wrapper } = mountFinanceTab({ stageRows: [stageRow()] })
+    await settle(wrapper)
+    expect(wrapper.text()).not.toContain('+ 录入阶段数据')
+    expect(wrapper.findAll('button').every((b) => b.text().trim() !== '编辑')).toBe(true)
+  })
+
+  it('只持 customer:finance:edit、不持财务查看时也显示录入与编辑(它有自己的数据范围)', async () => {
+    mockPermCodes.clear()
+    mockPermCodes.add('customer:finance:edit')
+    const { wrapper } = mountFinanceTab({ stageRows: [stageRow()] })
+    await settle(wrapper)
+    expect(wrapper.text()).toContain('录入阶段数据')
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === '编辑')).toBe(true)
   })
 
   it('行内"编辑"按钮以行参触发 openStageDialog(编辑制 upsert 入口)', async () => {

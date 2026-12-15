@@ -94,13 +94,23 @@ public final class ModuleScopeModels {
         for (String action : new String[]{"view", "edit", "delete", "finance_edit"}) {
             MODEL_OF_SLOT.put(slot(MOD_CUSTOMER, action), TIER);
         }
+        // 【PERM-CODE-TIER-DELTA-20261215】注册日 / 最近开票日各有独立档位(原先跟随客户·编辑)
+        // 客户导入: 模板里指定的负责人必须落在这一档内(原先有码就能导给任何人)
+        MODEL_OF_SLOT.put(slot(MOD_CUSTOMER, "date_edit"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_CUSTOMER, "invoice_date_edit"), TIER);
+        MODEL_OF_SLOT.put(slot(MOD_CUSTOMER, "import"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_REMINDER, "view"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_APPROVAL, "view"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_TASK, "view"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_SYSTEM, "view"), TIER);
+        // 【PERM-CODE-TIER-DELTA-20261215】用户管理: 用户新增 / 编辑 / 删除按这一档判(原先还要求组织管理员身份)
+        MODEL_OF_SLOT.put(slot(MOD_SYSTEM, "user_manage"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_SCORE, "view"), TIER);
         // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】两码共用 (incentive, stats_view) 独立档位
         MODEL_OF_SLOT.put(slot(MOD_INCENTIVE, "stats_view"), TIER);
+        // 【PERM-CODE-TIER-DELTA-20261215】四项激励·排行独立档位: 激励排行查看(incentive:rank:view)
+        // 不再和统计共用 stats_view, 权限中心两码各有一行下拉(存量由 V2026.12.15.1 原样拷贝, 行为不变)
+        MODEL_OF_SLOT.put(slot(MOD_INCENTIVE, "rank_view"), TIER);
         // 【法布施一期 2026-11-15】团队统计独立档
         MODEL_OF_SLOT.put(slot(MOD_FABUSHI, "stats_view"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_SEA, "view"), POOL);

@@ -206,11 +206,12 @@ class PermissionBehaviorMatrixTest {
     }
 
     @Test
-    void stageAmounts_channel1_financeManage_200() throws Exception {
+    void stageAmounts_retiredFinanceManageCode_403() throws Exception {
+        // 【PERM-CODE-TIER-DELTA-20261215 方案甲】finance:manage(持码不看范围)退役: 只持它 → 403, service 不被触达
         mockMvc.perform(post(STAGE_URL).with(csrf()).accept(MediaType.APPLICATION_JSON).with(as("finance:manage"))
                         .contentType(MediaType.APPLICATION_JSON).content(STAGE_BODY))
-                .andExpect(status().isOk());
-        verify(customerService).saveStageAmount(any(), any());
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(customerService);
     }
 
     @Test

@@ -81,7 +81,22 @@ public class IncentiveStatsService {
         if (user == null) return Optional.empty();
         // 【2026-11-05 用户拍板 B"四项激励独立数据范围"】改读独立档位 (incentive, stats_view),
         // 不再跟随 (statistics, view); 存量角色由 V2026.11.05.7 回填拷贝统计分析档位, 行为不变。
-        java.util.List<Long> visible = scopeResolver.resolveModuleUsers(user, "incentive", "stats_view");
+        return toVisibleSet(scopeResolver.resolveModuleUsers(user, "incentive", "stats_view"));
+    }
+
+    /**
+     * 【PERM-CODE-TIER-DELTA-20261215】激励排行(个人榜 / 部门榜)的可见人员改读独立档位 (incentive, rank_view):
+     * 用户 12-15 裁决「统计和排行的档位同样是勾选, 下拉里选哪个就是哪个档位」——两个码各有一行下拉、各选各的。
+     * 此前与统计共用 stats_view 一个档; 存量配置由 V2026.12.15.1 从 stats_view 逐行拷贝回填, 行为不变。
+     */
+    private Optional<java.util.Set<Long>> rankVisibleUserIds() {
+        com.aigicrm.security.SecurityUser user = SecurityUtils.getCurrentUser();
+        if (user == null) return Optional.empty();
+        return toVisibleSet(scopeResolver.resolveModuleUsers(user, "incentive", "rank_view"));
+    }
+
+    /** null = 不限(不过滤); 其余 = 可见人员集 */
+    private static Optional<java.util.Set<Long>> toVisibleSet(java.util.List<Long> visible) {
         return visible == null ? Optional.empty() : Optional.of(new java.util.HashSet<>(visible));
     }
 
@@ -124,8 +139,9 @@ public class IncentiveStatsService {
                 .toList();
     }
 
+    /** 排行榜按「激励·排行」档位收口(PERM-CODE-TIER-DELTA-20261215; 统计表另走 stats_view 的客户基线) */
     private List<BizIncentiveRecord> filterRecordsByVisibleUsers(List<BizIncentiveRecord> records) {
-        Optional<java.util.Set<Long>> usersOpt = statsVisibleUserIds();
+        Optional<java.util.Set<Long>> usersOpt = rankVisibleUserIds();
         if (usersOpt.isEmpty()) return records;
         java.util.Set<Long> users = usersOpt.get();
         return records.stream()

@@ -2,22 +2,32 @@
 
 > 来源锚点:`SysUserController`、`OrgAdminService.canManageUser`、角色/菜单迁移史。核实日期 2026-09-24;2026-12-08 补账号类型与直接上级校验(PERSON-PICKER-DELTA-20261208,§2)。
 
-## 1. 管理边界:admin 与组织管理员(orgAdmin)
+## 1. 管理边界:admin 与「用户管理」档位
+
+> 【PERM-CODE-TIER-DELTA-20261215 · 2026-12-15】权限一律「权限码 + 数据范围档位」。管用户不再看「组织管理员」这个身份——
+> 管理员在权限中心勾码、选档位,勾给谁谁立刻生效。变更单 `03-阶段/02-需求/PERM-CODE-TIER-DELTA-20261215.md`。
 
 ```
-可操作某用户 = admin 角色 ∨ (isOrgAdmin ∧ 该用户 org ∈ 本人受管组织 ∧ 目标不是 admin 角色账号)
+可操作某用户 = admin 角色 ∨ (持对应的权限码 ∧ 目标在本人「用户管理」档位内 ∧ 目标不是 admin 角色账号)
 ```
 
-- **组织管理员不得操作 admin 角色账号**(H1 安全:否则重置密码拿临时口令即接管全系统;角色硬校验放在组织范围判断之前)。
-- orgAdmin 绑定存 `sys_org_admin`(组织→管理员多对多)。
-- **【2026-12-06 PERM-SCOPE-DELTA-20261206】组织管理员通道只用来管人**:受管组织只决定「能管理哪些用户」,不再放大管理员自己的客户数据范围;原先的托管档 `org_and_children` 已退役(只留存量兼容)。业务不变量 [invariants.md](invariants.md) INV-09。
+- 三个写入口各认各的功能码:新增 = `system:user:add`,编辑 / 重置密码 = `system:user:edit`,删除 = `system:user:delete`
+  (`system:org:admin` 不再是替代入口;离职交接 / 组织调动 / 回滚挂在「用户编辑」上,目标人也要在档位里)。
+- **「用户管理」档位**(权限中心里这三行的档位下拉,共用一个档;判定集中在 `UserManageScope`):带部门维度的档
+  (全公司 / 大区 / 办事处 / 部门 / 自定义组织)按目标人、目标部门所在的部门判;以人为锚的档(仅本人 / 直接下级 / 下级链)按人判,
+  没有部门维度,**新增不了用户**(提示语直接说出这个原因)。
+- **只有码、没配档位的人**:档位退回角色的数据范围(生产上都是「仅本人」)——新增不了用户、也管不了别人。
+- **除 admin 外任何人不得操作 admin 角色账号**(H1 安全:否则重置密码拿临时口令即接管全系统;角色硬校验放在范围判断之前)。
+  2026-12-15 起对原先靠「组织管理员」身份放行的人也一样。
+- 组织管理员(绑定存 `sys_org_admin`,组织→管理员多对多)只管部门那一块:改、删部门,任命组织管理员;不再决定谁能管用户。
+- **【2026-12-06 PERM-SCOPE-DELTA-20261206】组织管理员通道不放大数据范围**:原先的托管档 `org_and_children` 已退役(只留存量兼容)。业务不变量 [invariants.md](invariants.md) INV-09。
 
 ## 2. 用户管理规则
 
 - 建用户必填:账号/姓名/手机号/角色/**数据范围**(缺一报"XX不能为空")。
 - **org_id 自动落库**(2026-09-23 根修):insert 前 syncDefaultOrg——部门有集团→org=部门节点,否则兜底主集团顶级组织 1,显式指定尊重;编辑随部门重算。漏配 org 的用户对非 admin 是全租户表盲(fail-closed,见 [visibility.md](visibility.md) §2)。**【裁决 2026-10-04】单集团部署,兜底组织 1 维持现状**——"误分配集团"风险单集团下不存在(GPT P0-002 据此关闭;引入第二集团时需重评为"拒绝保存")。
 - 重置密码发临时口令并置 pwd_reset_required(首登强制改密);admin 初口令同机制。
-- 写接口守卫实际口径(【更正 2026-10-08 需求对齐】原"五写接口统一公式"与实现不符):**update/delete/reset-password 三接口统一 `admin ∨ canManageUser(target)`**;**create=功能权限 `system:user:add` + orgAdmin 调用方按 canManageOrg 校验**(非 orgAdmin 非 admin 持码者无对象级守卫,由可授角色/数据范围约束兜底);**change-password=自助接口**(仅校验旧密码)。
+- 写接口守卫实际口径(【更正 2026-10-08 需求对齐】原"五写接口统一公式"与实现不符;【2026-12-15 PERM-CODE-TIER-DELTA-20261215】改成按码 + 档位):**create=`system:user:add` ∧ 目标部门 / 办事处 / 组织都在本人「用户管理」档位的部门范围内**(按人划的档新增不了);**update/delete/reset-password = 各自的功能码 ∧ `canManageUser(target)`**(目标人在档位内、且不是 admin 角色账号;服务层另有一道同样的兜底);**change-password=自助接口**(仅校验旧密码)。
 - **账号类型**(`sys_user.account_kind`,2026-12-08 PERSON-PICKER-DELTA-20261208):`normal`(默认)/`service`(监控探针、冒烟这类系统自用账号)。**只有 admin 能定**:admin 新建或编辑时传 `accountKind=service` 才落服务账号,其他值或没传按普通账号;非 admin 传了忽略(新建落库默认,编辑保持原值)。服务账号不进选人——统一选人接口与旧的 `/customer/users/simple` 都不列(BUG-20261207-006),但集团归属、数据范围照常算。存量打标靠迁移 `V2026.12.08.2`(`svc_monitor`、`smoke_sales`);**人员管理页面上的勾选框另批**,在那之前只能靠迁移打标。用例:`SysUserAccountKindAndManagerGuardTest`、`PersonPickerIT.candidateSetIsEnabledGroupMembersWithoutServiceAccountsOrMyself`。
 - **直接上级不能成环**(同批):`manager_id` 不能是自己,也不能绕一圈回到自己(A→B→A);新建与编辑走同一套检查,违反分别报「直接上级不能是自己」「直接上级不能形成循环汇报」(新建的人还没进任何汇报链,实际拦的都是编辑)。此前编辑人员没有任何校验——选人的「我的下属」页签按 `manager_id` 往下取,成环后两个人互为下级。上级已删除时汇报链在那里断开,不算环。
 

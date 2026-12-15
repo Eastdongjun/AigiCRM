@@ -36,7 +36,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 编辑：给的列落库、角色整批换、「直接上级」没给就清空、口令的散列不动、操作日志「编辑」；
  * 重置密码：换一个随机口令、首登强制改密、操作日志「重置密码」；本人改密：原口令不对 → 400，对的上 → 新口令生效；
  * 删除：这一行不再在用、角色绑定和任职行一并清掉、回收站多一行、操作日志「删除」；
- * 只有权限码、不是管理员的人调不了四个管理接口（既有行为，入口上先看身份）；没有权限码 → 403；
+ * 有权限码、没配档位的人调不了四个管理接口（档位退回角色的数据范围，按人划）；有权限码 + 档位覆盖目标部门的人管得了范围内的，
+ * 范围外的拒（2026-12-15 起，此前入口上看的是「是不是管理员」）；没有权限码 → 403；
  * 配了守卫规则 → 新增 / 编辑 / 删除被拦；字段规则把「手机号」去掉。</p>
  *
  * <p>夹具：经接口建出来的人员都登记给收尾（连同应用替他们写的角色绑定、任职行、回收站行）。
@@ -56,8 +57,10 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private static final String HIDDEN = "phone";
     /** 操作日志切面给 /api/system/users 定的模块 */
     private static final String MODULE = "人员";
-    private static final String REFUSE_CREATE = "仅平台管理员或组织管理员可新增用户";
-    private static final String REFUSE_USER = "无权操作该用户";
+    /** 【PERM-CODE-TIER-DELTA-20261215】只有权限码不够：目标要在操作人的「用户管理」档位里（不再是「仅平台管理员或组织管理员」） */
+    private static final String REFUSE_CREATE = "无权在该部门下新增用户：该部门不在你的「用户管理」范围内";
+    private static final String REFUSE_CREATE_PERSON = "无权新增用户：你的「用户管理」范围是按人划的，没有部门维度";
+    private static final String REFUSE_USER = "无权操作该用户：该用户不在你的「用户管理」范围内";
     private static final String CARRIED_SECRET = "IT夹具-不该落库的口令";
     /** 本人改密用例要换上的新口令：每次运行随机生成（夹具账号只活在本机这份用完即弃的库里） */
     private static final String NEW_PASSWORD = freshPassword();
@@ -66,6 +69,7 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     private long admin;
     private long editor;
+    private long deptManager;
     private long viewer;
     private long outsider;
     private long denied;
@@ -79,6 +83,10 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
     void seed() {
         admin = adminIn(company, "用户-管理员", VIEW, ADD, EDIT, DELETE);
         editor = userWith("用户-编辑", VIEW, ADD, EDIT, DELETE);
+        // 【PERM-CODE-TIER-DELTA-20261215】同样四个权限码 + 「用户管理」档位 = 本部门（夹具公司的根部门）：
+        // 不是平台管理员、也不是组织管理员，范围内的人管得了
+        deptManager = userWith("用户-按档位管人", VIEW, ADD, EDIT, DELETE);
+        fx.roleScope(new ItFixtures.Role(0L, roleNameOf(deptManager)), "system", "user_manage", "dept", "ORG");
         viewer = userWith("用户-查看", VIEW);
         outsider = userWith("用户-无权限");
         denied = adminIn(company, "用户-守卫", VIEW, ADD, EDIT, DELETE);
@@ -310,12 +318,13 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void aCodeOnlyUser_isRefusedOnCreateUpdateResetAndDelete_andNothingChanges() throws Exception {
-        // 既有行为（2026-09-22 / 11-15 两次修出来的）：四个管理接口在入口上先看身份，只有权限码不够
+        // 【PERM-CODE-TIER-DELTA-20261215】只有权限码、没配「用户管理」档位的人：档位退回角色的数据范围（只看自己），
+        // 按人划——新增不了人，别人也管不了（2026-09-22 / 11-15 两次修出来的「只有权限码不够」在这里继续成立）
         long target = create(admin, request("protected", null));
         SysUser body = request("never", null);
         SysUser changes = changes("never");
 
-        assertBusinessError(call(editor, json(post(BASE), body)), 403, 403, null, REFUSE_CREATE, "只有权限码的人新建人员");
+        assertBusinessError(call(editor, json(post(BASE), body)), 403, 403, null, REFUSE_CREATE_PERSON, "只有权限码的人新建人员");
         assertBusinessError(call(editor, json(put(BASE + "/" + target), changes)), 403, 403, null, REFUSE_USER, "只有权限码的人编辑人员");
         assertBusinessError(call(editor, post(BASE + "/" + target + "/reset-password")), 403, 403, null, REFUSE_USER, "只有权限码的人重置密码");
         assertBusinessError(call(editor, delete(BASE + "/" + target)), 403, 403, null, REFUSE_USER, "只有权限码的人删除人员");
@@ -323,6 +332,34 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(0L, count("SELECT COUNT(*) FROM sys_user WHERE username = ?", body.getUsername()), "被拒的新建没有写进库");
         assertEquals(0L, count("SELECT COUNT(*) FROM sys_user WHERE id = ? AND (deleted = 1 OR real_name = ?)", target, changes.getRealName()),
                 "被拒的编辑、删除都没有动这一行");
+    }
+
+    @Test
+    void aCodeHolderWhoseUserManageTierCoversTheDept_managesPeopleInIt_andIsRefusedOutside() throws Exception {
+        // 【PERM-CODE-TIER-DELTA-20261215】有权限码 + 「用户管理」档位（本部门）的人：不是任何一种管理员，照样能建、改、删；
+        // 范围外（别的集团的部门）的目标：入口上就拒，库里不动
+        SysUser body = request("scoped", null);
+        long logs = logCount(deptManager);
+
+        assertOk(call(deptManager, json(post(BASE), body)), "有档位的人新建人员");
+        long created = remember(body.getUsername());
+        assertEquals(logs + 1, logCount(deptManager), "有档位的人新建人员进操作日志");
+        assertOk(call(deptManager, json(put(BASE + "/" + created), changes("scoped-edited"))), "有档位的人编辑人员");
+        rememberRoles(created);
+        assertOk(call(deptManager, delete(BASE + "/" + created)), "有档位的人删除人员");
+        for (Long binId : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE biz_type = 'user' AND biz_id = ?", Long.class, created)) {
+            fx.cleanupLater("biz_recycle_bin", binId);
+        }
+
+        SysUser outside = request("scoped-outside", null);
+        outside.setDeptId(deptOf(stranger));
+        outside.setOrgId(deptOf(stranger));
+        assertBusinessError(call(deptManager, json(post(BASE), outside)), 403, 403, null, REFUSE_CREATE, "有档位的人往范围外的部门新建人员");
+        assertBusinessError(call(deptManager, json(put(BASE + "/" + stranger), changes("never"))), 403, 403, null, REFUSE_USER, "有档位的人编辑范围外的人");
+        assertBusinessError(call(deptManager, post(BASE + "/" + stranger + "/reset-password")), 403, 403, null, REFUSE_USER, "有档位的人重置范围外人的密码");
+        assertBusinessError(call(deptManager, delete(BASE + "/" + stranger)), 403, 403, null, REFUSE_USER, "有档位的人删除范围外的人");
+        assertEquals(0L, count("SELECT COUNT(*) FROM sys_user WHERE username = ?", outside.getUsername()), "被拒的新建没有写进库");
+        assertEquals(1L, count("SELECT COUNT(*) FROM sys_user WHERE id = ? AND deleted = 0", stranger), "范围外的人没有被删");
     }
 
     @Test
@@ -425,6 +462,16 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     private List<Long> roleIdsOf(long userId) {
         return appJdbc.queryForList("SELECT role_id FROM sys_user_role WHERE user_id = ? ORDER BY role_id", Long.class, userId);
+    }
+
+    /** 这个人自己的角色（夹具建的、不是库里现成的 admin）——给这个角色配档位用 */
+    private String roleNameOf(long userId) {
+        return appJdbc.queryForObject("SELECT MIN(r.role_code) FROM sys_role r JOIN sys_user_role ur ON ur.role_id = r.id "
+                + "WHERE ur.user_id = ? AND r.role_code <> 'admin'", String.class, userId);
+    }
+
+    private long deptOf(long userId) {
+        return appJdbc.queryForObject("SELECT dept_id FROM sys_user WHERE id = ?", Long.class, userId);
     }
 
     /** 库里存的口令散列。只拿来比「是不是同一个」，不往断言文案里放 */

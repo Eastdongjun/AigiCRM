@@ -40,16 +40,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 搬之后，请求体读成 Request、经门面转成实体，出参经门面转成 Response。这个文件在两种情况下都原样跑、一个字不改。
  *
  * <p>这个控制器高风险的地方有两处，都单独钉：一是口令和两个微信编号靠实体上的 {@code @JsonIgnore} 既不收也不发
- * （请求体里带了也不绑，服务返回的对象里填了也不发出去）；二是控制器入口上的两道判定——新增只许平台管理员或组织管理员、
- * 组织管理员只能在管理的组织下建，编辑 / 重置密码 / 删除要先过「管不管得了这个人」。判定留在控制器里，搬的时候不动。
+ * （请求体里带了也不绑，服务返回的对象里填了也不发出去）；二是控制器入口上的两道判定——新增看目标部门 / 办事处 / 组织
+ * 在不在操作人的「用户管理」档位内（PERM-CODE-TIER-DELTA-20261215 起不再要求组织管理员身份），
+ * 编辑 / 重置密码 / 删除要先过「管不管得了这个人」。判定留在控制器里，搬的时候不动。
  * 完整环境里的那一层另见 {@code SysUserControllerFullEnvIT}。</p>
  */
 class SysUserControllerShapeTest {
 
     private static final String BASE = "/api/system/users";
-    private static final String REFUSE_CREATE = "仅平台管理员或组织管理员可新增用户";
-    private static final String REFUSE_ORG = "无权在该组织下创建用户";
-    private static final String REFUSE_USER = "无权操作该用户";
+    private static final String REFUSE_CREATE = "无权在该部门下新增用户：该部门不在你的「用户管理」范围内";
+    private static final String REFUSE_USER = "无权操作该用户：该用户不在你的「用户管理」范围内";
     private static final String CARRIED_SECRET = "不该被绑定";
 
     private final SysUserService userService = mock(SysUserService.class);
@@ -155,44 +155,85 @@ class SysUserControllerShapeTest {
         verifyNoInteractions(orgAdminService);
     }
 
+    // 【PERM-CODE-TIER-DELTA-20261215】新增不再看「是不是组织管理员」, 看目标部门 / 办事处 / 组织在不在
+    // 操作人的「用户管理」档位内(canCreateUserIn); 是不是组织管理员这个身份不再参与。
     @Test
-    void create_bySomeoneWhoIsNeitherPlatformAdminNorOrgAdmin_isRefused() {
-        // 【P1 修复 2026-11-15】只持新增权限码的人也建不了：入口上先看身份
-        MvcResult result = sendAsNeither(post(BASE), AppJson.text(filled(7L)));
+    void create_byANonAdmin_whoseTierCoversNoneOfTheTargets_isRefused() {
+        when(orgAdminService.canCreateUserIn(any(), any(), any())).thenReturn(false);
+
+        MvcResult result = sendAsNonAdmin(post(BASE), AppJson.text(filled(7L)));
 
         ControllerJsonPins.assertRefused(result, 403, REFUSE_CREATE);
-        verifyNoInteractions(userService, orgAdminService);
-    }
-
-    @Test
-    void create_byAnOrgAdmin_outsideTheManagedOrgs_isRefused() {
-        SysUser sample = filled(7L);
-        when(orgAdminService.canManageOrg(sample.getOrgId())).thenReturn(false);
-
-        MvcResult result = sendAsOrgAdmin(post(BASE), AppJson.text(sample));
-
-        ControllerJsonPins.assertRefused(result, 403, REFUSE_ORG);
         verifyNoInteractions(userService);
     }
 
     @Test
-    void create_byAnOrgAdmin_whenTheBodyHasNoOrgId_isRefused() {
-        MvcResult result = sendAsOrgAdmin(post(BASE), "{\"realName\":\"甲\"}");
+    void create_byANonAdmin_isRefusedEvenWhenHeIsAnOrgAdmin() {
+        // 组织管理员这个身份不再让任何人能新增用户: 判定只看档位
+        when(orgAdminService.canCreateUserIn(any(), any(), any())).thenReturn(false);
 
-        ControllerJsonPins.assertRefused(result, 403, REFUSE_ORG);
-        verifyNoInteractions(userService, orgAdminService);
+        MvcResult result = sendAsOrgAdmin(post(BASE), AppJson.text(filled(7L)));
+
+        ControllerJsonPins.assertRefused(result, 403, REFUSE_CREATE);
+        verifyNoInteractions(userService);
     }
 
     @Test
-    void create_byAnOrgAdmin_insideTheManagedOrgs_goesToTheService() {
+    void create_byANonAdmin_whenTheBodyNamesNoDeptOfficeOrOrg_isRefused() {
+        MvcResult result = sendAsNonAdmin(post(BASE), "{\"realName\":\"甲\"}");
+
+        ControllerJsonPins.assertRefused(result, 403, REFUSE_CREATE);
+        verifyNoInteractions(userService);
+        verify(orgAdminService).canCreateUserIn(null, null, null);
+    }
+
+    @Test
+    void create_passesTheThreeTargetsFromTheBodyToTheTierCheck() {
         SysUser sample = filled(7L);
-        when(orgAdminService.canManageOrg(sample.getOrgId())).thenReturn(true);
+        when(orgAdminService.canCreateUserIn(sample.getDeptId(), sample.getOfficeId(), sample.getOrgId())).thenReturn(true);
         when(userService.create(any(SysUser.class))).thenReturn("Temp@123456");
 
-        MvcResult result = sendAsOrgAdmin(post(BASE), AppJson.text(sample));
+        MvcResult result = sendAsNonAdmin(post(BASE), AppJson.text(sample));
 
         assertEquals("Temp@123456", ControllerJsonPins.json(result).get("data").asString(), "临时口令随响应返回");
         ControllerJsonPins.assertSameJson(sample, receivedCreated(), "服务应收到和请求体一样的实体");
+    }
+
+    @Test
+    void create_byANonAdmin_asksAboutAllThreeTargets_notJustTheDept() {
+        // 只放行部门、不放行办事处: 仍然拒绝(三个目标都要在档位内)
+        SysUser sample = filled(7L);
+        when(orgAdminService.canCreateUserIn(sample.getDeptId(), sample.getOfficeId(), sample.getOrgId())).thenReturn(false);
+
+        MvcResult result = sendAsNonAdmin(post(BASE), AppJson.text(sample));
+
+        ControllerJsonPins.assertRefused(result, 403, REFUSE_CREATE);
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void create_byANonAdmin_whoseTierIsDrawnByPeople_namesThatAsTheReason() {
+        // 按人划的档位(仅本人 / 直接下级 / 下级链)哪来的部门都不在范围内: 提示语要说出真实原因, 不说「该部门不在范围内」
+        SysUser sample = filled(7L);
+        when(orgAdminService.canCreateUserIn(any(), any(), any())).thenReturn(false);
+        when(orgAdminService.userManageIsPersonScoped()).thenReturn(true);
+
+        MvcResult result = sendAsNonAdmin(post(BASE), AppJson.text(sample));
+
+        ControllerJsonPins.assertRefused(result, 403, "无权新增用户：你的「用户管理」范围是按人划的，没有部门维度");
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void create_refusedByADeptBasedTier_namesTheDept_notTheWayTheTierIsDrawn() {
+        SysUser sample = filled(7L);
+        when(orgAdminService.canCreateUserIn(any(), any(), any())).thenReturn(false);
+        when(orgAdminService.userManageIsPersonScoped()).thenReturn(false);
+
+        MvcResult result = sendAsNonAdmin(post(BASE), AppJson.text(sample));
+
+        ControllerJsonPins.assertRefused(result, 403, REFUSE_CREATE);
+        verify(orgAdminService).userManageIsPersonScoped();
     }
 
     // ==================== 写：编辑、重置密码、删除 ====================
@@ -346,18 +387,20 @@ class SysUserControllerShapeTest {
         }
     }
 
-    private MvcResult sendAsOrgAdmin(MockHttpServletRequestBuilder request, String body) {
+    /** 非管理员（是不是组织管理员对这个控制器的判定已经没有影响，另见 sendAsOrgAdmin） */
+    private MvcResult sendAsNonAdmin(MockHttpServletRequestBuilder request, String body) {
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(false);
-            security.when(SecurityUtils::isOrgAdmin).thenReturn(true);
+            security.when(SecurityUtils::isOrgAdmin).thenReturn(false);
             return ControllerJsonPins.sendJson(mockMvc, request, body);
         }
     }
 
-    private MvcResult sendAsNeither(MockHttpServletRequestBuilder request, String body) {
+    /** 非管理员、但是组织管理员：这个身份不该再带来任何额外放行 */
+    private MvcResult sendAsOrgAdmin(MockHttpServletRequestBuilder request, String body) {
         try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::isAdmin).thenReturn(false);
-            security.when(SecurityUtils::isOrgAdmin).thenReturn(false);
+            security.when(SecurityUtils::isOrgAdmin).thenReturn(true);
             return ControllerJsonPins.sendJson(mockMvc, request, body);
         }
     }
