@@ -10,7 +10,7 @@
             <p>维护激励的一级 / 二级分类，配置名称、编码、分值与启用状态</p>
           </div>
         </div>
-        <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" type="primary" size="small" :icon="Plus" @click="openCategoryDialog()">新增类别</el-button>
+        <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" type="primary" size="small" :icon="Plus" @click="openCategoryDialog()">新增类别</el-button>
       </header>
       <div class="perm-sec-body">
         <div v-if="catLoadError" class="cat-empty cat-error">无权限查看激励类别（缺少 incentive:view 权限）或加载失败</div>
@@ -24,9 +24,9 @@
               <span class="cat-count"><el-icon><Collection /></el-icon> {{ (top.children || []).length }} 个子项</span>
             </div>
             <div class="cat-group-actions" @click.stop>
-              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" link type="primary" size="small" @click="openCategoryDialog(top)">编辑</el-button>
-              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" link type="primary" size="small" @click="openCategoryDialog(null, top.id)">子项</el-button>
-              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" link type="danger" size="small" @click="handleDeleteCategory(top)">删除</el-button>
+              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" link type="primary" size="small" @click="openCategoryDialog(top)">编辑</el-button>
+              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" link type="primary" size="small" @click="openCategoryDialog(null, top.id)">子项</el-button>
+              <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" link type="danger" size="small" @click="handleDeleteCategory(top)">删除</el-button>
             </div>
             <span class="cat-arrow" :class="{ expanded: !collapsed.has(top.id) }"><el-icon><ArrowDown /></el-icon></span>
           </div>
@@ -60,8 +60,8 @@
               <el-table-column label="操作" width="128" align="center">
                 <template #default="{ row }">
                   <div class="action-btns">
-                    <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" link type="primary" size="small" @click="openCategoryDialog(row)">编辑</el-button>
-                    <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_EDIT)" link type="danger" size="small" @click="handleDeleteCategory(row)">删除</el-button>
+                    <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" link type="primary" size="small" @click="openCategoryDialog(row)">编辑</el-button>
+                    <el-button v-if="userStore.hasPermission(PERMISSION_CODES.INCENTIVE_CATEGORY_MANAGE)" link type="danger" size="small" @click="handleDeleteCategory(row)">删除</el-button>
                   </div>
                 </template>
               </el-table-column>
@@ -126,6 +126,8 @@ import { PERMISSION_CODES } from '@/generated/permission-codes'
 import './perm-common.css'
 
 const userStore = useUserStore()
+// 【INCENTIVE-SECOND-GATE-DELTA-20261216】新增 / 编辑 / 子项 / 删除认「激励类别管理」(后端三个接口同码); 原来认的「激励编辑」
+// 销售员人人都有, 等于谁都能改全局类别和分值。类目树本身有查看码就能看, 所以只藏按钮、不藏内容。
 
 const catLoadError = ref(false)
 const categoryTree = ref([])

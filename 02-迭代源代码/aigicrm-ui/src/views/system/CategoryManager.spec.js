@@ -34,9 +34,9 @@ const TREE = [{
   children: [{ id: 11, categoryName: '子类甲', categoryCode: 'sub_a', score: 3, sortOrder: 1, status: 1 }],
 }]
 
-/** @param {any} [tree] 类目树；传 Error 时模拟接口失败 */
-async function mountPage(tree = TREE) {
-  grantPermissions('incentive:edit')
+/** @param {any} [tree] 类目树；传 Error 时模拟接口失败 @param {string[]} [codes] 页面拿到的权限码 */
+async function mountPage(tree = TREE, codes = ['incentive:view', 'incentive:category:manage']) {
+  grantPermissions(...codes)
   if (tree instanceof Error) state.api.getCategoryTree.mockRejectedValue(tree)
   else state.api.getCategoryTree.mockResolvedValue({ data: tree })
   state.api.createCategory.mockResolvedValue({ data: true })
@@ -86,5 +86,32 @@ describe('system/CategoryManager.vue 的类目树接线', () => {
     expect(wrapper.find('.cat-error').exists()).toBe(true)
     expect(wrapper.text()).toContain('无权限查看激励类别')
     expect(wrapper.text()).not.toContain('类目甲')
+  })
+})
+
+// 【INCENTIVE-SECOND-GATE-DELTA-20261216】新增 / 编辑 / 子项 / 删除认「激励类别管理」(原来认「激励编辑」, 销售员人人都有)
+describe('system/CategoryManager.vue 的按钮按「激励类别管理」显隐', () => {
+  it('有「激励类别管理」: 新增类别、顶级的编辑/子项/删除、子项的编辑/删除都在', async () => {
+    const wrapper = await mountPage()
+    expect(btn(wrapper, '新增类别')).toBeTruthy()
+    for (const label of ['编辑', '子项', '删除']) {
+      // 顶级一行 + 子项表格一行(子项没有「子项」按钮)
+      const count = label === '子项' ? 1 : 2
+      expect(wrapper.findAll('.btn-stub').filter(b => b.text() === label)).toHaveLength(count)
+    }
+  })
+
+  it('只有「激励查看」: 类目树照常显示, 一个操作按钮都没有', async () => {
+    const wrapper = await mountPage(TREE, ['incentive:view'])
+    expect(wrapper.text()).toContain('类目甲')
+    expect(wrapper.text()).toContain('子类甲')
+    expect(wrapper.findAll('.btn-stub').filter(b => ['新增类别', '编辑', '子项', '删除'].includes(b.text()))).toHaveLength(0)
+  })
+
+  it('只持有已退役的「激励编辑」: 不算数, 类目树照常显示但没有操作按钮', async () => {
+    const wrapper = await mountPage(TREE, ['incentive:view', 'incentive:edit'])
+    expect(wrapper.text()).toContain('类目甲')
+    expect(btn(wrapper, '新增类别')).toBeUndefined()
+    expect(wrapper.findAll('.btn-stub').filter(b => b.text() === '删除')).toHaveLength(0)
   })
 })

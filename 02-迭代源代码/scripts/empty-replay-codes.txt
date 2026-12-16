@@ -11,3 +11,7 @@ file:folder:manage
 # 不再是断言码; 录财务走 customer:finance:edit + 它的数据范围。
 customer:finance:edit
 customer:invoice-date:edit
+# 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励的两个「第二道闸」: 类别管理绑系统管理员/销售总监/行政, 专项授权只绑系统管理员。
+# 这两个码一丢, 能改类别 / 能开专项授权的就一个人都没有(空库重放必须验到管理员持有)。
+incentive:category:manage
+incentive:grant:manage

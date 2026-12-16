@@ -1,6 +1,6 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-15 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-16 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
@@ -194,15 +194,15 @@
 | GET | `/api/file/{id}/versions/{versionNo}/download` | `hasAuthority('file:download')` | downloadVersion | FileController.java |
 | POST | `/api/file/{id}/versions/{versionNo}/rollback` | `hasAnyAuthority('file:edit','file:version:rollback')` | rollbackToVersion | FileController.java |
 | GET | `/api/incentive/categories` | `hasAuthority('incentive:view')` | getCategoryTree | IncentiveController.java |
-| POST | `/api/incentive/categories` | `hasAuthority('incentive:edit')` | createCategory | IncentiveController.java |
-| DELETE | `/api/incentive/categories/{id}` | `hasAuthority('incentive:edit')` | deleteCategory | IncentiveController.java |
-| PUT | `/api/incentive/categories/{id}` | `hasAuthority('incentive:edit')` | updateCategory | IncentiveController.java |
+| POST | `/api/incentive/categories` | `hasAuthority('incentive:category:manage')` | createCategory | IncentiveController.java |
+| DELETE | `/api/incentive/categories/{id}` | `hasAuthority('incentive:category:manage')` | deleteCategory | IncentiveController.java |
+| PUT | `/api/incentive/categories/{id}` | `hasAuthority('incentive:category:manage')` | updateCategory | IncentiveController.java |
 | GET | `/api/incentive/category-stats` | `hasAuthority('incentive:stats:view')` | categoryStats | IncentiveController.java |
 | GET | `/api/incentive/customer-records` | `hasAuthority('incentive:view')` | customerRecords | IncentiveController.java |
 | GET | `/api/incentive/permission/check` | `登录即可` | check | IncentivePermissionController.java |
-| POST | `/api/incentive/permission/grant` | `hasAuthority('system:config:edit')` | grant | IncentivePermissionController.java |
+| POST | `/api/incentive/permission/grant` | `hasAuthority('incentive:grant:manage')` | grant | IncentivePermissionController.java |
 | GET | `/api/incentive/permission/list` | `hasAuthority('system:config:view')` | list | IncentivePermissionController.java |
-| DELETE | `/api/incentive/permission/{id}` | `hasAuthority('system:config:edit')` | revoke | IncentivePermissionController.java |
+| DELETE | `/api/incentive/permission/{id}` | `hasAuthority('incentive:grant:manage')` | revoke | IncentivePermissionController.java |
 | GET | `/api/incentive/ranking` | `hasAnyAuthority('incentive:stats:view','incentive:rank:view')` | ranking | IncentiveController.java |
 | GET | `/api/incentive/read-ranking` | `hasAuthority('incentive:read-ranking:view')` | readRanking | IncentiveController.java |
 | GET | `/api/incentive/read-stats` | `hasAuthority('incentive:read-stats')` | readStats | IncentiveController.java |

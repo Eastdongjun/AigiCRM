@@ -232,7 +232,10 @@ async function verifyPcOnlyBoundary(miniProgram) {
     'file:view',
     'file:acl:manage',
     'incentive:view',
-    'incentive:edit',
+    // 【INCENTIVE-SECOND-GATE-DELTA-20261216】类别管理、激励专项授权换成了各自的码(incentive:edit 已退役);
+    // 小程序给了这两个码也不该出现「分类配置」「激励授权」入口
+    'incentive:category:manage',
+    'incentive:grant:manage',
     // 【2026-09-22 校准】应用中心"四项服务上传"入口守 incentive:add(pages/app/index.js:33),
     // 旧授权集缺此码 → 入口被正确隐藏而断言误报缺失
     'incentive:add',

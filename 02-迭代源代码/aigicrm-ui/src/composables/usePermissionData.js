@@ -30,6 +30,9 @@ const PERMISSION_DEPENDS_ON = {
   'customer:invoice-date:edit': 'customer:edit',
   'contact:view': 'customer:view',
   'finance:view': 'customer:view',
+  // 【INCENTIVE-SECOND-GATE-DELTA-20261216】后端 PermissionDependencyRules 同款(meta 里也下发了 dependsOn, 这里是兜底)
+  'incentive:category:manage': 'incentive:view',
+  'incentive:grant:manage': 'incentive:view',
 }
 
 const permModules = computed(() => {

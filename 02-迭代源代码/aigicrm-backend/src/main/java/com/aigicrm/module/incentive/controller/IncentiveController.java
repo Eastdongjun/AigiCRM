@@ -26,27 +26,31 @@ public class IncentiveController {
     private final IncentiveFacade incentiveFacade;
     private final IncentiveService incentiveService;
 
+    /** 类别树是录记录时要选的，有查看码就能读 */
     @PreAuthorize("hasAuthority('incentive:view')")
     @GetMapping("/categories")
     public Result<List<IncentiveCategoryResponse>> getCategoryTree() {
         return Result.ok(incentiveFacade.getCategoryTree());
     }
 
-    @PreAuthorize("hasAuthority('incentive:edit')")
+    // 【INCENTIVE-SECOND-GATE-DELTA-20261216】类别的增 / 改 / 删认「激励类别管理」，原来认「激励编辑」：
+    // 「激励编辑」生产上销售员都有（录记录认的其实是「激励上传」，改 / 删自己的记录认的是「激励查看」加归属判定）——
+    // 等于谁都能改全局类别和分值：把分值调高再保存一条自己的记录，分就高了。「激励编辑」随这次退役（V2026.12.16.1）
+    @PreAuthorize("hasAuthority('incentive:category:manage')")
     @PostMapping("/categories")
     public Result<Void> createCategory(@RequestBody IncentiveCategoryRequest category) {
         incentiveFacade.createCategory(category);
         return Result.ok();
     }
 
-    @PreAuthorize("hasAuthority('incentive:edit')")
+    @PreAuthorize("hasAuthority('incentive:category:manage')")
     @PutMapping("/categories/{id}")
     public Result<Void> updateCategory(@PathVariable Long id, @RequestBody IncentiveCategoryRequest category) {
         incentiveFacade.updateCategory(id, category);
         return Result.ok();
     }
 
-    @PreAuthorize("hasAuthority('incentive:edit')")
+    @PreAuthorize("hasAuthority('incentive:category:manage')")
     @DeleteMapping("/categories/{id}")
     public Result<Void> deleteCategory(@PathVariable Long id) {
         incentiveService.deleteCategory(id);

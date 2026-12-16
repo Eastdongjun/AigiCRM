@@ -264,8 +264,9 @@ describe('PermScopeManager 权限码 → 后端 (module, action) 显式映射', 
       'system:user:add', 'system:user:edit', 'system:user:delete']) {
       expect(vm.isScopeDriven({ permission: p }), p).toBe(true)
     }
+    // 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励类别管理、激励专项授权是全公司配置, 不带档位(incentive:edit 已退役)
     for (const p of ['system:role:edit', 'sea:config', 'customer:export', 'customer:add', 'contact:view', 'finance:view',
-      'sea:view', 'incentive:view', 'incentive:edit', 'file:view', 'system:menu:view', 'statistics:view']) {
+      'sea:view', 'incentive:view', 'incentive:category:manage', 'incentive:grant:manage', 'file:view', 'system:menu:view', 'statistics:view']) {
       expect(vm.isScopeDriven({ permission: p }), p).toBe(false)
     }
     // 公海/激励记录/文件 行给直达入口而不是档位下拉

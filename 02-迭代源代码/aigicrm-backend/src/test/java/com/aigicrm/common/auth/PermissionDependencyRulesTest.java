@@ -66,4 +66,46 @@ class PermissionDependencyRulesTest {
                 () -> PermissionDependencyRules.resolve(codes, noIds, noExtra, codeMap));
         assertEquals(400, ex.getCode());
     }
+
+    // ==================== 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励的两个管理码依附「激励查看」 ====================
+
+    /** 只勾管理码、没有查看码：拒绝（「激励类别管理」「激励专项授权」各验一遍） */
+    @Test
+    void incentiveManageCodesWithoutView_areRejected() {
+        for (String code : Set.of("incentive:category:manage", "incentive:grant:manage")) {
+            Set<String> codes = new HashSet<>(Set.of(code));
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> PermissionDependencyRules.resolve(codes, new HashSet<>(), Set.of(), new HashMap<>()), code);
+            assertEquals(400, ex.getCode(), code);
+            assertEquals("FIELD_PERM_REQUIRED", ex.getErrorCode(), code);
+            assertTrue(ex.getMessage().contains("incentive:view"), code);
+            assertTrue(codes.contains(code), code + " 被拒时提交集不应被改动");
+        }
+    }
+
+    /** 管理码和查看码一起勾：放行，两个都留着 */
+    @Test
+    void incentiveManageCodesWithView_areAllowed() {
+        for (String code : Set.of("incentive:category:manage", "incentive:grant:manage")) {
+            Set<String> codes = new HashSet<>(Set.of(code, "incentive:view"));
+            PermissionDependencyRules.resolve(codes, new HashSet<>(), Set.of(), new HashMap<>());
+            assertEquals(Set.of(code, "incentive:view"), codes, code);
+        }
+    }
+
+    /** 角色原来有查看码、这次把查看码取消了：管理码跟着一起摘掉，不阻断保存 */
+    @Test
+    void removingIncentiveView_prunesTheManageCodes() {
+        Set<String> codes = new HashSet<>(Set.of("incentive:category:manage", "incentive:grant:manage"));
+        Map<Long, String> codeById = new HashMap<>();
+        codeById.put(901L, "incentive:category:manage");
+        codeById.put(902L, "incentive:grant:manage");
+        codeById.put(903L, "incentive:view");
+        Set<Long> ids = new HashSet<>(Set.of(901L, 902L, 903L));
+
+        PermissionDependencyRules.resolve(codes, ids, Set.of("incentive:view"), codeById);
+
+        assertEquals(Set.of(), codes, "查看码取消后两个管理码都应被摘掉");
+        assertEquals(Set.of(903L), ids, "菜单编号集合里管理码那两个也应被摘掉（查看码自己的编号留着，由保存逻辑按提交集处理）");
+    }
 }

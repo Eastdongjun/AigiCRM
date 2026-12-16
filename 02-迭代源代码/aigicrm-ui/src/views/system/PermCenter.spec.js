@@ -41,15 +41,25 @@ vi.mock('@/api/file', () => ({
   getAclRoles: vi.fn().mockResolvedValue({ data: [] }),
   getFolderTree: vi.fn().mockResolvedValue({ data: [] }),
 }))
+// 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励授权域的列表 / 撤销走 request 直连(/incentive/permission/list、/{id})
+vi.mock('@/utils/request', () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({ data: [] }),
+    delete: vi.fn().mockResolvedValue({}),
+  },
+}))
 
 import PermCenter from './PermCenter.vue'
 import ElementPlus from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { getUserList as getUserListMock } from '@/api/system'
+import request from '@/utils/request'
 import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 
 /** @type {import('vitest').Mock} */
 const getUserList = /** @type {any} */ (getUserListMock)
+/** @type {any} */
+const requestMock = /** @type {any} */ (request)
 
 // 【T6 2026-11-12】mount 前注入权限集(pane 门控=system:menu:view/sea:config:view/file:acl:manage);
 // 默认给三码=既有"六域齐备"用例语义不变
@@ -66,6 +76,13 @@ const mountCenter = (permissions = PANE_CODES) => {
     },
   })
 }
+/** 点开「激励授权」域(惰性挂载: 点了才渲染) */
+const openIncentivePane = async (wrapper) => {
+  const nav = wrapper.findAll('.pc-nav-item').find(w => w.text().includes('激励授权'))
+  await nav.trigger('click')
+  await flushPromises()
+}
+const buttonTexts = (wrapper) => wrapper.findAll('button').map(b => b.text())
 
 describe('权限中心(2026-11-03 门面统一)', () => {
   it('【2026-11-10 骨架 v3】单层六域导航齐备(授权配置4域+核对审计2域), 无二级分段', () => {
@@ -162,5 +179,37 @@ describe('权限中心(2026-11-03 门面统一)', () => {
     // 带关键字发起: 这一处的调用参数在全页里唯一(文件权限面板等处另有一次不带 keyword 的取人)
     await vm.searchPreviewUsers('张')
     expect(getUserList).toHaveBeenCalledWith({ current: 1, size: PICKER_PAGE_SIZE, keyword: '张' })
+  })
+
+  // 【INCENTIVE-SECOND-GATE-DELTA-20261216】「添加授权」「撤销」认「激励专项授权」(后端 grant / revoke 同码);
+  // 原来认「系统配置编辑」——销售总监持那个码, 等于可以给自己开「查看全部 + 编辑 + 删除」
+  it('【INCENTIVE-SECOND-GATE】只有「系统配置查看 + 编辑」: 激励授权域打得开, 但没有「添加授权」「撤销」', async () => {
+    requestMock.get.mockResolvedValueOnce({ data: [
+      { id: 87, userId: 87, username: 'wf1103', realName: '测试用户', canViewShared: 1, canViewAll: 1, canEdit: 0, canDelete: 0 },
+    ] })
+    const wrapper = mountCenter(['system:config:view', 'system:config:edit'])
+    await openIncentivePane(wrapper)
+    expect(wrapper.text()).toContain('激励专项授权')
+    expect(wrapper.text()).toContain('测试用户')
+    expect(buttonTexts(wrapper)).not.toContain('添加授权')
+    expect(buttonTexts(wrapper)).not.toContain('撤销')
+  })
+
+  it('【INCENTIVE-SECOND-GATE】有「激励专项授权」: 「添加授权」在, 有授权的人那一行有「撤销」', async () => {
+    requestMock.get.mockResolvedValueOnce({ data: [
+      { id: 87, userId: 87, username: 'wf1103', realName: '测试用户', canViewShared: 1, canViewAll: 1, canEdit: 0, canDelete: 0 },
+    ] })
+    const wrapper = mountCenter(['system:config:view', 'incentive:grant:manage'])
+    await openIncentivePane(wrapper)
+    expect(buttonTexts(wrapper)).toContain('添加授权')
+    expect(buttonTexts(wrapper)).toContain('撤销')
+    expect(wrapper.text()).toContain('测试用户')
+  })
+
+  it('【INCENTIVE-SECOND-GATE】「添加授权」不再看「系统配置编辑」也不看「激励查看」: 两个码都给了还是没有', async () => {
+    const wrapper = mountCenter(['incentive:view', 'system:config:edit'])
+    await openIncentivePane(wrapper)
+    expect(buttonTexts(wrapper)).not.toContain('添加授权')
+    expect(buttonTexts(wrapper)).not.toContain('撤销')
   })
 })

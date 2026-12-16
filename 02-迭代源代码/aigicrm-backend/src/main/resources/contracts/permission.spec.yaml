@@ -26,7 +26,7 @@
       "销售员 不得编辑/删除激励(仅 view/add, 数据范围 own)",
       "销售员 不得管理系统用户(system:user 仅管理员/总监)",
       "非管理员 不得查看全公司数据(data_scope 限制, 非 all 必须经 scopeFilter)",
-      "激励:delete 已全解除, 仅 admin 保留类别管理(incentive:edit)"
+      "激励:delete 已全解除; 类别的增/改/删认 incentive:category:manage(系统管理员、销售总监、行政), 开/收激励专项授权认 incentive:grant:manage(仅系统管理员); incentive:edit 已退役(V2026.12.16.1)"
     ]
   },
   "states": {

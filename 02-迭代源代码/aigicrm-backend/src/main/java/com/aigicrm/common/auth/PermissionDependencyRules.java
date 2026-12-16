@@ -27,16 +27,19 @@ public final class PermissionDependencyRules {
     }
 
     /** 子码 → 父功能码 */
-    public static final Map<String, String> REQUIRES = Map.of(
-            "customer:date:edit", "customer:edit",
-            "customer:invoice-date:edit", "customer:edit",
-            "contact:view", "customer:view",
-            "finance:view", "customer:view",
-            "fabushi:create", "fabushi:view",
-            "fabushi:book:manage", "fabushi:book:view",
-            "fabushi:content:manage", "fabushi:content:view",
-            "fabushi:stats:export", "fabushi:stats:view",
-            "fabushi:activity:manage", "fabushi:view");
+    public static final Map<String, String> REQUIRES = Map.ofEntries(
+            Map.entry("customer:date:edit", "customer:edit"),
+            Map.entry("customer:invoice-date:edit", "customer:edit"),
+            Map.entry("contact:view", "customer:view"),
+            Map.entry("finance:view", "customer:view"),
+            Map.entry("fabushi:create", "fabushi:view"),
+            Map.entry("fabushi:book:manage", "fabushi:book:view"),
+            Map.entry("fabushi:content:manage", "fabushi:content:view"),
+            Map.entry("fabushi:stats:export", "fabushi:stats:view"),
+            Map.entry("fabushi:activity:manage", "fabushi:view"),
+            // 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励类别管理、激励专项授权依附激励查看（录记录、看记录都要先能看）
+            Map.entry("incentive:category:manage", "incentive:view"),
+            Map.entry("incentive:grant:manage", "incentive:view"));
 
     /**
      * 解析依赖：必要时从 includedCodes / expanded 中移除子码，或抛出 400。

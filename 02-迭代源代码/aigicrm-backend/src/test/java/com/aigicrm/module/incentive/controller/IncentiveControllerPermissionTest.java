@@ -2,6 +2,7 @@ package com.aigicrm.module.incentive.controller;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
+import com.aigicrm.module.incentive.dto.IncentiveCategoryRequest;
 import com.aigicrm.module.incentive.dto.IncentiveRecordRequest;
 import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
 import com.aigicrm.module.incentive.service.IncentiveFacade;
@@ -208,6 +209,30 @@ class IncentiveControllerPermissionTest {
         PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
         assertNotNull(pa, "POST /records/{id}/read 必须带 @PreAuthorize");
         assertEquals("hasAuthority('incentive:view')", pa.value());
+    }
+
+    // ==================== 【INCENTIVE-SECOND-GATE-DELTA-20261216】类别的增 / 改 / 删 ====================
+
+    /** 类别的增 / 改 / 删除认「激励类别管理」：原来认的「激励编辑」销售员人人都有，等于谁都能改全局类别和分值 */
+    @Test
+    void categoryWriteEndpointsRequireCategoryManageAuthority() throws Exception {
+        String manage = "hasAuthority('incentive:category:manage')";
+        assertAuthority("createCategory", manage, IncentiveCategoryRequest.class);
+        assertAuthority("updateCategory", manage, Long.class, IncentiveCategoryRequest.class);
+        assertAuthority("deleteCategory", manage, Long.class);
+    }
+
+    /** 类别树是录记录时要选的：有查看码就能读，不能跟着管理码一起收紧 */
+    @Test
+    void categoryTreeStaysReadableWithIncentiveViewAuthority() throws Exception {
+        assertAuthority("getCategoryTree", "hasAuthority('incentive:view')");
+    }
+
+    private void assertAuthority(String methodName, String expected, Class<?>... paramTypes) throws Exception {
+        Method m = IncentiveController.class.getMethod(methodName, paramTypes);
+        PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
+        assertNotNull(pa, methodName + " 必须带 @PreAuthorize");
+        assertEquals(expected, pa.value(), methodName + " 认的权限码不对");
     }
 
     // ==================== C2：PUT/DELETE 去方法级硬码 ====================

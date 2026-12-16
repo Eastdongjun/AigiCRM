@@ -375,7 +375,8 @@ class PermissionBehaviorMatrixTest {
 
     @Test
     void incentiveCategories_withoutView_403() throws Exception {
-        mockMvc.perform(get("/api/incentive/categories").accept(MediaType.APPLICATION_JSON).with(as("incentive:edit")))
+        // 【INCENTIVE-SECOND-GATE-DELTA-20261216】拿「激励类别管理」当那个「不是查看」的码: 类别树是录记录时要选的, 只认 incentive:view
+        mockMvc.perform(get("/api/incentive/categories").accept(MediaType.APPLICATION_JSON).with(as("incentive:category:manage")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(incentiveService);
     }

@@ -57,6 +57,10 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private static final String VIEW = "incentive:view";
     private static final String EDIT = "incentive:edit";
     private static final String ADD = "incentive:add";
+    /** 【INCENTIVE-SECOND-GATE-DELTA-20261216】类别的增 / 改 / 删认的码 */
+    private static final String CATEGORY_MANAGE = "incentive:category:manage";
+    /** 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励专项授权的开 / 收认的码 */
+    private static final String GRANT_MANAGE = "incentive:grant:manage";
     /** 动作守卫认的实体名：控制器类名去掉 Controller、首字母小写 */
     private static final String GUARD_ENTITY = "incentive";
     /** 被隐藏的字段 */
@@ -85,10 +89,16 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long outsider;
     private long denied;
     private long ruleBound;
+    /** 生产上销售员的样子：带「激励编辑」「激励上传」「激励查看」这仨码（迁移之后「激励编辑」退役，留着它模拟存量账号），没有「激励类别管理」 */
+    private long salesLike;
+    /** 生产上销售总监的样子：有「系统配置编辑」，没有「激励专项授权」 */
+    private long configEditor;
+    /** 有「激励专项授权」的人 */
+    private long grantManager;
 
     @BeforeAll
     void seed() {
-        editor = userWith("激励-编辑", VIEW, EDIT, ADD);
+        editor = userWith("激励-编辑", VIEW, EDIT, ADD, CATEGORY_MANAGE);
         colleague = userWith("激励-同事", VIEW, ADD);
         viewer = userWith("激励-只读", VIEW);
         grantHolder = userWith("激励-有授权", VIEW);
@@ -99,10 +109,13 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
         readStatsViewer = userWith("激励-阅读统计", "incentive:read-stats");
         readRankViewer = userWith("激励-阅读排行", "incentive:read-ranking:view");
         outsider = userWith("激励-无权限");
-        denied = userWith("激励-守卫", VIEW, EDIT, ADD);
+        denied = userWith("激励-守卫", VIEW, EDIT, ADD, CATEGORY_MANAGE);
         denyActions(denied, "激励-守卫", GUARD_ENTITY, "create", "edit", "delete");
         ruleBound = userWith("激励-隐藏类别名", VIEW);
         bindRule(ruleBound, "激励-隐藏类别名", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
+        salesLike = userWith("激励-销售员样", VIEW, EDIT, ADD);
+        configEditor = userWith("激励-系统配置编辑", "system:config:view", "system:config:edit");
+        grantManager = userWith("激励-专项授权", "system:config:view", GRANT_MANAGE);
     }
 
     // ==================== 登记 ====================
@@ -600,6 +613,98 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
         // 标记已读的方法名不在守卫认的前缀里：不拦
         assertOk(call(denied, post(RECORDS + "/" + target + "/read")), "标记已读不受这几条规则影响");
         fx.cleanupLater("biz_incentive_read", target);
+    }
+
+    // ==================== 第二道闸（INCENTIVE-SECOND-GATE-DELTA-20261216） ====================
+
+    /** 「激励编辑」原来就是这仨接口认的码（生产上销售员都有）。现在读类别树只要有查看码（录记录要选类别），三条写接口要「激励类别管理」 */
+    @Test
+    void aUserWithOnlyTheEditCode_readsTheCategoryTree_butCannotCreateUpdateOrDeleteCategories() throws Exception {
+        long category = threeSlotCategory("第二道闸-只在树里");
+
+        assertOk(call(salesLike, get(CATEGORIES)), "只有编辑码的人读类别树");
+        assertDeniedByPermission(call(salesLike, json(post(CATEGORIES), categoryBody("第二道闸"))), "只有编辑码的人新建类别");
+        assertDeniedByPermission(call(salesLike, json(put(CATEGORIES + "/" + category), categoryBody("第二道闸-改"))), "只有编辑码的人编辑类别");
+        assertDeniedByPermission(call(salesLike, delete(CATEGORIES + "/" + category)), "只有编辑码的人删除类别");
+
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_incentive_category WHERE id = ? AND category_name = ?", category,
+                "IT夹具-" + fx.tag() + "-类别-第二道闸-只在树里"), "被拒的编辑、删除都没有动这个类别");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_incentive_category WHERE category_name = ?", "IT夹具-" + fx.tag() + "-类别-第二道闸"),
+                "被拒的那次新建没有落库");
+    }
+
+    /** 「系统配置编辑」不再能给人开激励专项授权；授权、收回都要「激励专项授权」这个码 */
+    @Test
+    void aUserWithOnlyTheSystemConfigCode_canNeitherGrantNorRevokeIncentivePermissions() throws Exception {
+        long target = userWith("激励-被授权", VIEW);
+        Map<String, Object> grant = Map.of("userIds", List.of(target), "canViewShared", 1, "canViewAll", 1, "canEdit", 1, "canDelete", 0);
+
+        assertDeniedByPermission(call(configEditor, json(post(BASE + "/permission/grant"), grant)), "只有「系统配置编辑」的人授权");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_incentive_grant WHERE user_id = ?", target), "被拒的那次授权没有落库");
+
+        fx.incentiveGrant(target, true, false);
+        assertDeniedByPermission(call(configEditor, delete(BASE + "/permission/" + target)), "只有「系统配置编辑」的人收回");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_incentive_grant WHERE user_id = ?", target), "被拒的那次收回没有执行");
+    }
+
+    /** 有「激励专项授权」的人能开、能收（收回路径上的编号就是那个人的账号编号） */
+    @Test
+    void aUserWithTheGrantCode_grantsAndRevokesIncentivePermissions() throws Exception {
+        long target = userWith("激励-被授权二", VIEW);
+        Map<String, Object> grant = Map.of("userIds", List.of(target), "canViewShared", 1, "canViewAll", 1, "canEdit", 1, "canDelete", 0);
+        try {
+            assertOk(call(grantManager, json(post(BASE + "/permission/grant"), grant)), "有「激励专项授权」的人授权");
+            assertEquals(1L, count("SELECT COUNT(*) FROM biz_incentive_grant WHERE user_id = ? AND can_view_all = 1 AND can_edit = 1 AND can_delete = 0",
+                    target), "四个开关按给的落库");
+
+            assertOk(call(grantManager, delete(BASE + "/permission/" + target)), "有「激励专项授权」的人收回");
+            assertEquals(0L, count("SELECT COUNT(*) FROM biz_incentive_grant WHERE user_id = ?", target), "收回后这一行不在了");
+        } finally {
+            // 这张表按人一行、没有编号，不走夹具的登记——用例半路失败时也把行清掉，免得挡住后面删账号
+            ENV.admin().update("DELETE FROM biz_incentive_grant WHERE user_id = ?", target);
+        }
+    }
+
+    /**
+     * 上线那一刻的样子，用的是库里真正的角色（迁移 V2026.12.16.1 把「激励类别管理」绑给系统管理员、销售总监、行政，
+     * 「激励专项授权」只绑给系统管理员）：销售总监、行政照旧能管类别；销售员不能改类别；销售总监不能再给人开专项授权。
+     */
+    @Test
+    void withTheRealRoles_afterTheMigration_theBoundOnesCanManageCategories_andOnlyAdminCanGrant() throws Exception {
+        long director = userInRole("激励-销售总监", "0");
+        long affairs = userInRole("激励-行政", "05");
+        long sales = userInRole("激励-销售员", "06");
+
+        assertOk(call(director, json(post(CATEGORIES), categoryBody("角色-销售总监"))), "销售总监新建类别");
+        forgetCategory("角色-销售总监");
+        assertOk(call(affairs, json(post(CATEGORIES), categoryBody("角色-行政"))), "行政新建类别");
+        forgetCategory("角色-行政");
+        assertOk(call(admin, json(post(CATEGORIES), categoryBody("角色-管理员"))), "管理员新建类别");
+        forgetCategory("角色-管理员");
+
+        assertOk(call(sales, get(CATEGORIES)), "销售员读类别树");
+        assertDeniedByPermission(call(sales, json(post(CATEGORIES), categoryBody("角色-销售员"))), "销售员新建类别");
+        assertDeniedByPermission(call(sales, delete(CATEGORIES + "/" + missingCategoryId())), "销售员删除类别");
+        assertDeniedByPermission(call(director, json(post(BASE + "/permission/grant"),
+                Map.of("userIds", List.of(sales), "canViewAll", 1))), "销售总监给人开专项授权");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_incentive_category WHERE category_name = ?", "IT夹具-" + fx.tag() + "-类别-角色-销售员"),
+                "销售员被拒的那次新建没有落库");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_incentive_grant WHERE user_id = ?", sales), "销售总监被拒的那次授权没有落库");
+    }
+
+    /** 一个带库里现成角色的账号（角色按 role_code 取，不是夹具建的角色）：迁移绑给角色的码靠它验 */
+    private long userInRole(String name, String roleCode) {
+        long userId = fx.user(name, company, null, null);
+        Long roleId = appJdbc.queryForObject("SELECT id FROM sys_role WHERE role_code = ?", Long.class, roleCode);
+        fx.grantRole(userId, new ItFixtures.Role(roleId, roleCode));
+        return userId;
+    }
+
+    /** 经接口建的类别登记收尾时删（新建的响应不带编号，按名字找回来） */
+    private void forgetCategory(String mark) {
+        Long id = appJdbc.queryForObject("SELECT id FROM biz_incentive_category WHERE category_name = ?",
+                Long.class, "IT夹具-" + fx.tag() + "-类别-" + mark);
+        fx.cleanupLater(CATEGORY_TABLE, id);
     }
 
     // ==================== 夹具与取数 ====================

@@ -73,13 +73,14 @@ public class IncentivePermissionController {
      *
      * 【需求】激励授权面板"添加授权"：谁能看分享/看全部/编辑/删除他人记录
      * 【方法】对每个 userId upsert biz_incentive_grant 行（幂等）
-     * 【业务规则】仅系统管理员可操作（看全部/编辑/删除=敏感能力，防 system:config:edit
-     *             落到非超管角色后形成局部提权）；canViewShared 未传默认 1（开）
+     * 【业务规则】认「激励专项授权」(incentive:grant:manage)，不再认「系统配置编辑」——看全部 / 编辑 / 删除是敏感能力，
+     *             原来跟着「系统配置编辑」走，那个码落到非超管角色（如销售总监）后可以给自己开（局部提权）；
+     *             canViewShared 未传默认 1（开）。【INCENTIVE-SECOND-GATE-DELTA-20261216】
      * 【参数】body: userIds[] 或 userId；canViewShared/canViewAll/canEdit/canDelete (0/1)
      * 【返回】无
      * 【注意】表驱动判定实时生效，无需清权限缓存
      */
-    @PreAuthorize("hasAuthority('system:config:edit')")
+    @PreAuthorize("hasAuthority('incentive:grant:manage')")
     @PostMapping("/grant")
     public Result<Void> grant(@RequestBody Map<String, Object> body) {
         int canViewShared = toInt(body.get("canViewShared"), 1);
@@ -166,12 +167,12 @@ public class IncentivePermissionController {
      *
      * 【需求】激励授权面板"撤销"
      * 【方法】删除 biz_incentive_grant 行（无行=默认语义由 Service 处理）
-     * 【业务规则】仅系统管理员可操作；撤销后该用户只能看本人记录+他人已分享记录
+     * 【业务规则】认「激励专项授权」(incentive:grant:manage)，与授权同一个码；撤销后该用户只能看本人记录+他人已分享记录
      * 【参数】id 即 userId（与 /list 的 id 契约一致）
      * 【返回】无
      * 【注意】表驱动判定实时生效
      */
-    @PreAuthorize("hasAuthority('system:config:edit')")
+    @PreAuthorize("hasAuthority('incentive:grant:manage')")
     @DeleteMapping("/{id}")
     public Result<Void> revoke(@PathVariable Long id) {
         // 【B2 审计】删除前读旧值; 无行时撤销幂等直接成功不记版本

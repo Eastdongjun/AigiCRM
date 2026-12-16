@@ -73,7 +73,7 @@
               <div class="pc-pane-title">激励专项授权</div>
               <div class="pc-pane-hint">查看分享 / 查看全部 / 编辑他人 / 删除他人 · 支持按角色批量（如"全员互看"= 勾三个角色）</div>
             </div>
-            <el-button v-if="canEdit" type="primary" size="small" @click="openPermDialog">添加授权</el-button>
+            <el-button v-if="canGrant" type="primary" size="small" @click="openPermDialog">添加授权</el-button>
           </div>
           <el-table :data="permList" size="small" style="width:100%">
             <el-table-column prop="realName" label="人员" min-width="140">
@@ -93,7 +93,7 @@
             </el-table-column>
             <el-table-column label="操作" width="80" align="center">
               <template #default="scope">
-                <el-button v-if="canEdit" link type="danger" size="small" @click="revokePerm(scope?.row?.id)">撤销</el-button>
+                <el-button v-if="canGrant" link type="danger" size="small" @click="revokePerm(scope?.row?.id)">撤销</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -271,6 +271,7 @@ import FileSpaceDefaults from './FileSpaceDefaults.vue'
 import ProTable from '@/components/ProTable.vue'
 import { usePermissionData } from '@/composables/usePermissionData'
 import { useUserStore } from '@/store/user'
+import { PERMISSION_CODES } from '@/generated/permission-codes'
 import { getUserList, getPermCenterPreview, getRuleVersions } from '@/api/system'
 import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 
@@ -280,6 +281,9 @@ defineProps({ embedded: { type: Boolean, default: false } })
 
 const userStore = useUserStore()
 const canEdit = computed(() => userStore.hasPermission('system:config:edit'))
+// 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励专项授权的「添加授权」「撤销」认自己的码(后端 /incentive/permission/grant、
+// /{id} 同码)。原来认的是「系统配置编辑」——生产上销售总监持那个码, 等于可以给自己开「查看全部 + 编辑 + 删除」
+const canGrant = computed(() => userStore.hasPermission(PERMISSION_CODES.INCENTIVE_GRANT_MANAGE))
 
 // 【T6 2026-11-12】配置域 pane 按后端接口码门控(与各域接口 @PreAuthorize 同码):
 // 功能与范围=权限树(system:menu:view) / 公海池(sea:config:view) / 文件权限(file:acl:manage)——

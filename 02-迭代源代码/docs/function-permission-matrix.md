@@ -260,7 +260,7 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | Menu/Page | Button/Action | API | Permission | Data Scope | Operation Type | PC | Mobile |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 四项服务 | Category list | `GET /api/incentive/categories` | `incentive:view` | Tenant/group | Read | Yes | Implemented |
-| 四项服务 | Create/edit/delete category | `POST/PUT/DELETE /api/incentive/categories...` | `incentive:edit` | Admin/config scope | Config mutation | Yes | No first release |
+| 四项服务 | Create/edit/delete category | `POST/PUT/DELETE /api/incentive/categories...` | `incentive:category:manage` | Admin/config scope | Config mutation | Yes | No first release |
 | 四项服务 | Record list | `GET /api/incentive/records` | `incentive:view` | Upload owner, share visibility, role scope | Read | Yes | Implemented |
 | 四项服务 | Upload/add record | `POST /api/incentive/records` | `incentive:add` | Customer access and uploader identity | Create | Yes | Implemented |
 | 四项服务 | Edit own/permitted record | `PUT /api/incentive/records/{id}` | Method allows service-layer ownership/permitted edit | Owner/permitted editor | Update | Yes | Implemented |
@@ -275,7 +275,7 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | 激励统计 | Category stats | `GET /api/incentive/category-stats` | `incentive:stats:view` | Role/share/customer visibility | Read/statistics | Yes | Implemented (V2026.11.04.1 逐功能建码) |
 | 激励配置 | User selector | `GET /api/incentive/users` | `incentive:view` | Backend user scope | Read | Yes | Implemented |
 | 激励授权 | Permission list | `GET /api/incentive/permission/list` | `system:config:view` | Config/admin scope | Read | Yes | No |
-| 激励授权 | Grant/revoke permission | `POST /api/incentive/permission/grant`, `DELETE /api/incentive/permission/{id}` | `system:config:edit` | Config/admin scope | Permission mutation | Yes | No |
+| 激励授权 | Grant/revoke permission | `POST /api/incentive/permission/grant`, `DELETE /api/incentive/permission/{id}` | `incentive:grant:manage` | Config/admin scope | Permission mutation | Yes | No |
 | 激励授权 | Permission check | `GET /api/incentive/permission/check` | Authenticated self-check; global login guard plus service grant table | Current user only | Read/validate | Yes | Implemented |
 
 ## Reminder
