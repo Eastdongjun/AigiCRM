@@ -946,15 +946,14 @@ public class SysUserService {
         // 提醒 / 到期，留在名下没有副作用；拦下的话删账号的人没有客户权限就卡住了。真正的离职走「离职交接」（指定继任人整体改派）
         int archivedLeftBehind = 0;
         for (BizCustomer c : customers) {
-            if ("archived".equals(c.getStatus())) {
+            boolean archived = "archived".equals(c.getStatus());
+            if (archived) {
                 archivedLeftBehind++;
-                shareMapper.delete(new LambdaQueryWrapper<BizCustomerShare>()
-                        .eq(BizCustomerShare::getCustomerId, c.getId()));
-                continue;
             }
             // 【修复 2026-08-09 B4】客户所属办事处无启用公海池时不入池,跳过并继续(避免单客户中断整个离职事务)
-            if (seaService.matchSeaConfig(c.getOfficeId()) == null) {
-                // 【复核 Low】跳过入池也清理分享——无池客户的分享不再指向离职用户(FEAT-20260804 分享清理原则)
+            // 【复核 Low】跳过入池也清理分享——无池客户的分享不再指向离职用户(FEAT-20260804 分享清理原则)
+            // 归档客户同理（见上）。两种「不进公海」的都是先清分享、再跳过
+            if (archived || seaService.matchSeaConfig(c.getOfficeId()) == null) {
                 shareMapper.delete(new LambdaQueryWrapper<BizCustomerShare>()
                         .eq(BizCustomerShare::getCustomerId, c.getId()));
                 continue;
