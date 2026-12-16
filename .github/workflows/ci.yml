@@ -244,32 +244,34 @@ jobs:
             echo '❌ osv-scanner 执行失败(rc>1, 非扫描结果)——不允许静默通过'; exit 1
           fi
           # 红线: 任意 high 及以上漏洞(osv 表行 + npm audit 口径双匹配)
-          # 【P0-4 裁决同口径】前端 follow-redirects(axios Node 传输层, 浏览器 bundle 不含)过滤后再判级
-          # 【五跑实测】bcprov-jdk15on 1.70(GHSA-wjxj 5.5)/ini4j 0.5.4(GHSA-jr6h 7.5)均 fixed=--
-          # (上游无修复版, 升无可升)——入裁决过滤+REQUIREMENTS 台账跟踪上游修复后升级
-          # 前端判级与 npm audit --omit=dev 同口径: dev 依赖(“(dev)”标记)与已裁决项(server-renderer)过滤
-          grep -vE "follow-redirects|\(dev\)|@vue/server-renderer" /tmp/osv-frontend.log > /tmp/osv-frontend-f0.log || true
-          grep -vE "bcprov-jdk15on|org.ini4j" /tmp/osv-maven.log > /tmp/osv-maven-f.log || true
+          # 【P0-4 裁决同口径】前端判级与 npm audit --omit=dev 同口径: dev 依赖(“(dev)”标记)与已裁决项过滤
+          # 【DEPENDENCY-CI-SCAN-DELTA-20261216】放行名单(有理由, 禁止无差别清零; 新增漏洞仍红)现在只剩两条:
+          #   前端 "(dev)": 生产链的 follow-redirects、@vue/server-renderer、source-map-js 已随 12-16 的锁文件升级修掉, 不再豁免;
+          #   Maven org.ini4j: 由阿里云 OSS SDK 带进来(不是 Excel 库), 0.5.4 是上游最后一版(2015 年)没有修复版, REQUIREMENTS 台账跟踪;
+          #   bcprov-jdk15on 已随短信 SDK 换到 BouncyCastle 的 jdk18on 线而消失, 不再豁免。
+          #   判级正则用 [0-9] 不用 \d: CI 上是 GNU grep, 不把 \d 当数字, 原来这一步对两边都是无条件放行。
+          grep -vE "\(dev\)" /tmp/osv-frontend.log > /tmp/osv-frontend-f0.log || true
+          grep -vE "org.ini4j" /tmp/osv-maven.log > /tmp/osv-maven-f.log || true
           # 判级只认 GHSA 表行(osv 尾部汇总行"14 High"汇总已含被过滤项, 不得再触发)
-          if grep -E "GHSA" /tmp/osv-frontend-f0.log /tmp/osv-maven-f.log | grep -qE "\| (9\.\d|8\.\d|7\.\d|6\.\d|5\.\d|4\.\d|3\.\d) +\|"; then
+          if grep -E "GHSA" /tmp/osv-frontend-f0.log /tmp/osv-maven-f.log | grep -qE "\| (9\.[0-9]|8\.[0-9]|7\.[0-9]|6\.[0-9]|5\.[0-9]|4\.[0-9]|3\.[0-9]) +\|"; then
             echo '❌ 发现 High/Critical 级依赖漏洞'; exit 1
           fi
       - name: npm audit (high+, 带裁决 allowlist)
         working-directory: 02-迭代源代码/aigicrm-ui
-        # 【P0-4 2026-11-12 外部审计】判级 allowlist(有理由, 禁止无差别清零; 新增漏洞仍红):
-        #   follow-redirects(axios Node 传输层依赖)——浏览器 bundle 经 vite 打包不含该模块,
-        #     生产前端为纯 SPA 无 SSR/Node 消费面; 升级被 npm 10.9.8 arborist bug 阻断, 台账跟踪
-        #   @vue/server-renderer(XSS)——SPA 无 SSR 暴露面(vue 同版本约束, 无独立修复版)
-        #   source-map-js(DoS)——仅 dev 构建链消费(打包器内网执行), 不入生产 bundle 运行时
+        # 判级 allowlist 的规矩: 有理由、禁无差别清零、新增漏洞仍红。
+        # 【DEPENDENCY-CI-SCAN-DELTA-20261216】现在没有豁免项——原来豁免的三项随 12-16 的锁文件升级修掉了
+        #   (vue ^3.5.47、follow-redirects 1.16.3、source-map-js 1.3.0)。历史理由留档: follow-redirects 是 axios 的
+        #   Node 传输层依赖(浏览器 bundle 不含)、@vue/server-renderer 是 SPA 无 SSR 暴露面、source-map-js 只在开发构建链里用;
+        #   当时升不了是被 npm 10.9.8 的 arborist 缺陷挡住, 现在锁文件用 npm 11 生成、npm 10 的 npm ci 照样装。
+        #   新出现的高危直接红; 确有「上游无修复版」这类情况, 再按「名字 + 理由 + REQUIREMENTS 台账跟踪」加回来。
         run: |
           npm audit --audit-level=high --omit=dev > /tmp/audit.log 2>&1 || true
           cat /tmp/audit.log
-          grep -vE "follow-redirects|@vue/server-renderer|source-map-js" /tmp/audit.log > /tmp/audit-filtered.log || true
-          # 判级只认 advisory 行(尾部计数汇总含被滤项, 同 osv 汇总行问题)
-          if grep -E "https://github.com/advisories/GHSA" /tmp/audit-filtered.log | grep -q .; then
+          # 判级只认 advisory 行(尾部计数汇总可能含被滤项, 同 osv 汇总行问题)
+          if grep -E "https://github.com/advisories/GHSA" /tmp/audit.log | grep -q .; then
             echo '❌ 发现未裁决的 High/Critical 依赖漏洞'; exit 1
           fi
-          echo "PASS: 高危依赖零未裁决项(allowlist 三项带理由, 见 ci.yml 注释与 REQUIREMENTS 台账)"
+          echo "PASS: 高危依赖零未裁决项(生产依赖没有豁免项; 要豁免必须带理由, 见本步注释与 REQUIREMENTS 台账)"
 
   # 【底座评估 2026-11-11】空库 Flyway 重放 + 权限末态断言(评估建议 P2):
   # 不依赖测试服——runner 内起 mysql:8.0 service(按生产参数 general_ci), 重放集与
