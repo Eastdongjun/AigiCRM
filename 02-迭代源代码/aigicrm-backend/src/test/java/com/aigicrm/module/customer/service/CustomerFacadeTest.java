@@ -15,6 +15,8 @@ import com.aigicrm.module.customer.dto.CustomerIndicatorRequest;
 import com.aigicrm.module.customer.dto.CustomerIndicatorResponse;
 import com.aigicrm.module.customer.dto.CustomerLogRequest;
 import com.aigicrm.module.customer.dto.CustomerLogResponse;
+import com.aigicrm.module.customer.dto.CustomerLogTaskRequest;
+import com.aigicrm.module.customer.dto.CustomerLogWithTaskRequest;
 import com.aigicrm.module.customer.dto.CustomerRequest;
 import com.aigicrm.module.customer.dto.CustomerResponse;
 import com.aigicrm.module.customer.dto.CustomerShareResponse;
@@ -28,19 +30,26 @@ import com.aigicrm.module.customer.entity.BizCustomerLog;
 import com.aigicrm.module.customer.entity.BizCustomerShare;
 import com.aigicrm.module.customer.entity.BizInvoice;
 import com.aigicrm.module.customer.entity.BizPayment;
+import com.aigicrm.module.task.entity.BizTask;
+import com.aigicrm.module.task.service.TaskService;
+import com.aigicrm.security.SecurityUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -69,7 +78,8 @@ class CustomerFacadeTest {
     private final CustomerService customerService = mock(CustomerService.class);
     private final CustomerEventService customerEventService = mock(CustomerEventService.class);
     private final CustomerDetailExportService customerDetailExportService = mock(CustomerDetailExportService.class);
-    private final CustomerFacade facade = new CustomerFacade(customerService, customerEventService, customerDetailExportService);
+    private final TaskService taskService = mock(TaskService.class);
+    private final CustomerFacade facade = new CustomerFacade(customerService, customerEventService, customerDetailExportService, taskService);
 
     // ==================== 列表、详情 ====================
 
@@ -326,6 +336,90 @@ class CustomerFacadeTest {
                 ControllerJsonPins.received(BizContact.class,
                         captor -> verify(customerService).updateContact(eq(7L), eq(9L), captor.capture())),
                 "编辑联系人：服务应收到和请求体一样的实体");
+    }
+
+    // ==================== 写日志 + 建任务，同一事务（CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036） ====================
+
+    /** 带 task：日志先写、任务后建；任务的 sourceLogId 就是刚写的那条日志，客户取路径上的，责任人没传就是当前登录人 */
+    @Test
+    void addLogWithTask_writesTheLog_thenCreatesTheTaskPointingAtIt() {
+        CustomerLogWithTaskRequest request = logWithTask("已沟通，下周提交方案", "提交选型方案", LocalDate.of(2026, 12, 31));
+        // 服务写完日志会把编号填在实体上（自增主键回填）
+        doAnswer(call -> { ((BizCustomerLog) call.getArgument(0)).setId(9001L); return null; }).when(customerService).addLog(any());
+
+        try (MockedStatic<SecurityUtils> current = mockStatic(SecurityUtils.class)) {
+            current.when(SecurityUtils::getCurrentUserId).thenReturn(100L);
+            facade.addLogWithTask(42L, request);
+        }
+
+        InOrder order = inOrder(customerService, taskService);
+        order.verify(customerService).addLog(any(BizCustomerLog.class));
+        order.verify(taskService).create(any(BizTask.class));
+        BizCustomerLog writtenLog = ControllerJsonPins.received(BizCustomerLog.class,
+                captor -> verify(customerService).addLog(captor.capture()));
+        assertEquals(42L, writtenLog.getCustomerId(), "日志挂在路径上的那个客户");
+        assertEquals("已沟通，下周提交方案", writtenLog.getContent());
+        BizTask created = ControllerJsonPins.received(BizTask.class, captor -> verify(taskService).create(captor.capture()));
+        assertEquals("提交选型方案", created.getTitle());
+        assertEquals(9001L, created.getSourceLogId(), "任务的来源日志就是刚写的那条");
+        assertEquals(42L, created.getCustomerId());
+        assertEquals(100L, created.getAssigneeId(), "责任人没传就是当前登录人");
+        assertEquals(LocalDate.of(2026, 12, 31), created.getDueDate());
+    }
+
+    /** 责任人传了就用传的 */
+    @Test
+    void addLogWithTask_keepsTheAssigneeWhenOneIsGiven() {
+        CustomerLogWithTaskRequest request = logWithTask("内容", "任务", null);
+        request.getTask().setAssigneeId(7L);
+
+        facade.addLogWithTask(42L, request);
+
+        assertEquals(7L, ControllerJsonPins.received(BizTask.class, captor -> verify(taskService).create(captor.capture())).getAssigneeId());
+    }
+
+    /** 建任务抛异常（任何一道校验不过）：异常原样往外抛、不吞——外层事务靠它回滚，日志不会单独留下 */
+    @Test
+    void addLogWithTask_letsTheTaskFailureOut_soTheTransactionRollsTheLogBack() {
+        CustomerLogWithTaskRequest request = logWithTask("内容", "任务", null);
+        when(taskService.create(any())).thenThrow(new BusinessException("计划时间不能早于今天"));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> facade.addLogWithTask(42L, request));
+
+        assertEquals("计划时间不能早于今天", ex.getMessage());
+        verify(customerService).addLog(any(BizCustomerLog.class));
+    }
+
+    /** 事务边界在门面入口：方法上必须有 @Transactional（去掉这条注解这条钉就红；真正回不回滚由真库用例验） */
+    @Test
+    void addLogWithTask_isTransactional() throws Exception {
+        Method method = CustomerFacade.class.getMethod("addLogWithTask", Long.class, CustomerLogWithTaskRequest.class);
+
+        Transactional transactional = method.getAnnotation(Transactional.class);
+
+        assertNotNull(transactional, "日志 + 任务要同一事务，门面入口上必须有 @Transactional");
+    }
+
+    /** 对照：不带 task 的老入口不碰任务服务 */
+    @Test
+    void addLog_withoutATask_neverTouchesTheTaskService() {
+        CustomerLogRequest request = new CustomerLogRequest();
+        request.setContent("只写日志");
+
+        facade.addLog(42L, request);
+
+        verify(customerService).addLog(any(BizCustomerLog.class));
+        verifyNoInteractions(taskService);
+    }
+
+    private static CustomerLogWithTaskRequest logWithTask(String content, String title, LocalDate dueDate) {
+        CustomerLogWithTaskRequest request = new CustomerLogWithTaskRequest();
+        request.setContent(content);
+        CustomerLogTaskRequest task = new CustomerLogTaskRequest();
+        task.setTitle(title);
+        task.setDueDate(dueDate);
+        request.setTask(task);
+        return request;
     }
 
     // ==================== 导出 ====================

@@ -106,6 +106,11 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long fullEdit;
     /** 有公海池的那个办事处（释放用例和归档用例共用） */
     private long poolOffice;
+    /** 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】写日志带任务的两个人和他们的客户 */
+    private long taskMaker;
+    private long logOnly;
+    private long taskCustomer;
+    private long logOnlyCustomer;
 
     @BeforeAll
     void seed() {
@@ -160,9 +165,15 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         financeOwn = fx.customer("财务编辑自己的", financeEditor, company, null, null);
         fullEdit = fx.customer("组合编辑", owner, company, null, null);
         fx.customerIndicator(fullEdit, 3, 0);
+        // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】写日志带任务要「客户编辑」+「任务管理」两个码；另一个人只有「客户编辑」
+        taskMaker = userWith("客户-带任务码", VIEW, EDIT, "task:manage");
+        logOnly = userWith("客户-只写日志", VIEW, EDIT);
+        taskCustomer = fx.customer("带任务的跟进", taskMaker, company, null, null);
+        logOnlyCustomer = fx.customer("只写日志的跟进", logOnly, company, null, null);
         // 客户统计那个接口只取「行业」「办事处」两列：两列都空的客户会让它报系统异常（既有缺陷，单独有一条用例钉着）。
         // 除了那一条用的，别的夹具客户都给上行业，免得这个缺陷把别的用例带红
-        for (long id : List.of(mine, theirs, plain, noPool, toRelease, withReason, denieds, hiddenFrom, financeOwn, fullEdit)) {
+        for (long id : List.of(mine, theirs, plain, noPool, toRelease, withReason, denieds, hiddenFrom, financeOwn, fullEdit,
+                taskCustomer, logOnlyCustomer)) {
             withIndustry(id);
         }
     }
@@ -447,6 +458,65 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(1L, count("SELECT COUNT(*) FROM biz_customer_log WHERE customer_id = ? AND user_id = ? AND content = ? AND log_type = ?",
                 mine, owner, content, "终端考察"), "日志落在路径上那个客户名下、记录人是登录人");
         trail(mine);
+    }
+
+    /**
+     * 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】写日志带任务：日志和任务同一事务——
+     * 成功时两个表各多一行、任务的 source_log_id 就是新日志；计划时间早于今天 → 两个表都不变、提示那句话（日志跟着回滚）；
+     * 只有「客户编辑」码的人带任务 → 403、日志不落，不带任务照旧能写。这是真库里第一批任务相关的用例。
+     */
+    @Test
+    void addLog_withATask_writesBothInOneTransaction_orNeither() throws Exception {
+        long tasksBefore = count("SELECT COUNT(*) FROM biz_task WHERE customer_id = ?", taskCustomer);
+        Map<String, Object> withTask = new LinkedHashMap<>();
+        withTask.put("content", mark("带任务的跟进"));
+        withTask.put("task", Map.of("title", mark("提交方案"), "dueDate", LocalDate.now().plusDays(3).toString()));
+
+        assertOk(call(taskMaker, json(post(BASE + "/" + taskCustomer + "/logs"), withTask)), "带任务写日志");
+
+        long newLogId = appJdbc.queryForObject("SELECT id FROM biz_customer_log WHERE customer_id = ? AND content = ?",
+                Long.class, taskCustomer, mark("带任务的跟进"));
+        assertEquals(tasksBefore + 1, count("SELECT COUNT(*) FROM biz_task WHERE customer_id = ?", taskCustomer), "任务多了一行");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_task WHERE customer_id = ? AND source_log_id = ? AND title = ? "
+                        + "AND assignee_id = ? AND status = 'pending' AND due_date = ?",
+                taskCustomer, newLogId, mark("提交方案"), taskMaker, LocalDate.now().plusDays(3)),
+                "任务指着这条日志、责任人没传就是登录人、待处理、计划时间是给的那天");
+
+        // 计划时间早于今天：建任务那道校验不过，日志也一起回滚
+        Map<String, Object> yesterday = new LinkedHashMap<>();
+        yesterday.put("content", mark("不该落的跟进"));
+        yesterday.put("task", Map.of("title", mark("昨天的任务"), "dueDate", LocalDate.now().minusDays(1).toString()));
+        assertBusinessError(call(taskMaker, json(post(BASE + "/" + taskCustomer + "/logs"), yesterday)), 400, 400, null,
+                "计划时间不能早于今天", "计划时间早于今天");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer_log WHERE customer_id = ? AND content = ?", taskCustomer, mark("不该落的跟进")),
+                "日志跟着回滚了，没有单独留下");
+        assertEquals(tasksBefore + 1, count("SELECT COUNT(*) FROM biz_task WHERE customer_id = ?", taskCustomer), "任务也没多");
+
+        // 任务标题是空的：同样整单不落
+        Map<String, Object> noTitle = new LinkedHashMap<>();
+        noTitle.put("content", mark("没标题的跟进"));
+        noTitle.put("task", Map.of("title", "  "));
+        assertBusinessError(call(taskMaker, json(post(BASE + "/" + taskCustomer + "/logs"), noTitle)), 400, 400, null,
+                "任务标题不能为空", "任务没有标题");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer_log WHERE customer_id = ? AND content = ?", taskCustomer, mark("没标题的跟进")),
+                "任务标题不合规时日志也没落");
+
+        // 只有「客户编辑」码的人带任务：403、日志不落；不带任务照旧能写
+        Map<String, Object> withoutTaskCode = new LinkedHashMap<>();
+        withoutTaskCode.put("content", mark("没有任务码"));
+        withoutTaskCode.put("task", Map.of("title", mark("建不了的任务")));
+        assertBusinessError(call(logOnly, json(post(BASE + "/" + logOnlyCustomer + "/logs"), withoutTaskCode)), 403, 403, "PERM_DENIED",
+                "跟进记录带任务需要「任务管理」权限", "没有任务码的人带任务");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer_log WHERE customer_id = ? AND content = ?", logOnlyCustomer, mark("没有任务码")),
+                "被拒的那次日志没落");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_task WHERE customer_id = ?", logOnlyCustomer), "任务也没建");
+        assertOk(call(logOnly, json(post(BASE + "/" + logOnlyCustomer + "/logs"), Map.of("content", mark("不带任务")))), "同一个人不带任务照旧能写");
+
+        for (Long id : appJdbc.queryForList("SELECT id FROM biz_task WHERE customer_id = ?", Long.class, taskCustomer)) {
+            fx.cleanupLater("biz_task", id);
+        }
+        trail(taskCustomer);
+        trail(logOnlyCustomer);
     }
 
     @Test

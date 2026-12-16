@@ -40,7 +40,8 @@ class CustomerFullIdempotencyTest {
         IdempotencyService idempotency = mock(IdempotencyService.class);
         CustomerController controller = new CustomerController(
                 // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】控制器改依赖门面：真门面 + 替身服务
-                new CustomerFacade(customerService, mock(CustomerEventService.class), mock(CustomerDetailExportService.class)),
+                new CustomerFacade(customerService, mock(CustomerEventService.class), mock(CustomerDetailExportService.class),
+                        mock(com.aigicrm.module.task.service.TaskService.class)),
                 customerService, mock(SeaService.class), idempotency,
                 mock(com.aigicrm.common.engine.CustomerAccessService.class),
                 // 【EXPORT-FIELD-SCOPE-DELTA-20261208】/export 导出留痕后新增的构造参数(本类不走导出)

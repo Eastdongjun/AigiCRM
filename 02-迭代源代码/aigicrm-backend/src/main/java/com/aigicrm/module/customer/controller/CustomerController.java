@@ -11,8 +11,8 @@ import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
 import com.aigicrm.module.customer.dto.CustomerIndicatorRequest;
 import com.aigicrm.module.customer.dto.CustomerIndicatorResponse;
-import com.aigicrm.module.customer.dto.CustomerLogRequest;
 import com.aigicrm.module.customer.dto.CustomerLogResponse;
+import com.aigicrm.module.customer.dto.CustomerLogWithTaskRequest;
 import com.aigicrm.module.customer.dto.CustomerRequest;
 import com.aigicrm.module.customer.dto.CustomerResponse;
 import com.aigicrm.module.customer.dto.CustomerShareResponse;
@@ -45,6 +45,8 @@ public class CustomerController {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_FINANCE_VIEW = "finance:view";
     private static final String LIT_CREATEDAT = "createdAt";
+    /** 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】写跟进日志时带任务，要的码和 POST /api/task 一样 */
+    private static final String LIT_TASK_MANAGE = "task:manage";
 
 
     /** 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】碰实体的那几处（列表 / 详情 / 新建 / 编辑 / 组合提交 / 跟进日志 / 生命线 / 指标 / 分享 / 联系人 / 开票 / 回款 / 导出）经这个门面换成 Request / Response */
@@ -315,12 +317,21 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customer:edit')")
     @PostMapping("/{id}/logs")
-    public Result<Void> addLog(@PathVariable Long id, @RequestBody CustomerLogRequest log) {
+    public Result<Void> addLog(@PathVariable Long id, @RequestBody CustomerLogWithTaskRequest log) {
         // 【六层验收 2026-11-08】空body 500 修复：空对象缺 content 直达 DB NOT NULL 报 500，前置 400
         if (log == null || log.getContent() == null || log.getContent().isBlank()) {
             throw new BusinessException(400, "跟进内容不能为空");
         }
         accessService.assertCanEdit(id);
+        if (log.getTask() != null) {
+            // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】带了任务：还要「任务管理」码（和 POST /api/task 认的一样）。
+            // 没有就在入口挡住、日志也不落——不再出现「日志记了、任务没建成」；有了就交给门面在同一事务里落日志 + 任务
+            if (!SecurityUtils.hasAuthority(LIT_TASK_MANAGE)) {
+                throw new BusinessException(403, "跟进记录带任务需要「任务管理」权限");
+            }
+            customerFacade.addLogWithTask(id, log);
+            return Result.ok();
+        }
         customerFacade.addLog(id, log);
         return Result.ok();
     }

@@ -26,6 +26,7 @@ import com.aigicrm.module.customer.service.CustomerListFilter;
 import com.aigicrm.module.customer.service.CustomerService;
 import com.aigicrm.module.customer.service.FieldPermissionService;
 import com.aigicrm.module.sea.service.SeaService;
+import com.aigicrm.module.task.entity.BizTask;
 import com.aigicrm.security.SecurityUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -89,10 +90,12 @@ class CustomerControllerShapeTest {
     private final CustomerEventService customerEventService = mock(CustomerEventService.class);
     private final CustomerDetailExportService detailExportService = mock(CustomerDetailExportService.class);
     private final ExportAuditService exportAuditService = mock(ExportAuditService.class);
+    private final com.aigicrm.module.task.service.TaskService taskService = mock(com.aigicrm.module.task.service.TaskService.class);
     private final MockMvc mockMvc = ControllerHttpSupport.mockMvc(CustomerController.class, Map.of(
             CustomerService.class, customerService, SeaService.class, seaService, CustomerAccessService.class, accessService,
             IdempotencyService.class, idempotencyService, CustomerEventService.class, customerEventService,
-            CustomerDetailExportService.class, detailExportService, ExportAuditService.class, exportAuditService));
+            CustomerDetailExportService.class, detailExportService, ExportAuditService.class, exportAuditService,
+            com.aigicrm.module.task.service.TaskService.class, taskService));
 
     // ==================== 读：列表 ====================
 
@@ -452,6 +455,40 @@ class CustomerControllerShapeTest {
         ControllerJsonPins.assertSameJson(expected,
                 ControllerJsonPins.received(BizCustomerLog.class, captor -> verify(customerService).addLog(captor.capture())),
                 "客户编号取路径上的，其余取请求体的");
+        verify(accessService).assertCanEdit(42L);
+        // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】不带 task：和原来逐字相同，不碰任务服务
+        verifyNoInteractions(taskService);
+    }
+
+    /** 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】带了 task、没有「任务管理」码：403，日志也不落（不再「日志记了、任务没建成」） */
+    @Test
+    void addLog_withATask_isRefusedWithoutTheTaskCode_andNothingIsWritten() {
+        MvcResult refused = asUser(100L, "all", () -> ControllerJsonPins.sendJson(mockMvc, post(BASE + "/42/logs"),
+                "{\"content\":\"已沟通\",\"task\":{\"title\":\"提交方案\"}}"));
+
+        ControllerJsonPins.assertRefused(refused, 403, "跟进记录带任务需要「任务管理」权限");
+        verify(customerService, never()).addLog(any(BizCustomerLog.class));
+        verifyNoInteractions(taskService);
+    }
+
+    /** 带了 task、有「任务管理」码：走带事务的那个门面入口——日志、任务各写一次，任务指着这条日志，责任人没传就是当前登录人 */
+    @Test
+    void addLog_withATask_andTheTaskCode_writesTheLogAndTheTaskTogether() {
+        doAnswer(call -> { ((BizCustomerLog) call.getArgument(0)).setId(9001L); return null; }).when(customerService).addLog(any());
+
+        ControllerJsonPins.assertEmptySuccess(asUser(100L, "all", () -> ControllerJsonPins.sendJson(mockMvc, post(BASE + "/42/logs"),
+                "{\"content\":\"已沟通\",\"task\":{\"title\":\"提交方案\",\"dueDate\":\"2026-12-31\"}}"), "task:manage"), "带任务写日志");
+
+        BizCustomerLog writtenLog = ControllerJsonPins.received(BizCustomerLog.class,
+                captor -> verify(customerService).addLog(captor.capture()));
+        assertEquals("已沟通", writtenLog.getContent());
+        assertEquals(42L, writtenLog.getCustomerId());
+        BizTask created = ControllerJsonPins.received(BizTask.class, captor -> verify(taskService).create(captor.capture()));
+        assertEquals("提交方案", created.getTitle(), "任务的标题取请求体里 task 那一段");
+        assertEquals(java.time.LocalDate.of(2026, 12, 31), created.getDueDate());
+        assertEquals(9001L, created.getSourceLogId(), "任务的来源日志就是刚写的那条");
+        assertEquals(42L, created.getCustomerId());
+        assertEquals(100L, created.getAssigneeId(), "责任人没传就是当前登录人");
         verify(accessService).assertCanEdit(42L);
     }
 

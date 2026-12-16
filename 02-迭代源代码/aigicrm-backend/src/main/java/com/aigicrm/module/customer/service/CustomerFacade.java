@@ -10,6 +10,8 @@ import com.aigicrm.module.customer.dto.CustomerIndicatorRequest;
 import com.aigicrm.module.customer.dto.CustomerIndicatorResponse;
 import com.aigicrm.module.customer.dto.CustomerLogRequest;
 import com.aigicrm.module.customer.dto.CustomerLogResponse;
+import com.aigicrm.module.customer.dto.CustomerLogTaskRequest;
+import com.aigicrm.module.customer.dto.CustomerLogWithTaskRequest;
 import com.aigicrm.module.customer.dto.CustomerRequest;
 import com.aigicrm.module.customer.dto.CustomerResponse;
 import com.aigicrm.module.customer.dto.CustomerShareResponse;
@@ -23,8 +25,12 @@ import com.aigicrm.module.customer.entity.BizCustomerLog;
 import com.aigicrm.module.customer.entity.BizCustomerShare;
 import com.aigicrm.module.customer.entity.BizInvoice;
 import com.aigicrm.module.customer.entity.BizPayment;
+import com.aigicrm.module.task.entity.BizTask;
+import com.aigicrm.module.task.service.TaskService;
+import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.OutputStream;
 import java.util.List;
@@ -40,6 +46,7 @@ import java.util.Objects;
  * 本来就不碰实体的接口（页签计数、统计、阶段总额、分享的增删、查重、导入和模板）照旧直接问服务。
  *
  * @see CustomerService 它自己也收着一层业务，名字相近但不是一回事：这个类只管「接口上的对象」和「实体」之间怎么换
+ *      （唯一的例外是 {@link #addLogWithTask}：日志 + 任务同一事务的编排，DEC-AIGICRM-036）
  */
 @Service
 @RequiredArgsConstructor
@@ -48,6 +55,8 @@ public class CustomerFacade {
     private final CustomerService customerService;
     private final CustomerEventService customerEventService;
     private final CustomerDetailExportService customerDetailExportService;
+    /** 只给「写日志同时建任务」那一个方法用（DEC-AIGICRM-036） */
+    private final TaskService taskService;
 
     /** 列表那一页：就在服务给的分页对象上把记录换掉（MyBatis-Plus 自带的 convert），分页对象本身原样发出去 */
     public IPage<CustomerResponse> page(CustomerListFilter filter, int current, int size) {
@@ -102,6 +111,32 @@ public class CustomerFacade {
         BizCustomerLog entity = Objects.requireNonNull(toLogEntity(log));
         entity.setCustomerId(id);
         customerService.addLog(entity);
+    }
+
+    /**
+     * 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】写一条跟进日志，同时按这条日志建「下一步任务」，同一事务：
+     * 建任务那几道校验（标题、责任人、关联客户、计划时间不早于今天）任何一道不过，日志也一起回滚。
+     *
+     * <p>事务边界放在这里，由控制器经 Spring 代理调进来才生效（写在同类里自己调自己不算，{@code TaskService.create}
+     * 的注释里记着这个坑）。这里也是本类唯一一处不只是「接口对象 ↔ 实体」转换的方法：它编排两个服务的写入。</p>
+     *
+     * @param id   客户编号（取路径上的）
+     * @param log  日志那几项 + 任务那一段（{@code task} 不为空才进这里，「任务管理」码在控制器里判过了）
+     */
+    @Transactional
+    public void addLogWithTask(Long id, CustomerLogWithTaskRequest log) {
+        BizCustomerLog entity = Objects.requireNonNull(toLogEntity(log));
+        entity.setCustomerId(id);
+        customerService.addLog(entity);
+        CustomerLogTaskRequest taskPart = log.getTask();
+        BizTask task = new BizTask();
+        task.setTitle(taskPart.getTitle());
+        task.setDueDate(taskPart.getDueDate());
+        // 责任人没传就是当前登录人（和电脑端原来建任务的做法一样）
+        task.setAssigneeId(taskPart.getAssigneeId() != null ? taskPart.getAssigneeId() : SecurityUtils.getCurrentUserId());
+        task.setCustomerId(id);
+        task.setSourceLogId(entity.getId());
+        taskService.create(task);
     }
 
     public List<InvoiceResponse> getInvoices(Long id) {

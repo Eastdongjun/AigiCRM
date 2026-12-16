@@ -55,7 +55,9 @@ final class ItFixtures {
             "biz_customer_log", "biz_customer_indicator", "biz_customer_share", "biz_customer_event",
             "biz_contact", "biz_invoice", "biz_payment", "biz_customer_stage_amount",
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
-            "biz_score_item", "biz_score_entry", "biz_score_participant");
+            "biz_score_item", "biz_score_entry", "biz_score_participant",
+            // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】写跟进日志带任务：任务是接口替用例建的
+            "biz_task");
 
     ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
@@ -543,6 +545,7 @@ final class ItFixtures {
                 case "biz_score_item" -> jdbc.update("DELETE FROM biz_score_item WHERE id = ?", step.value());
                 case "biz_score_entry" -> jdbc.update("DELETE FROM biz_score_entry WHERE id = ?", step.value());
                 case "biz_score_participant" -> jdbc.update("DELETE FROM biz_score_participant WHERE id = ?", step.value());
+                case "biz_task" -> jdbc.update("DELETE FROM biz_task WHERE id = ?", step.value());
                 case "biz_sea_pool" -> jdbc.update("DELETE FROM biz_sea_pool WHERE id = ?", step.value());
                 case "biz_sea_config" -> jdbc.update("DELETE FROM biz_sea_config WHERE id = ?", step.value());
                 // 权限绑定是按角色整批插进去的，没有逐行的编号，按角色删

@@ -22,12 +22,13 @@ import static org.mockito.Mockito.*;
 // 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210】控制器改依赖门面 CustomerFacade: 九处构造统一走下面的 build(), 门面用「真门面 + 替身服务」组装
 class CustomerControllerTest {
 
-    /** 构造参数顺序：门面、CustomerService、SeaService、幂等、访问校验、导出留痕。门面只认 CustomerService 和两个这里用不到的服务 */
+    /** 构造参数顺序：门面、CustomerService、SeaService、幂等、访问校验、导出留痕。门面只认 CustomerService、两个这里用不到的服务和任务服务（写日志带任务才用） */
     private static CustomerController build(CustomerService customerService, SeaService seaService,
                                             CustomerAccessService accessService) {
         return new CustomerController(
                 new CustomerFacade(customerService, mock(com.aigicrm.module.customer.service.CustomerEventService.class),
-                        mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class)),
+                        mock(com.aigicrm.module.customer.service.CustomerDetailExportService.class),
+                        mock(com.aigicrm.module.task.service.TaskService.class)),
                 customerService, seaService, mock(com.aigicrm.common.idempotency.IdempotencyService.class), accessService,
                 mock(com.aigicrm.common.engine.ExportAuditService.class));
     }
