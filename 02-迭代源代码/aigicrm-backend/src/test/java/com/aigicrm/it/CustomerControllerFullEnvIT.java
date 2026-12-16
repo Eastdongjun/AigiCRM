@@ -111,6 +111,8 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long logOnly;
     private long taskCustomer;
     private long logOnlyCustomer;
+    /** 【TEST-GAP-PC-DEFECTS-DELTA-20261216】只读账号自己名下的客户 */
+    private long viewerOwn;
 
     @BeforeAll
     void seed() {
@@ -170,6 +172,8 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         logOnly = userWith("客户-只写日志", VIEW, EDIT);
         taskCustomer = fx.customer("带任务的跟进", taskMaker, company, null, null);
         logOnlyCustomer = fx.customer("只写日志的跟进", logOnly, company, null, null);
+        // 【TEST-GAP-PC-DEFECTS-DELTA-20261216】只读账号自己名下的一个客户：验「删客户认的是删除码」时，这个人得先看得到它
+        viewerOwn = withIndustry(fx.customer("只读名下的", viewer, company, null, null));
         // 客户统计那个接口只取「行业」「办事处」两列：两列都空的客户会让它报系统异常（既有缺陷，单独有一条用例钉着）。
         // 除了那一条用的，别的夹具客户都给上行业，免得这个缺陷把别的用例带红
         for (long id : List.of(mine, theirs, plain, noPool, toRelease, withReason, denieds, hiddenFrom, financeOwn, fullEdit,
@@ -724,6 +728,42 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertDeniedByPermission(call(viewer, multipart(BASE + "/import").file(xlsx(new byte[]{1}))), "只有查看码的人导入");
         assertDeniedByPermission(call(viewer, get(BASE + "/import/template")), "只有查看码的人下载导入模板");
         assertDeniedByPermission(call(viewer, get(BASE + "/export")), "只有查看码的人导出");
+    }
+
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-04】删客户接口认的是「删除」码、不是「查看」码。
+     * 上面那条里的只读账号看不到那个客户，先被数据范围挡住——把接口上的码换成查看码，它照样 403，拦不住。
+     * 这里让它删「自己名下、自己看得到」的客户：先断言看得到，再断言删不掉、客户还在。
+     */
+    @Test
+    void deletingNeedsTheDeleteCode_evenOnACustomerTheViewerCanSee() throws Exception {
+        assertOk(call(viewer, get(BASE + "/" + viewerOwn)), "只有查看码的人看自己名下的客户");
+
+        assertDeniedByPermission(call(viewer, delete(BASE + "/" + viewerOwn)), "只有查看码的人删除自己名下的客户");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'customer' AND biz_id = ?", viewerOwn),
+                "客户没有被删（回收站里没有它）");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer WHERE id = ? AND deleted = 1", viewerOwn), "也没有被标成已删除");
+    }
+
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-04】回款汇总不数作废的。
+     * 此前只有一道「数源码里 voided 出现几次」的契约守着——把 SQL 里的 status <> 'voided' 去掉它照样绿。
+     * 回款的写接口 2026-10-10 已退役，所以行是直接插的：一笔正常、一笔作废、一笔已删。
+     */
+    @Test
+    void paymentSummary_leavesVoidedAndDeletedPaymentsOut_ofBothTheCountAndTheAmount() throws Exception {
+        long customer = withIndustry(fx.customer("回款汇总", owner, company, null, null));
+        fx.payment(customer, BOOKED_ON, new BigDecimal("10.00"));
+        long voided = fx.payment(customer, BOOKED_ON.plusDays(1), new BigDecimal("999.00"));
+        long deleted = fx.payment(customer, BOOKED_ON.plusDays(2), new BigDecimal("777.00"));
+        appJdbc.update("UPDATE biz_payment SET status = 'voided' WHERE id = ?", voided);
+        appJdbc.update("UPDATE biz_payment SET deleted = 1 WHERE id = ?", deleted);
+        trail(customer);
+
+        JsonNode summary = data(call(owner, get(BASE + "/" + customer + "/payments/summary")), "回款汇总");
+        assertEquals(1, summary.path("totalCount").asInt(), "笔数：只有正常的那一笔");
+        assertEquals(0, new BigDecimal("10.00").compareTo(new BigDecimal(summary.path("totalAmount").asText())),
+                "金额：只有正常的那一笔");
     }
 
     @Test

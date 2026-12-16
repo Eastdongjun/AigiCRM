@@ -318,6 +318,43 @@ class RolePermScopeServiceTest {
         verify(epochService).markChanged();
     }
 
+    // ===== 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-04】perm_version 列 =====
+
+    private static final String BUMP_EVERYONE = "UPDATE sys_user SET perm_version = perm_version + 1";
+
+    /**
+     * 范围配置的四个保存入口都要把全员的 perm_version + 1（缓存漏清 / Redis 写失败时的兜底：登录态里的版本号和库里对不上就重新装载）。
+     * 上面几条只断言了「权限纪元」变了、没断言这一列——整体检查把 bumpAllPermVersions 里那句 SQL 去掉，那几条照样绿。
+     * 每个入口各写一次，而且只写一次（批量保存 N 条配置不在循环里重复 UPDATE）。
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.MethodSource("scopeWrites")
+    void everyScopeWrite_bumpsEveryUsersPermVersionColumn_once(String what,
+                                                               java.util.function.Consumer<RolePermScopeService> write) {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        RolePermScopeService svc = new RolePermScopeService(jdbc, mock(com.aigicrm.security.PermissionCacheService.class),
+                mock(com.aigicrm.module.system.mapper.SysRuleVersionMapper.class),
+                mock(com.aigicrm.common.auth.PermActionRegistry.class));
+
+        write.accept(svc);
+
+        verify(jdbc, org.mockito.Mockito.times(1)).update(BUMP_EVERYONE);
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> scopeWrites() {
+        String role = com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE;
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of("保存若干条范围配置",
+                        (java.util.function.Consumer<RolePermScopeService>) svc -> svc.updateScopes(role, "sales", List.of(
+                                Map.of("module", "customer", "action", "view", "scopeLevel", "dept")))),
+                org.junit.jupiter.params.provider.Arguments.of("空列表保存 = 恢复默认",
+                        (java.util.function.Consumer<RolePermScopeService>) svc -> svc.updateScopes(role, "sales", List.of())),
+                org.junit.jupiter.params.provider.Arguments.of("删除角色的全部范围配置",
+                        (java.util.function.Consumer<RolePermScopeService>) svc -> svc.deleteRoleScopes("sales")),
+                org.junit.jupiter.params.provider.Arguments.of("角色码改名迁移范围配置",
+                        (java.util.function.Consumer<RolePermScopeService>) svc -> svc.renameRoleCode("old_code", "new_code")));
+    }
+
     // ===== 【PERM-SCOPE-DELTA-20261202】Q2 以人为锚档位恒 OWNER / Q3 三个新档位 / 角色默认范围行 =====
 
     private RolePermScopeService svc(JdbcTemplate jdbc) {

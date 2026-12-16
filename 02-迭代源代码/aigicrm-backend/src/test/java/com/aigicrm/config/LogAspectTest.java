@@ -7,6 +7,7 @@ import com.aigicrm.module.file.dto.BizFileFolderRequest;
 import com.aigicrm.module.file.entity.BizFile;
 import com.aigicrm.module.incentive.entity.BizIncentiveCategory;
 import com.aigicrm.module.incentive.entity.BizIncentiveRecord;
+import com.aigicrm.module.logprobe.controller.WriteEndpointProbe;
 import com.aigicrm.module.score.entity.BizScoreItem;
 import com.aigicrm.module.sea.entity.BizSeaConfig;
 import com.aigicrm.module.system.dto.SysDeptRequest;
@@ -37,12 +38,15 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -126,6 +130,63 @@ class LogAspectTest {
         aspect.logWriteFailure(jp, new RuntimeException("x"));
 
         verify(logService, never()).log(any(), any(), any(), any(), any(), any());
+    }
+
+    // ==================== 切点：PUT、DELETE 也记（TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-04） ====================
+
+    /** 经 AspectJ 的代理去调：切点表达式真的参与挑选。上面几条是直接调通知方法，验不到切点 */
+    private WriteEndpointProbe proxiedProbe() {
+        org.springframework.aop.aspectj.annotation.AspectJProxyFactory factory =
+                new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(new WriteEndpointProbe());
+        factory.addAspect(aspect);
+        return factory.getProxy();
+    }
+
+    @Test
+    void putAndDelete_areLoggedThroughThePointcut_onSuccess() {
+        WriteEndpointProbe probe = proxiedProbe();
+        when(request.getRequestURI()).thenReturn("/api/customer/5");
+
+        when(request.getMethod()).thenReturn("PUT");
+        assertEquals("updated", probe.update(5L, Map.of("customerName", "甲公司")));
+        verify(logService).log(eq("客户"), eq("编辑"), isNull(), isNull(), eq("甲公司"), any());
+
+        when(request.getMethod()).thenReturn("DELETE");
+        probe.remove(5L);
+        verify(logService).log(eq("客户"), eq("删除"), isNull(), isNull(), eq("ID:5"), any());
+    }
+
+    @Test
+    void putAndDelete_areLoggedThroughThePointcut_onFailure() {
+        WriteEndpointProbe probe = proxiedProbe();
+        when(request.getRequestURI()).thenReturn("/api/customer/5");
+
+        when(request.getMethod()).thenReturn("PUT");
+        assertThrows(IllegalStateException.class, () -> probe.updateAndFail(5L));
+        verify(logService).log(eq("客户"), eq("编辑"), isNull(), isNull(),
+                startsWith("失败 IllegalStateException: 改不了"), any());
+
+        when(request.getMethod()).thenReturn("DELETE");
+        assertThrows(IllegalStateException.class, () -> probe.removeAndFail(5L));
+        verify(logService).log(eq("客户"), eq("删除"), isNull(), isNull(),
+                startsWith("失败 IllegalStateException: 删不了"), any());
+    }
+
+    /** 对照：POST 照样记；GET 本来就不在切点里 */
+    @Test
+    void postIsLoggedThroughThePointcut_andGetIsNot() {
+        WriteEndpointProbe probe = proxiedProbe();
+        when(request.getRequestURI()).thenReturn("/api/customer");
+        when(request.getMethod()).thenReturn("POST");
+
+        probe.create(Map.of("customerName", "乙公司"));
+
+        verify(logService).log(eq("客户"), eq("创建"), isNull(), isNull(), eq("乙公司"), any());
+
+        when(request.getRequestURI()).thenReturn("/api/customer/5");
+        when(request.getMethod()).thenReturn("GET");
+        assertEquals("read", probe.read(5L));
+        verify(logService, times(1)).log(any(), any(), any(), any(), any(), any());
     }
 
     @Test
