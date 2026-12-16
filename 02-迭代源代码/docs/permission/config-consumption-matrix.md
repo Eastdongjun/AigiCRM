@@ -24,7 +24,8 @@
 | score:view | CustomerController:155(∨) 等 | score 页 | score 页 | |
 | incentive:view | IncentiveController 列表端点 | incentive 页 | incentive:627 | |
 | incentive:add | IncentiveController 上传 | 上传按钮 | home/incentive canUploadEvidence | |
-| incentive:edit | CategoryManager 等写端点 | CategoryManager(常量化第一批) | 无(类别管理 PC-only) | |
+| incentive:category:manage | IncentiveController 类别增/改/删端点(hasAuthority) | CategoryManager 新增/编辑/删除按钮(INCENTIVE_CATEGORY_MANAGE) | 无(类别管理 PC-only) | 12-16 起认这个码(INCENTIVE-SECOND-GATE-DELTA-20261216); 原 incentive:edit 已退役(V2026.12.16.1, 前后端都不再认) |
+| incentive:grant:manage | IncentivePermissionController 授权/撤销端点(hasAuthority) | PermCenter 激励授权面板 canGrant(INCENTIVE_GRANT_MANAGE) | 无 | 12-16 起认这个码(同一张单); 原认 system:config:edit |
 | incentive:stats:view | IncentiveController:159(∨多参) | stats 页 | incentive:1018(∨常量化) | T9 多参修正入权威集 |
 | incentive:rank:view | IncentiveController:159/166(∨多参) | stats canRank | incentive:1018 | **T9 翻案: 非纯前端码** |
 | incentive:rank:export | 无后端端点(前端 CSV) | RankTableView 导出按钮 | 无 | FE_ONLY 白名单(consumption WHITELIST) |

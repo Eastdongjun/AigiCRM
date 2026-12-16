@@ -1,12 +1,12 @@
 # AIGICRM 权限码字典(自动生成)
 
-> 生成时间: 2026-12-16 | 来源: 本地（生产配置副本 + 迁移 V2026.12.15.1） sys_menu + sys_role_menu
+> 生成时间: 2026-12-17 | 来源: 本地（生产配置副本 + 迁移 V2026.12.15.1、V2026.12.16.1） sys_menu + sys_role_menu
 > 本文件由 scripts/gen-permission-dict.sh 自动生成,**禁止手改**;权限变更后重新运行。
 > 格式约定: 权限码 = `模块:动作`(如 customer:view / system:user:add)
 >
 > **状态列口径**: `启用` = sys_menu.status=1，该码会出现在角色管理页的配置树中(SysMenuService.tree() 带 status=1 过滤)，**管理员可勾选授予**; `停用` = status=0，**管理员看不到、也无法授予**（即便数据库里存在绑定）。
 
-## 一、权限码清单(110 条；数据库 104 条 + 兼容/历史 6 条；启用 101 / 停用 3)
+## 一、权限码清单(112 条；数据库 106 条 + 兼容/历史 6 条；启用 102 / 停用 4)
 
 | 权限码 | 菜单名 | 类型 | 路径 | 状态 | 绑定的角色 |
 |---|---|---|---|---|---|
@@ -53,8 +53,10 @@
 | `finance:manage` | 客户财务管理 | 3 | `NULL` | **停用** | — |
 | `finance:view` | 客户财务查看 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `incentive:add` | 激励上传 | 2 | `/incentive` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `incentive:category:manage` | 激励类别管理 | 3 | `` | 启用 | 系统管理员,行政,销售总监 |
 | `incentive:delete` | 历史兼容项, 不作为独立运行时授权(由授权表与服务范围控制) | — | `—` | — | — |
-| `incentive:edit` | 激励编辑 | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
+| `incentive:edit` | 激励编辑 | 3 | `NULL` | **停用** | — |
+| `incentive:grant:manage` | 激励专项授权 | 3 | `` | 启用 | 系统管理员 |
 | `incentive:person-rank:export` | 个人排行导出（前端导出门码, 后端不作为端点守卫(用户裁决 2026-09-23 独立导出码, 前端 CSV 导出, 与消费侧契约白名单同口径)） | 3 | `NULL` | 启用 | 系统管理员,行政,销售员,销售总监 |
 | `incentive:rank:export` | 客户排行导出（前端导出门码, 后端不作为端点守卫(用户裁决 2026-11-05 独立导出码, 前端 CSV 导出, 与消费侧契约白名单同口径)） | 3 | `NULL` | 启用 | 系统管理员 |
 | `incentive:rank:view` | 激励排行查看 | 3 | `` | 启用 | 系统管理员,行政,销售员,销售总监 |
@@ -169,7 +171,9 @@
 | `finance:manage` |   |   |   |   |   |
 | `finance:view` |   | ✅ | ✅ | ✅ | ✅ |
 | `incentive:add` |   | ✅ | ✅ | ✅ | ✅ |
-| `incentive:edit` |   | ✅ | ✅ | ✅ | ✅ |
+| `incentive:category:manage` |   | ✅ | ✅ |   | ✅ |
+| `incentive:edit` |   |   |   |   |   |
+| `incentive:grant:manage` |   | ✅ |   |   |   |
 | `incentive:person-rank:export` |   | ✅ | ✅ | ✅ | ✅ |
 | `incentive:rank:export` |   | ✅ |   |   |   |
 | `incentive:rank:view` |   | ✅ | ✅ | ✅ | ✅ |

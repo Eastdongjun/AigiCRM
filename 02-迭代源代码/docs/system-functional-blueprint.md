@@ -214,7 +214,7 @@ Important boundary:
 | Pages | Incentive management, incentive stats, incentive search. |
 | Page functions | Category tree, upload record, edit/delete record, record table, filters, score stats, customer grouped cards, sorting, NEW/unread badge, read statistics. |
 | Button behavior | Upload opens dialog; save validates category/customer/files; mark-read writes one read row per current user/record; stats refresh after read. |
-| Permissions | `incentive:view`, `incentive:add`, `incentive:edit`, `incentive:delete`, `incentive:read-stats`, historical `incentive:view-all/view-shared/manage` now noted as deprecated/grant-table related. |
+| Permissions | `incentive:view`, `incentive:add`, `incentive:edit` (retired 2026-12-16: no endpoint consumes it any more, `V2026.12.16.1`), `incentive:delete`, `incentive:read-stats`, `incentive:category:manage` (category add/edit/delete, replaces `incentive:edit`, 2026-12-16), `incentive:grant:manage` (special grant/revoke, replaces `system:config:edit`, 2026-12-16), historical `incentive:view-all/view-shared/manage` now noted as deprecated/grant-table related. |
 | Data scope | Uploader ownership, customer visibility, shared records, special user grants, admin override, read-state per user. |
 | Operation types | Read, create/upload, update, delete, batch recalculation, mark-read, statistics. |
 | Business workflow | Configure category -> upload incentive record -> compute score -> expose in customer detail/search/stats -> user reads record -> read-state syncs PC/mobile -> authorized manager checks read stats. |
