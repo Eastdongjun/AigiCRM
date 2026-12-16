@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
@@ -433,7 +433,7 @@ public class SeaService {
         SeaImportListener listener = new SeaImportListener(
                 customerService, this, currentUserId, currentOfficeId, result);
         try {
-            EasyExcelFactory.read(file.getInputStream(), CustomerImportDTO.class, listener)
+            FastExcel.read(file.getInputStream(), CustomerImportDTO.class, listener)
                     .sheet()
                     .doRead();
         } catch (Exception e) {

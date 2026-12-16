@@ -3,9 +3,9 @@ package com.aigicrm.module.sea.service;
 import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
 import com.aigicrm.module.customer.service.CustomerExportWorkbook;
 import com.aigicrm.module.sea.dto.SeaPoolExportRow;
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.write.metadata.WriteSheet;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.ExcelWriter;
+import cn.idev.excel.write.metadata.WriteSheet;
 
 import java.io.OutputStream;
 import java.util.List;
@@ -23,9 +23,9 @@ public final class SeaExportWorkbook {
     }
 
     public static void write(OutputStream out, List<SeaPoolExportRow> rows, CustomerExportDetailRows detail) {
-        ExcelWriter writer = EasyExcelFactory.write(out).build();
+        ExcelWriter writer = FastExcel.write(out).build();
         try {
-            WriteSheet seaSheet = EasyExcelFactory.writerSheet(0, "公海列表")
+            WriteSheet seaSheet = FastExcel.writerSheet(0, "公海列表")
                     .head(SeaPoolExportRow.class)
                     .build();
             writer.write(rows, seaSheet);

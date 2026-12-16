@@ -5,9 +5,9 @@ import com.aigicrm.module.customer.dto.CustomerExportDetailRows;
 import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.sea.dto.SeaPoolExportRow;
 import com.aigicrm.module.sea.service.SeaExportWorkbook;
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.ExcelReader;
-import com.alibaba.excel.read.metadata.ReadSheet;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.ExcelReader;
+import cn.idev.excel.read.metadata.ReadSheet;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -70,14 +70,14 @@ class CustomerExportWorkbookSheetTest {
 
     /** 把工作簿读回来，返回页签名（按顺序）。 */
     private static List<String> sheetNames(byte[] workbook) {
-        try (ExcelReader reader = EasyExcelFactory.read(new ByteArrayInputStream(workbook)).build()) {
+        try (ExcelReader reader = FastExcel.read(new ByteArrayInputStream(workbook)).build()) {
             return reader.excelExecutor().sheetList().stream().map(ReadSheet::getSheetName).toList();
         }
     }
 
     /** 读回指定页签的数据行数（不含表头）。 */
     private static int dataRows(byte[] workbook, String sheetName) {
-        return EasyExcelFactory.read(new ByteArrayInputStream(workbook)).sheet(sheetName).doReadSync().size();
+        return FastExcel.read(new ByteArrayInputStream(workbook)).sheet(sheetName).doReadSync().size();
     }
 
     // ===== 客户导出 =====
@@ -149,14 +149,14 @@ class CustomerExportWorkbookSheetTest {
 
     @Test
     void writeDetailSheets_returnsNextSheetNo() {
-        com.alibaba.excel.ExcelWriter writer = EasyExcelFactory.write(new ByteArrayOutputStream()).build();
+        cn.idev.excel.ExcelWriter writer = FastExcel.write(new ByteArrayOutputStream()).build();
         try {
             assertEquals(1, CustomerExportWorkbook.writeDetailSheets(writer, detail(false, false), 1), "没写页签: 序号不动");
             assertEquals(2, CustomerExportWorkbook.writeDetailSheets(writer, detail(true, false), 1), "只写联系人: 下一个序号是 2");
         } finally {
             writer.finish();
         }
-        com.alibaba.excel.ExcelWriter fullWriter = EasyExcelFactory.write(new ByteArrayOutputStream()).build();
+        cn.idev.excel.ExcelWriter fullWriter = FastExcel.write(new ByteArrayOutputStream()).build();
         try {
             assertEquals(5, CustomerExportWorkbook.writeDetailSheets(fullWriter, detail(true, true), 1), "四个明细页签: 下一个序号是 5");
         } finally {

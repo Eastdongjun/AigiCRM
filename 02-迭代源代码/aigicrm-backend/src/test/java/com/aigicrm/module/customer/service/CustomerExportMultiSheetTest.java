@@ -12,10 +12,10 @@ import com.aigicrm.module.customer.mapper.BizInvoiceMapper;
 import com.aigicrm.module.customer.mapper.BizPaymentMapper;
 import com.aigicrm.module.system.entity.SysUser;
 import com.aigicrm.module.system.mapper.SysUserMapper;
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.ExcelReader;
-import com.alibaba.excel.annotation.ExcelProperty;
-import com.alibaba.excel.read.metadata.ReadSheet;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.ExcelReader;
+import cn.idev.excel.annotation.ExcelProperty;
+import cn.idev.excel.read.metadata.ReadSheet;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -113,7 +113,7 @@ class CustomerExportMultiSheetTest {
         BizCustomer c = customer(1L, "KH001", "甲公司");
         CustomerExportWorkbook.write(out, List.of(c), allSheets());
 
-        try (ExcelReader reader = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray())).build()) {
+        try (ExcelReader reader = FastExcel.read(new ByteArrayInputStream(out.toByteArray())).build()) {
             List<ReadSheet> sheets = reader.excelExecutor().sheetList();
             assertEquals(5, sheets.size(), "工作簿应为 5 个 sheet");
             assertEquals("客户列表", sheets.get(0).getSheetName());
@@ -129,7 +129,7 @@ class CustomerExportMultiSheetTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         CustomerExportWorkbook.write(out, new ArrayList<>(), allSheets());
         for (int i = 0; i < 5; i++) {
-            List<?> rows = EasyExcelFactory.read(new ByteArrayInputStream(out.toByteArray()))
+            List<?> rows = FastExcel.read(new ByteArrayInputStream(out.toByteArray()))
                     .sheet(i).doReadSync();
             assertEquals(0, rows.size(), "无数据时 sheet" + i + " 只应有表头无数据行");
         }
@@ -153,7 +153,7 @@ class CustomerExportMultiSheetTest {
         CustomerExportWorkbook.write(out, List.of(c), new CustomerExportDetailRows());
 
         // 主表列序: …备注(21), 状态(22), 保护状态(23), 负责人(24)…(与 BizCustomer @ExcelProperty 声明序一致)
-        List<?> rows = EasyExcelFactory
+        List<?> rows = FastExcel
                 .read(new ByteArrayInputStream(out.toByteArray())).sheet(0).doReadSync();
         assertEquals(1, rows.size());
         java.util.Map<?, ?> row = (java.util.Map<?, ?>) rows.get(0);

@@ -6,9 +6,9 @@ import com.aigicrm.module.customer.dto.CustomerInvoiceExportRow;
 import com.aigicrm.module.customer.dto.CustomerPaymentExportRow;
 import com.aigicrm.module.customer.dto.CustomerStageAmountExportRow;
 import com.aigicrm.module.customer.entity.BizCustomer;
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.write.metadata.WriteSheet;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.ExcelWriter;
+import cn.idev.excel.write.metadata.WriteSheet;
 
 import java.io.OutputStream;
 import java.util.List;
@@ -30,9 +30,9 @@ public final class CustomerExportWorkbook {
     public static void write(OutputStream out, List<BizCustomer> customers, CustomerExportDetailRows detail) {
         // 状态列中文化由上游 CustomerDetailExportService.translateCustomers 经数据字典完成(2026-12-01),
         // 本类保持纯写出, 不做任何值转换。
-        ExcelWriter writer = EasyExcelFactory.write(out).build();
+        ExcelWriter writer = FastExcel.write(out).build();
         try {
-            WriteSheet customersSheet = EasyExcelFactory.writerSheet(0, "客户列表")
+            WriteSheet customersSheet = FastExcel.writerSheet(0, "客户列表")
                     .head(BizCustomer.class)
                     .excludeColumnFieldNames(EXCLUDED_CUSTOMER_FIELDS)
                     .build();
@@ -54,15 +54,15 @@ public final class CustomerExportWorkbook {
             return next;
         }
         if (detail.isIncludeContacts()) {
-            writer.write(detail.getContacts(), EasyExcelFactory.writerSheet(next++, "联系人")
+            writer.write(detail.getContacts(), FastExcel.writerSheet(next++, "联系人")
                     .head(CustomerContactExportRow.class).build());
         }
         if (detail.isIncludeFinance()) {
-            writer.write(detail.getInvoices(), EasyExcelFactory.writerSheet(next++, "开票记录")
+            writer.write(detail.getInvoices(), FastExcel.writerSheet(next++, "开票记录")
                     .head(CustomerInvoiceExportRow.class).build());
-            writer.write(detail.getPayments(), EasyExcelFactory.writerSheet(next++, "回款记录")
+            writer.write(detail.getPayments(), FastExcel.writerSheet(next++, "回款记录")
                     .head(CustomerPaymentExportRow.class).build());
-            writer.write(detail.getStageAmounts(), EasyExcelFactory.writerSheet(next++, "阶段金额")
+            writer.write(detail.getStageAmounts(), FastExcel.writerSheet(next++, "阶段金额")
                     .head(CustomerStageAmountExportRow.class).build());
         }
         return next;

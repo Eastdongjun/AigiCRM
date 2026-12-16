@@ -130,7 +130,7 @@ class SeaExportServiceTest {
             assertEquals(3, (int) row1.getCell(8).getNumericCellValue(), "入池天数=导出当日-进入日");
             assertEquals("保护期满", row1.getCell(9).getStringCellValue(), "入池原因已是中文原样导出");
             assertEquals("待捞取", row1.getCell(10).getStringCellValue(), "池状态经字典出中文");
-            // 行 2: 字典缺码原样透出(R4 口径); 部门查无→空单元格(EasyExcel null→空白)
+            // 行 2: 字典缺码原样透出(R4 口径); 部门查无→空单元格(Excel 库 null→空白)
             Row row2 = wb.getSheetAt(0).getRow(2);
             assertEquals("weird_status", row2.getCell(10).getStringCellValue());
             assertTrue(row2.getCell(4) == null || row2.getCell(4).getStringCellValue().isEmpty(),
@@ -140,7 +140,7 @@ class SeaExportServiceTest {
             assertNotNull(contactHead, "明细页签带列头空表");
             int contactCols = 0;
             for (java.lang.reflect.Field f : CustomerContactExportRow.class.getDeclaredFields()) {
-                if (f.isAnnotationPresent(com.alibaba.excel.annotation.ExcelProperty.class)) contactCols++;
+                if (f.isAnnotationPresent(cn.idev.excel.annotation.ExcelProperty.class)) contactCols++;
             }
             assertEquals(contactCols, contactHead.getLastCellNum(), "联系人列头=导出同一模型");
         } catch (Exception e) {
@@ -176,7 +176,7 @@ class SeaExportServiceTest {
         r.setStatus("待捞取");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         SeaExportWorkbook.write(out, List.of(r), new CustomerExportDetailRows());
-        List<?> easyRows = com.alibaba.excel.EasyExcelFactory
+        List<?> easyRows = cn.idev.excel.FastExcel
                 .read(new java.io.ByteArrayInputStream(out.toByteArray())).sheet(0).doReadSync();
         assertEquals(1, easyRows.size(), "直写单行(含 LocalDate)应产出 1 数据行");
     }

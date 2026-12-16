@@ -22,7 +22,7 @@ import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.module.system.service.RecycleBinService;
 import com.aigicrm.module.system.service.SysConfigService;
 import com.aigicrm.security.SecurityUtils;
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -304,7 +304,7 @@ public class CustomerWriteService {
                 this, currentUserId, currentOfficeId, result);
 
         try {
-            EasyExcelFactory.read(file.getInputStream(), CustomerImportDTO.class, listener)
+            FastExcel.read(file.getInputStream(), CustomerImportDTO.class, listener)
                     .sheet()
                     .doRead();
         } catch (Exception e) {

@@ -1,7 +1,7 @@
 package com.aigicrm.module.sea.listener;
 
-import com.alibaba.excel.context.AnalysisContext;
-import com.alibaba.excel.read.listener.ReadListener;
+import cn.idev.excel.context.AnalysisContext;
+import cn.idev.excel.read.listener.ReadListener;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
 import com.aigicrm.module.customer.entity.BizCustomer;
@@ -34,7 +34,7 @@ public class SeaImportListener implements ReadListener<CustomerImportDTO> {
     @Override
     public void invoke(CustomerImportDTO dto, AnalysisContext context) {
         rowNum++;
-        // 【BS-D 2026-09-19】行数上限:超限中断解析(EasyExcel 捕获 invoke 异常即停止读取)
+        // 【BS-D 2026-09-19】行数上限:超限中断解析(Excel 库捕获 invoke 异常即停止读取)
         com.aigicrm.common.util.ImportGuard.checkRow(rowNum);
         try {
             if (dto.getCustomerName() == null || dto.getCustomerName().trim().isEmpty()) {

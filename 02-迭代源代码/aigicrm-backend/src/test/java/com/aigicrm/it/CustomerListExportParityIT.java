@@ -1,8 +1,8 @@
 package com.aigicrm.it;
 
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.context.AnalysisContext;
-import com.alibaba.excel.event.AnalysisEventListener;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.context.AnalysisContext;
+import cn.idev.excel.event.AnalysisEventListener;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -364,7 +364,7 @@ class CustomerListExportParityIT extends AbstractRealDbIT {
     private static Workbook readWorkbook(byte[] bytes) {
         List<String> names = new ArrayList<>();
         Map<String, List<Map<Integer, String>>> sheets = new LinkedHashMap<>();
-        EasyExcelFactory.read(new ByteArrayInputStream(bytes))
+        FastExcel.read(new ByteArrayInputStream(bytes))
                 .headRowNumber(0)
                 .registerReadListener(new AnalysisEventListener<Map<Integer, String>>() {
                     @Override

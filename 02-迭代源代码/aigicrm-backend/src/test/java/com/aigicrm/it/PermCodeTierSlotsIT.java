@@ -5,7 +5,7 @@ import com.aigicrm.common.scope.ScopeDecision;
 import com.aigicrm.common.scope.UserManageScope;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.security.SecurityUtils;
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -479,7 +479,7 @@ class PermCodeTierSlotsIT extends AbstractControllerFullEnvIT {
             list.add(row);
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        EasyExcelFactory.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(list);
+        FastExcel.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(list);
         return out.toByteArray();
     }
 

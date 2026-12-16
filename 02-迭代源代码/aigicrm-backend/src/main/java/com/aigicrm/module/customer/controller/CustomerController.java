@@ -1,6 +1,6 @@
 package com.aigicrm.module.customer.controller;
 
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.Result;
@@ -629,17 +629,17 @@ public class CustomerController {
 
         // 【五页签一致】无模型 writer + 每页签 head 类(与 CustomerExportWorkbook 同款写法):
         // 0=客户列表(导入主表) 1-4=明细空表(列头=导出同一 Row 模型) 5=填写说明
-        com.alibaba.excel.ExcelWriter writer = EasyExcelFactory.write(out).build();
-        writer.write(List.of(sample), EasyExcelFactory.writerSheet(0, "客户列表").head(CustomerImportDTO.class).build());
-        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(1, "联系人")
+        cn.idev.excel.ExcelWriter writer = FastExcel.write(out).build();
+        writer.write(List.of(sample), FastExcel.writerSheet(0, "客户列表").head(CustomerImportDTO.class).build());
+        writer.write(java.util.Collections.emptyList(), FastExcel.writerSheet(1, "联系人")
                 .head(com.aigicrm.module.customer.dto.CustomerContactExportRow.class).build());
-        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(2, "开票记录")
+        writer.write(java.util.Collections.emptyList(), FastExcel.writerSheet(2, "开票记录")
                 .head(com.aigicrm.module.customer.dto.CustomerInvoiceExportRow.class).build());
-        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(3, "回款记录")
+        writer.write(java.util.Collections.emptyList(), FastExcel.writerSheet(3, "回款记录")
                 .head(com.aigicrm.module.customer.dto.CustomerPaymentExportRow.class).build());
-        writer.write(java.util.Collections.emptyList(), EasyExcelFactory.writerSheet(4, "阶段金额")
+        writer.write(java.util.Collections.emptyList(), FastExcel.writerSheet(4, "阶段金额")
                 .head(com.aigicrm.module.customer.dto.CustomerStageAmountExportRow.class).build());
-        writer.write(refData, EasyExcelFactory.writerSheet(5, "填写说明").head(refHeaders).build());
+        writer.write(refData, FastExcel.writerSheet(5, "填写说明").head(refHeaders).build());
         writer.finish();
     }
 

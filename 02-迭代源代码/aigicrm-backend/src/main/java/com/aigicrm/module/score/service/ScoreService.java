@@ -18,8 +18,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.alibaba.excel.EasyExcelFactory;
-import com.alibaba.excel.write.style.column.LongestMatchColumnWidthStyleStrategy;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.write.style.column.LongestMatchColumnWidthStyleStrategy;
 import com.aigicrm.module.system.entity.SysDictData;
 import com.aigicrm.module.system.service.SysDictService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -593,7 +593,7 @@ public class ScoreService {
         String fileName = URLEncoder.encode(period + "学分录入.xlsx", StandardCharsets.UTF_8);
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment;filename=" + fileName);
-        EasyExcelFactory.write(response.getOutputStream())
+        FastExcel.write(response.getOutputStream())
                 .head(head)
                 .registerWriteHandler(new LongestMatchColumnWidthStyleStrategy())
                 .sheet(period)

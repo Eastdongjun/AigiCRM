@@ -1,6 +1,6 @@
 package com.aigicrm.module.customer.dto;
 
-import com.alibaba.excel.annotation.ExcelProperty;
+import cn.idev.excel.annotation.ExcelProperty;
 import lombok.Data;
 import java.time.LocalDate;
 
@@ -12,7 +12,7 @@ import java.time.LocalDate;
  *        其中最近开票日期自 2026-09-24 裁决起创建一律清空(纯推导), 到期日=开票推导+审批延期, 捞取/转移为公海事件, 编号取号生成；</li>
  *    <li>负责人=按姓名指定(裁决 Q2=B 2026-12-01): 须唯一在职且有客户查看权限, 留空=导入操作人本人。</li>
  *  </ul>
- *  <p>⚠️ 字段顺序即模板列序(EasyExcel 按声明序读写), 与 {@link com.aigicrm.module.customer.entity.BizCustomer}
+ *  <p>⚠️ 字段顺序即模板列序(Excel 库按声明序读写), 与 {@link com.aigicrm.module.customer.entity.BizCustomer}
  *  的导出列序逐列对齐, 有 CustomerImportAlignTest 契约钉住, 不可乱序。</p> */
 @Data
 public class CustomerImportDTO {

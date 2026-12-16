@@ -1,6 +1,6 @@
 package com.aigicrm.module.customer.controller;
 
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.aigicrm.architecture.dto.AppJson;
 import com.aigicrm.architecture.dto.ControllerHttpSupport;
@@ -657,7 +657,7 @@ class CustomerControllerShapeTest {
 
     private static byte[] workbookBytes() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        EasyExcelFactory.write(out).sheet("客户列表").doWrite(List.of(List.of("客户名称"), List.of("甲公司")));
+        FastExcel.write(out).sheet("客户列表").doWrite(List.of(List.of("客户名称"), List.of("甲公司")));
         return out.toByteArray();
     }
 

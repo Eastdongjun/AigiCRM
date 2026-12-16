@@ -246,7 +246,7 @@ class CustomerControllerTest {
     private static int countExcelProps(Class<?> clazz) {
         int n = 0;
         for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
-            if (f.isAnnotationPresent(com.alibaba.excel.annotation.ExcelProperty.class)) {
+            if (f.isAnnotationPresent(cn.idev.excel.annotation.ExcelProperty.class)) {
                 n++;
             }
         }

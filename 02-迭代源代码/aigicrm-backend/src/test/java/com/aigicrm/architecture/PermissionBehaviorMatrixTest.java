@@ -634,10 +634,10 @@ class PermissionBehaviorMatrixTest {
 
     private static List<String> exportedSheetNames(org.springframework.test.web.servlet.MvcResult result) throws Exception {
         byte[] workbook = result.getResponse().getContentAsByteArray();
-        try (com.alibaba.excel.ExcelReader reader = com.alibaba.excel.EasyExcelFactory
+        try (cn.idev.excel.ExcelReader reader = cn.idev.excel.FastExcel
                 .read(new java.io.ByteArrayInputStream(workbook)).build()) {
             return reader.excelExecutor().sheetList().stream()
-                    .map(com.alibaba.excel.read.metadata.ReadSheet::getSheetName).toList();
+                    .map(cn.idev.excel.read.metadata.ReadSheet::getSheetName).toList();
         }
     }
 

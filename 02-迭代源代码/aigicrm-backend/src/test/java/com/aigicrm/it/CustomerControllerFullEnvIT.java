@@ -8,7 +8,7 @@ import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.service.CustomerEventService;
 import com.aigicrm.module.customer.service.CustomerListFilter;
 import com.aigicrm.module.customer.service.CustomerService;
-import com.alibaba.excel.EasyExcelFactory;
+import cn.idev.excel.FastExcel;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -808,7 +808,7 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         row.setCustomerName(customerName);
         row.setIndustry("冶金");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        EasyExcelFactory.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(List.of(row));
+        FastExcel.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(List.of(row));
         return out.toByteArray();
     }
 

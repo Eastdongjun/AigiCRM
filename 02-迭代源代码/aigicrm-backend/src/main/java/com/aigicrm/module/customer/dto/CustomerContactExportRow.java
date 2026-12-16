@@ -1,6 +1,6 @@
 package com.aigicrm.module.customer.dto;
 
-import com.alibaba.excel.annotation.ExcelProperty;
+import cn.idev.excel.annotation.ExcelProperty;
 import lombok.Data;
 
 /** 【客户导出变更单 2026-12-01】联系人导出行(工作簿 sheet2), 客户编号/名称由主表行联入。 */
