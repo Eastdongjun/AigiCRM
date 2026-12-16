@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import cn.idev.excel.FastExcel;
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.util.ImportGuard;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
 import com.aigicrm.module.customer.entity.BizCustomer;
@@ -437,7 +438,7 @@ public class SeaService {
                     .sheet()
                     .doRead();
         } catch (Exception e) {
-            throw new BusinessException("文件读取失败: " + e.getMessage());
+            throw ImportGuard.unreadable(e);
         }
         return result;
     }

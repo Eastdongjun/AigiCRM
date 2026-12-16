@@ -1,6 +1,8 @@
 package com.aigicrm.common.util;
 
 import com.aigicrm.common.BusinessException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -17,6 +19,8 @@ import org.springframework.web.multipart.MultipartFile;
  * </ul>
  */
 public final class ImportGuard {
+
+    private static final Logger log = LoggerFactory.getLogger(ImportGuard.class);
 
     public static final long MAX_IMPORT_FILE_BYTES = 5L * 1024 * 1024;
     public static final int MAX_IMPORT_ROWS = 5000;
@@ -43,5 +47,28 @@ public final class ImportGuard {
         if (rowNum > MAX_IMPORT_ROWS) {
             throw new BusinessException("导入数据超过 " + MAX_IMPORT_ROWS + " 行上限，请拆分后分批导入");
         }
+    }
+
+    /** 整份导入文件读不出来时,回给用户的那一句话(见 {@link #unreadable}) */
+    public static final String UNREADABLE_MESSAGE =
+            "文件读取失败: 不是有效的 Excel 文件（可能已损坏或被改动过），请用 Excel 另存为 .xlsx 后重新上传";
+
+    /**
+     * 【DEPENDENCY-CI-SCAN-DELTA-20261216】整份导入文件读不出来时,把解析异常换成回给用户的一句话。
+     *
+     * <p>原来是把异常原样拼在「文件读取失败: 」后面——Excel 库换成 FastExcel(POI 5.4)之后,带重名条目、
+     * 已损坏这类文件报出来的是「…InvalidFormatException: Can't open the specified file: '/var/…/….xlsx'」,
+     * 异常类名和服务器上的临时目录都露给了用户。现在只分两类:我们自己抛的业务异常(例如行数超限)照旧带上前缀;
+     * 其余一律说成「不是有效的 Excel 文件」。原始异常记一条告警日志,便于排查。</p>
+     */
+    public static BusinessException unreadable(Exception e) {
+        int depth = 0;
+        for (Throwable t = e; t != null && depth < 10; t = t.getCause(), depth++) {
+            if (t instanceof BusinessException) {
+                return new BusinessException("文件读取失败: " + t.getMessage());
+            }
+        }
+        log.warn("导入文件读不出来", e);
+        return new BusinessException(UNREADABLE_MESSAGE);
     }
 }

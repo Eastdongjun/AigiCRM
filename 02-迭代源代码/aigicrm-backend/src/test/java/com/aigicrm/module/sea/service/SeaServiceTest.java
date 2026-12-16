@@ -8,6 +8,9 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import com.aigicrm.common.BusinessException;
+import com.aigicrm.common.util.ImportGuard;
+import com.aigicrm.it.ZipPoison;
+import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.entity.BizCustomer;
 import com.aigicrm.module.customer.mapper.BizCustomerMapper;
 import com.aigicrm.module.customer.service.CustomerService;
@@ -22,9 +25,11 @@ import com.aigicrm.security.SecurityUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -468,5 +473,50 @@ class SeaServiceTest {
         assertTrue(w.getSqlSegment().contains("status"), "WHERE 条件必须限定 status: " + w.getSqlSegment());
         assertTrue(params.contains("pending_approval"), "status 条件必须是 pending_approval: " + params);
         assertTrue(params.contains(100L), "条件必须限定池行 id: " + params);
+    }
+
+    /**
+     * 【DEPENDENCY-CI-SCAN-DELTA-20261216】公海导入读到「压缩包里带重名条目」的文件：拒掉、回一句说人话的提示、
+     * 一行都不建。客户导入的同一条路在完整环境里钉着（CustomerControllerFullEnvIT），这条是服务层的。
+     * 换库之前（POI 4.1.2）这种文件照读不误，所以这条在换库之前的代码上是红的。
+     */
+    @Test
+    void importToSea_withAWorkbookWithDuplicateEntries_isRefused_andCreatesNothing() throws Exception {
+        SecurityUser user = new SecurityUser();
+        user.setUserId(7L);
+        user.setOfficeId(4L);
+        setCurrentUser(user);
+        // 导入人所在办事处（4）路由到池 10，并且有这个池的导入权限——这两道都过了才轮到读文件
+        BizSeaConfig routed = new BizSeaConfig();
+        routed.setId(10L);
+        routed.setStatus(1);
+        routed.setRegionIds("4");
+        BizSeaConfigMapper configMapper = mock(BizSeaConfigMapper.class);
+        when(configMapper.selectList(any())).thenReturn(List.of(routed));
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        CustomerService customerService = mock(CustomerService.class);
+        SeaConfigService configService = mock(SeaConfigService.class);
+        when(configService.hasPoolPerm(10L, SeaConfigService.PERM_IMPORT, user)).thenReturn(true);
+        SeaService svc = new SeaService(poolMapper, configMapper, mock(BizCustomerMapper.class),
+                mock(SysUserMapper.class), mock(SysDeptMapper.class), configService, customerService,
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.importToSea(new MockMultipartFile("file", "海.xlsx", "application/octet-stream",
+                        ZipPoison.duplicatingFirstEntry(oneRowWorkbook("公海导入-重名条目")))));
+
+        assertEquals(ImportGuard.UNREADABLE_MESSAGE, ex.getMessage());
+        verify(customerService, never()).create(any(BizCustomer.class));
+        verify(poolMapper, never()).insert(any(BizSeaPool.class));
+    }
+
+    /** 一份只有一个客户的导入文件：表头取导入模型上的名字 */
+    private static byte[] oneRowWorkbook(String customerName) {
+        CustomerImportDTO row = new CustomerImportDTO();
+        row.setCustomerName(customerName);
+        row.setIndustry("冶金");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        FastExcel.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(List.of(row));
+        return out.toByteArray();
     }
 }

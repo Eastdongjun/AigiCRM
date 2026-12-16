@@ -2,6 +2,7 @@ package com.aigicrm.module.customer.service;
 
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.common.engine.CustomerAccessService;
+import com.aigicrm.common.util.ImportGuard;
 import com.aigicrm.module.approval.mapper.BizApprovalMapper;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.dto.CustomerImportResult;
@@ -308,7 +309,7 @@ public class CustomerWriteService {
                     .sheet()
                     .doRead();
         } catch (Exception e) {
-            throw new BusinessException("文件读取失败: " + e.getMessage());
+            throw ImportGuard.unreadable(e);
         }
 
         return listener.getResult();

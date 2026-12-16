@@ -1,6 +1,7 @@
 package com.aigicrm.it;
 
 import com.aigicrm.common.scope.OrgScopeResolver;
+import com.aigicrm.common.util.ImportGuard;
 import com.aigicrm.module.customer.controller.CustomerController;
 import com.aigicrm.module.customer.dto.CustomerImportDTO;
 import com.aigicrm.module.customer.entity.BizContact;
@@ -558,6 +559,22 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         MvcResult template = perform(owner, get(BASE + "/import/template"));
         assertEquals(XLSX_TYPE, template.getResponse().getContentType(), "下载导入模板：内容类型");
         assertEquals(List.of("客户列表", "联系人", "开票记录", "回款记录", "阶段金额", "填写说明"), sheetNames(template), "模板的六个页签");
+    }
+
+    /**
+     * 【DEPENDENCY-CI-SCAN-DELTA-20261216】压缩包里带重名条目的文件要被拒、整份不入库、提示说人话。
+     * 换成 FastExcel（POI 5.4.1）之前，POI 4.1.2 读到重名条目会取其中的一个继续读（GHSA-gmg8-593g-7mv3）；
+     * 5.4.0 起一律当坏文件。这条在换库之前的代码上是红的（当时这种文件照样导入成功）。
+     */
+    @Test
+    void import_rejectsAWorkbookWithDuplicateEntries_andInsertsNothing() throws Exception {
+        String name = mark("客户-重名条目");
+        byte[] poisoned = ZipPoison.duplicatingFirstEntry(importWorkbook(name));
+
+        Reply reply = call(owner, multipart(BASE + "/import").file(xlsx(poisoned)));
+
+        assertBusinessError(reply, 400, 400, null, ImportGuard.UNREADABLE_MESSAGE, "导入带重名条目的文件");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer WHERE customer_name = ?", name), "整份不入库");
     }
 
     @Test
