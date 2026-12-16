@@ -11,7 +11,6 @@ import com.aigicrm.module.sea.dto.SeaPoolExportRow;
 import com.aigicrm.module.sea.service.SeaExportWorkbook;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -98,7 +97,6 @@ class ExportedWorkbookReadersPinTest {
             assertTrue(DateUtil.isCellDateFormatted(list.getRow(1).getCell(15)), "注册日带日期格式");
             assertEquals(REGISTER_DATE, list.getRow(1).getCell(15).getLocalDateTimeCellValue().toLocalDate());
             Sheet contacts = wb.getSheetAt(1);
-            Row head = contacts.getRow(0);
             assertEquals(List.of("客户编号", "客户名称", "姓名", "职务", "电话", "备注"),
                     List.of(text(contacts, 0, 0), text(contacts, 0, 1), text(contacts, 0, 2),
                             text(contacts, 0, 3), text(contacts, 0, 4), text(contacts, 0, 5)));
@@ -137,6 +135,7 @@ class ExportedWorkbookReadersPinTest {
 
                             @Override
                             public void doAfterAllAnalysed(AnalysisContext context) {
+                                // 这条用例只看逐行读回来的编号和名称；读完了没有别的事要做，所以这里是空的
                             }
                         })
                 .sheet(0).doRead();

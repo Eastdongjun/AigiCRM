@@ -41,7 +41,7 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
     private String renamedCode;
 
     @BeforeAll
-    void seed() throws Exception {
+    void seed() {
         admin = adminIn(company, "版本-管理员", "system:scope:grant", "system:role:view", "system:role:add",
                 "system:role:edit", "system:role:delete");
         alice = userWith("版本-甲", "customer:view");
@@ -93,7 +93,8 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
 
         assertOk(call(admin, json(put(SCOPES + "/assignee/USER/" + alice), List.of(
                 Map.of("module", "customer", "action", "view", "scopeLevel", "self", "anchor", "OWNER")))), "给用户保存一条范围配置");
-        seen = bumpedSince(seen, "用户级范围配置");
+        // 这里的返回值不接：下一段（建角色）开头会重新取一次基线
+        bumpedSince(seen, "用户级范围配置");
 
         SysRole body = new SysRole();
         body.setRoleName("IT夹具-" + fx.tag() + "-角色-要改名的");

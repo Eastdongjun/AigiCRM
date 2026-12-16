@@ -26,9 +26,8 @@ class IncentiveSecondGateMigrationIT extends AbstractRealDbIT {
     private static final String CATEGORY_MANAGE = "incentive:category:manage";
     private static final String GRANT_MANAGE = "incentive:grant:manage";
     private static final String EDIT = "incentive:edit";
-    /** 这次迁移动到的三个码；同一份清单写成 SQL 里的 IN (...) */
+    /** 这次迁移动到的三个码（下面逐个取行、逐个比） */
     private static final List<String> CODES = List.of(CATEGORY_MANAGE, GRANT_MANAGE, EDIT);
-    private static final String CODE_LIST = "'" + CATEGORY_MANAGE + "','" + GRANT_MANAGE + "','" + EDIT + "'";
 
     // ==================== 重放完之后 ====================
 
