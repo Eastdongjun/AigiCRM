@@ -74,7 +74,9 @@
 - **SysUserController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
   新增、编辑的入参换成同字段的 `SysUserRequest`，分页的记录和详情的出参换成 `SysUserResponse`；口令和两个微信编号在这两个类上
   照旧标着 `@JsonIgnore`（请求体里带了也不绑、发出去的 JSON 里没有）——登记簿的字段对账钉逐个比 Jackson 注解，少一个就红；
-  入口上「新增只许平台管理员或组织管理员」「编辑 / 重置密码 / 删除先看管不管得了这个人」两道判定原样留在控制器（权限矩阵有读源码的钉）；
+  入口上「新增只许平台管理员或组织管理员」「编辑 / 重置密码 / 删除先看管不管得了这个人」两道判定原样留在控制器（权限矩阵有读源码的钉；
+  **2026-12-15 起「新增」不再要求组织管理员身份**：改成目标部门 / 办事处 / 组织要落在操作人「用户管理」档位的范围内，三道判定都按档位算，
+  见 PERM-CODE-TIER-DELTA-20261215）；
   重置密码、本人改密、删除本来就不碰实体，经门面原样转给服务；URL、权限码、方法名、发出去的 JSON、操作日志、
   被动作守卫拦下时的响应都没变（`SysUserControllerShapeTest`、`SysUserControllerFullEnvIT` 在搬之前先钉、搬之后原样通过）
 - **ApprovalController**（2026-12-12，CONTROLLER-ENTITY-CLEANUP-DELTA · 高风险批）✅ 已合规：只换类型、不改行为——
