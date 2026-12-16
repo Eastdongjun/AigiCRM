@@ -41,8 +41,10 @@ public class ApprovalConfigService {
     }
 
     /** 【2026-11-01 审计修复】流程类型白名单=提交侧 SUPPORTED_APPROVAL_TYPES 同源(claim/transfer/extend/storage);
-     *  原配置入口零校验且前端 placeholder 引导填白名单外的值, 照示例配的流程永不生效 */
-    private static final java.util.Set<String> SUPPORTED_FLOW_TYPES = java.util.Set.of(
+     *  原配置入口零校验且前端 placeholder 引导填白名单外的值, 照示例配的流程永不生效。
+     *  【TEST-GAP-PC-DEFECTS-DELTA-20261216 ⑤-6】用有序的 List、不用 Set.of：Set.of 不保证遍历顺序(每次启动 JVM 都不一样)，
+     *  下面那句「流程类型仅支持: …」把整个名单拼进提示，以前每重启一次顺序就变(12 次启动出现 8 种顺序)。 */
+    private static final java.util.List<String> SUPPORTED_FLOW_TYPES = java.util.List.of(
             "claim", "transfer", "extend", "storage", "handover", "org_move");
 
     private void validateFlowType(String flowType) {

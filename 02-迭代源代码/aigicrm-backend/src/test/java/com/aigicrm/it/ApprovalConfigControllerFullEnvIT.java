@@ -120,7 +120,8 @@ class ApprovalConfigControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         Reply reply = call(editor, json(post(COLLECTION), request("新建-类型不对", "something-else")));
 
-        assertBusinessError(reply, 400, 400, null, "流程类型仅支持:", "流程类型不在名单里的新建");
+        // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 ⑤-6】整句逐字对：名单以前是个不保证遍历顺序的 Set，这句提示每次重启后顺序都不一样
+        assertBusinessError(reply, 400, 400, null, "流程类型仅支持: claim/transfer/extend/storage/handover/org_move", "流程类型不在名单里的新建");
         assertEquals(before, count("SELECT COUNT(*) FROM " + TABLE), "被拒了，库里不应多出行");
     }
 

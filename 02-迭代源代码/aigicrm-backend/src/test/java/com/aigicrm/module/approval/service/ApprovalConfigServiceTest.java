@@ -13,6 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -171,6 +172,32 @@ class ApprovalConfigServiceTest {
         List<Long> result = ReflectionTestUtils.invokeMethod(svc, "resolveApproverIds", cfg);
 
         assertEquals(List.of(5L), result, "停用/删除用户不得成为审批人");
+    }
+
+    /** 【TEST-GAP-PC-DEFECTS-DELTA-20261216 ⑤-6】名单以前是个不保证遍历顺序的 Set：这句提示每次重启后顺序都不一样
+     *  （12 次启动出现 8 种顺序）。现在按写明的顺序念，新建和编辑两条路同一句；名单外的照旧不落库。 */
+    @Test
+    void anUnsupportedFlowType_isRefused_withTheWholeListInAFixedOrder_onBothWays() {
+        BizApprovalConfig cfg = new BizApprovalConfig();
+        cfg.setFlowType("something-else");
+
+        com.aigicrm.common.BusinessException onCreate = assertThrows(com.aigicrm.common.BusinessException.class, () -> svc.create(cfg));
+        com.aigicrm.common.BusinessException onUpdate = assertThrows(com.aigicrm.common.BusinessException.class, () -> svc.update(cfg));
+
+        assertEquals("流程类型仅支持: claim/transfer/extend/storage/handover/org_move", onCreate.getMessage());
+        assertEquals(onCreate.getMessage(), onUpdate.getMessage(), "编辑那条路也是同一句");
+        verify(configMapper, never()).insert(any(BizApprovalConfig.class));
+        verify(configMapper, never()).updateById(any(BizApprovalConfig.class));
+    }
+
+    @Test
+    void everyTypeInTheList_isAccepted() {
+        for (String type : List.of("claim", "transfer", "extend", "storage", "handover", "org_move")) {
+            BizApprovalConfig cfg = new BizApprovalConfig();
+            cfg.setFlowType(type);
+            svc.create(cfg);
+        }
+        verify(configMapper, times(6)).insert(any(BizApprovalConfig.class));
     }
 
     @Test
