@@ -17,6 +17,12 @@ function today() {
   return `${d.getFullYear()}-${month}-${day}`
 }
 
+/** 提交按钮上的字：保存中 / 勾了任务 / 只记日志 */
+function submitTextOf(saving, generateTask) {
+  if (saving) return '保存中...'
+  return generateTask ? '记录并建任务' : '保存记录'
+}
+
 function buildLogFormView(data) {
   const content = data.content || ''
   const generateTask = Boolean(data.generateTask)
@@ -26,7 +32,7 @@ function buildLogFormView(data) {
     contentMaxLength: MAX_CONTENT_LENGTH,
     placeholder: '请输入跟进内容，例如：已完成方案沟通，下一步确认商务条款',
     counterText: `${content.length} / ${MAX_CONTENT_LENGTH}`,
-    submitText: data.saving ? '保存中...' : (generateTask ? '记录并建任务' : '保存记录'),
+    submitText: submitTextOf(data.saving, generateTask),
     submitLoading: Boolean(data.saving),
     cancelText: '取消记录',
     cancelDisabled: Boolean(data.saving),
