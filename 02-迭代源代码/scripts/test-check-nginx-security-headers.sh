@@ -56,7 +56,6 @@ if run_check; then ok "对照：Cache-Control 加个 always，契约照样绿"; 
 
 # ---- 负例（每条只改一处）----
 neg() {  # neg <名字> <ui|prod> <要执行的函数…>
-  # bash 3.2 下 `local 甲="$1" 乙="$2"` 连着声明会报莫名的 unbound variable，分开写
   local name which
   name="$1"; which="$2"; shift 2
   NEG_TOTAL=$((NEG_TOTAL + 1))
