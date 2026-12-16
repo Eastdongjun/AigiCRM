@@ -53,6 +53,7 @@
 | dist 位置 | NAS /Aigicrm/files/aigicrm-dist (bind mount) | 容器内 docker cp |
 | 部署方式 | 更新 NAS 目录即生效 | 构建后 docker cp |
 | nginx | nginx-ssl.conf (443 SSL + 301) | default.conf (80) |
+| nginx 配置怎么换 | 仓库的 `nginx/nginx-ssl.conf` 在服务器上放在 `/root/ycmn/nginx-ssl.conf`，**直接挂成 `/etc/nginx/conf.d/default.conf`（不是模板，所以服务器那份里写的是 `ycmn-backend`，不是 `${BACKEND_HOST}`）——仓库里改了这一份，要单独同步到服务器，不会随后端 / 电脑端发布带上去**。换法（`NGINX-HEADER-HARDENING-DELTA-20261216`）：把仓库这份的 `${BACKEND_HOST}` 换成 `ycmn-backend` → 和服务器现有那份比 diff、看一眼只多出预期的改动 → 旧的带时间戳备份 → 放新的 → `nginx -t` → 通过了才 `nginx -s reload`（不重启容器）。两份配置由 `scripts/check-nginx-security-headers.sh` 钉着 | `aigicrm-ui/nginx.conf.template` 打在电脑端镜像里，容器启动时替换 `${BACKEND_HOST}`；随后端 / 电脑端镜像走，不用单独同步 |
 
 ## 五、部署后必检清单
 

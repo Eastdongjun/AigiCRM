@@ -34,6 +34,10 @@ log_format aigicrm_redacted '$remote_addr - $remote_user [$time_local] "$request
                              '$status $body_bytes_sent "$http_referer" '
                              '"$http_user_agent" "$http_x_forwarded_for"';
 
+# 【NGINX-HEADER-HARDENING-DELTA-20261216】不把 nginx 版本号放进 Server 头（原来是 nginx/1.xx.x）。
+# 本文件在 conf.d 顶层，等价于写在 http {} 里。与 nginx/nginx-ssl.conf 同批同改，契约：scripts/check-nginx-security-headers.sh
+server_tokens off;
+
 # 【file-5 2026-10-17】测试环境对齐生产：upstream 长连接复用。
 # 生效前提：proxy_pass 指向本 upstream + proxy_http_version 1.1 + proxy_set_header Connection ""。
 upstream backend_pool {
@@ -51,10 +55,14 @@ server {
     # 【2026-10-16 测试环境对齐生产】安全头镜像自 nginx/nginx-ssl.conf(去掉仅 HTTPS 有意义的 HSTS)。
     # 此前测试服无 CSP/X-Frame-Options, 生产的 blob: iframe 被 CSP 拦掉(PDF 预览坏了)在测试服永远测不出来。
     # 测试环境必须和生产一样"严", 否则绿灯没有意义。注意 nginx add_header 不继承: 下方有自己 add_header 的 location 须重复。
+    # 【NGINX-HEADER-HARDENING-DELTA-20261216】CSP 去掉 'unsafe-eval'(打包产物里没有 eval / new Function;
+    #   测试服真实浏览器去掉它走全路由 408 条断言全过)。Permissions-Policy: 摄像头、定位、支付、USB 全关;
+    #   麦克风只给本站(电脑端法布施发帖要录音); 全屏只给本站。
     add_header X-Frame-Options DENY always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
+    add_header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), fullscreen=(self)" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
 
     # 【file-5 2026-10-17】gzip 参数对齐生产 nginx/nginx-ssl.conf（JSON/JS/CSS 文本压缩）
     gzip on;
@@ -74,7 +82,8 @@ server {
         add_header X-Frame-Options DENY always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
+        add_header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), fullscreen=(self)" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
     }
 
     # 【PDF 流式预览 2026-10-17】文件下载路径放行同源内嵌: 浏览器内建 PDF 阅读器直连此 URL,
@@ -97,10 +106,13 @@ server {
         # 后端 Spring Security 对所有响应自带 XFO DENY, 会与本块的 SAMEORIGIN 形成重复头(浏览器取最严=仍拒)——
         # 先隐掉上游的, 只保留下方 SAMEORIGIN
         proxy_hide_header X-Frame-Options;
+        # 【NGINX-HEADER-HARDENING-DELTA-20261216】X-Content-Type-Options 同理(后端加一次、下方又加一次)——隐掉上游的
+        proxy_hide_header X-Content-Type-Options;
         add_header X-Frame-Options SAMEORIGIN always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'" always;
+        add_header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), fullscreen=(self)" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'" always;
     }
 
     # 【P4.3 2026-11-27】权限实时通道：WebSocket 升级 + 长读超时 + 关闭缓冲。
@@ -119,6 +131,10 @@ server {
         proxy_read_timeout 3600s;
         proxy_buffering off;
         proxy_cache off;
+        # 【NGINX-HEADER-HARDENING-DELTA-20261216】隐掉后端自带的这两个头, 只留 nginx 从 server 级继承的那一份
+        # (原来 /api/ 响应里 X-Frame-Options、X-Content-Type-Options 各两个)。和下载那一段同一做法。
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
     }
 
     # API 代理（^~ 确保优先于下方静态资源正则匹配，否则 /api/.../*.png 等下载会被静态规则拦截导致 404）
@@ -139,15 +155,22 @@ server {
 
         # 文件上传大小限制
         client_max_body_size 500m;
+
+        # 【NGINX-HEADER-HARDENING-DELTA-20261216】隐掉后端自带的这两个头, 只留 nginx 从 server 级继承的那一份
+        # (原来接口响应里 X-Frame-Options、X-Content-Type-Options 各两个)。和下载那一段同一做法。
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
     }
 
     # 静态资源缓存(本 location 有自己的 add_header, 安全头须在此补齐)
+    # 【NGINX-HEADER-HARDENING-DELTA-20261216】不再写 expires(它会另加一个 Cache-Control: max-age, 和下面的 add_header 重复);
+    # 时长不变, 还是 30 天(2592000 秒)。
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
-        expires 30d;
-        add_header Cache-Control "public, immutable";
+        add_header Cache-Control "public, max-age=2592000, immutable";
         add_header X-Frame-Options DENY always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
+        add_header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), fullscreen=(self)" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://www.aigicrm.com; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" always;
     }
 }

@@ -576,6 +576,11 @@ local_contracts() {
   run "$ROOT/scripts/check-perm-kernel-contract.sh"
   # 【P4.3 2026-11-27】权限实时通道: WS ticket/Redis 扇出/PC+MP 客户端/1s 兜底/nginx+CSP
   run "$ROOT/scripts/check-perm-realtime-contract.sh"
+  # 【NGINX-HEADER-HARDENING-DELTA-20261216】网关响应头契约: 两份 nginx 配置都要 server_tokens off、CSP 无 unsafe-eval、
+  # 每个 add_header 块带 Permissions-Policy、无 expires+Cache-Control 并存、三段代理隐掉上游的两个重复头; 有 docker 时跑 nginx -t
+  run "$ROOT/scripts/check-nginx-security-headers.sh"
+  # 同一张单: 上面那个契约自己的负例自证(逐样改坏必须红、原样必须绿)
+  run "$ROOT/scripts/test-check-nginx-security-headers.sh"
   # 【P4.0 2026-11-27】22 个菜单码三态登记: FE_ONLY 进生成物 / RETIRED 零消费+停用 / KEEP 可实现
   run python3 "$ROOT/scripts/check-menu-code-triage.py"
   run "$ROOT/scripts/check-migration-contract.sh"
