@@ -31,6 +31,8 @@
 - 建用户必填:账号/姓名/手机号/角色/**数据范围**(缺一报"XX不能为空")。
 - **org_id 自动落库**(2026-09-23 根修):insert 前 syncDefaultOrg——部门有集团→org=部门节点,否则兜底主集团顶级组织 1,显式指定尊重;编辑随部门重算。漏配 org 的用户对非 admin 是全租户表盲(fail-closed,见 [visibility.md](visibility.md) §2)。**【裁决 2026-10-04】单集团部署,兜底组织 1 维持现状**——"误分配集团"风险单集团下不存在(GPT P0-002 据此关闭;引入第二集团时需重评为"拒绝保存")。
 - 重置密码发临时口令并置 pwd_reset_required(首登强制改密);admin 初口令同机制。
+- **口令框只有按钮一条路**(`useUserList.js`,【TEST-GAP-PC-DEFECTS-DELTA-20261216 · 2026-12-16】):新建人员成功后弹的「初始密码」框、重置密码后弹的「临时密码」框,没有 ×,按 ESC、点遮罩都关不掉;点按钮 = 把口令复制进剪贴板再关框,复制不成(用 IP 访问、没有 HTTPS 这类)提示「没能自动复制，请手动选中口令复制」、按钮换成「已手动复制，关闭」。成功提示、关表单、刷新列表在弹框**之前**做完——以前口令框 await 在保存流程中间,用 × 或 ESC 关掉会被当成「创建失败」(人已经建好了,却没有成功提示、表单不关、列表不刷新)。用例:`useUserList.spec.js`、`clipboard.spec.js`。
+- **账号名被「已删除的账号」占着**(同批):用户名上有唯一键,软删的账号还占着它;重名检查原来只数未删除的行,用已删账号的名字建人一路走到插库撞键、回 500。现在已删的那一份也数(`SysUser.deleted` 是 `@TableLogic`,经 Mapper 的查询数不到,所以用显式 SQL),回 400「用户名已被一个已删除的账号占用，请换一个用户名；要沿用这个用户名，请先到回收站彻底删除那个账号」。不改写已删账号的用户名(那会让回收站恢复出来一个换了账号名的账号);在用的重名照旧「用户名已存在」。另外撞唯一键在所有接口上统一回 400「数据已存在，请刷新后重试」(`GlobalExceptionHandler.handleDuplicateKey`;外键、非空约束仍回 500)。用例:`SysUserCreateNameTakenTest`、`GlobalExceptionHandlerTest`、`SysUserControllerFullEnvIT`。
 - 写接口守卫实际口径(【更正 2026-10-08 需求对齐】原"五写接口统一公式"与实现不符;【2026-12-15 PERM-CODE-TIER-DELTA-20261215】改成按码 + 档位):**create=`system:user:add` ∧ 目标部门 / 办事处 / 组织都在本人「用户管理」档位的部门范围内**(按人划的档新增不了);**update/delete/reset-password = 各自的功能码 ∧ `canManageUser(target)`**(目标人在档位内、且不是 admin 角色账号;服务层另有一道同样的兜底);**change-password=自助接口**(仅校验旧密码)。
 - **账号类型**(`sys_user.account_kind`,2026-12-08 PERSON-PICKER-DELTA-20261208):`normal`(默认)/`service`(监控探针、冒烟这类系统自用账号)。**只有 admin 能定**:admin 新建或编辑时传 `accountKind=service` 才落服务账号,其他值或没传按普通账号;非 admin 传了忽略(新建落库默认,编辑保持原值)。服务账号不进选人——统一选人接口与旧的 `/customer/users/simple` 都不列(BUG-20261207-006),但集团归属、数据范围照常算。存量打标靠迁移 `V2026.12.08.2`(`svc_monitor`、`smoke_sales`);**人员管理页面上的勾选框另批**,在那之前只能靠迁移打标。用例:`SysUserAccountKindAndManagerGuardTest`、`PersonPickerIT.candidateSetIsEnabledGroupMembersWithoutServiceAccountsOrMyself`。
 - **直接上级不能成环**(同批):`manager_id` 不能是自己,也不能绕一圈回到自己(A→B→A);新建与编辑走同一套检查,违反分别报「直接上级不能是自己」「直接上级不能形成循环汇报」(新建的人还没进任何汇报链,实际拦的都是编辑)。此前编辑人员没有任何校验——选人的「我的下属」页签按 `manager_id` 往下取,成环后两个人互为下级。上级已删除时汇报链在那里断开,不算环。
@@ -40,6 +42,8 @@
 - 角色权限=菜单树勾选(sys_role_menu);权限码与菜单行按 **permission 码**对账(渲染层按 path 去重)。【更正 2026-10-08】"每权限码只绑一行菜单"不是 DB 不变量:sys_menu.permission 无唯一约束、无菜单写接口,且同码多路由为合法模式(V2026.09.21.1 迁移注释明确定性),生产尚存少量手工写入的同 path 冗余行(AuthService 注释在案,仅渲染层消除重复)。
 - `perm_version` 版本号驱动权限缓存即时生效(勾选/撤销 403→200→403 往返可验)。
 - 敏感权限(如 system:user:edit、incentive:person-rank:export、incentive:read-ranking:view)默认仅 admin,其他角色由管理员勾选放开。
+- **权限中心「功能与范围」里的「?」**(`PermScopeManager.vue`,【TEST-GAP-PC-DEFECTS-DELTA-20261216 · 2026-12-16】):带档位下拉的行,名字后面有一个「?」,鼠标放上去出说明气泡(读屏软件也读得到)。三类行各一句——用户管理的三个码(用户新增 / 编辑 / 删除共用「用户管理」这一个档位,选哪一档这个角色就能管到哪一片人;组织架构里的「管理」只管组织架构,不决定这个)、激励统计 / 排行两个码(四项激励独立数据范围、与统计各选各的档位)、字段级权限(按这一行自己的档位)。普通开关行、普通档位行不加。这几句原来只写在代码里、或者只画给「没有下拉」的行,12-15 之后那几行有了下拉,页面上一直看不到。用例:`PermScopeManager.spec.js`。
+- **权限一变就清激励榜单缓存**(`PermEpochService.markChanged` / `acceptBroadcast` → `IncentiveStatsService.evictScoreboardCacheAfterPermChange`,同批):榜单按人缓存 15～30 秒,原来只在激励记录的写口清;管理员改了某个人的范围档位后,这个人紧接着查榜拿到的还是原范围的那一份。所有权限写点本来就汇聚到权限版本号那一段,清一次就够。用例:`PermEpochServiceTest`、`IncentiveControllerFullEnvIT.theScoreboard_followsANewRankTierRightAfterTheTierIsSaved`。
 - **迁移纪律**:改 sys_menu/sys_role_menu 一律按 permission 码定位,禁硬编码行 id(legacy 库与重放库 id 错位曾致全员 403,23.1 事故)。
 
 ## 4. 岗位/组织/配置/字典/日志
