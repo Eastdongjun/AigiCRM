@@ -108,18 +108,29 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   cleanup_rt() { rm -rf "$RT_DIR"; }
   trap cleanup_rt EXIT
   # 最小 nginx 配置：只挂 map 链 + 本地 200 服务，抓真实 access.log 断言双 token 全 ***
+  # map / log_format 只能写在 http {} 里面，所以先开 http、再放取出来的那几段、最后闭合。
+  # 【NGINX-HEADER-HARDENING-DELTA-20261216】修五处一直没跑通的毛病（叠在一起，运行时那一步从写下来起就没通过过——
+  #   机器上有 docker 时恒报「未取到日志」，12-16 在 4e4ecfa0 上复现）：① log_format 那一段原来的结束样式
+  #   x_forwarded_for.; 对不上最后一行（x_forwarded_for 后面是 "' 两个字符才到分号），一直取到文件末尾，
+  #   拼出来的配置里多出一整份站点和一个 http{}；
+  #   ② 取出来的 map / log_format 原来放在文件顶层，nginx 报 "map" directive is not allowed here；
+  #   ③ 服务原来只听容器里的 127.0.0.1，端口映射进来的请求到不了（要听 18080 不限地址）；
+  #   ④ log_format 里用了 $referer_redacted（2026-11-12 加的 Referer 脱敏），定义它的 map 也要一起取出来。
   {
+    cat <<'EOF'
+events { worker_connections 16; }
+http {
+EOF
     sed -n '/^map \$request \$req_redact_1/,/^}/p' "$NGINX_SSL"
     sed -n '/^map \$req_redact_1 /,/^}/p' "$NGINX_SSL"
     sed -n '/^map \$req_redact_2 /,/^}/p' "$NGINX_SSL"
     sed -n '/^map \$req_redact_3 /,/^}/p' "$NGINX_SSL"
-    sed -n '/^log_format aigicrm_redacted/,/x_forwarded_for.;/p' "$NGINX_SSL"
+    sed -n '/^map \$http_referer \$referer_redacted/,/^}/p' "$NGINX_SSL"
+    sed -n '/^log_format aigicrm_redacted/,/'"'"';[[:space:]]*$/p' "$NGINX_SSL"
     cat <<'EOF'
-events { worker_connections 16; }
-http {
     access_log /var/log/nginx/access.log aigicrm_redacted;
     server {
-        listen 127.0.0.1:18080;
+        listen 18080;
         return 200 "ok";
     }
 }
@@ -129,9 +140,11 @@ EOF
        -p 127.0.0.1:18080:18080 nginx:1.25-alpine >/dev/null 2>&1; then
     sleep 1
     # shellcheck disable=SC2154
-    curl -s "http://127.0.0.1:18080/api?x=1&token=AAA&token=BBB" >/dev/null
+    curl -s --max-time 5 "http://127.0.0.1:18080/api?x=1&token=AAA&token=BBB" >/dev/null
     sleep 1
-    LOG="$(docker logs aigicrm-redact-test 2>/dev/null; docker exec aigicrm-redact-test cat /var/log/nginx/access.log 2>/dev/null || true)"
+    # 只用 docker logs 取：官方 nginx 镜像里 /var/log/nginx/access.log 是指向 /dev/stdout 的软链，
+    # 在另一个 exec 里 cat 它 = 读自己这个会话的标准输出管道，会一直挂着不返回（⑤，2026-12-16 实测卡 3 分钟）
+    LOG="$(docker logs aigicrm-redact-test 2>/dev/null)"
     docker rm -f aigicrm-redact-test >/dev/null 2>&1 || true
     if printf '%s' "$LOG" | grep -q 'token=AAA\|token=BBB'; then
       bad "运行时双 token 验证失败——日志仍含明文 token"
