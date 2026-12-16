@@ -340,13 +340,18 @@ export function useUserList() {
   const handleDelete = async (row) => {
     try {
       // 【UI 整改 2026-10-08】删除类确认走 confirmAction：红色确认钮 + 取消左置
+      // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】名下的归档客户不进公海（确认语里说一声，成功提示里带个数）
       await confirmAction(
-        `确定删除用户「${row.realName}」？该用户名下的客户将自动释放到公海池。`,
+        `确定删除用户「${row.realName}」？该用户名下的客户将自动释放到公海池（已归档的除外）。`,
         '删除用户',
         { confirmText: '确认删除' }
       )
-      await deleteUser(row.id)
-      ElMessage.success('用户已删除，客户已释放到公海')
+      const res = await deleteUser(row.id)
+      // 后端发出来的是「名下没进公海的归档客户数」；旧后端不带这个数，按 0 算
+      const archivedLeftBehind = Number(res?.data) || 0
+      ElMessage.success(archivedLeftBehind > 0
+        ? `用户已删除。该人员名下有 ${archivedLeftBehind} 个归档客户没有进公海，仍挂在该人员名下；需要处理时到客户列表勾选「显示已归档」，恢复后转移。`
+        : '用户已删除，客户已释放到公海')
       loadData()
     } catch (e) {}
   }

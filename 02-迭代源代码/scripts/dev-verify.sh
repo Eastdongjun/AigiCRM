@@ -701,6 +701,8 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-request-failures.js"
   run node "$ROOT/scripts/test-miniprogram-customer-idempotency.js"
   run node "$ROOT/scripts/test-miniprogram-customer-filter.js"
+  # 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】客户详情页: 归档客户不显示「释放到公海」(对照: 没归档的在、从公海打开的不在)
+  run node "$ROOT/scripts/test-miniprogram-customer-detail-view.js"
   run node "$ROOT/scripts/test-miniprogram-files-scope.js"
   run node "$ROOT/scripts/test-miniprogram-data-scope-label.js"
   run node "$ROOT/scripts/test-miniprogram-reminder-list.js"

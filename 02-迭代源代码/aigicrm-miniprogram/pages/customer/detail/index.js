@@ -187,7 +187,9 @@ function buildDetailView(data) {
     showIndicatorSection: hasDetail,
     showIndicatorEditAction: hasDetail && canEdit,
     showEditAction: hasDetail && canEdit,
-    showReleaseSection: hasDetail && !fromSea && canEdit,
+    // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】归档客户不入公海：已归档的不显示「释放到公海」（后端也拒，
+    // 提示「归档客户不入公海，请先恢复」）。写法和下一行「归档」那一段一样；MP 默认口径的列表本来就拉不到归档客户，这里是把它说清楚
+    showReleaseSection: hasDetail && !fromSea && canEdit && detail && detail.status !== 'archived',
     // 【闭环 2026-10-09 用户反馈】归档入口: 有开票/回款的客户不允许删除(议题五.3),停止跟进走归档;
     // 与释放同权限口径(canEdit),已归档客户不再显示(MP 默认口径列表也不会拉到归档客户,防御性判 status)
     showArchiveSection: hasDetail && !fromSea && canEdit && detail && detail.status !== 'archived',
