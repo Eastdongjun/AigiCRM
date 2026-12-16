@@ -38,6 +38,8 @@
              原因：EasyExcel 3.x / 4.x 带的 POI 4.1.2 / 5.2.5 修不掉 poi-ooxml 的 GHSA（修复版 5.4.0）；
              FastExcel 自带 POI 5.4.1，这一条消失。（bouncycastle、ini4j 不是它带进来的，是阿里云两个 SDK 带的，见各自依赖处） -->
         <fastexcel.version>1.3.0</fastexcel.version>
+        <!-- BouncyCastle jdk18on 线的最新版（2026-11 发布）；短信 SDK 经 openapiutil 用到它，见下面依赖处的说明 -->
+        <bouncycastle.version>1.87</bouncycastle.version>
         <!-- knife4j 已移除（4.5.0 停更、内嵌 springdoc 2.3.0 与 Spring 7 不兼容）：
              接口文档直用 springdoc 3.1.0（Spring 7 线），UI 为 swagger-ui -->
         <springdoc.version>3.1.0</springdoc.version>
@@ -158,11 +160,26 @@
             <version>${aliyun-oss.version}</version>
         </dependency>
 
-        <!-- Alibaba Cloud SMS -->
+        <!-- Alibaba Cloud SMS
+             【DEPENDENCY-CI-SCAN-DELTA-20261216】它经 openapiutil 带着 BouncyCastle 的旧工件（bcprov / bcpkix / bcutil-jdk15on 1.70，
+             这条工件线到 1.70 就停了，修复版都在改名后的 *-jdk18on 线上：bcpkix 的两条 GHSA 修复版 1.79 / 1.84）。
+             把这条线上的三个包整体排除，换成下面的 bcpkix-jdk18on（openapiutil 只引用 SM3 摘要、HMac、BouncyCastleProvider 等六个接口 / 类，新线上同名同包） -->
         <dependency>
             <groupId>com.aliyun</groupId>
             <artifactId>dysmsapi20170525</artifactId>
             <version>3.1.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- BouncyCastle（jdk18on 线；bcprov-jdk18on、bcutil-jdk18on 同版本随它来）。上面的短信 SDK 要用 -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
 
         <!-- FastExcel（原 EasyExcel；导入、导出、模板下载都走它，POI 5.4.1 随它来，不另外覆盖版本） -->
