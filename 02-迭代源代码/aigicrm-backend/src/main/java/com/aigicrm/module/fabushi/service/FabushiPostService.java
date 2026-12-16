@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -227,7 +228,14 @@ public class FabushiPostService {
         return data;
     }
 
-    /** 发布 Map 化(body → 实体组装收在 service)。 */
+    /**
+     * 发布 Map 化(body → 实体组装收在 service)。
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】请求体里可以带 attachments（每一项 fileId / fileType / durationSeconds）：
+     * 内容和附件在同一个事务里落库。此前两端都是先发内容、再逐个挂附件，从第二个请求起任何一个失败，内容已经落库，
+     * 留下一条没有附件（或缺几张）的内容。现在任何一个附件不合法（文件不存在 / 不在法布施空间 / 超出分型限额），
+     * 整次发布回滚。事后追加的 {@link #addAttachment} 照旧可用，两条路共用同一套校验。
+     */
+    @Transactional
     public Map<String, Object> createData(Map<String, Object> body) {
         BizFabushiPost post = new BizFabushiPost();
         post.setScopeType(body.get("scopeType") == null ? null : String.valueOf(body.get("scopeType")));
@@ -239,7 +247,11 @@ public class FabushiPostService {
         if (body.get(LIT_SECTION_ID) != null) {
             post.setSectionId(Long.valueOf(String.valueOf(body.get(LIT_SECTION_ID))));
         }
+        List<AttachmentInput> attachments = parseAttachments(body.get("attachments"));
         BizFabushiPost created = create(post);
+        for (int i = 0; i < attachments.size(); i++) {
+            appendAttachment(created.getId(), i, attachments.get(i));
+        }
         return Map.of("id", created.getId());
     }
 
@@ -296,6 +308,26 @@ public class FabushiPostService {
         return new AttachmentInput(fileId, fileType, durationSeconds);
     }
 
+    /** 发布时一并带的附件：不传就是不带；传了必须是列表、每一项是一个对象，每一项按事后追加的那套规则解析。 */
+    private List<AttachmentInput> parseAttachments(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> items)) {
+            throw new BusinessException(400, "附件格式不合法");
+        }
+        List<AttachmentInput> parsed = new ArrayList<>();
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new BusinessException(400, "附件格式不合法");
+            }
+            Map<String, Object> typed = new LinkedHashMap<>();
+            map.forEach((key, value) -> typed.put(String.valueOf(key), value));
+            parsed.add(parseAttachmentInput(typed));
+        }
+        return parsed;
+    }
+
     private BizFabushiPost requireOwnedPost(Long postId, Long uid) {
         BizFabushiPost post = postMapper.selectById(postId);
         if (post == null) throw new BusinessException(404, LIT_X_2);
@@ -320,16 +352,23 @@ public class FabushiPostService {
         Long uid = com.aigicrm.security.SecurityUtils.getCurrentUserId();
         requireOwnedPublishedPost(postId, uid);
         AttachmentInput input = parseAttachmentInput(body);
-        validateFabushiFile(input.fileId());
-        enforceAttachmentLimits(postId, input);
         Long count = attachmentMapper.selectCount(new LambdaQueryWrapper<BizFabushiPostAttachment>()
                 .eq(BizFabushiPostAttachment::getPostId, postId));
+        BizFabushiPostAttachment row = appendAttachment(postId, count == null ? 0 : count.intValue(), input);
+        return Map.of("id", row.getId(), LIT_FILEID, input.fileId(), LIT_FILETYPE, input.fileType());
+    }
+
+    /** 校验并写入一条附件：文件必须在法布施空间、不超这条内容的分型限额；sortOrder 是它在这条内容里排第几条。
+     *  发布时一并带（{@link #createData}）和事后追加（{@link #addAttachment}）共用这一处。 */
+    private BizFabushiPostAttachment appendAttachment(Long postId, int sortOrder, AttachmentInput input) {
+        validateFabushiFile(input.fileId());
+        enforceAttachmentLimits(postId, input);
         BizFabushiPostAttachment row = new BizFabushiPostAttachment();
         row.setPostId(postId); row.setFileId(input.fileId()); row.setFileType(input.fileType());
-        row.setSortOrder(count == null ? 0 : count.intValue());
+        row.setSortOrder(sortOrder);
         if (input.durationSeconds() != null) row.setDurationSeconds(input.durationSeconds());
         attachmentMapper.insert(row);
-        return Map.of("id", row.getId(), LIT_FILEID, input.fileId(), LIT_FILETYPE, input.fileType());
+        return row;
     }
 
     @Transactional

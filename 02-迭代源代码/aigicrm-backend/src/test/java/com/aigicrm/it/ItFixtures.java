@@ -57,7 +57,9 @@ final class ItFixtures {
             "biz_recycle_bin", "biz_file", "biz_file_share", "biz_file_folder", "biz_file_version", "biz_upload_session",
             "biz_score_item", "biz_score_entry", "biz_score_participant",
             // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】写跟进日志带任务：任务是接口替用例建的
-            "biz_task");
+            "biz_task",
+            // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】发帖带附件：内容带着的附件行是接口替用例建的
+            "biz_fabushi_post", "biz_fabushi_post_attachment");
 
     ItFixtures(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
@@ -522,6 +524,7 @@ final class ItFixtures {
                 case "biz_fabushi_post" -> jdbc.update("DELETE FROM biz_fabushi_post WHERE id = ?", step.value());
                 case "biz_fabushi_comment" -> jdbc.update("DELETE FROM biz_fabushi_comment WHERE id = ?", step.value());
                 case "biz_fabushi_recitation" -> jdbc.update("DELETE FROM biz_fabushi_recitation WHERE id = ?", step.value());
+                case "biz_fabushi_post_attachment" -> jdbc.update("DELETE FROM biz_fabushi_post_attachment WHERE id = ?", step.value());
                 case "biz_approval_node" -> jdbc.update("DELETE FROM biz_approval_node WHERE id = ?", step.value());
                 case "biz_incentive_record" -> jdbc.update("DELETE FROM biz_incentive_record WHERE id = ?", step.value());
                 case "biz_incentive_category" -> jdbc.update("DELETE FROM biz_incentive_category WHERE id = ?", step.value());
