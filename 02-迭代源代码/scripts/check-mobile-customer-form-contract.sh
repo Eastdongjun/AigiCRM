@@ -341,12 +341,29 @@ if rg -n "hasPermission\('finance:manage'\)|PERMISSION_CODES\.FINANCE_MANAGE" "$
   exit 1
 fi
 
-for pattern in "buildLogFormView" "logFormView" "counterText" "submitLoading" "cancelDisabled" "cancelText" "applyState(patch" "addCustomerLog(this.data.id, { content })"; do
+# 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】请求体由 JS 拼(不带任务是 { content }, 带任务是 { content, task }),
+# 所以钉的是「整个 body 交给接口」这一句, 不再钉死只有 content 的那一种
+for pattern in "buildLogFormView" "logFormView" "counterText" "submitLoading" "cancelDisabled" "cancelText" "applyState(patch" "addCustomerLog(this.data.id, body)"; do
   if ! rg -Fq "$pattern" "$LOG_JS" "$LOG_WXML"; then
     echo "FAIL: mobile customer log form WXML state must be normalized in JS: $pattern"
     exit 1
   fi
 done
+# 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】生成下一步任务: 视图字段都在 JS 里生产; 入口只认「任务管理」码(和电脑端、后端同一个码)
+for pattern in "showTaskSection" "taskTitleValue" "taskDueText" "taskDueStart" "generateTask"; do
+  if ! rg -Fq "$pattern" "$LOG_JS" "$LOG_WXML"; then
+    echo "FAIL: mobile customer log task section must be normalized in JS: $pattern"
+    exit 1
+  fi
+done
+if ! rg -Fq "hasPermission('task:manage')" "$LOG_JS"; then
+  echo "FAIL: mobile customer log task section must be gated by task:manage"
+  exit 1
+fi
+if rg -n "createTask|/api/task" "$LOG_JS"; then
+  echo "FAIL: mobile customer log must send the task inside the log request (one transaction), not a second create-task call"
+  exit 1
+fi
 for pattern in 'form-actions' 'form-cancel-btn' 'form-submit-btn' 'form-top-cancel'; do
   if ! rg -Fq "$pattern" "$LOG_WXML" "$ROOT/aigicrm-miniprogram/pages/customer/log/index.wxss"; then
     echo "FAIL: mobile customer log form refined action bar missing $pattern"

@@ -249,8 +249,23 @@ export function useCustomerDetail() {
     filePreviewName.value = f.label
     filePreviewVisible.value = true
   }
-  // 【修复 2026-10-04】返回是否保存成功(不再吞错让调用方误判成功):LogsTab 据此决定是否继续建任务/弹成功;失败时错误提示仍在此处统一弹出
-  const submitLog = async () => { if(!newLog.value.trim()) return false; try { await addCustomerLog(customerId.value,{content:newLog.value}); ElMessage.success('已记录'); newLog.value=''; logs.value = (await getCustomerLogs(customerId.value)).data||[]; return true } catch(e) { notifyActionFailure(e, '跟进日志保存失败'); return false } }
+  // 【修复 2026-10-04】返回是否保存成功(不再吞错让调用方误判成功):LogsTab 据此决定是否弹成功;失败时错误提示仍在此处统一弹出、表单内容留着供重试
+  // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】带 task 时日志和任务由后端在同一事务里落库(一次请求)。
+  // 原来是先写日志、再另发一次建任务: 第二步失败会留下「日志记了、任务没建成」, 重试还会再写一条日志
+  const submitLog = async (task) => {
+    if (!newLog.value.trim()) return false
+    const body = task ? { content: newLog.value, task } : { content: newLog.value }
+    try {
+      await addCustomerLog(customerId.value, body)
+      ElMessage.success(task ? '跟进已记录，任务已创建' : '已记录')
+      newLog.value = ''
+      logs.value = (await getCustomerLogs(customerId.value)).data || []
+      return true
+    } catch (e) {
+      notifyActionFailure(e, '跟进日志保存失败')
+      return false
+    }
+  }
   // 【延期B 2026-10-17】天数进审批单:提交不带天数(服务端快照 sys_config customer.extend.days 进 extraData),
   // 审批人可在通过时调整——文案与 actionAfterApprove 不再硬编码"360天"
   const handleExtend = async () => { try { await ElMessageBox.confirm('确认申请延期？延期天数将进入审批单，审批人可通过时调整','申请延期'); await submitApproval({type:'extend',customerId:String(customer.value.id),actionAfterApprove:'延长保护期(天数见审批单)'}); ElMessage.success('延期申请已提交') } catch(e) { if (e !== 'cancel' && e !== 'close') notifyActionFailure(e, '延期申请失败') } }

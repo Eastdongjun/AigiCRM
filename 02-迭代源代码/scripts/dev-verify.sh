@@ -703,6 +703,8 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-customer-filter.js"
   # 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】客户详情页: 归档客户不显示「释放到公海」(对照: 没归档的在、从公海打开的不在)
   run node "$ROOT/scripts/test-miniprogram-customer-detail-view.js"
+  # 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】新增跟进记录页: 生成下一步任务(有码才显示; 带任务一次请求; 没填标题不发; 后端拒了内容还在)
+  run node "$ROOT/scripts/test-miniprogram-customer-log-task.js"
   run node "$ROOT/scripts/test-miniprogram-files-scope.js"
   run node "$ROOT/scripts/test-miniprogram-data-scope-label.js"
   run node "$ROOT/scripts/test-miniprogram-reminder-list.js"

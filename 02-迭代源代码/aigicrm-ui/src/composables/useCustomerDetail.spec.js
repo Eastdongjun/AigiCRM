@@ -23,6 +23,7 @@ vi.mock('@/api/customer', () => ({
   getStageAmounts: vi.fn(() => Promise.resolve({ data: null })),
 }))
 vi.mock('@/api/system', () => ({ getDictData: vi.fn() }))
+vi.mock('@/api/task', () => ({ createTask: vi.fn() }))
 vi.mock('@/api/approval', () => ({ submitApproval: vi.fn() }))
 vi.mock('@/api/incentive', () => ({ getScoreByCustomer: vi.fn(), getCategoryTree: vi.fn() }))
 vi.mock('@/utils/request', () => ({ default: { get: vi.fn() } }))
@@ -35,9 +36,15 @@ vi.mock('@/utils/download', () => ({ downloadFile: vi.fn() }))
 import { useCustomerDetail } from './useCustomerDetail'
 import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
-import { getCustomer, getCustomerLogs, getIndicator, getShares, saveIndicator } from '@/api/customer'
+import { getCustomer, getCustomerLogs, getIndicator, getShares, saveIndicator, addCustomerLog } from '@/api/customer'
+import { createTask } from '@/api/task'
 import { getScoreByCustomer, getCategoryTree } from '@/api/incentive'
 import { submitApproval } from '@/api/approval'
+
+/** @type {import('vitest').Mock} */
+const addCustomerLogMock = /** @type {any} */ (addCustomerLog)
+/** @type {import('vitest').Mock} */
+const createTaskMock = /** @type {any} */ (createTask)
 
 describe('useCustomerDetail 激励Tab文件能力', () => {
   let detail
@@ -189,4 +196,68 @@ describe('useCustomerDetail 激励Tab文件能力', () => {
     expect(submitApproval).not.toHaveBeenCalled()
   })
 
+})
+
+// 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】写跟进日志带任务：日志和任务由后端在同一事务里落库（一次请求）。
+// 原来是先写日志、再另发一次 POST /api/task：第二步失败会留下「日志记了、任务没建成」
+describe('useCustomerDetail 写跟进日志（带任务时一次请求）', () => {
+  let detail
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    useUserStore().permissions = new Set(['finance:view', 'contact:view', 'incentive:view'])
+    // 新写的这几条要类型干净（存量那 15 处冻结在基线里，这里不再添）
+    const getCustomerLogsMock = /** @type {import('vitest').Mock} */ (getCustomerLogs)
+    getCustomerLogsMock.mockResolvedValue({ data: [] })
+    addCustomerLogMock.mockResolvedValue({ code: 200 })
+    detail = useCustomerDetail()
+  })
+
+  it('带任务：只发一次写日志的请求，任务在请求体里；不再另发一次建任务', async () => {
+    detail.newLog.value = '已沟通，下周提交方案'
+
+    expect(await detail.submitLog({ title: '提交方案', dueDate: '2026-12-31' })).toBe(true)
+
+    expect(addCustomerLogMock).toHaveBeenCalledTimes(1)
+    expect(addCustomerLogMock).toHaveBeenCalledWith('1', {
+      content: '已沟通，下周提交方案',
+      task: { title: '提交方案', dueDate: '2026-12-31' },
+    })
+    expect(createTaskMock).not.toHaveBeenCalled()
+    expect(ElMessage.success).toHaveBeenCalledTimes(1)
+    expect(ElMessage.success).toHaveBeenCalledWith('跟进已记录，任务已创建')
+    expect(detail.newLog.value).toBe('')
+  })
+
+  it('带任务但后端拒了（比如计划时间早于今天）：提示一次、内容留在输入框、返回 false', async () => {
+    detail.newLog.value = '已沟通'
+    addCustomerLogMock.mockRejectedValueOnce(new Error('计划时间不能早于今天'))
+
+    expect(await detail.submitLog({ title: '提交方案' })).toBe(false)
+
+    expect(ElMessage.error).toHaveBeenCalledTimes(1)
+    expect(ElMessage.error).toHaveBeenCalledWith('计划时间不能早于今天')
+    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(detail.newLog.value).toBe('已沟通')
+    expect(createTaskMock).not.toHaveBeenCalled()
+  })
+
+  it('不带任务：和原来一样只写日志，请求体里没有 task', async () => {
+    detail.newLog.value = '只写日志'
+
+    expect(await detail.submitLog()).toBe(true)
+
+    expect(addCustomerLogMock).toHaveBeenCalledTimes(1)
+    expect(addCustomerLogMock).toHaveBeenCalledWith('1', { content: '只写日志' })
+    expect(ElMessage.success).toHaveBeenCalledWith('已记录')
+    expect(createTaskMock).not.toHaveBeenCalled()
+  })
+
+  it('内容只有空格：不发请求', async () => {
+    detail.newLog.value = '   '
+
+    expect(await detail.submitLog({ title: 'x' })).toBe(false)
+
+    expect(addCustomerLogMock).not.toHaveBeenCalled()
+  })
 })

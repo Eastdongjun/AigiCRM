@@ -11,6 +11,19 @@
   <view class="card form-card polished-form-card">
     <textarea class="content-input polished-textarea" maxlength="{{logFormView.contentMaxLength}}" value="{{logFormView.contentValue}}" bindinput="onContentInput" placeholder="{{logFormView.placeholder}}"/>
     <view class="counter">{{logFormView.counterText}}</view>
+    <!-- 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】生成下一步任务：有「任务管理」码才显示；
+         日志和任务一次请求，后端同一事务里落库（任一步失败整单不落） -->
+    <view class="task-gen" wx:if="{{logFormView.showTaskSection}}">
+      <checkbox-group bindchange="onGenerateTaskChange">
+        <label class="task-gen-check"><checkbox value="task" checked="{{logFormView.generateTask}}"/><text>生成下一步任务</text></label>
+      </checkbox-group>
+      <block wx:if="{{logFormView.generateTask}}">
+        <input class="task-title-input" maxlength="{{logFormView.taskTitleMaxLength}}" value="{{logFormView.taskTitleValue}}" bindinput="onTaskTitleInput" placeholder="{{logFormView.taskTitlePlaceholder}}"/>
+        <picker mode="date" value="{{logFormView.taskDueValue}}" start="{{logFormView.taskDueStart}}" bindchange="onTaskDueChange">
+          <view class="task-due-picker">{{logFormView.taskDueText}}</view>
+        </picker>
+      </block>
+    </view>
     <view class="form-actions">
       <button class="form-cancel-btn" bindtap="goBack" disabled="{{logFormView.cancelDisabled}}">{{logFormView.cancelText}}</button>
       <button class="form-submit-btn" loading="{{logFormView.submitLoading}}" bindtap="submit">{{logFormView.submitText}}</button>

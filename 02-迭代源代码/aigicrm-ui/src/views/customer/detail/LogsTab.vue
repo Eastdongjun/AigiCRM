@@ -10,7 +10,7 @@
         <template v-if="generateTask">
           <el-input v-model="taskTitle" placeholder="任务标题(如:提交选型方案)" size="small" style="width:220px" />
           <el-date-picker v-model="taskDueDate" type="date" placeholder="截止时间" size="small"
-            value-format="YYYY-MM-DD" :disabled-date="(d) => d < new Date()" style="width:150px" />
+            value-format="YYYY-MM-DD" :disabled-date="isBeforeToday" style="width:150px" />
         </template>
       </div>
       <div class="log-submit">
@@ -36,10 +36,9 @@
 import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { injectCustomerDetail } from '@/composables/useCustomerDetail'
-import { createTask } from '@/api/task'
 import { useUserStore } from '@/store/user'
 
-const { readonly, newLog, logs, submitLog, customerId } = injectCustomerDetail()
+const { readonly, newLog, logs, submitLog } = injectCustomerDetail()
 const userStore = useUserStore()
 
 // 【体检 P1 2026-10-12】POST /api/task 挂 task:manage(仅 admin/0/06), 无权限角色隐藏勾选项
@@ -52,35 +51,37 @@ const taskTitle = ref('')
 const taskDueDate = ref('')
 const submitting = ref(false)
 
+// 【CUSTOMER-LOG-TASK-TX-DELTA-20261216】选择器给的是那一天的 0 点。原来写 d < new Date()，拿 0 点和「此刻」比，
+// 今天整天都被禁掉了——后端只拒「早于今天」，小程序的选择器也是从今天起
+const isBeforeToday = (d) => {
+  const t = new Date()
+  t.setHours(0, 0, 0, 0)
+  return d.getTime() < t.getTime()
+}
+
 const handleSubmit = async () => {
   if (!newLog.value.trim() || submitting.value) return
-  if (generateTask.value && !taskTitle.value.trim()) {
+  // 填到一半「任务管理」码被收回：勾选框会跟着消失，这里就只当没勾——否则带着任务提交会被后端拒，
+  // 而用户已经看不到勾选框、没法取消
+  const wantsTask = canCreateTask.value && generateTask.value
+  if (wantsTask && !taskTitle.value.trim()) {
     ElMessage.warning('请填写任务标题')
     return
   }
   submitting.value = true
   try {
-    // 先记录跟进日志(submitLog 返回是否成功:失败时其内部已弹错误提示,此处不建任务、不弹成功、保留表单内容供重试)
-    const logSaved = await submitLog()
-    if (!logSaved) return
-
-    // 如果勾选了生成任务,创建关联任务
-    if (generateTask.value && taskTitle.value.trim()) {
-      const uid = await import('@/store/user').then(m => m.useUserStore().userId)
-      await createTask({
-        title: taskTitle.value.trim(),
-        customerId: customerId.value,
-        dueDate: taskDueDate.value || null,
-        assigneeId: uid,
-      })
-      ElMessage.success('跟进已记录,任务已创建')
-    }
+    // 【CUSTOMER-LOG-TASK-TX-DELTA-20261216 · DEC-AIGICRM-036】勾了「生成下一步任务」: 日志和任务一次请求, 后端在同一事务里落库。
+    // 原来是先 submitLog 再另发一次 createTask, 第二步失败被当时的 catch 吞掉——日志已经入库、输入框已经清空, 没有「任务没建成」的提示。
+    // 现在任一步失败都整单不落: 日志内容、任务标题、计划时间都留在表单里, 提示一次(submitLog 里弹), 重试不会重复写日志
+    const withTask = wantsTask && taskTitle.value.trim()
+    const saved = await submitLog(withTask
+      ? { title: taskTitle.value.trim(), dueDate: taskDueDate.value || undefined }
+      : undefined)
+    if (!saved) return
     // 重置任务表单
     generateTask.value = false
     taskTitle.value = ''
     taskDueDate.value = ''
-  } catch (e) {
-    // 错误提示由 request 拦截器处理
   } finally { submitting.value = false }
 }
 </script>
