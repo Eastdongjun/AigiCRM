@@ -226,6 +226,15 @@ public class IncentiveStatsService {
         evictScoreboardCache();
     }
 
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-03】权限一变就清。榜单是按调用人可见范围算的（按人分键），
+     * 原来只在激励记录的写口清：管理员改了这个人的范围档位，最长 30 秒内他看到的还是原范围的榜。
+     * 挂点在 PermEpochService（本机写权限走 markChanged、别的实例写走 acceptBroadcast），所有权限写点都汇聚到那里。
+     */
+    public void evictScoreboardCacheAfterPermChange() {
+        evictScoreboardCache();
+    }
+
     private void evictScoreboardCache() {
         scoreboardCache.clear();
     }

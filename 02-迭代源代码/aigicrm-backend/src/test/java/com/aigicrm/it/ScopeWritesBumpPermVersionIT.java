@@ -51,9 +51,16 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
     }
 
     @org.junit.jupiter.api.AfterAll
-    void cleanWhatHangsOnTheCreatedRole() {
-        if (createdCode != null) {
-            appJdbc.update("DELETE FROM role_perm_scope WHERE role_code IN (?, ?)", createdCode, renamedCode);
+    void cleanWhatHangsOnTheRoles() {
+        // 经接口保存会换一行新的配置、写授予表：这两样不是夹具插的，按角色编码清掉（夹具那一个 + 经接口建的那一个）
+        for (String code : new String[] {role.code(), createdCode, renamedCode}) {
+            if (code == null) {
+                continue;
+            }
+            appJdbc.update("DELETE FROM role_perm_scope WHERE assignee_type = 'ROLE' AND assignee_key = ?", code);
+            appJdbc.update("DELETE FROM sys_perm_grant WHERE subject_type = 'ROLE' AND subject_id = ?", code);
+        }
+        if (renamedCode != null) {
             appJdbc.update("DELETE FROM sys_role_org WHERE role_id IN (SELECT id FROM sys_role WHERE role_code = ?)", renamedCode);
         }
     }

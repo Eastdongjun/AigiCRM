@@ -32,6 +32,12 @@ public class PermEpochService {
     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
     /** 【P4.3】本机 WS 会话（ObjectProvider 断环：handler 初次连接时也读本服务的 epoch）。 */
     private final org.springframework.beans.factory.ObjectProvider<PermWebSocketHandler> wsHandlerProvider;
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216】跟着权限一起清的按人缓存：激励榜单（按调用人可见范围算、15～30 秒过期）。
+     * ObjectProvider 断环、取不到（单测 / 子上下文）就跳过。
+     */
+    private final org.springframework.beans.factory.ObjectProvider<com.aigicrm.module.incentive.service.IncentiveStatsService>
+            incentiveStatsProvider;
 
     private volatile long cachedAt = 0;
     private volatile long cachedEpoch = 1;
@@ -85,6 +91,7 @@ public class PermEpochService {
         cachedAt = 0;
         grantReader.evictAll();
         registry.invalidate();
+        evictScoreboards();
         long epoch = current();
         // 【P4.3】先通知本机 WS（Redis 故障时本机仍 ≤1s），再扇出到其他实例。
         broadcastLocal(epoch);
@@ -105,7 +112,22 @@ public class PermEpochService {
         cachedAt = System.currentTimeMillis();
         grantReader.evictAll();
         registry.invalidate();
+        evictScoreboards();
         broadcastLocal(epoch);
+    }
+
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-03】权限一变，跟着权限走的按人缓存要一起清——激励榜单
+     * （按调用人可见范围算，15～30 秒过期；原来只在激励记录的写口清，改完范围档位最长 30 秒看到的还是原范围的榜）。
+     * 本机写权限（markChanged）和别的实例写权限（acceptBroadcast）都走到这里。清的时候出错不影响权限失效本身。
+     */
+    private void evictScoreboards() {
+        try {
+            com.aigicrm.module.incentive.service.IncentiveStatsService stats = incentiveStatsProvider.getIfAvailable();
+            if (stats != null) stats.evictScoreboardCacheAfterPermChange();
+        } catch (Exception e) {
+            log.warn("清激励榜单缓存失败(不影响权限失效): {}", e.getMessage());
+        }
     }
 
     /** 本机 WS 会话广播；handler 不存在（开关关闭/单测）时静默。 */

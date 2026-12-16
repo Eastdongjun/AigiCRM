@@ -211,6 +211,39 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(scoreSumOf(editor), me.path("totalScore").asInt(-1), "榜上这个人的总分 = 库里他这个周期的记录分数之和");
     }
 
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-03】榜单按人缓存 15～30 秒，原来只在激励记录的写口清，权限配置改了不清——
+     * 改完档位，最长 30 秒内看到的还是原范围。现在权限一变就清：改完档位立刻查，榜上的人马上变。
+     * 记录放在这个用例自己的周期里，别的用例的记录混不进来。
+     */
+    @Test
+    void theScoreboard_followsANewRankTierRightAfterTheTierIsSaved() throws Exception {
+        String period = "2097-10";
+        long scoped = userWith("激励-榜单-改档位", "incentive:rank:view");
+        String roleCode = appJdbc.queryForObject("SELECT r.role_code FROM sys_role r JOIN sys_user_role ur ON ur.role_id = r.id "
+                + "WHERE ur.user_id = ? AND r.role_code <> 'admin'", String.class, scoped);
+        fx.scope("ROLE", roleCode, "incentive", "rank_view", "self", "OWNER");
+        long category = fx.incentiveCategory("榜单");
+        fx.incentiveRecord(scoped, category, null, period, ItFixtures.IncentiveSlots.NONE, 0);
+        fx.incentiveRecord(colleague, category, null, period, ItFixtures.IncentiveSlots.NONE, 0);
+        try {
+            assertEquals(List.of(scoped), userIdsOnTheScoreboard(scoped, period), "档位是「仅本人」：榜上只有自己（这一下也把缓存填上了）");
+
+            long scopeAdmin = adminIn(company, "激励-改档位的管理员", "system:scope:grant");
+            assertOk(call(scopeAdmin, json(put("/api/system/perm-scopes/" + roleCode), List.of(
+                    Map.of("module", "incentive", "action", "rank_view", "scopeLevel", "all", "anchor", "OWNER")))),
+                    "把这个角色的「激励·排行」档位改成全公司");
+
+            // 不等缓存过期、不重启：紧接着查
+            assertEquals(java.util.Set.of(scoped, colleague),
+                    new java.util.HashSet<>(userIdsOnTheScoreboard(scoped, period)), "改完档位立刻查：榜上马上有别人");
+        } finally {
+            // 经接口保存会换一行新的配置、写授予表：这两样不是夹具插的，按角色编码清掉
+            appJdbc.update("DELETE FROM role_perm_scope WHERE assignee_type = 'ROLE' AND assignee_key = ?", roleCode);
+            appJdbc.update("DELETE FROM sys_perm_grant WHERE subject_type = 'ROLE' AND subject_id = ?", roleCode);
+        }
+    }
+
     @Test
     void customerRecords_areSentExactlyAsTheServiceGivesThem_withAndWithoutTheFilePermissionFlag() throws Exception {
         Uploaded mine = upload(editor, "按客户");
@@ -911,6 +944,16 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
             }
         }
         throw new AssertionError("按客户分组的记录里没有编号 " + id + " 的记录");
+    }
+
+    /** 这个人读个人学分榜：榜上的人员编号，按返回的顺序 */
+    private List<Long> userIdsOnTheScoreboard(long userId, String period) throws Exception {
+        JsonNode rows = assertOk(call(userId, get(BASE + "/scoreboard").param("period", period)), "读个人学分榜").path("data");
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode row : rows) {
+            ids.add(row.path("userId").asLong());
+        }
+        return ids;
     }
 
     private IncentiveService service() {
