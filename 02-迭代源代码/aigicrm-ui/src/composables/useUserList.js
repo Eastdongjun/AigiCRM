@@ -295,6 +295,26 @@ export function useUserList() {
    */
   const showPasswordOnce = async (title, kind, password) => {
     let warned = false
+    /** 点按钮之后的事（结果不交回组件库，在这里面自己收尾）：复制成了就关框；
+     *  复制不成——第一回提示并换按钮上的字，第二回才关（口令还在框里，人还能抄） */
+    const copyThenClose = async (instance, done) => {
+      let copied = false
+      try {
+        copied = await copyText(password)
+      } catch {
+        // copyText 自己不抛；真抛了也按「没复制成」走
+      }
+      if (copied) {
+        ElMessage.success('已复制到剪贴板')
+        done()
+      } else if (warned) {
+        done()
+      } else {
+        warned = true
+        instance.confirmButtonText = '已手动复制，关闭'
+        ElMessage.warning('没能自动复制，请手动选中口令复制')
+      }
+    }
     try {
       await ElMessageBox.alert(`${kind}：${password}（首次登录必须修改）`, title, {
         confirmButtonText: '复制并转交',
@@ -302,20 +322,9 @@ export function useUserList() {
         showClose: false,
         closeOnPressEscape: false,
         closeOnClickModal: false,
-        beforeClose: async (action, instance, done) => {
-          const copied = await copyText(password)
-          if (copied) {
-            ElMessage.success('已复制到剪贴板')
-            done()
-            return
-          }
-          if (warned) {
-            done()
-            return
-          }
-          warned = true
-          instance.confirmButtonText = '已手动复制，关闭'
-          ElMessage.warning('没能自动复制，请手动选中口令复制')
+        // 组件库约定这个回调不返回值：复制是异步的，收尾写在上面那个函数里，这里不把 Promise 交出去
+        beforeClose: (action, instance, done) => {
+          copyThenClose(instance, done)
         },
       })
     } catch (e) {

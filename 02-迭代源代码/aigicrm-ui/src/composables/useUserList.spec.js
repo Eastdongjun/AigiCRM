@@ -16,10 +16,18 @@ vi.mock('@/api/system', () => ({
 }))
 vi.mock('@/utils/confirm', () => ({ confirmAction: vi.fn(() => Promise.resolve()) }))
 
+import { flushPromises } from '@vue/test-utils'
 import { useUserList } from './useUserList'
-import { ElMessage } from 'element-plus'
-import { deleteUser as deleteUserMock, getUserList as getUserListMock } from '@/api/system'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  createUser as createUserMock,
+  deleteUser as deleteUserMock,
+  getUserList as getUserListMock,
+  resetPassword as resetPasswordMock,
+} from '@/api/system'
 import { confirmAction } from '@/utils/confirm'
+import { copyText as copyTextMock } from '@/utils/clipboard'
+// （下面 vi.mock('@/utils/clipboard') 写在密码框那组用例前面；vi.mock 会被提升到文件最上面，所以这里 import 进来的就是那个替身）
 
 /** @type {import('vitest').Mock} */
 const deleteUser = /** @type {any} */ (deleteUserMock)
@@ -91,10 +99,6 @@ describe('useUserList · 删除用户的提示', () => {
 // 4) 新建失败：不弹框、不提示成功。
 vi.mock('@/utils/clipboard', () => ({ copyText: vi.fn() }))
 
-import { ElMessageBox } from 'element-plus'
-import { copyText as copyTextMock } from '@/utils/clipboard'
-import { createUser as createUserMock, resetPassword as resetPasswordMock } from '@/api/system'
-
 /** @type {import('vitest').Mock} */
 const createUser = /** @type {any} */ (createUserMock)
 /** @type {import('vitest').Mock} */
@@ -118,13 +122,17 @@ function formForCreate() {
   return list
 }
 
-/** 密码框的替身：把选项交出来，点按钮 = 调它自己的 beforeClose。closed 是框被关掉的次数 */
+/** 密码框的替身：把选项交出来，点按钮 = 调它自己的 beforeClose（组件库约定这个回调不返回值，
+ *  复制是异步的——所以点完要等一等再断言）。closed 是框被关掉的次数 */
 function passwordBox() {
   /** @type {any} */
   const box = { options: null, instance: { confirmButtonText: '' }, closed: 0, clicks: 0 }
   alert.mockImplementation(async (message, title, options) => {
     box.options = options
-    if (box.clicks++ === 0) await options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+    if (box.clicks++ === 0) {
+      options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+      await flushPromises()
+    }
   })
   return box
 }
@@ -179,7 +187,8 @@ describe('useUserList · 新建成功后的密码框', () => {
     expect(box.closed).toBe(0)
     expect(box.instance.confirmButtonText).toBe('已手动复制，关闭')
 
-    await box.options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+    box.options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+    await flushPromises()
 
     expect(box.closed).toBe(1)
   })
