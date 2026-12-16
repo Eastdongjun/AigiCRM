@@ -58,6 +58,8 @@ const getRoleOrgsMock = /** @type {any} */ (getRoleOrgs)
 const updateRoleOrgsMock = /** @type {any} */ (updateRoleOrgs)
 /** @type {import('vitest').Mock} */
 const confirmMock = /** @type {any} */ (ElMessageBox.confirm)
+/** @type {import('vitest').Mock} */
+const getMenuTreeMock = /** @type {any} */ (getMenuTree)
 
 const stubs = {
   'el-radio-group': { template: '<div><slot /></div>' },
@@ -68,6 +70,8 @@ const stubs = {
   'el-button': { template: '<button><slot /></button>' },
   'el-link': { template: '<a><slot /></a>' },
   'el-empty': { props: ['description'], template: '<div class="empty">{{ description }}</div>' },
+  // 气泡: 用例要读气泡里的文字（行上的「?」说明），所以把 content 原样放到属性上
+  'el-tooltip': { props: ['content'], template: '<span class="tooltip" :data-content="content"><slot /></span>' },
   // 自定义组织集合弹窗: 组织树选择器用桩(组件自身另有 OrgSetPicker.spec.js), 这里只验入口与读写链
   'el-dialog': { template: '<div class="dialog"><slot /><slot name="footer" /></div>' },
   OrgSetPicker: { props: ['modelValue'], template: '<div class="org-set-picker-stub" />' },
@@ -574,5 +578,91 @@ describe('PermScopeManager 自定义组织集合入口（PERM-SCOPE-DELTA-202612
     await flushPromises()
     expect(updateAssigneePermScopes).not.toHaveBeenCalled()
     expect(ElMessage.warning).toHaveBeenCalledWith(expect.stringContaining('岗位没有独立的组织集合'))
+  })
+})
+
+// 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-04】带档位下拉的行，名字后面给一个「?」气泡放说明。
+// 此前三句说明页面上根本看不到：「用户归谁管在『用户新增 / 编辑 / 删除』的档位配」只写在旧矩阵页（已没人用）的一张卡片里；
+// 激励统计 / 排行「独立数据范围」两句、字段级权限那句，代码里只给「没有下拉」的行画——而这几行现在都有下拉。
+// 上一张变更单（PERM-CODE-TIER-DELTA-20261215）第三节「权限中心加一句」那条验收，在这里补上。
+describe('PermScopeManager 带档位下拉的行上的说明（TEST-GAP-PC-DEFECTS-DELTA-20261216）', () => {
+  const tree = [
+    {
+      id: 90, menuName: '系统管理', menuType: 1, permission: null,
+      children: [
+        { id: 91, menuName: '新增人员', menuType: 3, permission: 'system:user:add', children: [] },
+        { id: 92, menuName: '编辑人员', menuType: 3, permission: 'system:user:edit', children: [] },
+        { id: 93, menuName: '删除人员', menuType: 3, permission: 'system:user:delete', children: [] },
+        { id: 97, menuName: '菜单查看', menuType: 3, permission: 'system:menu:view', children: [] },
+      ],
+    },
+    {
+      id: 20, menuName: '四项激励', menuType: 2, permission: null,
+      children: [
+        { id: 94, menuName: '激励统计查看', menuType: 3, permission: 'incentive:stats:view', children: [] },
+        { id: 95, menuName: '激励排行查看', menuType: 3, permission: 'incentive:rank:view', children: [] },
+        { id: 98, menuName: '激励记录查看', menuType: 3, permission: 'incentive:view', children: [] },
+      ],
+    },
+    {
+      id: 11, menuName: '客户管理', menuType: 2, permission: 'customer:view',
+      children: [
+        { id: 115, menuName: '客户列表', menuType: 2, permission: 'customer:view', children: [] },
+        { id: 96, menuName: '修改客户保护日期', menuType: 3, permission: 'customer:date:edit', children: [] },
+      ],
+    },
+  ]
+
+  /** 逐个模块走一遍，收集每一行上「?」气泡里的说明：{ 权限码: 说明 }；这一行没有「?」就是空串 */
+  async function notesOnEveryRow(wrapper, vm) {
+    const found = {}
+    for (const m of vm.modules) {
+      vm.current = m.name
+      await flushPromises()
+      for (const row of wrapper.findAll('.psm-row')) {
+        const code = row.find('.psm-row-code').text()
+        const note = row.find('.psm-row-note')
+        found[code] = note.exists() ? String(/** @type {any} */ (note.element.parentElement).getAttribute('data-content') || '') : ''
+      }
+    }
+    return found
+  }
+
+  async function mountTheRows() {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+    mockApi()
+    getMenuTreeMock.mockResolvedValue({ data: tree })
+    const wrapper = await mountWithPermissions(['system:config:view'], ['admin'])
+    const vm = /** @type {any} */ (wrapper.vm)
+    return { wrapper, vm }
+  }
+
+  it('用户管理三个码、激励统计 / 排行两个码、字段级权限的行上有「?」，文字对得上', async () => {
+    const { wrapper, vm } = await mountTheRows()
+
+    const notes = await notesOnEveryRow(wrapper, vm)
+
+    for (const code of ['system:user:add', 'system:user:edit', 'system:user:delete']) {
+      expect(notes[code], code).toContain('用户新增 / 编辑 / 删除')
+      expect(notes[code], code).toContain('档位')
+      expect(notes[code], code).toContain('组织架构')
+    }
+    expect(notes['incentive:stats:view']).toBe('四项激励独立数据范围(与统计分析档位解耦, 可分别勾选)')
+    expect(notes['incentive:rank:view']).toBe('四项激励·排行独立数据范围(与统计各选各的档位)')
+    expect(notes['customer:date:edit']).toBe('字段级权限(按这一行自己的档位)')
+    wrapper.unmount()
+  })
+
+  it('普通开关行、普通档位行、按专项授权的行都不加「?」（它们的说明本来就显示在行里，或者没有特别要说的）', async () => {
+    const { wrapper, vm } = await mountTheRows()
+
+    const notes = await notesOnEveryRow(wrapper, vm)
+
+    expect(notes['system:menu:view']).toBe('')
+    expect(notes['customer:view']).toBe('')
+    expect(notes['incentive:view']).toBe('')
+    wrapper.unmount()
   })
 })

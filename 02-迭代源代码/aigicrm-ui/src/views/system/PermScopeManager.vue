@@ -121,6 +121,10 @@
               <!-- 【一期 2026-11-17】依赖禁用不再无声: 灰掉的行直接告诉管理员"先勾什么" -->
               <el-tag v-if="dependencyMissing(item)" size="small" type="warning">需先勾选：{{ dependsLabel(item) }}</el-tag>
               <code class="psm-row-code">{{ item.permission }}</code>
+              <!-- 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-04】带档位下拉的行: 说明放在「?」气泡里(鼠标放上去出) -->
+              <el-tooltip v-if="isScopeDriven(item) && rowNote(item)" :content="rowNote(item)" placement="top">
+                <span class="psm-row-note" :aria-label="'说明：' + rowNote(item)">?</span>
+              </el-tooltip>
             </div>
             <div class="psm-row-ctrl">
               <template v-if="isScopeDriven(item)">
@@ -341,6 +345,22 @@ const isScopeDriven = (item) => {
 const PERMISSION_HINT_OVERRIDES = {
   'incentive:stats:view': '四项激励独立数据范围(与统计分析档位解耦, 可分别勾选)',
   'incentive:rank:view': '四项激励·排行独立数据范围(与统计各选各的档位)',
+}
+// 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-04】带档位下拉的行, 名字后面给一个「?」气泡放说明。
+// 此前三句说明页面上看不到: 用户管理那句只写在旧矩阵页(已没人用)的一张卡片里;
+// 激励统计 / 排行两句、字段级权限那句, scopeOwnerOf 只给「没有下拉」的行画——而这几行现在都有下拉。
+const USER_MANAGE_NOTE = '用户新增 / 编辑 / 删除共用这一个档位：选哪一档，这个角色就能管到哪一片人'
+  + '（按人的档位看汇报关系，按组织的档位看这个人所在部门）。组织架构里的「管理」只管组织架构，不决定这个。'
+const PERMISSION_ROW_NOTES = {
+  'system:user:add': USER_MANAGE_NOTE,
+  'system:user:edit': USER_MANAGE_NOTE,
+  'system:user:delete': USER_MANAGE_NOTE,
+  ...PERMISSION_HINT_OVERRIDES,
+}
+/** 这一行「?」气泡里的说明; 没有特别要说的返回空串(不画「?」) */
+const rowNote = (item) => {
+  if (item?.isField) return '字段级权限(按这一行自己的档位)'
+  return PERMISSION_ROW_NOTES[item?.permission || ''] || ''
 }
 const scopeOwnerOf = (item) => {
   if (item?.adminOnly) return '仅管理员可用'
@@ -832,6 +852,9 @@ onMounted(loadAll)
 .psm-anchor { width: 138px; }
 .psm-anchor-fixed { width: 138px; display: inline-flex; align-items: center; font-size: 12px; color: #a8abb2; }
 .psm-inherit { font-size: 11px; color: var(--el-color-info); border: 1px dashed var(--el-border-color); border-radius: 4px; padding: 0 4px; line-height: 16px; cursor: help; white-space: nowrap; flex-shrink: 0; }
+/* 【TEST-GAP-PC-DEFECTS-DELTA-20261216】行上的「?」: 小圆圈, 鼠标放上去出说明气泡 */
+.psm-row-note { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex-shrink: 0; border: 1px solid var(--el-border-color); border-radius: 50%; color: var(--el-color-info); background: #fff; font-size: 11px; font-weight: 600; line-height: 1; cursor: help; }
+.psm-row-note:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
 .psm-rec { font-size: 11px; color: var(--el-color-success); border: 1px solid var(--el-color-success-light-5);
   border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap; }
 .psm-na { font-size: 12px; color: #a8abb2; }
