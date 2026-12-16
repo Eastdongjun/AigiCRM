@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -663,6 +664,21 @@ describe('PermScopeManager 带档位下拉的行上的说明（TEST-GAP-PC-DEFEC
     expect(notes['system:menu:view']).toBe('')
     expect(notes['customer:view']).toBe('')
     expect(notes['incentive:view']).toBe('')
+    wrapper.unmount()
+  })
+
+  it('气泡有宽度上限：长说明折成几行、对着「?」显示，不横着拉成一条（真实浏览器里量过，不限宽度是一条 1074 像素宽、顶到窗口左边的长条）', async () => {
+    const { wrapper, vm } = await mountTheRows()
+    vm.current = '系统管理'
+    await flushPromises()
+
+    const tips = wrapper.findAll('.psm-row .tooltip')
+    expect(tips.length).toBe(3)
+    for (const tip of tips) expect(tip.attributes('popper-class')).toBe('psm-row-note-popper')
+
+    // 气泡挂在 body 下，组件的 scoped 样式够不着：要有全局规则（:global(.…) 或不带 scoped 的样式块）给它定宽度上限
+    const source = readFileSync('src/views/system/PermScopeManager.vue', 'utf-8')
+    expect(source).toMatch(/\.psm-row-note-popper\)?\s*\{[^}]*max-width:\s*\d+px/)
     wrapper.unmount()
   })
 })

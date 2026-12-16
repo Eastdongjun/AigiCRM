@@ -121,8 +121,9 @@
               <!-- 【一期 2026-11-17】依赖禁用不再无声: 灰掉的行直接告诉管理员"先勾什么" -->
               <el-tag v-if="dependencyMissing(item)" size="small" type="warning">需先勾选：{{ dependsLabel(item) }}</el-tag>
               <code class="psm-row-code">{{ item.permission }}</code>
-              <!-- 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-04】带档位下拉的行: 说明放在「?」气泡里(鼠标放上去出) -->
-              <el-tooltip v-if="isScopeDriven(item) && rowNote(item)" :content="rowNote(item)" placement="top">
+              <!-- 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-04】带档位下拉的行: 说明放在「?」气泡里(鼠标放上去出);
+                   气泡限宽(popper-class), 长说明折成几行对着「?」——不限宽度是一条一千多像素宽的长条 -->
+              <el-tooltip v-if="isScopeDriven(item) && rowNote(item)" :content="rowNote(item)" placement="top" popper-class="psm-row-note-popper">
                 <span class="psm-row-note" :aria-label="'说明：' + rowNote(item)">?</span>
               </el-tooltip>
             </div>
@@ -855,6 +856,8 @@ onMounted(loadAll)
 /* 【TEST-GAP-PC-DEFECTS-DELTA-20261216】行上的「?」: 小圆圈, 鼠标放上去出说明气泡 */
 .psm-row-note { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex-shrink: 0; border: 1px solid var(--el-border-color); border-radius: 50%; color: var(--el-color-info); background: #fff; font-size: 11px; font-weight: 600; line-height: 1; cursor: help; }
 .psm-row-note:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
+/* 气泡挂在 body 下、scoped 样式够不着: 宽度有上限, 长说明折成几行对着「?」(不限宽度时是一条 1074 像素宽的长条, 2026-12-17 真实浏览器里量过) */
+:global(.psm-row-note-popper) { max-width: 420px; }
 .psm-rec { font-size: 11px; color: var(--el-color-success); border: 1px solid var(--el-color-success-light-5);
   border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap; }
 .psm-na { font-size: 12px; color: #a8abb2; }
