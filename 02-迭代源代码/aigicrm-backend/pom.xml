@@ -23,6 +23,11 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- 【TEST-GAP-PC-DEFECTS-DELTA-20261216 ⑤-6】可重现构建：包里条目的时间固定用这个时间点，不再用打包那一刻。
+             没有它，同一份代码连打两次包 sha256 不一样（实测：大小、条目、内容逐条都相同，只有 830 个条目的时间不同）。
+             取值 = 引入它的那次提交的时间（UTC）；发版时想写发布那次提交的时间，用
+             -Dproject.build.outputTimestamp=<UTC 时间点> 覆盖即可，不用改这里。钉: BuildOutputTimestampPinTest -->
+        <project.build.outputTimestamp>2026-12-16T14:20:51Z</project.build.outputTimestamp>
         <!-- 【供应链修复 2026-11-12】osv-scanner CI 首跑实证: Boot 4.1.0 默认 jackson-bom 3.1.4 的
              jackson-databind 存在多个 GHSA(最高 7.5, GHSA-wv8q-qhhj-9h54 等)——覆盖 BOM 到 3.1.7 修复版 -->
         <jackson-bom.version>3.1.7</jackson-bom.version>
