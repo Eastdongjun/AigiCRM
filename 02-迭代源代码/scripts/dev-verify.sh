@@ -581,6 +581,10 @@ local_contracts() {
   run "$ROOT/scripts/check-nginx-security-headers.sh"
   # 同一张单: 上面那个契约自己的负例自证(逐样改坏必须红、原样必须绿)
   run "$ROOT/scripts/test-check-nginx-security-headers.sh"
+  # 【NGINX-HEADER-HARDENING-DELTA-20261216 顺带】access log 的 token 脱敏契约: 10-21 写下来起不在任何清单里
+  # (dev-verify / gate.sh / quality-gate.sh 都不跑它), 运行时那一步也从没通过过(12-16 修好)。登记进来;
+  # 没有 docker 时只跑静态断言 + 语义验证(明示跳过运行时, 不算失败)
+  run "$ROOT/scripts/check-nginx-token-redaction.sh"
   # 【P4.0 2026-11-27】22 个菜单码三态登记: FE_ONLY 进生成物 / RETIRED 零消费+停用 / KEEP 可实现
   run python3 "$ROOT/scripts/check-menu-code-triage.py"
   run "$ROOT/scripts/check-migration-contract.sh"
