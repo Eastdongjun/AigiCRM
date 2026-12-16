@@ -4,8 +4,8 @@ import { nextTick } from 'vue'
 
 // 【GL-14 2026-11-24】法布施发布器(FabushiPublishDialog, P6/P7/P8 三屏合一)的组件测试。此前没有测试。
 // 钉住:
-//   提交——三类发布各自的必填校验与提示文案; 提交载荷; 附件逐个挂到新帖; 成功后发出 published / 关闭;
-//         接口失败时不重复提示、不发出 published;
+//   提交——三类发布各自的必填校验与提示文案; 提交载荷; 附件随内容一次提交（后端同一个事务）;
+//         接口失败时不重复提示、不发出 published、写的内容和选的附件都还在; 录的语音带着时长;
 //   上传——图片上限随施 9 张、其余 5 张, 超出的不再上传; 选文件入口的 accept / capture;
 //   录音——HTTP 或不支持麦克风的浏览器: 明确提示并切到“上传录音”(修复 a93eed71, 不再静默失败);
 //         语音满了 10 段不再录; 麦克风被拒时提示; 录完按实际格式命名(m4a / ogg / webm); 到 300 秒(5 分钟, S1)自动停;
@@ -153,7 +153,7 @@ describe('FabushiPublishDialog 发布器', () => {
       await vm(wrapper).submit()
       expect(lastWarning()).toBe('标题、正文、附件至少填一项') // 这次没有新的提示
       expect(createFabushiPost).toHaveBeenCalledTimes(1)
-      expect(createFabushiPost).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: '今日诵读', content: null, sectionId: null })
+      expect(createFabushiPost).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: '今日诵读', content: null, sectionId: null, attachments: [] })
       expect(wrapper.emitted('published')).toEqual([[900]])
       expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
       expect(message.success).toHaveBeenCalledWith('发布成功')
@@ -172,7 +172,7 @@ describe('FabushiPublishDialog 发布器', () => {
       vm(wrapper).form.content = '  一句话  '
       await vm(wrapper).submit()
       expect(createFabushiPost).toHaveBeenCalledTimes(1)
-      expect(createFabushiPost).toHaveBeenCalledWith({ scopeType: 'suishi', bookId: null, title: null, content: '一句话', sectionId: null })
+      expect(createFabushiPost).toHaveBeenCalledWith({ scopeType: 'suishi', bookId: null, title: null, content: '一句话', sectionId: null, attachments: [] })
     })
 
     it('再读一本: 选已有章节 / 自我录入章节 两条路; 内容与附件至少有一样', async () => {
@@ -190,7 +190,7 @@ describe('FabushiPublishDialog 发布器', () => {
       expect(lastWarning()).toBe('再读一本请写下这一章的所得，或上传书页/语音')
       vm(wrapper).form.content = '心得'
       await vm(wrapper).submit()
-      expect(createFabushiPost).toHaveBeenLastCalledWith({ scopeType: 'zaidu', bookId: 1, title: null, content: '心得', sectionId: 12 })
+      expect(createFabushiPost).toHaveBeenLastCalledWith({ scopeType: 'zaidu', bookId: 1, title: null, content: '心得', sectionId: 12, attachments: [] })
 
       vm(wrapper).switchType('zaidu')
       vm(wrapper).form.bookId = 2
@@ -206,10 +206,12 @@ describe('FabushiPublishDialog 发布器', () => {
         : Promise.resolve({ data: { id: 88 } })))
       await vm(wrapper).submit()
       expect(request.post).toHaveBeenLastCalledWith('/fabushi/books/2/sections/self', { title: '第八章' })
-      expect(createFabushiPost).toHaveBeenLastCalledWith({ scopeType: 'zaidu', bookId: 2, title: null, content: '心得', sectionId: 4242 })
+      expect(createFabushiPost).toHaveBeenLastCalledWith({ scopeType: 'zaidu', bookId: 2, title: null, content: '心得', sectionId: 4242, attachments: [] })
     })
 
-    it('附件逐个挂到新帖; 接口失败时不重复提示、不发出 published、按钮恢复', async () => {
+    // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】附件随内容一次提交（后端同一个事务）。此前是发完内容再逐个挂附件：
+    // 从第二个请求起任何一个失败，内容已经发出去了，留下一条没有附件（或缺几张）的内容。
+    it('带附件发布: 附件随内容一次提交, 不再逐个挂; 接口失败时不重复提示、不发出 published、写的内容和选的附件还在、按钮恢复', async () => {
       request.post.mockResolvedValue({ data: { id: 88 } })
       const wrapper = await open({ defaultScope: 'suishi' })
       await chooseFiles(wrapper, imageFiles(2))
@@ -217,10 +219,15 @@ describe('FabushiPublishDialog 发布器', () => {
       vm(wrapper).form.content = '带图'
       await vm(wrapper).submit()
       expect(createFabushiPost).toHaveBeenCalledTimes(1)
-      expect(addFabushiAttachment).toHaveBeenCalledTimes(2)
-      expect(addFabushiAttachment).toHaveBeenNthCalledWith(1, 900, { fileId: 88, fileType: 'image', durationSeconds: null })
+      expect(createFabushiPost).toHaveBeenCalledWith({
+        scopeType: 'suishi', bookId: null, title: null, content: '带图', sectionId: null,
+        attachments: [{ fileId: 88, fileType: 'image', durationSeconds: null }, { fileId: 88, fileType: 'image', durationSeconds: null }],
+      })
+      expect(addFabushiAttachment).not.toHaveBeenCalled()
+      expect(request.post.mock.calls.filter(([url]) => String(url).includes('/attachments'))).toEqual([])
 
       const failing = await open({ defaultScope: 'suishi' })
+      await chooseFiles(failing, imageFiles(1))
       vm(failing).form.content = '会失败'
       createFabushiPost.mockRejectedValueOnce(new Error('500'))
       const successCalls = message.success.mock.calls.length
@@ -229,6 +236,9 @@ describe('FabushiPublishDialog 发布器', () => {
       expect(message.error).not.toHaveBeenCalled() // request 拦截器已经提示过
       expect(failing.emitted('published')).toBeUndefined()
       expect(vm(failing).submitting).toBe(false)
+      // 整次被拒：写的内容和选的附件都还在，改一改可以再发，不用重写
+      expect(vm(failing).form.content).toBe('会失败')
+      expect(vm(failing).attachments).toHaveLength(1)
     })
   })
 
@@ -394,6 +404,29 @@ describe('FabushiPublishDialog 发布器', () => {
       expect(vm(wrapper).audioAttachments[0]).toMatchObject({ fileId: 88, fileType: 'audio' })
       expect(vm(wrapper).rec).toEqual({ active: false, seconds: 0, url: '', file: null })
       expect(message.success).toHaveBeenCalledWith('语音已上传')
+    })
+
+    // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】此前提交时读的是录音计时器——保存语音那一刻它已经被清零，
+    // 所以电脑端录的语音附件一直不带时长。现在录了多少秒记在那段语音上，提交时从那里带。
+    it('录的语音带着时长一起提交; 选进来的录音文件没有时长就不带', async () => {
+      const browser = recordingBrowser('audio/webm')
+      const wrapper = await open({ defaultScope: 'suishi' })
+      await vm(wrapper).startRec()
+      await recordOnce(wrapper, browser, 'audio/webm')
+      vm(wrapper).rec.seconds = 47
+      await vm(wrapper).saveRec()
+      // 再选一个录音文件进来（经过选文件这条路，不知道多长）
+      vm(wrapper).pickFile('audio', false)
+      await chooseFiles(wrapper, [new File(['y'], 'picked.mp3', { type: 'audio/mpeg' })])
+      expect(vm(wrapper).audioAttachments).toHaveLength(2)
+      vm(wrapper).form.content = '带语音'
+      await vm(wrapper).submit()
+
+      const payload = createFabushiPost.mock.calls[0][0]
+      expect(payload.attachments).toEqual([
+        { fileId: 88, fileType: 'audio', durationSeconds: 47 },
+        { fileId: 88, fileType: 'audio', durationSeconds: null },
+      ])
     })
   })
 

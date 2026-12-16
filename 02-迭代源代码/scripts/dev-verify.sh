@@ -750,6 +750,9 @@ local_contracts() {
   #   以及发布页试听的表现(先测后搬: 给这一次纯重构兜底)。新的小程序用例不登记在这里就不会跑
   run node "$ROOT/scripts/test-miniprogram-audio-player.js"
   run node "$ROOT/scripts/test-miniprogram-fabushi-upload-preview.js"
+  # 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】发布页: 附件随内容一次提交(只发一个请求、录的语音带时长; 后端拒了内容和附件都还在)。
+  #   新的小程序用例不登记在这里就不会跑
+  run node "$ROOT/scripts/test-miniprogram-fabushi-publish-attachments.js"
   # 【GL-16 2026-11-24】法布施已废止的名称(内容治理→内容管理、分享广场→认知广场)不得再出现在小程序与 PC 前端源码里
   #   + 契约自身的行为测试(隔离夹具: 逐处点名、不误报依赖包与文档、根目录不对不通过)
   run "$ROOT/scripts/check-fabushi-terminology.sh"

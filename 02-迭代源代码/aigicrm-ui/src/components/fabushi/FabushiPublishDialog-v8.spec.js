@@ -246,7 +246,7 @@ describe('发布器弹窗按 PC 原型 v8', () => {
       vm(wrapper).form.content = '学而时习之'
       await vm(wrapper).submit()
       expect(create).toHaveBeenCalledTimes(1)
-      expect(create).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: null, content: '学而时习之', sectionId: null })
+      expect(create).toHaveBeenCalledWith({ scopeType: 'songdu', bookId: 1, title: null, content: '学而时习之', sectionId: null, attachments: [] })
       expect(wrapper.emitted('published')).toEqual([[77]])
     })
 

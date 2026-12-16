@@ -1,6 +1,6 @@
 const { hasPermission, requireLogin } = require('../../../utils/auth')
 const { whenPermissionsReady } = require('../../../utils/permission-ready')
-const { getFabushiBooks, createFabushiPost, addFabushiAttachment, getFabushiSettings, getFabushiUploadTicket, getFabushiSections, createFabushiSectionSelf } = require('../../../api/fabushi')
+const { getFabushiBooks, createFabushiPost, getFabushiSettings, getFabushiUploadTicket, getFabushiSections, createFabushiSectionSelf } = require('../../../api/fabushi')
 const { uploadFile, getDownloadToken, getDownloadUrl } = require('../../../api/file')
 const { showError } = require('../../../utils/feedback')
 // 【GL-12 2026-11-24】选图后进图片编辑器(放大查看 + 裁剪): 队列、开关、回传的纯函数
@@ -696,14 +696,14 @@ Page({
       title: isSuishi ? null : (title.trim() || null),
       content: content.trim() || null,
       bookId: isSuishi ? null : bookId,
-      sectionId
-    })).then(async (res) => {
+      sectionId,
+      // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】附件随内容一次提交、后端同一个事务: 任何一个不合法整次发布回滚,
+      // 不会留下没有附件的内容(此前先发内容再逐个挂, 中途失败会留下半条、重试还会多发一条)。录的语音带时长, 别的不带
+      attachments: attachments.map((a) => ({
+        fileId: a.fileId, fileType: a.fileType, durationSeconds: a.fileType === 'audio' ? (a.durationSeconds || null) : null
+      }))
+    })).then((res) => {
       const id = res && (res.id || (res.data && res.data.id))
-      if (id && this.data.attachments.length) {
-        await Promise.all(this.data.attachments.map((a) => addFabushiAttachment(id, {
-          fileId: a.fileId, fileType: a.fileType, durationSeconds: a.durationSeconds || undefined
-        })))
-      }
       // 成功页的一句话(原型 B5): 挂了哪本书、哪个章节、带了几段语音 / 几张图。章节在这里是拍平后的路径(如“上篇 / 第八章”)
       const counts = this.attachmentCounts()
       const pickedSection = sectionIndex >= 0 && sections[sectionIndex] ? String(sections[sectionIndex].path || '') : ''

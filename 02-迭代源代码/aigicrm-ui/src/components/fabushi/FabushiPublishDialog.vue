@@ -285,7 +285,7 @@ import { ElIcon, ElImageViewer, ElMessage } from 'element-plus'
 import { Camera, Close, Document, Files, Folder, Microphone, Paperclip, Picture, Plus, Reading, VideoPlay, ZoomIn } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
-import { addFabushiAttachment, createFabushiPost, getFabushiBooks, getFabushiSections } from '@/api/fabushi'
+import { createFabushiPost, getFabushiBooks, getFabushiSections } from '@/api/fabushi'
 import FabushiAudioList from './FabushiAudioList.vue'
 import '@/assets/fabushi-v8.css'
 
@@ -498,8 +498,13 @@ const clearRec = () => {
 }
 const saveRec = async () => {
   if (!rec.file) return
+  // 录了多少秒先记下来：下面 clearRec 会把计时器清零，提交时要从这段语音自己身上取
+  const seconds = rec.seconds
   const item = await uploadOne(rec.file, 'audio')
-  if (item) { attachments.value.push(item); clearRec(); ElMessage.success('语音已上传') }
+  if (item) {
+    item.seconds = seconds || null
+    attachments.value.push(item); clearRec(); ElMessage.success('语音已上传')
+  }
 }
 
 /* ---------------- 附件上传 ---------------- */
@@ -833,15 +838,15 @@ const submit = async () => {
       title: isSuishi ? null : (form.title.trim() || null),
       content: form.content.trim() || null,
       sectionId,
-    })
-    const postId = created.data && created.data.id
-    for (const f of attachments.value) {
-      await addFabushiAttachment(postId, {
+      // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 5b】附件随内容一次提交、后端同一个事务：任何一个不合法整次发布回滚，
+      // 不会留下没有附件的内容。录的语音带自己那一段录了多少秒（记在那段语音上——不是读录音计时器，保存时它已经清零）
+      attachments: attachments.value.map((f) => ({
         fileId: f.fileId,
         fileType: f.fileType,
-        durationSeconds: f.fileType === 'audio' ? (rec.seconds || null) : null,
-      })
-    }
+        durationSeconds: f.fileType === 'audio' ? (f.seconds || null) : null,
+      })),
+    })
+    const postId = created.data && created.data.id
     ElMessage.success('发布成功')
     emit('published', postId)
     emit('update:modelValue', false)
