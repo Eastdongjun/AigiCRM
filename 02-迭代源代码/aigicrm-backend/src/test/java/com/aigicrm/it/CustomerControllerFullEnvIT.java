@@ -104,6 +104,8 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long hiddenFrom;
     private long financeOwn;
     private long fullEdit;
+    /** 有公海池的那个办事处（释放用例和归档用例共用） */
+    private long poolOffice;
 
     @BeforeAll
     void seed() {
@@ -146,7 +148,7 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
         fx.contact(theirs, mark("别人的联系人"), "13800000002");
         plain = fx.customer("没业务数据的", owner, company, null, null);
         long noPoolOffice = fx.dept("客户-没池的办事处", company, OrgScopeResolver.TYPE_OFFICE);
-        long poolOffice = fx.dept("客户-有池的办事处", company, OrgScopeResolver.TYPE_OFFICE);
+        poolOffice = fx.dept("客户-有池的办事处", company, OrgScopeResolver.TYPE_OFFICE);
         noPool = fx.customer("没池", owner, company, noPoolOffice, null);
         fx.seaConfig("释放用", poolOffice);
         toRelease = fx.customer("要释放的", owner, company, poolOffice, null);
@@ -535,6 +537,38 @@ class CustomerControllerFullEnvIT extends AbstractControllerFullEnvIT {
                 "别人释放不了");
         trail(toRelease);
         trail(withReason);
+    }
+
+    /**
+     * 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】归档客户不入公海：本人、有池、有编辑码，释放照样被拒，
+     * 池表没多行、状态还是归档；恢复之后就能释放（正例）。反过来，进了公海的客户不能归档。
+     */
+    @Test
+    void release_isRefusedForAnArchivedCustomer_untilItIsRestored_andACustomerInTheSeaCannotBeArchived() throws Exception {
+        long archived = withIndustry(fx.customer("归档后释放", owner, company, poolOffice, null));
+        fx.customerShare(archived, owner, colleague);
+        assertOk(call(owner, post(BASE + "/" + archived + "/archive")), "先归档");
+        assertEquals("archived", statusOf(archived));
+
+        assertBusinessError(call(owner, json(post(BASE + "/" + archived + "/release"), Map.of())), 400, 400, null,
+                "归档客户不入公海，请先恢复", "归档客户释放");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_sea_pool WHERE customer_id = ?", archived), "被拒的那次没有入池");
+        assertEquals("archived", statusOf(archived), "状态还是归档");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_customer_share WHERE customer_id = ?", archived), "被拒的那次没动分享");
+
+        assertOk(call(owner, post(BASE + "/" + archived + "/restore")), "恢复");
+        assertOk(call(owner, json(post(BASE + "/" + archived + "/release"), Map.of())), "恢复后释放");
+        assertEquals("sea", statusOf(archived), "恢复之后释放就进了公海");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_sea_pool WHERE customer_id = ? AND status <> 'claimed'", archived), "公海里有一行");
+
+        assertBusinessError(call(owner, post(BASE + "/" + archived + "/archive")), 400, 400, null,
+                "公海里的客户不能归档，请先捞取", "归档公海里的客户");
+        assertEquals("sea", statusOf(archived), "状态没被改成归档");
+
+        trail(archived);
+        for (Long id : appJdbc.queryForList("SELECT id FROM biz_sea_pool WHERE customer_id = ?", Long.class, archived)) {
+            fx.cleanupLater("biz_sea_pool", id);
+        }
     }
 
     // ==================== 导入、导出 ====================

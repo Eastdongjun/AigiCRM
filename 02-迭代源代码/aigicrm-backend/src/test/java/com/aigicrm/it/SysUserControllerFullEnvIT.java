@@ -301,8 +301,10 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
         long target = create(admin, request("deleted", null));
         long logs = logCount(admin);
 
-        assertOk(call(admin, delete(BASE + "/" + target)), "删除人员");
+        JsonNode reply = assertOk(call(admin, delete(BASE + "/" + target)), "删除人员");
 
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】发出去的是「名下没进公海的归档客户数」：没有就是 0
+        assertEquals(0, reply.path("data").asInt(), "删除人员：名下没有归档客户时发出去的是 0");
         for (Long binId : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE biz_type = 'user' AND biz_id = ?", Long.class, target)) {
             fx.cleanupLater("biz_recycle_bin", binId);
         }
@@ -312,6 +314,41 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(1L, count("SELECT COUNT(*) FROM biz_recycle_bin WHERE biz_type = 'user' AND biz_id = ?", target), "删除人员：回收站多一行");
         assertEquals(logs + 1, logCount(admin), "删除人员进操作日志");
         assertLatestLog(admin, MODULE, "删除", "ID:" + target, "删除人员");
+    }
+
+    /**
+     * 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】删除一个名下有归档客户的账号：账号照常删除，普通客户进了公海，
+     * 归档客户没进、还在、状态不变、负责人没换；发出去的数就是没进公海的归档客户数。
+     */
+    @Test
+    void delete_leavesTheArchivedCustomersOfTheUserWhereTheyAre_andSaysHowMany() throws Exception {
+        long leaving = create(admin, request("leaving", null));
+        long office = fx.dept("用户-有池的办事处", company, OrgScopeResolver.TYPE_OFFICE);
+        fx.seaConfig("用户-删除用", office);
+        long plain = fx.customer("用户的普通客户", leaving, company, office, null);
+        long archived = fx.customer("用户的归档客户", leaving, company, office, null);
+        fx.setCustomerStatus(archived, "archived");
+        fx.customerShare(archived, leaving, editor);
+
+        JsonNode reply = assertOk(call(admin, delete(BASE + "/" + leaving)), "删除一个名下有归档客户的账号");
+
+        assertEquals(1, reply.path("data").asInt(), "发出去的应是没进公海的归档客户数");
+        assertEquals(0L, count("SELECT COUNT(*) FROM sys_user WHERE id = ? AND deleted = 0", leaving), "账号照常删除");
+        assertEquals(1L, count("SELECT COUNT(*) FROM biz_sea_pool WHERE customer_id = ? AND enter_reason = '离职交接'", plain),
+                "普通客户进了公海");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_sea_pool WHERE customer_id = ?", archived), "归档客户没进公海");
+        assertEquals("archived", appJdbc.queryForObject("SELECT status FROM biz_customer WHERE id = ?", String.class, archived),
+                "归档客户状态不变");
+        assertEquals(Long.valueOf(leaving), appJdbc.queryForObject("SELECT owner_id FROM biz_customer WHERE id = ?", Long.class, archived),
+                "归档客户负责人没换");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_customer_share WHERE customer_id = ?", archived), "归档客户的分享照清");
+
+        for (Long id : appJdbc.queryForList("SELECT id FROM biz_sea_pool WHERE customer_id = ?", Long.class, plain)) {
+            fx.cleanupLater("biz_sea_pool", id);
+        }
+        for (Long binId : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE biz_type = 'user' AND biz_id = ?", Long.class, leaving)) {
+            fx.cleanupLater("biz_recycle_bin", binId);
+        }
     }
 
     // ==================== 拒绝 ====================

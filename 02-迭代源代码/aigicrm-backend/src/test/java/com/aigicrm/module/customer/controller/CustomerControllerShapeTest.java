@@ -547,6 +547,24 @@ class CustomerControllerShapeTest {
         verify(accessService).assertCanEdit(7L);
     }
 
+    /** 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】归档客户不入公海：直接调释放接口回同一句提示，不去找池、不问审批、不进公海 */
+    @Test
+    void release_isRefusedForAnArchivedCustomer_beforeThePoolIsLookedUp() {
+        BizCustomer archived = ownerIs(100L, 11L);
+        archived.setStatus("archived");
+        when(customerService.getById(7L)).thenReturn(archived);
+        // 池是配好的：拒绝只能是因为归档，不是因为没池
+        when(seaService.matchSeaConfig(11L)).thenReturn(3L);
+
+        MvcResult refused = asUser(100L, "self", () -> ControllerJsonPins.sendJson(mockMvc, post(BASE + "/7/release"), "{}"));
+
+        ControllerJsonPins.assertRejected(refused, "归档客户不入公海，请先恢复");
+        verify(seaService, never()).matchSeaConfig(anyLong());
+        verify(customerService, never()).assertNoActiveApprovals(anyLong());
+        verify(seaService, never()).addToSea(anyLong(), any());
+        verify(customerService, never()).removeAllShares(anyLong());
+    }
+
     // ==================== 导入、导出 ====================
 
     @Test

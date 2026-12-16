@@ -338,6 +338,35 @@ class CustomerExpireTaskTest {
     }
 
     /**
+     * 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】到期任务的三道查询都把归档客户排除在外
+     * （归档客户不参与统计 / 提醒 / 到期检查）。mapper 是替身，过滤不会真执行，所以捕获三道查询逐个看条件；
+     * 哪一道的排除条件被改坏，这条必须红。服务层 addToSea 那道闸是兜底，不能靠它替查询兜。
+     */
+    @Test
+    void allThreeQueries_leaveArchivedCustomersOut() {
+        when(customerMapper.selectList(any())).thenReturn(List.of(), List.of(), List.of());
+
+        task.checkCustomerExpire();
+
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<BizCustomer>> cap =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(customerMapper, times(3)).selectList(cap.capture());
+        for (int i = 0; i < 3; i++) {
+            com.baomidou.mybatisplus.core.conditions.AbstractWrapper<BizCustomer, ?, ?> query =
+                    (com.baomidou.mybatisplus.core.conditions.AbstractWrapper<BizCustomer, ?, ?>) cap.getAllValues().get(i);
+            // 先取 SQL 再看参数：IN / NOT IN 的参数是在拼 SQL 的那一刻才落进参数表的，顺序反了看到的是空表
+            String sql = query.getSqlSegment();
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    query.getParamNameValuePairs().containsValue("archived"),
+                    "第 " + (i + 1) + " 道查询应排除归档客户, 实际 SQL: " + sql + " 参数: " + query.getParamNameValuePairs());
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    sql.contains("status NOT IN"),
+                    "第 " + (i + 1) + " 道查询应按状态排除, 实际: " + sql);
+        }
+        verify(seaService, never()).addToSea(anyLong(), any());
+    }
+
+    /**
      * 【H2 2026-10-08】2AM 任务链系统身份包装:任务体内以 admin(id=1) 认证运行(租户拦截器
      * 对 admin 放行=跨集团,prod 下查询不再被改写为恒空),结束后还原为进入前的认证(通常 null)。
      */

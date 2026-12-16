@@ -301,13 +301,15 @@ class SysUserControllerShapeTest {
         verifyNoInteractions(userService);
     }
 
+    /** 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】删除账号发出去的是「名下没进公海的归档客户数」：服务说几个就是几个 */
     @Test
-    void delete_passesTheIdThrough_andRepliesWithAnEmptySuccess() {
+    void delete_passesTheIdThrough_andRepliesWithHowManyArchivedCustomersWereLeftBehind() {
         when(orgAdminService.canManageUser(42L)).thenReturn(true);
+        when(userService.deleteUser(42L)).thenReturn(2);
 
         MvcResult result = ControllerHttpSupport.perform(mockMvc, delete(BASE + "/42"));
 
-        ControllerJsonPins.assertEmptySuccess(result, "删除成功、不带数据");
+        ControllerJsonPins.assertDataIs(2, result, "删除成功，带出没进公海的归档客户数");
         verify(userService).deleteUser(42L);
     }
 

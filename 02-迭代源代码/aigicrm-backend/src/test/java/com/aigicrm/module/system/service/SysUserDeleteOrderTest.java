@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -52,10 +53,14 @@ class SysUserDeleteOrderTest {
     private final PermissionCacheService permissionCache = mock(PermissionCacheService.class);
 
     private SysUserService newService() {
+        return newService(mock(SeaService.class));
+    }
+
+    private SysUserService newService(SeaService seaService) {
         return new SysUserService(userMapper, userRoleMapper,
                 mock(PasswordEncoder.class), mock(com.aigicrm.module.system.service.SysConfigService.class),
                 customerMapper, shareMapper, jdbc, mock(SysRoleMapper.class),
-                mock(SeaService.class), mock(SysDeptMapper.class), mock(SysUserOrgMapper.class),
+                seaService, mock(SysDeptMapper.class), mock(SysUserOrgMapper.class),
                 permissionCache, mock(JwtTokenProvider.class),
                 mock(com.aigicrm.common.scope.OrgScopeResolver.class),
                 securityAudit, formDraftService);
@@ -106,5 +111,64 @@ class SysUserDeleteOrderTest {
         }
         verify(securityAudit, times(1)).userAdminEvent(eq("user_delete"), eq(7L), any());
         verify(formDraftService, times(1)).purgeByUser(7L);
+    }
+
+    // ==================== 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】名下的归档客户不进公海 ====================
+
+    /** 名下 2 个普通客户 + 1 个归档客户：普通的两个进公海；归档的不进、分享照清；账号照常删除；返回跳过了 1 个 */
+    @Test
+    void archivedCustomersAreLeftWhereTheyAre_whenTheUserIsDeleted() {
+        SysUser target = new SysUser();
+        target.setId(7L);
+        when(userMapper.selectById(7L)).thenReturn(target);
+        when(customerMapper.selectList(any())).thenReturn(List.of(
+                customerOf(101L, "normal"), customerOf(102L, "archived"), customerOf(103L, "normal")));
+        SeaService seaService = mock(SeaService.class);
+        when(seaService.matchSeaConfig(anyLong())).thenReturn(10L);
+        SysUserService service = newService(seaService);
+
+        int skipped;
+        try (MockedStatic<com.aigicrm.security.SecurityUtils> m = mockStatic(com.aigicrm.security.SecurityUtils.class)) {
+            m.when(com.aigicrm.security.SecurityUtils::isAdmin).thenReturn(true);
+            skipped = service.deleteUser(7L);
+        }
+
+        assertEquals(1, skipped, "应跳过 1 个归档客户");
+        verify(seaService).addToSea(101L, "离职交接");
+        verify(seaService).addToSea(103L, "离职交接");
+        verify(seaService, never()).addToSea(eq(102L), anyString());
+        // 三个客户的分享都清（归档那个也清），外加「这个人作为分享接收人」的那一次
+        verify(shareMapper, times(4)).delete(any());
+        verify(userMapper).deleteById(7L);
+        verify(securityAudit, times(1)).userAdminEvent(eq("user_delete"), eq(7L), any());
+    }
+
+    /** 名下没有归档客户：照旧，返回 0 */
+    @Test
+    void nothingIsSkipped_whenTheUserHasNoArchivedCustomer() {
+        SysUser target = new SysUser();
+        target.setId(7L);
+        when(userMapper.selectById(7L)).thenReturn(target);
+        when(customerMapper.selectList(any())).thenReturn(List.of(customerOf(101L, "normal")));
+        SeaService seaService = mock(SeaService.class);
+        when(seaService.matchSeaConfig(anyLong())).thenReturn(10L);
+        SysUserService service = newService(seaService);
+
+        int skipped;
+        try (MockedStatic<com.aigicrm.security.SecurityUtils> m = mockStatic(com.aigicrm.security.SecurityUtils.class)) {
+            m.when(com.aigicrm.security.SecurityUtils::isAdmin).thenReturn(true);
+            skipped = service.deleteUser(7L);
+        }
+
+        assertEquals(0, skipped);
+        verify(seaService).addToSea(101L, "离职交接");
+    }
+
+    private static BizCustomer customerOf(long id, String status) {
+        BizCustomer c = new BizCustomer();
+        c.setId(id);
+        c.setStatus(status);
+        c.setOfficeId(3L);
+        return c;
     }
 }

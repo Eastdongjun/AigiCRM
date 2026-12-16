@@ -52,8 +52,9 @@ public class SysUserFacade {
         userService.changePassword(userId, oldPassword, newPassword);
     }
 
-    public void deleteUser(Long id) {
-        userService.deleteUser(id);
+    /** 服务返回的是「名下没进公海的归档客户数」，原样交给控制器发出去 */
+    public int deleteUser(Long id) {
+        return userService.deleteUser(id);
     }
 
     /** 下面两个是转换。null 进 null 出；公开静态，钉直接调它们 */

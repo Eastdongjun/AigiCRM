@@ -45,6 +45,7 @@ public class SeaService {
     private static final String LIT_X = "资源不存在或无权访问";
     private static final String LIT_CLAIMED = "claimed";
     private static final String LIT_PENDING_APPROVAL = "pending_approval";
+    private static final String LIT_ARCHIVED = "archived";
 
 
     private final BizSeaPoolMapper seaPoolMapper;
@@ -220,6 +221,13 @@ public class SeaService {
     public void addToSea(Long customerId, String reason) {
         BizCustomer customer = customerMapper.selectById(customerId);
         if (customer == null) return;
+
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】归档客户不入公海。这里是进公海的唯一口子（手动释放 / 离职交接 /
+        // 到期任务 / 公海导入四个调用点都经此），放在最前面：连下面「已有池行就把状态改成公海」那段也不去碰归档客户。
+        // 要进公海先恢复；离职场景走「恢复 → 转移」。
+        if (LIT_ARCHIVED.equals(customer.getStatus())) {
+            throw new BusinessException("归档客户不入公海，请先恢复");
+        }
 
         // 【B2 2026-09-22 幂等修复】已有未捞取记录(available/pending_approval)时不再重复入池——
         // 修复定时任务重跑/重复释放撞 uk_sea_pool_active(tenant_id,active_flag) 唯一键致整批中断的运行事故

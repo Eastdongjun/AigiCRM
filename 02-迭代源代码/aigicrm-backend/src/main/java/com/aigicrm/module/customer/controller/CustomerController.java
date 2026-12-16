@@ -453,6 +453,11 @@ public class CustomerController {
         if (!"all".equals(dataScope) && !currentUserId.equals(customer.getOwnerId())) {
             throw new BusinessException("只有客户负责人才能释放客户");
         }
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】归档客户不入公海：直接调接口也回一句说清楚的话。
+        // 放在找池之前——拒绝只能是因为归档，不会被「办事处没配池」抢先。服务层 addToSea 那道照旧留着（别的入口靠它）
+        if ("archived".equals(customer.getStatus())) {
+            throw new BusinessException("归档客户不入公海，请先恢复");
+        }
         // 客户所属办事处必须能匹配到公海池,否则阻止释放
         if (seaService.matchSeaConfig(customer.getOfficeId()) == null) {
             throw new BusinessException("该客户所属办事处未配置公海池，无法释放");

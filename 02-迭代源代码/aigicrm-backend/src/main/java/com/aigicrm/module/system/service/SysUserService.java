@@ -913,7 +913,8 @@ public class SysUserService {
     }
 
     @Transactional
-    public void deleteUser(Long userId) {
+    public int deleteUser(Long userId) {
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】返回值：名下没进公海的归档客户数（没有就是 0）
         // 【P2-2 2026-10-18】校验前置: 审计/草稿清理原在校验之前——被拒的删除也会落"已删除"审计
         // 并清空草稿(事务兜底只回滚 DB 写, audit 的 event() 非事务)。拒绝路径必须零副作用。
         SysUser user = userMapper.selectById(userId);
@@ -931,7 +932,17 @@ public class SysUserService {
                         .eq(BizCustomer::getOwnerId, userId)
                         .ne(BizCustomer::getStatus, "sea")
                         .eq(BizCustomer::getDeleted, 0));
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】名下的归档客户不进公海：跳过、分享照清、个数带回给页面。
+        // 为什么是跳过不是拦下：同一段里「办事处没配公海池」就是跳过（避免单客户中断整个离职事务）；归档客户不参与统计 /
+        // 提醒 / 到期，留在名下没有副作用；拦下的话删账号的人没有客户权限就卡住了。真正的离职走「离职交接」（指定继任人整体改派）
+        int archivedLeftBehind = 0;
         for (BizCustomer c : customers) {
+            if ("archived".equals(c.getStatus())) {
+                archivedLeftBehind++;
+                shareMapper.delete(new LambdaQueryWrapper<BizCustomerShare>()
+                        .eq(BizCustomerShare::getCustomerId, c.getId()));
+                continue;
+            }
             // 【修复 2026-08-09 B4】客户所属办事处无启用公海池时不入池,跳过并继续(避免单客户中断整个离职事务)
             if (seaService.matchSeaConfig(c.getOfficeId()) == null) {
                 // 【复核 Low】跳过入池也清理分享——无池客户的分享不再指向离职用户(FEAT-20260804 分享清理原则)
@@ -972,6 +983,7 @@ public class SysUserService {
         }
         // 【Redis 权限缓存】删除用户立即失效，避免软删用户在 TTL 内仍可访问
         permissionCacheService.evict(userId);
+        return archivedLeftBehind;
     }
 
     /** 目标用户是否持有系统管理员角色（角色码经绑定参数传入，走 sys_user_role 关联查询） */

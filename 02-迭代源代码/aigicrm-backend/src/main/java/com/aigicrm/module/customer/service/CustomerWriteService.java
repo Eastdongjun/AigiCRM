@@ -643,6 +643,12 @@ public class CustomerWriteService {
     public void archive(Long id) {
         BizCustomer existing = customerMapper.selectById(id);
         if (existing == null) throw new BusinessException(LIT_X);
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】公海里的客户不能归档（不然状态成了「归档」、池行还留着）；
+        // 和「归档客户不入公海」正好一对。页面上本来没有这个入口，这里是把直接调接口的口子封上。
+        // 放在「能不能编辑」前面：不管谁来调，回的都是这句说清楚的话，不是「只能归档自己范围内的客户」
+        if ("sea".equals(existing.getStatus())) {
+            throw new BusinessException("公海里的客户不能归档，请先捞取");
+        }
         if (!customerAccessService.canEdit(id)) {
             throw new org.springframework.security.access.AccessDeniedException("只能归档自己范围内的客户");
         }

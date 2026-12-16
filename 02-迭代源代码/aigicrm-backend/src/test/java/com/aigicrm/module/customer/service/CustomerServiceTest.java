@@ -1974,6 +1974,39 @@ class CustomerServiceTest {
         assertTrue(ex.getMessage().contains("不在归档"));
     }
 
+    /** 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】公海里的客户不能归档：不然状态成了「归档」、池行还留着——和「归档客户不入公海」正好一对 */
+    @Test
+    void archive_isRefusedForACustomerInTheSea() {
+        BizCustomerMapper customerMapper = mock(BizCustomerMapper.class);
+        com.aigicrm.module.customer.entity.BizCustomer cust = new com.aigicrm.module.customer.entity.BizCustomer();
+        cust.setId(501L);
+        cust.setStatus("sea");
+        when(customerMapper.selectById(501L)).thenReturn(cust);
+        CustomerAccessService accessService = mock(CustomerAccessService.class);
+        when(accessService.canEdit(501L)).thenReturn(true);
+        CustomerService svc = com.aigicrm.module.customer.service.support.CustomerServiceFixture.create(
+                customerMapper, null, mock(com.aigicrm.module.customer.mapper.BizCustomerLogMapper.class),
+                mock(BizInvoiceMapper.class), mock(com.aigicrm.module.customer.mapper.BizCustomerShareMapper.class),
+                mock(com.aigicrm.module.customer.mapper.BizCustomerIndicatorMapper.class),
+                mock(BizContactMapper.class), mock(BizPaymentMapper.class), mock(com.aigicrm.module.customer.mapper.BizCustomerStageAmountMapper.class), mock(com.aigicrm.module.sea.mapper.BizSeaPoolMapper.class),
+                mock(com.aigicrm.module.system.mapper.SysUserMapper.class),
+                mock(com.aigicrm.module.system.mapper.SysDeptMapper.class),
+                mock(com.aigicrm.module.reminder.mapper.BizReminderMapper.class),
+                mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                mock(com.aigicrm.module.system.service.SysConfigService.class),
+                mock(com.aigicrm.common.scope.OrgScopeResolver.class),
+                accessService,
+                mock(com.aigicrm.module.system.service.RolePermScopeService.class), mock(com.aigicrm.module.approval.mapper.BizApprovalMapper.class),
+                mock(com.aigicrm.module.system.mapper.SysLogMapper.class),
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> svc.archive(501L));
+
+        assertEquals("公海里的客户不能归档，请先捞取", ex.getMessage());
+        assertEquals("sea", cust.getStatus(), "状态不该被改");
+        verify(customerMapper, never()).updateById(any(com.aigicrm.module.customer.entity.BizCustomer.class));
+    }
+
     // ===== 【2026-10-09】死分享提醒清理(分享撤销/客户终态时 pending 一并清, 根治列表 customerName 整列「—」) =====
 
     @SuppressWarnings("unchecked")

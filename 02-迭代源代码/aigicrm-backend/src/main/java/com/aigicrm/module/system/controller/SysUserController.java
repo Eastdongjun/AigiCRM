@@ -93,10 +93,10 @@ public class SysUserController {
 
     @PreAuthorize("hasAuthority('system:user:delete')")
     @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
+    public Result<Integer> delete(@PathVariable Long id) {
         // 同 P0-1: 非 admin 一律过 canManageUser
         if (!orgAdminService.canManageUser(id)) throw new BusinessException(403, LIT_X);
-        userFacade.deleteUser(id);
-        return Result.ok();
+        // 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】发出的是「名下没进公海的归档客户数」，0 就是照旧
+        return Result.ok(userFacade.deleteUser(id));
     }
 }

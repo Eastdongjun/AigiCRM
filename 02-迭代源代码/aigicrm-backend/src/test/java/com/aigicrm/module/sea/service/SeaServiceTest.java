@@ -519,4 +519,72 @@ class SeaServiceTest {
         FastExcel.write(out).head(CustomerImportDTO.class).sheet("客户列表").doWrite(List.of(row));
         return out.toByteArray();
     }
+
+    // ==================== 【SEA-ARCHIVED-REFUSE-DELTA-20261216 · DEC-AIGICRM-030】addToSea 是进公海的唯一口子 ====================
+
+    /** 归档客户不入公海：抛那句提示，池表没写、客户状态没动（放在「已有池行就把状态改成公海」那段之前，连那段也不碰归档客户） */
+    @Test
+    void addToSea_refusesAnArchivedCustomer_andWritesNothing() {
+        BizCustomerMapper custMapper = customerMapper();
+        BizCustomer archived = new BizCustomer();
+        archived.setId(500L);
+        archived.setCustomerName("测试客户");
+        archived.setOfficeId(4L);
+        archived.setStatus("archived");
+        when(custMapper.selectById(500L)).thenReturn(archived);
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        BizSeaConfigMapper configMapper = mock(BizSeaConfigMapper.class);
+        // 池是配好的：拒绝只能是因为归档（和下面那条对照用例只差客户状态）
+        BizSeaConfig officePool = new BizSeaConfig();
+        officePool.setId(10L);
+        officePool.setStatus(1);
+        officePool.setRegionIds("4");
+        when(configMapper.selectList(any())).thenReturn(List.of(officePool));
+        CustomerService customerService = mock(CustomerService.class);
+        SeaService seaService = new SeaService(poolMapper, configMapper, custMapper,
+                mock(SysUserMapper.class), mock(SysDeptMapper.class),
+                mock(SeaConfigService.class), customerService,
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> seaService.addToSea(500L, "放弃客户"));
+
+        assertEquals(400, ex.getCode());
+        assertEquals("归档客户不入公海，请先恢复", ex.getMessage());
+        verify(poolMapper, never()).insert(any(BizSeaPool.class));
+        verify(custMapper, never()).updateById(any(BizCustomer.class));
+        verify(customerService, never()).removeAllShares(anyLong());
+    }
+
+    /** 对照：同一个客户、同一个池，没归档就照旧入池、状态改成公海 */
+    @Test
+    void addToSea_stillTakesTheSameCustomerWhenItIsNotArchived() {
+        BizCustomerMapper custMapper = customerMapper();
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        BizSeaConfigMapper configMapper = mock(BizSeaConfigMapper.class);
+        BizSeaConfig officePool = new BizSeaConfig();
+        officePool.setId(10L);
+        officePool.setStatus(1);
+        officePool.setRegionIds("4");
+        when(configMapper.selectList(any())).thenReturn(List.of(officePool));
+        CustomerService customerService = mock(CustomerService.class);
+        SeaService seaService = seaServiceWithPoolForOffice4(poolMapper, configMapper, custMapper, customerService);
+
+        seaService.addToSea(500L, "放弃客户");
+
+        ArgumentCaptor<BizSeaPool> pool = ArgumentCaptor.forClass(BizSeaPool.class);
+        verify(poolMapper).insert(pool.capture());
+        assertEquals(500L, pool.getValue().getCustomerId());
+        assertEquals("放弃客户", pool.getValue().getEnterReason());
+        ArgumentCaptor<BizCustomer> updated = ArgumentCaptor.forClass(BizCustomer.class);
+        verify(custMapper).updateById(updated.capture());
+        assertEquals("sea", updated.getValue().getStatus());
+    }
+
+    private SeaService seaServiceWithPoolForOffice4(BizSeaPoolMapper poolMapper, BizSeaConfigMapper configMapper,
+                                                     BizCustomerMapper custMapper, CustomerService customerService) {
+        return new SeaService(poolMapper, configMapper, custMapper,
+                mock(SysUserMapper.class), mock(SysDeptMapper.class),
+                mock(SeaConfigService.class), customerService,
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+    }
 }
