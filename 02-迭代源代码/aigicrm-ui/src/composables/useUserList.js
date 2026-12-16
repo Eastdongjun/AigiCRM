@@ -9,6 +9,7 @@ import { getUserList, getUserById, createUser, updateUser, resetPassword, delete
 import { useUserStore } from '@/store/user'
 import { formatSize } from '@/utils/format'
 import { confirmAction } from '@/utils/confirm'
+import { copyText } from '@/utils/clipboard'
 
 export const UserListKey = Symbol('userList')
 
@@ -282,6 +283,44 @@ export function useUserList() {
     dialogVisible.value = true
   }
 
+  /**
+   * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-05】初始口令 / 临时口令只显示这一次的框。
+   * 只有按钮一条路（没有 ×，ESC 和点遮罩都关不掉）——原来用 × 或 ESC 关掉它会走成「失败」：没有成功提示、
+   * 表单不关、列表不刷新，而人其实已经建好了 / 密码已经重置了，口令也不再显示第二次。
+   * 点按钮 = 把口令放进剪贴板，然后关框；复制不成（比如用 IP 访问、没有 HTTPS）→ 提示「请手动选中复制」、
+   * 框不关、按钮换成「已手动复制，关闭」，再点一次才关——口令还在框里，人还能抄走。
+   * 调用方在「已经保存好了」之后才调它：这个框怎么结束都不影响那个结果。
+   */
+  const showPasswordOnce = async (title, kind, password) => {
+    let warned = false
+    try {
+      await ElMessageBox.alert(`${kind}：${password}（首次登录必须修改）`, title, {
+        confirmButtonText: '复制并转交',
+        dangerouslyUseHTMLString: false,
+        showClose: false,
+        closeOnPressEscape: false,
+        closeOnClickModal: false,
+        beforeClose: async (action, instance, done) => {
+          const copied = await copyText(password)
+          if (copied) {
+            ElMessage.success('已复制到剪贴板')
+            done()
+            return
+          }
+          if (warned) {
+            done()
+            return
+          }
+          warned = true
+          instance.confirmButtonText = '已手动复制，关闭'
+          ElMessage.warning('没能自动复制，请手动选中口令复制')
+        },
+      })
+    } catch (e) {
+      // 这个框只有按钮一条路；真被程序关掉了，也不影响已经保存的结果
+    }
+  }
+
   const handleSave = async () => {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) {
@@ -293,6 +332,7 @@ export function useUserList() {
       return
     }
     // 【P1-9 修复 2026-11-13 并集语义】数据范围改可选: 留空=跟随角色(后端归一 null), 不再强制
+    let initialPassword = null
     saving.value = true
     try {
       if (editForm.id) {
@@ -307,11 +347,7 @@ export function useUserList() {
       } else {
         const res = await createUser(editForm)
         // 【2026-08-14 安全 P0】初始密码为随机值，创建成功后展示一次，须转交用户并提醒首登改密
-        await ElMessageBox.alert(
-          `初始密码：${res.data || ''}（首次登录必须修改）`,
-          '创建成功',
-          { confirmButtonText: '复制并转交', dangerouslyUseHTMLString: false }
-        )
+        initialPassword = res.data || ''
         // 新建用户岗位绑定: 创建成功后引导在列表编辑中配置(避免"按用户名反查 id"的竞态)
         if (editForm.positionIds && editForm.positionIds.length) {
           ElMessage.info('请再次编辑该用户以绑定所选岗位')
@@ -321,6 +357,8 @@ export function useUserList() {
       dialogVisible.value = false
       loadData()
     } catch (e) {} finally { saving.value = false }
+    // 人已经建好了：口令框怎么结束都不影响上面的结果，所以放在保存流程之后
+    if (initialPassword) await showPasswordOnce('创建成功', '初始密码', initialPassword)
   }
 
   const handleResetPwd = async (row) => {
@@ -328,12 +366,8 @@ export function useUserList() {
       // 【UI 整改 2026-10-08】确认弹窗收敛到 confirmAction（重置密码影响登录凭据，红色确认钮）
       await confirmAction(`确定重置「${row.realName}」的密码？将生成随机临时密码并要求首登改密。`, '重置密码', { confirmText: '重置' })
       const res = await resetPassword(row.id)
-      // 【2026-08-14 安全 P0】临时密码随机生成，展示一次供转交
-      await ElMessageBox.alert(
-        `临时密码：${res.data || ''}（首次登录必须修改）`,
-        '密码已重置',
-        { confirmButtonText: '复制并转交' }
-      )
+      // 【2026-08-14 安全 P0】临时密码随机生成，展示一次供转交（框的规矩同新建：只有按钮一条路，点了即复制）
+      if (res?.data) await showPasswordOnce('密码已重置', '临时密码', res.data)
     } catch (e) {}
   }
 

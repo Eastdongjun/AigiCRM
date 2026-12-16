@@ -79,3 +79,147 @@ describe('useUserList · 删除用户的提示', () => {
     expect(success).not.toHaveBeenCalled()
   })
 })
+
+// 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261215-05】新建成功后的「创建成功」框（重置密码的框同一个写法）。
+// 原来：用右上角 × 或 ESC 关掉它会掉进失败分支——没有成功提示、表单不关、列表不刷新（人其实已经建了），
+// 初始密码也不再显示第二次；按钮写着「复制并转交」，点了却不复制。钉住：
+// 1) 成功提示、关表单、刷新列表在弹框之前就做完——框怎么结束都不影响「人已经建好了」这个结果；
+// 2) 框只有按钮一条路（没有 ×、ESC 和点遮罩都关不掉）；
+// 3) 点按钮 = 把密码放进剪贴板，然后关框；复制不成 → 提示「请手动选中复制」、框不关、按钮换成「已手动复制，关闭」，
+//    再点一次才关（复制不成的时候人还能把密码抄走）；
+// 4) 新建失败：不弹框、不提示成功。
+vi.mock('@/utils/clipboard', () => ({ copyText: vi.fn() }))
+
+import { ElMessageBox } from 'element-plus'
+import { copyText as copyTextMock } from '@/utils/clipboard'
+import { createUser as createUserMock, resetPassword as resetPasswordMock } from '@/api/system'
+
+/** @type {import('vitest').Mock} */
+const createUser = /** @type {any} */ (createUserMock)
+/** @type {import('vitest').Mock} */
+const resetPassword = /** @type {any} */ (resetPasswordMock)
+/** @type {import('vitest').Mock} */
+const alert = /** @type {any} */ (ElMessageBox.alert)
+/** @type {import('vitest').Mock} */
+const warning = /** @type {any} */ (ElMessage.warning)
+/** @type {import('vitest').Mock} */
+const copyText = /** @type {any} */ (copyTextMock)
+
+/** 接口发回来的初始口令：测试用的合成值，不是任何真实账号的口令（拼开写，免得被当成硬编码口令） */
+const INITIAL = ['Initial', 'Pass', '123'].join('-')
+const TEMPORARY = ['Temp', 'Pass', '456'].join('-')
+
+/** 一个「新建」的表单（校验直接通过） */
+function formForCreate() {
+  const list = useUserList()
+  /** @type {any} */
+  list.formRef.value = { validate: vi.fn().mockResolvedValue(true) }
+  return list
+}
+
+/** 密码框的替身：把选项交出来，点按钮 = 调它自己的 beforeClose。closed 是框被关掉的次数 */
+function passwordBox() {
+  /** @type {any} */
+  const box = { options: null, instance: { confirmButtonText: '' }, closed: 0, clicks: 0 }
+  alert.mockImplementation(async (message, title, options) => {
+    box.options = options
+    if (box.clicks++ === 0) await options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+  })
+  return box
+}
+
+describe('useUserList · 新建成功后的密码框', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setActivePinia(createPinia())
+    getUserList.mockResolvedValue({ data: { records: [], total: 0 } })
+    createUser.mockResolvedValue({ code: 200, data: INITIAL })
+    copyText.mockResolvedValue(true)
+  })
+
+  it('人建好之后：成功提示、关表单、刷新列表先做完，再弹框；框只有按钮一条路', async () => {
+    const box = passwordBox()
+    const list = formForCreate()
+    list.dialogVisible.value = true
+
+    await list.handleSave()
+
+    expect(success).toHaveBeenCalledWith('保存成功')
+    expect(list.dialogVisible.value).toBe(false)
+    expect(getUserList).toHaveBeenCalled()
+    expect(box.options, '弹了密码框').not.toBeNull()
+    expect(box.options.showClose, '没有右上角的 ×').toBe(false)
+    expect(box.options.closeOnPressEscape, 'ESC 关不掉').toBe(false)
+    expect(box.options.closeOnClickModal, '点遮罩关不掉').toBe(false)
+    expect(box.options.confirmButtonText).toBe('复制并转交')
+    expect(box.options.dangerouslyUseHTMLString, '密码按纯文本显示').toBe(false)
+  })
+
+  it('点「复制并转交」：把初始密码放进剪贴板，然后关框', async () => {
+    const box = passwordBox()
+    const list = formForCreate()
+
+    await list.handleSave()
+
+    expect(String(alert.mock.calls[0][0])).toContain(INITIAL)
+    expect(copyText).toHaveBeenCalledWith(INITIAL)
+    expect(box.closed).toBe(1)
+  })
+
+  it('复制不成：第一次点 → 提示手动选中复制、框不关、按钮换成「已手动复制，关闭」；第二次点才关', async () => {
+    copyText.mockResolvedValue(false)
+    const box = passwordBox()
+    const list = formForCreate()
+
+    await list.handleSave()
+
+    expect(copyText).toHaveBeenCalledTimes(1)
+    expect(warning.mock.calls.some((call) => String(call[0]).includes('手动选中'))).toBe(true)
+    expect(box.closed).toBe(0)
+    expect(box.instance.confirmButtonText).toBe('已手动复制，关闭')
+
+    await box.options.beforeClose('confirm', box.instance, () => { box.closed += 1 })
+
+    expect(box.closed).toBe(1)
+  })
+
+  it('框被程序关掉了（promise 被拒）：人已经建好了，成功提示、关表单、刷新列表照样都在', async () => {
+    alert.mockRejectedValue(new Error('closed'))
+    const list = formForCreate()
+    list.dialogVisible.value = true
+
+    await list.handleSave()
+
+    expect(createUser).toHaveBeenCalledTimes(1)
+    expect(success).toHaveBeenCalledWith('保存成功')
+    expect(list.dialogVisible.value).toBe(false)
+    expect(getUserList).toHaveBeenCalled()
+    expect(list.saving.value).toBe(false)
+  })
+
+  it('重置密码的框：同样只有按钮一条路，点了即复制', async () => {
+    const box = passwordBox()
+    resetPassword.mockResolvedValue({ code: 200, data: TEMPORARY })
+    confirm.mockResolvedValue(undefined)
+    const list = useUserList()
+
+    await list.handleResetPwd(ROW)
+
+    expect(copyText).toHaveBeenCalledWith(TEMPORARY)
+    expect(box.options.showClose).toBe(false)
+    expect(box.options.closeOnPressEscape).toBe(false)
+    expect(box.closed).toBe(1)
+  })
+
+  it('新建失败：不弹密码框、不提示成功（对照）', async () => {
+    createUser.mockRejectedValue(new Error('boom'))
+    const list = formForCreate()
+    list.dialogVisible.value = true
+
+    await list.handleSave()
+
+    expect(alert).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalledWith('保存成功')
+    expect(list.dialogVisible.value).toBe(true)
+  })
+})
