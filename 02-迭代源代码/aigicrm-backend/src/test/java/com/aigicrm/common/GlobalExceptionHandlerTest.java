@@ -150,6 +150,40 @@ class GlobalExceptionHandlerTest {
         assertTrue(!msg.contains("10.0.0.9"), "内部主机地址不得泄露");
     }
 
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-02】撞唯一键（两个人同时建同一个账号这类）要回 400「数据已存在」，
+     * 不是 500 加支持编号。按 Spring 挑处理方法的规则去找（最具体的那个）：没有专门的方法就落进通用的数据访问异常 → 500。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void duplicateKey_isAnsweredWith400_sayingTheDataAlreadyExists() throws Exception {
+        org.springframework.web.method.annotation.ExceptionHandlerMethodResolver resolver =
+                new org.springframework.web.method.annotation.ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+        org.springframework.dao.DuplicateKeyException e = new org.springframework.dao.DuplicateKeyException(
+                "Duplicate entry 'zhangsan' for key 'sys_user.username'");
+
+        java.lang.reflect.Method method = resolver.resolveMethod(e);
+
+        assertNotNull(method, "撞唯一键要有处理方法");
+        Result<Void> result = (Result<Void>) method.invoke(handler, e);
+        assertEquals(400, result.getCode(), "处理方法: " + method.getName());
+        assertTrue(String.valueOf(result.getMessage()).contains("数据已存在"), "提示: " + result.getMessage());
+        assertTrue(!String.valueOf(result.getMessage()).contains("zhangsan"), "响应里不带库里报出来的值");
+    }
+
+    /** 对照：其它数据访问异常（连不上库这类）仍然是 500 加支持编号 */
+    @Test
+    void otherDataAccessFailures_stay500() throws Exception {
+        org.springframework.web.method.annotation.ExceptionHandlerMethodResolver resolver =
+                new org.springframework.web.method.annotation.ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        java.lang.reflect.Method method = resolver.resolveMethod(
+                new org.springframework.dao.DataAccessResourceFailureException("connection refused"));
+
+        assertNotNull(method);
+        assertEquals("handleDataAccess", method.getName());
+    }
+
     // ===== 【六层验收 2026-11-08】空body 500 修复：multipart 缺陷收口 400 =====
 
     @Test

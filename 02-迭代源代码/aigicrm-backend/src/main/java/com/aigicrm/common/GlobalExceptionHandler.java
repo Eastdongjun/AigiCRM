@@ -197,6 +197,18 @@ public class GlobalExceptionHandler {
 
     // ==================== 数据库 ====================
 
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-02】撞唯一键：两个人同时建同一个账号这类（先查后插之间被人插了一行）。
+     * 原来落进下面的数据访问异常，回 500 加支持编号；这其实是「已经有了」，按 400 回、说清楚。
+     * 只处理唯一键这一种：外键、非空约束那些仍然走 500（那是程序或数据的毛病，要留支持编号去查）。日志不带库里报出来的值。
+     */
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleDuplicateKey(org.springframework.dao.DuplicateKeyException e) {
+        log.warn("唯一键冲突（多半是两个人同时提交了同一条数据），按「数据已存在」回复");
+        return Result.error(400, "数据已存在，请刷新后重试");
+    }
+
     @ExceptionHandler(DataAccessException.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public Result<Void> handleDataAccess(DataAccessException e) {

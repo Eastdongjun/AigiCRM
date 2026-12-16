@@ -478,6 +478,15 @@ public class SysUserService {
         if (count > 0) {
             throw new BusinessException("用户名已存在");
         }
+        // 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-02】账号名还被一个「已删除的账号」占着的情况也要拦：
+        // 用户名上有唯一键、软删的账号还占着它；此前只数未删除的行，撞上已删账号的名字会一路走到插库撞键、回 500 加支持编号。
+        // deleted 是 @TableLogic，经 Mapper 数不到已删的行——这一份只能用显式 SQL 数（回收站列表也是这么读的）。
+        // 不改写已删账号的用户名：那会让回收站「恢复」出来一个换了账号名的账号。要沿用，先在回收站彻底删除那个账号（仅管理员）。
+        Long deletedCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_user WHERE username = ? AND deleted <> 0", Long.class, user.getUsername());
+        if (deletedCount != null && deletedCount > 0) {
+            throw new BusinessException("用户名已被一个已删除的账号占用，请换一个用户名；要沿用这个用户名，请先到回收站彻底删除那个账号");
+        }
         // 【2026-08-14 安全 P0】移除硬编码默认口令：随机初始口令 + 首登强制改密，口令随响应返回给管理员
         String tempPassword = generateRandomPassword();
         user.setPassword(passwordEncoder.encode(tempPassword));

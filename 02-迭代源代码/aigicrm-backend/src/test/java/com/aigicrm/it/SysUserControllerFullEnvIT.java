@@ -220,6 +220,25 @@ class SysUserControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(1L, count("SELECT COUNT(*) FROM sys_user WHERE username = ?", body.getUsername()), "第二次没有写进库");
     }
 
+    /**
+     * 【TEST-GAP-PC-DEFECTS-DELTA-20261216 · CHK-20261216-02】账号名被一个「已删除的账号」占着：新建要回一句说清楚的话（400）。
+     * 用户名上有唯一键、软删的账号还占着它；此前重名检查只数未删除的行，一路走到插库撞键，回的是 500 加支持编号。
+     */
+    @Test
+    void create_withTheUsernameOfADeletedAccount_isRefusedWithAClearMessage_andNothingIsWritten() throws Exception {
+        SysUser body = request("gone", null);
+        long first = create(admin, body);
+        assertOk(call(admin, delete(BASE + "/" + first)), "先把这个人删掉");
+        for (Long binId : appJdbc.queryForList("SELECT id FROM biz_recycle_bin WHERE biz_type = 'user' AND biz_id = ?", Long.class, first)) {
+            fx.cleanupLater("biz_recycle_bin", binId);
+        }
+        assertEquals(1L, count("SELECT COUNT(*) FROM sys_user WHERE id = ? AND deleted = 1", first), "这一行是软删：账号名还占着");
+
+        assertBusinessError(call(admin, json(post(BASE), body)), 400, 400, null, "用户名已被一个已删除的账号占用", "用已删账号的名字新建");
+
+        assertEquals(1L, count("SELECT COUNT(*) FROM sys_user WHERE username = ?", body.getUsername()), "库里还是只有已删的那一行，没有新建");
+    }
+
     @Test
     void create_withNoRole_isRefused() throws Exception {
         SysUser body = request("norole", null);
