@@ -81,9 +81,14 @@ grep -Fq 'score:entry' "$SHELL_AUTOMATOR" \
 grep -Fq 'system:config:view' "$SHELL_AUTOMATOR" \
   || fail "mobile shell automator must test system/config permission does not expose mobile entry"
 
-if rg -n "/api/system/(roles|positions|groups|menus|configs|logs|rules|perm-scopes)|/api/system/users([^/[:alnum:]-]|/[0-9]+|/.*/reset-password)" "$MINI" >/tmp/aigicrm-mobile-pc-only-hit.txt; then
+# 【产品名称跟系统配置走 · 2026-12-18】小程序启动时读一次公共配置（GET /api/system/configs/public，免登录、只出白名单键）取 system.name，
+# 这一条是公共读，矩阵第「系统设置 | Public/logo config」行写明「Login/mobile can reuse」——只对它放开，并且钉住矩阵那一行不许被改掉；
+# 其余系统管理接口（角色 / 岗位 / 集团 / 菜单 / 配置管理 / 日志 / 规则 / 范围）照旧只在电脑端
+require_line '| 系统设置 | Public/logo config | `GET /api/system/configs/public`, `/logo` | Public or config endpoint specific | Public config | Read | Yes | Login/mobile can reuse |'
+if rg -n "/api/system/(roles|positions|groups|menus|configs|logs|rules|perm-scopes)|/api/system/users([^/[:alnum:]-]|/[0-9]+|/.*/reset-password)" "$MINI" \
+   | grep -v -E '/api/system/configs/public([^/[:alnum:]_-]|$)' >/tmp/aigicrm-mobile-pc-only-hit.txt; then
   cat /tmp/aigicrm-mobile-pc-only-hit.txt >&2
-  fail "system administration APIs must stay PC-only in the miniprogram"
+  fail "system administration APIs must stay PC-only in the miniprogram (the only exception is the public config read /api/system/configs/public)"
 fi
 
 if rg -n '/api/sea/configs' "$MINI" | grep -v '/api/sea/configs/visible' >/tmp/aigicrm-mobile-pc-only-hit.txt; then
