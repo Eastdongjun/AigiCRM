@@ -1,6 +1,7 @@
 package com.aigicrm.module.file.service;
 
 import com.aigicrm.module.file.entity.BizFileGrant;
+import com.aigicrm.module.file.entity.BizFolderTypeDefault;
 import com.aigicrm.module.file.mapper.BizFileGrantMapper;
 import com.aigicrm.module.file.mapper.BizFileFolderMapper;
 import com.aigicrm.module.file.mapper.BizFolderTypeDefaultMapper;
@@ -8,6 +9,7 @@ import com.aigicrm.module.system.mapper.SysRoleMapper;
 import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.security.SecurityUtils;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import javax.sql.DataSource;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -148,8 +151,8 @@ class LegacyFileGrantSyncTxTest {
         @Bean SysUserMapper userMapper() { return mock(SysUserMapper.class); }
 
         @Bean
-        LegacyFileGrantSyncService legacySync(BizFileGrantMapper mapper) {
-            return spy(new LegacyFileGrantSyncService(mapper));
+        LegacyFileGrantSyncService legacySync(BizFileGrantMapper mapper, BizFolderTypeDefaultMapper oldMapper) {
+            return spy(new LegacyFileGrantSyncService(mapper, oldMapper));
         }
 
         @Bean
@@ -229,5 +232,63 @@ class LegacyFileGrantSyncTxTest {
         }
         assertEquals(1, oldMapper.selectCount(null), "旧表删除回滚——行仍在");
         assertEquals(2, grantMapper.selectCount(null), "新表双写行仍在");
+    }
+
+    // ====== 【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218 · BUG-20261218-001】按一组旧配置对齐（INV-14），走真 SQL ======
+
+    /** 同一个角色先存文件动作、再存文件夹动作（都带改名、删除）：新表里每个动作项一行，改挂不重复。
+     *  这张 H2 表没有唯一键，撞键那一下只有真库能证明（FileTypeDefaultDualWriteIT）；这里看的是真 SQL 下行的增减和挂靠 */
+    @Test
+    void savingBothActionGroupsOfOneRoleLeavesOneRowPerActionItem() {
+        saveBothActionGroups();
+        assertEquals(2, oldMapper.selectCount(null), "旧表两行（文件动作、文件夹动作）");
+        assertEquals(Map.of("view", 1L, "edit", 1L, "delete", 1L, "create", 1L), rowsPerAction(),
+                "动作项 = 并集，每个动作项一行");
+        BizFolderTypeDefault fileRow = oldRowOf("FILE");
+        BizFolderTypeDefault folderRow = oldRowOf("FOLDER");
+        assertTrue(fileRow.getId() < folderRow.getId());
+        assertEquals(Map.of("view", "ftd:" + fileRow.getId() + ":view", "edit", "ftd:" + fileRow.getId() + ":edit",
+                        "delete", "ftd:" + fileRow.getId() + ":delete", "create", "ftd:" + folderRow.getId() + ":create"),
+                refByAction(), "每个动作项挂在提供它的旧行里编号最小的那一行下");
+    }
+
+    /** 删掉文件动作那一行：文件夹动作还要的改名、删除留着并改挂过去；只有文件动作有的查看删掉 */
+    @Test
+    void removingOneOfThePairKeepsWhatTheOtherStillNeeds() {
+        saveBothActionGroups();
+        BizFolderTypeDefault folderRow = oldRowOf("FOLDER");
+        svc.removeGrant(oldRowOf("FILE").getId());
+
+        assertEquals(1, oldMapper.selectCount(null), "旧表只剩文件夹那一行");
+        assertEquals(Map.of("edit", "ftd:" + folderRow.getId() + ":edit", "delete", "ftd:" + folderRow.getId() + ":delete",
+                "create", "ftd:" + folderRow.getId() + ":create"), refByAction(), "查看删掉；其余的留着并改挂到剩下的那一行");
+    }
+
+    private void saveBothActionGroups() {
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            LocalDateTime exp = LocalDateTime.now().plusYears(1);
+            svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FILE", null, null, null,
+                    "ROLE", 9L, List.of("view", "rename", "delete"), exp));
+            svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FOLDER", null, null, null,
+                    "ROLE", 9L, List.of("create", "rename", "delete"), exp));
+        }
+    }
+
+    private BizFolderTypeDefault oldRowOf(String objectType) {
+        return oldMapper.selectList(new LambdaQueryWrapper<BizFolderTypeDefault>()
+                .eq(BizFolderTypeDefault::getObjectType, objectType)).get(0);
+    }
+
+    private Map<String, Long> rowsPerAction() {
+        Map<String, Long> out = new java.util.TreeMap<>();
+        for (BizFileGrant g : grantMapper.selectList(null)) out.merge(g.getAction(), 1L, Long::sum);
+        return out;
+    }
+
+    private Map<String, String> refByAction() {
+        Map<String, String> out = new java.util.TreeMap<>();
+        for (BizFileGrant g : grantMapper.selectList(null)) out.put(g.getAction(), g.getLegacyRef());
+        return out;
     }
 }

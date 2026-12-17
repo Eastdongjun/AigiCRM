@@ -26,4 +26,12 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
             "INNER JOIN sys_role r ON ur.role_id = r.id AND r.status = 1 " +
             "WHERE ur.role_id = #{roleId} AND u.status = 1 AND u.deleted = 0")
     List<Long> selectActiveUserIdsByRoleId(@Param("roleId") Long roleId);
+
+    /**
+     * 【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218】角色行悲观锁：文件类型默认授权（「文件权限」页）的保存、续期、删除
+     * 在事务的第一条语句上锁角色行，同一角色的两个并行保存排队执行（页面每勾一下就并行发文件动作、文件夹动作两个请求）。
+     * 与 RolePermScopeService.updateScopes 锁 role_code 行是同一种做法。sys_role 没有逻辑删除列，自定义 SQL 不必带 deleted = 0。
+     */
+    @Select("SELECT * FROM sys_role WHERE id = #{id} FOR UPDATE")
+    SysRole selectByIdForUpdate(@Param("id") Long id);
 }

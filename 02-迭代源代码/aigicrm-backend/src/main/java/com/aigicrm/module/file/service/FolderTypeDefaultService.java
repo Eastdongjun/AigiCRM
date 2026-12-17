@@ -13,6 +13,8 @@ import com.aigicrm.module.system.mapper.SysUserMapper;
 import com.aigicrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -109,14 +111,24 @@ public class FolderTypeDefaultService {
         return rows;
     }
 
+    /** 【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218】同一主体的保存 / 续期 / 删除排队执行：先锁角色行（人员行）。
+     *  只在事务里、并且是事务的第一条语句时才有用——等锁的请求拿到锁以后读到的才是前一个请求提交后的数据
+     *  （页面每勾一下就并行发「文件动作」「文件夹动作」两个请求，两行动作的并集才算得对）。 */
+    private void lockSubject(String subjectType, Long subjectId) {
+        if (subjectId == null) return;
+        if (SUBJECT_ROLE.equals(subjectType)) roleMapper.selectByIdForUpdate(subjectId);
+        else if (SUBJECT_USER.equals(subjectType)) userMapper.selectByIdForUpdate(subjectId);
+    }
+
     /** 保存授权: 词表按对象组校验; 'edit' 伞归一 rename+replace; 过期时间必填且须晚于当前
-     *  【A2 §2.5】事务内双写 biz_file_grant（legacy/dual 模式均执行，为切换积累数据）。 */
+     *  【A2 §2.5】事务内双写 biz_file_grant（legacy/dual 模式均执行，为切换积累数据）。
+     *  【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218】读已提交 + 第一条语句先锁主体行（见 {@link #lockSubject}）。 */
     /** 授权保存参数：收口 9 参签名，避免 S107。 */
     public record GrantCommand(String folderType, String objectType, Long folderId, Long scopeOrgId,
                                String scopeLevel, String subjectType, Long subjectId,
                                List<String> perms, LocalDateTime expiresAt) {}
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveGrant(GrantCommand cmd) {
         String folderType = cmd.folderType();
         String objectType = cmd.objectType();
@@ -127,6 +139,7 @@ public class FolderTypeDefaultService {
         Long subjectId = cmd.subjectId();
         List<String> perms = cmd.perms();
         LocalDateTime expiresAt = cmd.expiresAt();
+        lockSubject(subjectType, subjectId);
         validateGrantShape(folderType, objectType, folderId, scopeLevel, subjectId, expiresAt);
         validatePerms(objectType, perms);
         validateSubject(subjectType, subjectId);
@@ -248,13 +261,18 @@ public class FolderTypeDefaultService {
         return normalized;
     }
 
-    /** 按 id 删除授权(立即收回)——【A2 §2.5】事务内同步清空新表 ftd:<id>: 双写行 */
-    @org.springframework.transaction.annotation.Transactional
+    /** 按 id 删除授权(立即收回)——【A2 §2.5】事务内同步清空新表 ftd:<id>: 双写行
+     *  （【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218】另一行还要的动作留着，见 LegacyFileGrantSyncService.syncDelete）。
+     *  先看一眼主体是谁、锁上主体行，再用锁定读重读这一行。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removeGrant(Long id) {
-        BizFolderTypeDefault g = grantMapper.selectById(id);
-        if (g == null) return;
+        BizFolderTypeDefault glance = grantMapper.selectById(id);
+        if (glance == null) return;
+        lockSubject(glance.getSubjectType(), glance.getSubjectId());
+        BizFolderTypeDefault g = grantMapper.selectByIdForUpdate(id);
+        if (g == null) return;    // 等锁的时候被别的请求删掉了
         grantMapper.deleteById(id);
-        legacySync.syncDelete(id);
+        legacySync.syncDelete(g);
         try { securityAudit.permissionChange("file_grant_remove",
                 "fileGrant:" + g.getFolderType() + "/" + g.getObjectType() + "#" + id
                         + " subject:" + g.getSubjectType() + ":" + g.getSubjectId()); }
@@ -262,11 +280,15 @@ public class FolderTypeDefaultService {
         markPermissionChanged();
     }
 
-    /** 续期(顺延至指定时刻; 审计留痕)——【A2 §2.5】事务内 upsert 刷新新表 expire_at */
-    @org.springframework.transaction.annotation.Transactional
+    /** 续期(顺延至指定时刻; 审计留痕)——【A2 §2.5】事务内 upsert 刷新新表 expire_at。
+     *  先看一眼主体是谁、锁上主体行，再用锁定读重读这一行（同 removeGrant）。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void renewGrant(Long id, LocalDateTime expiresAt) {
         if (expiresAt == null || !expiresAt.isAfter(LocalDateTime.now())) throw new BusinessException("续期时间必须晚于当前时间");
-        BizFolderTypeDefault g = grantMapper.selectById(id);
+        BizFolderTypeDefault glance = grantMapper.selectById(id);
+        if (glance == null) throw new BusinessException("授权不存在");
+        lockSubject(glance.getSubjectType(), glance.getSubjectId());
+        BizFolderTypeDefault g = grantMapper.selectByIdForUpdate(id);
         if (g == null) throw new BusinessException("授权不存在");
         // 【DEC-020】私人空间的旧行已不生效, 不给续期(只能删除)
         if (targetsPrivateSpace(g, g.getFolderId() == null ? null : folderMapper.selectById(g.getFolderId()))) {

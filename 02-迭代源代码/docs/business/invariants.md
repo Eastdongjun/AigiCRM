@@ -59,6 +59,11 @@
 **来源**: BUG-20261208-002(2026-12-08 六步优化方案第 2 步的真库用例抓出):客户列表 600 个同一秒创建的客户,每页 15 条翻到底只看到 420 个;另外 8 个分页列表(操作日志、文件、分享给我、提醒、审批、公海捞取记录、法布施书目、法布施内容)同批复现并修复(LIST-ORDER-TIEBREAK-DELTA-20261208)。并列得少不触发,所以只测几条数据发现不了。
 **验证**: `StabilityInvariantTest.orderByCreatedAt_isFollowedByPrimaryKeyTieBreaker`(源码钉:按创建时间倒序后没有紧跟主键兜底就红,随 `gate.sh` [1] 跑,不需要 Docker);翻页到底漏不漏行的行为在真库上钉——`PagedListsStableOrderIT`(8 个列表各 600 条同一秒的数据,按电脑端与小程序各自的页长通过真实接口翻到底,去重计数 = 总数)与 `CustomerListExportParityIT.pagingShowsEveryCustomerCreatedInTheSameSecond`(每页 15 / 50 / 2 条),这两支只在 `mvn verify -Pit` 里跑。新增分页列表照此补一条。不分页的「取最近 N 条」不受此限(不会漏行),要进源码钉的放行清单须注明。
 
+### INV-14 文件类型默认授权:一个动作项至多一行,等于同组旧行动作的并集
+**表述**: 「文件权限」页上同一个主体(角色或人员)、同一个空间类型(或同一个定向夹)、同一个数据范围档位下的「文件动作」「文件夹动作」两行, 在文件引擎的新表 `biz_file_grant` 里必须收敛成**每个动作项至多一行**, 有哪几个动作项 = 这两行(以及同组的其它旧行)动作的并集。文件行的改名 / 替换和文件夹行的改名是同一个动作项 `edit`; 文件删除和文件夹删除是同一个动作项 `delete`。保存、续期、删除任何一行之后都不能留下重复的、缺失的、停在旧范围上的行; 同一主体的两个并行保存不能有一个因此失败。
+**来源**: BUG-20261218-001(2026-12-18 生产 r18 上管理员保存 11 次报「数据访问异常」): 双写按「旧行编号 + 动作」认行, 共用的动作挂在另一行名下时后保存的那行去插入, 撞唯一键 `uk_file_grant_scope`; 删其中一行时会把另一行还要的动作一起删掉。存量迁移 `V2026.11.18.2` 本来就是按并集合并的, 双写没有同口径处理(FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218)。
+**验证**: `FileTypeDefaultDualWriteIT`(真库 + 唯一键 + 真登录调接口: 两组动作都带改名 / 删除、两请求并行、迁移存量原样再保存、单边取消、删一行、改范围、到期规则、定向到夹按人员授权; 没修的代码上前三条红)与 `LegacyFileGrantSyncServiceTest`(同组合并 / 按键找 / 改挂 / 到期规则, 用替身的单测, 随 `gate.sh` [1] 跑, 不需要 Docker)。
+
 ## B. 交互与文案不变量(违者=用户无路可走)
 
 ### INV-10 指引可达性 ⭐
@@ -104,6 +109,6 @@
 | 类型 | 载体 | 触发 |
 |---|---|---|
 | 自动钉 | 后端/前端测试类 | gate.sh [1][2] |
-| 真库集成测试 | `src/test/java/com/aigicrm/it/`(INV-13 的翻页行为、迁移链建出来的库的结构、操作日志只增) | `mvn verify -Pit`(本机 `bash scripts/it/run-it.sh`)/ CI `integration-tests` |
+| 真库集成测试 | `src/test/java/com/aigicrm/it/`(INV-13 的翻页行为、INV-14 的授权同步、迁移链建出来的库的结构、操作日志只增) | `mvn verify -Pit`(本机 `bash scripts/it/run-it.sh`)/ CI `integration-tests` |
 | 契约脚本 | scripts/check-invariants-contract.sh、scripts/check-private-space-ownership.py(INV-08)等 | gate.sh [5] |
 | 人工清单 | INV-20/21/22/23 | 评审 checklist(本文件 C 组) |

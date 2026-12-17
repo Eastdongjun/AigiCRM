@@ -19,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -98,6 +99,8 @@ class FolderTypeDefaultServiceTest {
         BizFolderTypeDefault g = new BizFolderTypeDefault();
         g.setId(1L); g.setPerms("view"); g.setExpiresAt(LocalDateTime.now().plusDays(1));
         when(grantMapper.selectById(1L)).thenReturn(g);
+        // 【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218】先看一眼主体、锁上主体行，再用锁定读重读这一行
+        when(grantMapper.selectByIdForUpdate(1L)).thenReturn(g);
         LocalDateTime later = LocalDateTime.now().plusYears(1);
         svc.renewGrant(1L, later);
         assertEquals(later, g.getExpiresAt());
@@ -116,12 +119,91 @@ class FolderTypeDefaultServiceTest {
         verify(legacySync, never()).syncDelete(any());
         BizFolderTypeDefault g = new BizFolderTypeDefault(); g.setId(5L);
         when(grantMapper.selectById(5L)).thenReturn(g);
+        when(grantMapper.selectByIdForUpdate(5L)).thenReturn(g);
         svc.removeGrant(5L);
         verify(grantMapper).deleteById(5L);
-        // 【A2 §2.5】删除必须清空新表 ftd:<id>: 双写行
-        verify(legacySync).syncDelete(5L);
+        // 【A2 §2.5】删除必须清空新表 ftd:<id>: 双写行（按锁定读重读出来的那一行）
+        verify(legacySync).syncDelete(g);
         // 【P4.2】仅真实删除推进一次版本（不存在=幂等不推进）
         verify(epoch, times(1)).markChanged();
+    }
+
+    // ====== 【FILE-TYPE-DEFAULT-DUAL-WRITE-FIX-DELTA-20261218 · BUG-20261218-001】同一主体的保存 / 续期 / 删除排队执行 ======
+
+    /** 保存的第一条语句是锁主体行：角色锁角色行、人员锁人员行；之后才读旧表、写旧表 */
+    @Test
+    void saveGrant_takesTheSubjectRowLockBeforeAnythingElse() {
+        initLambdaCache();
+        LocalDateTime exp = LocalDateTime.now().plusDays(30);
+        List<String> timeline = new ArrayList<>();
+        when(roleMapper.selectByIdForUpdate(9L)).thenAnswer(a -> { timeline.add("lock role"); return null; });
+        when(roleMapper.selectById(9L)).thenAnswer(a -> { timeline.add("check role"); return role(9L, "05", 1); });
+        when(userMapper.selectByIdForUpdate(42L)).thenAnswer(a -> { timeline.add("lock user"); return null; });
+        when(userMapper.selectById(42L)).thenAnswer(a -> { timeline.add("check user"); return new SysUser(); });
+        when(grantMapper.selectOne(any())).thenAnswer(a -> { timeline.add("find existing"); return null; });
+        when(grantMapper.insert(any(BizFolderTypeDefault.class))).thenAnswer(a -> { timeline.add("insert"); return 1; });
+        doAnswer(a -> { timeline.add("sync new table"); return null; })
+                .when(legacySync).syncUpsert(any(BizFolderTypeDefault.class));
+
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FILE", null, null, null,
+                    "ROLE", 9L, List.of("view"), exp));
+            svc.saveGrant(new FolderTypeDefaultService.GrantCommand("public", "FILE", null, null, null,
+                    "USER", 42L, List.of("view"), exp));
+        }
+        assertEquals(List.of("lock role", "check role", "find existing", "insert", "sync new table",
+                "lock user", "check user", "find existing", "insert", "sync new table"), timeline);
+    }
+
+    /** 删除：先看一眼主体是谁 → 锁主体行 → 锁定读重读这一行 → 删的是、同步到新表的都是重读出来的那一行 */
+    @Test
+    void removeGrant_rereadsTheRowAfterTakingTheLock() {
+        initLambdaCache();
+        BizFolderTypeDefault glance = new BizFolderTypeDefault();
+        glance.setId(5L); glance.setSubjectType("ROLE"); glance.setSubjectId(9L); glance.setPerms("view");
+        BizFolderTypeDefault locked = new BizFolderTypeDefault();
+        locked.setId(5L); locked.setSubjectType("ROLE"); locked.setSubjectId(9L);
+        locked.setPerms("view,rename,replace,share,delete");   // 等锁的时候别的请求把这一行改了
+        List<String> timeline = new ArrayList<>();
+        when(grantMapper.selectById(5L)).thenAnswer(a -> { timeline.add("look"); return glance; });
+        when(roleMapper.selectByIdForUpdate(9L)).thenAnswer(a -> { timeline.add("lock role"); return null; });
+        when(grantMapper.selectByIdForUpdate(5L)).thenAnswer(a -> { timeline.add("reread"); return locked; });
+        when(grantMapper.deleteById(5L)).thenAnswer(a -> { timeline.add("delete"); return 1; });
+        doAnswer(a -> { timeline.add("sync delete"); return null; }).when(legacySync).syncDelete(locked);
+
+        svc.removeGrant(5L);
+
+        assertEquals(List.of("look", "lock role", "reread", "delete", "sync delete"), timeline);
+    }
+
+    /** 等锁的时候这一行被别的请求删掉了：什么都不做（不删、不同步、不推进版本） */
+    @Test
+    void removeGrant_staysSilentWhenTheRowIsGoneByTheTimeTheLockArrives() {
+        BizFolderTypeDefault glance = new BizFolderTypeDefault();
+        glance.setId(5L); glance.setSubjectType("ROLE"); glance.setSubjectId(9L);
+        when(grantMapper.selectById(5L)).thenReturn(glance);
+        when(grantMapper.selectByIdForUpdate(5L)).thenReturn(null);
+        svc.removeGrant(5L);
+        verify(grantMapper, never()).deleteById(any(Long.class));
+        verify(legacySync, never()).syncDelete(any());
+        verify(roleMapper).selectByIdForUpdate(9L);
+    }
+
+    /** 三个写入口的事务隔离级别钉成「读已提交」：排队等锁的那个请求拿到锁以后要读到前一个请求提交后的旧行，并集才算得对 */
+    @Test
+    void writeEntriesRunInReadOnlyCommittedTransactions() {
+        int found = 0;
+        for (java.lang.reflect.Method m : FolderTypeDefaultService.class.getDeclaredMethods()) {
+            if (!List.of("saveGrant", "renewGrant", "removeGrant").contains(m.getName())) continue;
+            org.springframework.transaction.annotation.Transactional tx =
+                    m.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertNotNull(tx, m.getName() + " 必须是事务方法");
+            assertEquals(org.springframework.transaction.annotation.Isolation.READ_COMMITTED, tx.isolation(),
+                    m.getName() + " 的事务隔离级别");
+            found++;
+        }
+        assertEquals(3, found, "保存、续期、删除三个入口都要钉");
     }
 
     // ====== 【DEC-020 2026-12-06】私人空间仅上传者本人可访问: 这张表不再接受私人空间的授权 ======
@@ -168,6 +250,7 @@ class FolderTypeDefaultServiceTest {
         g.setFolderType("private");
         g.setPerms("view");
         when(grantMapper.selectById(9L)).thenReturn(g);
+        when(grantMapper.selectByIdForUpdate(9L)).thenReturn(g);
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> svc.renewGrant(9L, LocalDateTime.now().plusDays(1)));
         assertTrue(ex.getMessage().contains("私人空间"), "实际: " + ex.getMessage());
