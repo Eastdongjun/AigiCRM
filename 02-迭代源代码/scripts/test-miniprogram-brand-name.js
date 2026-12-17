@@ -62,6 +62,17 @@ const okResponse = (data) => (options, success) => success({ statusCode: 200, he
 const failResponse = () => (options, success, fail) => fail({ errMsg: 'request:fail timeout' })
 const BASE = 'https://example.invalid'
 
+// 让「读公共配置」这条路真的走起来：接口地址取 config 里的（12-18 起不走 getApp）；而没有接口地址时 config 会把自己
+// 判成演示档（demoMode）。所以接口地址和演示档标记两个都要设——只设地址的话，在没有本机覆盖档
+// （config/env.local.js，不入库）的干净检出里 config 是演示档、一个请求都不发，断言就空过或稳定红。
+// 返回一个还原函数，在 finally 里调。
+function liveConfig() {
+  const saved = { demoMode: config.demoMode, apiBaseUrl: config.apiBaseUrl }
+  config.apiBaseUrl = BASE
+  config.demoMode = false
+  return () => { config.demoMode = saved.demoMode; config.apiBaseUrl = saved.apiBaseUrl }
+}
+
 let passed = 0
 async function step(name, fn) { await fn(); passed++; console.log('  ok  ' + name) }
 
@@ -81,53 +92,60 @@ async function main() {
       [okResponse(null), '返回是空的'],
       [failResponse(), '请求失败']
     ]
-    for (const [respond, label] of cases) {
-      const rt = installRuntime(BASE, respond)
-      try {
-        const name = await brand.loadBrandName()
-        assert.equal(name, '运筹羊年', label + '：还是默认名')
-        assert.equal(brand.brandName(), '运筹羊年', label)
-        assert.equal(brand.isBrandNameLoaded(), false, label + '：没读到')
-      } finally { rt.uninstall() }
-    }
+    // 每个情形都要先让这条路真的走起来（见 liveConfig）——不设的话 loadBrandName 直接返回、一个请求都不发，下面几条断言就空过了
+    const restore = liveConfig()
+    try {
+      for (const [respond, label] of cases) {
+        const rt = installRuntime(BASE, respond)
+        try {
+          const name = await brand.loadBrandName()
+          assert.equal(rt.requests.length, 1, label + '：确实发了一次请求')
+          assert.equal(name, '运筹羊年', label + '：还是默认名')
+          assert.equal(brand.brandName(), '运筹羊年', label)
+          assert.equal(brand.isBrandNameLoaded(), false, label + '：没读到')
+        } finally { rt.uninstall() }
+      }
+    } finally { restore() }
   })
 
   await step('loadBrandName：演示档、没有接口地址时不发请求', async () => {
     const saved = { demoMode: config.demoMode, apiBaseUrl: config.apiBaseUrl }
     try {
+      config.apiBaseUrl = BASE
+      config.demoMode = true
       let rt = installRuntime(BASE, okResponse({ 'system.name': '配置里的名字' }))
       try {
-        config.demoMode = true
         assert.equal(await brand.loadBrandName(), '运筹羊年')
-        assert.equal(rt.requests.length, 0, '演示档不发请求')
+        assert.equal(rt.requests.length, 0, '演示档：有接口地址也不发请求')
         assert.equal(brand.isBrandNameLoaded(), false)
-      } finally { rt.uninstall(); config.demoMode = saved.demoMode }
+      } finally { rt.uninstall() }
 
+      config.apiBaseUrl = ''
+      config.demoMode = false
       rt = installRuntime('', okResponse({ 'system.name': '配置里的名字' }))
       try {
-        config.apiBaseUrl = ''
         assert.equal(await brand.loadBrandName(), '运筹羊年')
-        assert.equal(rt.requests.length, 0, '没有接口地址不发请求')
+        assert.equal(rt.requests.length, 0, '没有接口地址：不是演示档也不发请求')
         assert.equal(brand.isBrandNameLoaded(), false)
-      } finally { rt.uninstall(); config.apiBaseUrl = saved.apiBaseUrl }
+      } finally { rt.uninstall() }
     } finally { config.demoMode = saved.demoMode; config.apiBaseUrl = saved.apiBaseUrl }
   })
 
   await step('loadBrandName：同时调两次只发一次请求', async () => {
+    const restore = liveConfig()
     const rt = installRuntime(BASE, failResponse())
     try {
       await Promise.all([brand.loadBrandName(), brand.loadBrandName()])
       assert.equal(rt.requests.length, 1, '同时调两次只发一次请求')
       assert.equal(brand.isBrandNameLoaded(), false, '这次是失败应答，仍然没读到')
-    } finally { rt.uninstall() }
+    } finally { rt.uninstall(); restore() }
   })
 
   // ---- 二、读到配置
   await step('取法：本地有上次缓存的名称、这次还没读到 → 用缓存的；读到以后 → 用这次读到的', async () => {
-    const saved = config.apiBaseUrl
+    const restore = liveConfig()
     const rt = installRuntime(BASE, okResponse({ 'system.name': '这次读到的' }))
     try {
-      config.apiBaseUrl = BASE
       const key = 'AIGICRM_BRAND_NAME::' + BASE
       rt.storage[key] = '上次读到的'
       assert.equal(brand.brandName(), '上次读到的', '先用缓存的（还没读到）')
@@ -135,27 +153,25 @@ async function main() {
       assert.equal(brand.brandName(), '这次读到的', '读到以后用读到的')
       assert.equal(rt.storage[key], '这次读到的', '缓存更新')
       assert.equal(brand.isBrandNameLoaded(), true)
-    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+    } finally { rt.uninstall(); restore() }
   })
 
   await step('loadBrandName：发的是 GET，地址 = 接口地址 + /api/system/configs/public；公开接口不带令牌', async () => {
-    const saved = config.apiBaseUrl
+    const restore = liveConfig()
     const rt = installRuntime(BASE, okResponse({ 'system.name': '又一次读到的' }))
     try {
-      config.apiBaseUrl = BASE
       assert.equal(await brand.loadBrandName(), '又一次读到的')
       assert.equal(rt.requests.length, 1, '只发一次')
       assert.equal(rt.requests[0].url, BASE + '/api/system/configs/public')
       assert.equal(rt.requests[0].method, 'GET')
       assert.equal(rt.requests[0].header.Authorization, undefined, '公开接口不带 Authorization')
-    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+    } finally { rt.uninstall(); restore() }
   })
 
   await step('启动那一刻 getApp() 还拿不到：接口地址取 config 里的，请求照发、名称照读（12-18 开发者工具里实测过的问题）', async () => {
-    const saved = config.apiBaseUrl
+    const restore = liveConfig()
     const rt = installRuntime(BASE, okResponse({ 'system.name': '启动时读到的' }))
     try {
-      config.apiBaseUrl = BASE
       global.getApp = undefined
       global.getCurrentPages = undefined
       assert.doesNotThrow(() => brand.loadBrandName(), 'getApp 不存在时不抛错')
@@ -163,7 +179,7 @@ async function main() {
       assert.equal(rt.requests.length, 1, '请求照发')
       assert.equal(rt.requests[0].url, BASE + '/api/system/configs/public', '地址用的是 config 里的接口地址')
       assert.equal(brand.brandName(), '启动时读到的')
-    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+    } finally { rt.uninstall(); restore() }
   })
 
   await step('applyBrandName：名称换成配置里的；首尾空白去掉；空串、空白、非字符串都不算，名称不变', () => {
