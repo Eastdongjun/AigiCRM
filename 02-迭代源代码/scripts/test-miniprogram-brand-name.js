@@ -36,6 +36,11 @@ function installRuntime(apiBaseUrl, respond) {
   global.wx = {
     request(options) {
       requests.push(options)
+      // 真实环境里地址不完整（没拼上接口地址）的请求发不出去：桩也照此办，免得「取不到接口地址」的写法在桩里蒙混过去
+      if (!/^https?:\/\//.test(String(options.url))) {
+        setTimeout(() => options.fail({ errMsg: 'request:fail url not in domain list' }), 0)
+        return
+      }
       setTimeout(() => {
         try {
           respond(options, (res) => options.success(res), (err) => options.fail(err))
@@ -133,15 +138,32 @@ async function main() {
     } finally { rt.uninstall(); config.apiBaseUrl = saved }
   })
 
-  await step('loadBrandName：发的是 GET，地址 = 接口地址 + /api/system/configs/public；没有令牌时不带 Authorization', async () => {
+  await step('loadBrandName：发的是 GET，地址 = 接口地址 + /api/system/configs/public；公开接口不带令牌', async () => {
+    const saved = config.apiBaseUrl
     const rt = installRuntime(BASE, okResponse({ 'system.name': '又一次读到的' }))
     try {
+      config.apiBaseUrl = BASE
       assert.equal(await brand.loadBrandName(), '又一次读到的')
       assert.equal(rt.requests.length, 1, '只发一次')
       assert.equal(rt.requests[0].url, BASE + '/api/system/configs/public')
       assert.equal(rt.requests[0].method, 'GET')
-      assert.equal(rt.requests[0].header.Authorization, undefined, '没有令牌时不带 Authorization')
-    } finally { rt.uninstall() }
+      assert.equal(rt.requests[0].header.Authorization, undefined, '公开接口不带 Authorization')
+    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+  })
+
+  await step('启动那一刻 getApp() 还拿不到：接口地址取 config 里的，请求照发、名称照读（12-18 开发者工具里实测过的问题）', async () => {
+    const saved = config.apiBaseUrl
+    const rt = installRuntime(BASE, okResponse({ 'system.name': '启动时读到的' }))
+    try {
+      config.apiBaseUrl = BASE
+      global.getApp = undefined
+      global.getCurrentPages = undefined
+      assert.doesNotThrow(() => brand.loadBrandName(), 'getApp 不存在时不抛错')
+      assert.equal(await brand.loadBrandName(), '启动时读到的')
+      assert.equal(rt.requests.length, 1, '请求照发')
+      assert.equal(rt.requests[0].url, BASE + '/api/system/configs/public', '地址用的是 config 里的接口地址')
+      assert.equal(brand.brandName(), '启动时读到的')
+    } finally { rt.uninstall(); config.apiBaseUrl = saved }
   })
 
   await step('applyBrandName：名称换成配置里的；首尾空白去掉；空串、空白、非字符串都不算，名称不变', () => {
@@ -219,7 +241,7 @@ async function main() {
     assert.deepEqual(withDefaultName, ['config/env.js'], '「运筹羊年」只写在 config/env.js（默认名；别处出现就是有人把名字写死进了页面）')
     const rawReaders = contents.filter(([, text]) => text.includes('config.appName') || text.includes('env.appName')).map(([rel]) => rel)
     assert.deepEqual(rawReaders, ['utils/brand-name.js'], '别的文件不直接读 config 里的 appName')
-    assert.deepEqual(Object.keys(brand).sort(), ['CONFIG_KEY', 'applyBrandName', 'brandName', 'isBrandNameLoaded', 'loadBrandName'], '不再导出按日期换生肖的函数')
+    assert.deepEqual(Object.keys(brand).sort(), ['CONFIG_KEY', 'PUBLIC_CONFIG_PATH', 'applyBrandName', 'brandName', 'isBrandNameLoaded', 'loadBrandName'], '不再导出按日期换生肖的函数')
   })
 }
 

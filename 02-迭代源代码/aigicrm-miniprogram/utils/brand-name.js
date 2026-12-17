@@ -9,9 +9,12 @@
 // 名称里如果带了生肖占位符，后端读配置时就换好了（电脑端同一个接口），小程序拿到的直接是能显示的名字，自己不算。
 // 法务三页（关于系统 / 用户协议 / 隐私政策）不跟：那里的名称是全称。
 const config = require('../config/env')
+const { buildUrl } = require('./app-context')
 
 /** 公共配置里系统名称的键 */
 const CONFIG_KEY = 'system.name'
+/** 公共配置接口（匿名的）：和电脑端登录页读的是同一个 */
+const PUBLIC_CONFIG_PATH = '/api/system/configs/public'
 /** 名称是跟着接口地址走的（测试服、生产各有各的名称），缓存键按环境分开 */
 const storageKey = () => 'AIGICRM_BRAND_NAME::' + (config.apiBaseUrl || 'demo')
 
@@ -55,23 +58,48 @@ function applyBrandName(name) {
   return true
 }
 
-/** 启动时读一次公共配置里的系统名称。演示档、没有接口地址时不请求；读不到就保持原来的名称，不报错、不打扰用户 */
+/** 启动时读一次公共配置里的系统名称。演示档、没有接口地址时不请求；读不到就保持原来的名称，不报错、不打扰用户。
+ *
+ *  <p>这里直接用 wx.request、接口地址取 config 里的，不走 utils/request：启动那一刻 getApp() 还拿不到
+ *  （12-18 在开发者工具里实测：走 utils/request 时取不到接口地址，请求发不出去、失败又被吞掉，名称一直是包里的默认名）；
+ *  而且这一个请求是公开的，不用带令牌，也不用走权限版本号那套比对。</p> */
 function loadBrandName() {
   if (config.demoMode || !config.apiBaseUrl || typeof wx === 'undefined') return Promise.resolve(brandName())
   if (!loadingPromise) {
-    loadingPromise = require('./request')({ url: '/api/system/configs/public', method: 'GET', timeout: 10000 })
-      .then((data) => {
-        applyBrandName(data && data[CONFIG_KEY])
-      })
-      .catch(() => {
-        // 网络、网关、服务端的任何问题都只是「这次没读到」，用原来的名称
-      })
-      .then(() => {
-        loadingPromise = null
-        return brandName()
-      })
+    loadingPromise = new Promise((resolve) => {
+      let settled = false
+      const finish = (name) => {
+        if (settled) return
+        settled = true
+        resolve(name)
+      }
+      try {
+        wx.request({
+          url: buildUrl(config.apiBaseUrl, PUBLIC_CONFIG_PATH),
+          method: 'GET',
+          timeout: 10000,
+          header: { 'content-type': 'application/json' },
+          success(res) {
+            const body = (res && res.data) || {}
+            if (res.statusCode >= 200 && res.statusCode < 300 && (body.code === undefined || body.code === 200)) {
+              applyBrandName(body.data && body.data[CONFIG_KEY])
+            }
+            finish(brandName())
+          },
+          fail() {
+            // 网络、网关、服务端的任何问题都只是「这次没读到」，用原来的名称
+            finish(brandName())
+          }
+        })
+      } catch (e) {
+        finish(brandName())
+      }
+    }).then((name) => {
+      loadingPromise = null
+      return name
+    })
   }
   return loadingPromise
 }
 
-module.exports = { CONFIG_KEY, brandName, isBrandNameLoaded, applyBrandName, loadBrandName }
+module.exports = { CONFIG_KEY, PUBLIC_CONFIG_PATH, brandName, isBrandNameLoaded, applyBrandName, loadBrandName }
