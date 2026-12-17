@@ -1,35 +1,77 @@
-// 【FABUSHI-DELTA-20261212 C16 · R7c · D12】系统名称里的「{生肖}」按当天换成当年的生肖。
+// 系统名称（首页、登录页、转发标题显示的名字）。页面都经 brandName() 取名称，别把名字写回页面。
 //
-// 反馈：「系统名字 有必要修改成运筹羊年了。PC 端和微信小程序都改」。名称存成「运筹{生肖}年」，显示时按当天换——
-// 每年公历 1 月 1 日自己换，以后不用为了改名字发版本。按公历换年、不看农历（D12），哪一天换年才是确定的。
+// 名称跟着系统配置走：「系统管理 → 系统设置 → 基本设置 → 系统名称」，电脑端和小程序改一处两边都变，不用为了改名发版本。
 //
-// PC 那边名称在「基础设置」里，由后端读出来时换（ZodiacNameResolver）；小程序显示的名字写在本包里（config.env.appName），
-// 所以在这里换。两边是同一个算法，改一边要一起改。
-// 法务三页（关于系统 / 用户协议 / 隐私政策）不跟：那里的名称是全称，不按年换。
+// 2026-12-18 用户更正：「就是改个名字，和年份无关」「在系统配置里面改一下名称，PC 端和小程序的名字也会跟着变」。
+// 此前（12-13）小程序的名称写在包里、按日期换生肖，既不读系统配置、也和年份绑在一起，现在拿掉：
+// 启动时读一次公共配置（GET /api/system/configs/public，不用登录），把 system.name 记下来；
+// brandName() 的取法——这次启动读到的 > 本地缓存的（上次读到的）> 包里的默认名 config.env.appName（首次启动、离线、演示档）。
+// 名称里如果带了生肖占位符，后端读配置时就换好了（电脑端同一个接口），小程序拿到的直接是能显示的名字，自己不算。
+// 法务三页（关于系统 / 用户协议 / 隐私政策）不跟：那里的名称是全称。
 const config = require('../config/env')
 
-/** 名称模板里的占位符 */
-const PLACEHOLDER = '{生肖}'
+/** 公共配置里系统名称的键 */
+const CONFIG_KEY = 'system.name'
+/** 名称是跟着接口地址走的（测试服、生产各有各的名称），缓存键按环境分开 */
+const storageKey = () => 'AIGICRM_BRAND_NAME::' + (config.apiBaseUrl || 'demo')
 
-// 子鼠、丑牛、寅虎、卯兔、辰龙、巳蛇、午马、未羊、申猴、酉鸡、戌狗、亥猪
-const ZODIAC = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪']
+let loadedName = null
+let loadingPromise = null
 
-/** 这一天的生肖，按这一天的公历年份算（没给日期、或日期无效时按今天） */
-function zodiacOf(date) {
-  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
-  const year = d.getFullYear()
-  return ZODIAC[((year - 4) % 12 + 12) % 12]
+function cachedName() {
+  try {
+    return typeof wx === 'undefined' ? '' : String(wx.getStorageSync(storageKey()) || '')
+  } catch (e) {
+    return ''
+  }
 }
 
-/** 把 text 里的占位符全部换成这一天的生肖。没有占位符的原样返回；空值原样返回，不抛错 */
-function resolveName(text, date) {
-  if (typeof text !== 'string' || !text.includes(PLACEHOLDER)) return text
-  return text.split(PLACEHOLDER).join(zodiacOf(date))
+/** 现在应该显示的系统名称 */
+function brandName() {
+  return loadedName || cachedName() || config.appName || '市场资源管理系统'
 }
 
-/** 现在应该显示的系统名称（config.env.appName 当模板；模板是空的就用通称） */
-function brandName(date) {
-  return resolveName(config.appName, date) || '市场资源管理系统'
+/** 这次启动有没有从公共配置读到名称 */
+function isBrandNameLoaded() {
+  return Boolean(loadedName)
 }
 
-module.exports = { PLACEHOLDER, ZODIAC, zodiacOf, resolveName, brandName }
+/** 记下公共配置里的名称：空的、不是字符串的不算；顺手写进本地缓存，并让已经打开的页面重新取一次 */
+function applyBrandName(name) {
+  const text = typeof name === 'string' ? name.trim() : ''
+  if (!text) return false
+  loadedName = text
+  try {
+    wx.setStorageSync(storageKey(), text)
+  } catch (e) {
+    // 缓存写不进去不影响这次显示
+  }
+  const app = typeof getApp === 'function' ? getApp() : null
+  if (app && app.globalData) app.globalData.appName = text
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  ;(pages || []).forEach((page) => {
+    if (page && typeof page.onBrandNameChanged === 'function') page.onBrandNameChanged()
+  })
+  return true
+}
+
+/** 启动时读一次公共配置里的系统名称。演示档、没有接口地址时不请求；读不到就保持原来的名称，不报错、不打扰用户 */
+function loadBrandName() {
+  if (config.demoMode || !config.apiBaseUrl || typeof wx === 'undefined') return Promise.resolve(brandName())
+  if (!loadingPromise) {
+    loadingPromise = require('./request')({ url: '/api/system/configs/public', method: 'GET', timeout: 10000 })
+      .then((data) => {
+        applyBrandName(data && data[CONFIG_KEY])
+      })
+      .catch(() => {
+        // 网络、网关、服务端的任何问题都只是「这次没读到」，用原来的名称
+      })
+      .then(() => {
+        loadingPromise = null
+        return brandName()
+      })
+  }
+  return loadingPromise
+}
+
+module.exports = { CONFIG_KEY, brandName, isBrandNameLoaded, applyBrandName, loadBrandName }

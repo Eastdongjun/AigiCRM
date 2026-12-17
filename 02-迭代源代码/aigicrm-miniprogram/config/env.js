@@ -66,9 +66,10 @@ if (envVersion === 'release') {
 }
 
 module.exports = {
-  // 【FABUSHI-DELTA-20261212 C16 · R7c】名称当模板：显示时「{生肖}」按当天换成当年的生肖（utils/brand-name.js），
-  // 公历 1 月 1 日自己换，不用再发版本。别把这当成定死的名字写回页面——要显示名称就用 brandName()。法务页用全称
-  appName: '运筹{生肖}年',
+  // 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称的默认名。2026-12-18 用户更正：名称跟着系统配置走、和年份无关——
+  // 启动时读到公共配置里的系统名称后，页面显示的就是配置里的；这里只在还没读到时（首次启动、离线、演示档）用。
+  // 要显示名称一律经 brandName()（utils/brand-name.js）取，别把名字写回页面。法务页用全称
+  appName: '运筹羊年',
   apiBaseUrl: apiBaseUrl,
   // 无接口地址时一律按 demo 运行，避免"地址配错却假装联网"。
   demoMode: !apiBaseUrl

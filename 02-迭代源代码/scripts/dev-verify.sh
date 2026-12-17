@@ -752,8 +752,8 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-fabushi-upload-view.js"
   #   阅读记录(C3, 新页面: 按月取记录、翻月、应答晚到不覆盖)与每日提醒(C4: 频率按钮、保存的载荷)。
   run node "$ROOT/scripts/test-miniprogram-fabushi-personal.js"
-  # 【FABUSHI-DELTA-20261212 C16】系统名称按年换生肖(名称模板里的生肖占位符按当天换: 12 个年份、跨年那一天、
-  #   显示名称的地方都经 brandName()、模板不写死进页面)。新的小程序用例不登记在这里就不会跑
+  # 系统名称跟着系统配置走(12-18 用户更正:和年份无关;启动时读一次公共配置里的 system.name:读到的 > 本地缓存 > 包里的默认名、
+  #   演示档 / 离线 / 失败时不请求或不报错、显示名称的地方都经 brandName()、按日期换生肖的那套已从小程序里拿掉)。新的小程序用例不登记在这里就不会跑
   run node "$ROOT/scripts/test-miniprogram-brand-name.js"
   # 【FABUSHI-DELTA-20261212 C17】「放一段录音」的公共做法(同一个时间只放一段; 发布页的试听和详情页的语音条共用),
   #   以及发布页试听的表现(先测后搬: 给这一次纯重构兜底)。新的小程序用例不登记在这里就不会跑

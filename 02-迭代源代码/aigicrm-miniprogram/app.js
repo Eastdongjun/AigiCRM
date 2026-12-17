@@ -1,7 +1,7 @@
 const config = require('./config/env')
 const { getToken, purgeLegacyToken } = require('./utils/auth')
-// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖（config 里的 appName 是带生肖占位符的模板, 不能直接显示）
-const { brandName } = require('./utils/brand-name')
+// 系统名称跟着系统配置走（2026-12-18 用户更正：和年份无关）：启动时读一次公共配置里的系统名称，页面都经 brandName() 取
+const { brandName, loadBrandName, isBrandNameLoaded } = require('./utils/brand-name')
 
 // 【全局转发 2026-10-27】微信规则: 页面未定义 onShareAppMessage 时, 右上角「…」菜单不出现
 // 「转发」入口 —— 1.0.26 前全项目零定义, 手机上无从转发。这里在 app.js(先于所有页面加载)
@@ -14,7 +14,7 @@ const { brandName } = require('./utils/brand-name')
     if (options && typeof options.onShareAppMessage !== 'function') {
       options.onShareAppMessage = function () {
         return {
-          // 转发的时候才算（不是启动时算好的那一个）：跨过元旦以后不用重进小程序
+          // 转发的时候才取（不是启动时存好的那一个）：系统配置里改了名称，下一次转发就是新的
           title: brandName(),
           path: '/pages/login/index'
         }
@@ -50,9 +50,13 @@ App({
   onLaunch() {
     // 【PR-04 令牌缓存隔离】清除旧版单键令牌（不迁移，当前环境重新登录）
     purgeLegacyToken()
+    // 系统名称跟着系统配置走：启动时读一次（不用登录；演示档、没有接口地址时不请求；读不到就还用原来的名称）
+    loadBrandName()
   },
 
   onShow() {
+    // 上一次没读到系统名称（启动时离线等）：回到前台再读一次；读到以后不再重复请求
+    if (!isBrandNameLoaded()) loadBrandName()
     if (this.globalData.demoMode || !getToken()) return
     // 【P4.3】前台恢复实时权限通道（WS 不可用自动 1s 轮询）
     require('./utils/perm-socket').startPermSocket()

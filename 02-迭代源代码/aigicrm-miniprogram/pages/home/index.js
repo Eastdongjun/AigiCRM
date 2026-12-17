@@ -9,7 +9,7 @@ const permissionRefresh = require('../../utils/permission-refresh')
 const { PERMISSION_CODES } = require('../../generated/permission-codes')
 const { showError } = require('../../utils/feedback')
 const { getTaskStatistics } = require('../../api/task')
-// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖
+// 系统名称跟着系统配置走（2026-12-18：和年份无关）
 const { brandName } = require('../../utils/brand-name')
 
 function formatToday(date = new Date()) {
@@ -101,6 +101,11 @@ Page({
       return
     }
     this.loadHomeData()
+  },
+
+  // 系统名称是启动时异步读到的（也可能读得比这个页面晚）：读到以后这里被调一次，名称跟着换
+  onBrandNameChanged() {
+    this.setData({ appName: brandName() })
   },
 
   // 【2026-09-20 功能体检】tab 页数据仅 onLoad 加载一次, 处理提醒/任务后回首页全为旧数;

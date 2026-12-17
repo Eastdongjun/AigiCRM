@@ -87,7 +87,7 @@ async function verifyLoginPage(miniProgram) {
     ...(await textList(await page.$$('.field-label'))),
     ...(await textList(await page.$$('button')))
   ].join('\n')
-  // 【FABUSHI-DELTA-20261212 C16】登录页标题是按年换生肖的系统名称：期望值用同一个函数算，不断言具体哪个生肖（不依赖今天）
+  // 登录页标题是系统配置里的系统名称（经 brandName() 取）：期望值用同一个函数算，不写死具体名字
   const brand = require('../../aigicrm-miniprogram/utils/brand-name')
   for (const expected of [brand.brandName(), '使用 PC 端同一账号登录', '用户名', '密码', '登录', '忘记密码']) {
     assert(accountText.includes(expected), `login page missing ${expected}`)

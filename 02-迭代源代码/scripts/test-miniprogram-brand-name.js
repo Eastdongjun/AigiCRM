@@ -1,19 +1,21 @@
 #!/usr/bin/env node
-// 系统名称按年换生肖（小程序 utils/brand-name.js）·单元测试（2026-12-13，先红后绿）
-// 缘起: 12-12 晚反馈「系统名字 有必要修改成运筹羊年了。PC端和微信小程序都改」。名称存成带「{生肖}」的模板，
-//   显示时按当天换成当年的生肖——公历 1 月 1 日自己换，以后不用为了改名字发版本。
-//   和后端 ZodiacNameResolver 是同一个算法（Java 那边另有单测）。这里在 node 下驱动真实的模块；日期都由用例给，不依赖「今天」。
+// 系统名称跟着系统配置走（小程序 utils/brand-name.js）·单元测试（2026-12-18 重写）
+// 缘起: 12-18 用户更正「就是改个名字，和年份无关」「在系统配置里面改一下名称，PC 端和小程序的名字也会跟着变」。
+//   12-13 那版把名称写在包里、按日期换生肖，这里原来测的就是那套；现在换成：启动时读一次公共配置
+//   GET /api/system/configs/public，把 system.name 记下来，页面都经 brandName() 取名称——
+//   这次启动读到的 > 本地缓存的（上次读到的）> 包里的默认名（首次启动、离线、演示档）。
+//   这里在 node 下驱动真实的模块；wx.*（请求、存储、取 app）全是桩，请求不会真的发出去。
+//   模块只加载一次、它记着「这次启动读到的名称」，所以用例按顺序跑：先都是「还没读到」的情形，最后才是读到的情形。
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const brand = require('../aigicrm-miniprogram/utils/brand-name')
 const config = require('../aigicrm-miniprogram/config/env')
+const brand = require('../aigicrm-miniprogram/utils/brand-name')
 
 // 小程序源码目录里的一个文件（rel 是相对小程序源码目录的路径）
 const sourceFile = (rel) => path.join(__dirname, '..', 'aigicrm-miniprogram', rel)
 const read = (rel) => fs.readFileSync(sourceFile(rel), 'utf-8')
-const day = (year, month, date) => new Date(year, month - 1, date)
 
 // 小程序源码目录下的 js / wxml / json（依赖包不算）
 function sourceFiles(dir, out = []) {
@@ -26,71 +28,205 @@ function sourceFiles(dir, out = []) {
   return out
 }
 
+// 给一段用例装 wx / getApp / getCurrentPages 的桩。respond 决定这次请求怎么回（成功回 / 失败回）
+function installRuntime(apiBaseUrl, respond) {
+  const storage = {}
+  const requests = []
+  const state = { app: { globalData: { apiBaseUrl } }, pages: [] }
+  global.wx = {
+    request(options) {
+      requests.push(options)
+      setTimeout(() => {
+        try {
+          respond(options, (res) => options.success(res), (err) => options.fail(err))
+        } catch (e) {
+          options.fail({ errMsg: 'request:fail ' + (e && e.message) })
+        }
+      }, 0)
+    },
+    getStorageSync(key) { return storage[key] },
+    setStorageSync(key, value) { storage[key] = value },
+    removeStorageSync(key) { delete storage[key] }
+  }
+  global.getApp = () => state.app
+  global.getCurrentPages = () => state.pages
+  return { storage, requests, state, uninstall() { global.wx = undefined; global.getApp = undefined; global.getCurrentPages = undefined } }
+}
+
+const okResponse = (data) => (options, success) => success({ statusCode: 200, header: {}, data: { code: 200, data } })
+const failResponse = () => (options, success, fail) => fail({ errMsg: 'request:fail timeout' })
+const BASE = 'https://example.invalid'
+
 let passed = 0
-const check = (name, fn) => { fn(); passed++; console.log('  ok  ' + name) }
+async function step(name, fn) { await fn(); passed++; console.log('  ok  ' + name) }
 
-check('生肖: 12 个年份轮一遍（2020 鼠 … 2031 猪），和后端 ZodiacNameResolver 同一张表', () => {
-  const zodiac = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪']
-  assert.deepEqual(zodiac.map((_, i) => brand.zodiacOf(day(2020 + i, 6, 1))), zodiac, '12 个年份轮一遍（2020 鼠 … 2031 猪）')
-  assert.equal(brand.zodiacOf(day(2008, 1, 1)), '鼠', '更早的年份也对得上（2008 是鼠年）')
+async function main() {
+  // ---- 一、还没读到配置时
+  await step('包里的默认名是「运筹羊年」，不带占位符；还没读到配置时 brandName() 就是它，不抛错', () => {
+    assert.equal(config.appName, '运筹羊年', 'config.env.appName 是写死的默认名')
+    assert.doesNotThrow(() => brand.brandName(), '没有 wx（node 下）也不抛错')
+    assert.equal(brand.brandName(), '运筹羊年')
+    assert.equal(brand.isBrandNameLoaded(), false, '还没从公共配置读到')
+  })
+
+  await step('loadBrandName：返回里没有 system.name、或它是空的 → 名称不变、不抛错；接口失败 → 名称不变、不抛错', async () => {
+    const cases = [
+      [okResponse({ 'system.subtitle': '市场资源管理系统' }), '没有 system.name'],
+      [okResponse({ 'system.name': '   ' }), 'system.name 是空白'],
+      [okResponse(null), '返回是空的'],
+      [failResponse(), '请求失败']
+    ]
+    for (const [respond, label] of cases) {
+      const rt = installRuntime(BASE, respond)
+      try {
+        const name = await brand.loadBrandName()
+        assert.equal(name, '运筹羊年', label + '：还是默认名')
+        assert.equal(brand.brandName(), '运筹羊年', label)
+        assert.equal(brand.isBrandNameLoaded(), false, label + '：没读到')
+      } finally { rt.uninstall() }
+    }
+  })
+
+  await step('loadBrandName：演示档、没有接口地址时不发请求', async () => {
+    const saved = { demoMode: config.demoMode, apiBaseUrl: config.apiBaseUrl }
+    try {
+      let rt = installRuntime(BASE, okResponse({ 'system.name': '配置里的名字' }))
+      try {
+        config.demoMode = true
+        assert.equal(await brand.loadBrandName(), '运筹羊年')
+        assert.equal(rt.requests.length, 0, '演示档不发请求')
+        assert.equal(brand.isBrandNameLoaded(), false)
+      } finally { rt.uninstall(); config.demoMode = saved.demoMode }
+
+      rt = installRuntime('', okResponse({ 'system.name': '配置里的名字' }))
+      try {
+        config.apiBaseUrl = ''
+        assert.equal(await brand.loadBrandName(), '运筹羊年')
+        assert.equal(rt.requests.length, 0, '没有接口地址不发请求')
+        assert.equal(brand.isBrandNameLoaded(), false)
+      } finally { rt.uninstall(); config.apiBaseUrl = saved.apiBaseUrl }
+    } finally { config.demoMode = saved.demoMode; config.apiBaseUrl = saved.apiBaseUrl }
+  })
+
+  await step('loadBrandName：同时调两次只发一次请求', async () => {
+    const rt = installRuntime(BASE, failResponse())
+    try {
+      await Promise.all([brand.loadBrandName(), brand.loadBrandName()])
+      assert.equal(rt.requests.length, 1, '同时调两次只发一次请求')
+      assert.equal(brand.isBrandNameLoaded(), false, '这次是失败应答，仍然没读到')
+    } finally { rt.uninstall() }
+  })
+
+  // ---- 二、读到配置
+  await step('取法：本地有上次缓存的名称、这次还没读到 → 用缓存的；读到以后 → 用这次读到的', async () => {
+    const saved = config.apiBaseUrl
+    const rt = installRuntime(BASE, okResponse({ 'system.name': '这次读到的' }))
+    try {
+      config.apiBaseUrl = BASE
+      const key = 'AIGICRM_BRAND_NAME::' + BASE
+      rt.storage[key] = '上次读到的'
+      assert.equal(brand.brandName(), '上次读到的', '先用缓存的（还没读到）')
+      assert.equal(await brand.loadBrandName(), '这次读到的')
+      assert.equal(brand.brandName(), '这次读到的', '读到以后用读到的')
+      assert.equal(rt.storage[key], '这次读到的', '缓存更新')
+      assert.equal(brand.isBrandNameLoaded(), true)
+    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+  })
+
+  await step('loadBrandName：发的是 GET，地址 = 接口地址 + /api/system/configs/public；没有令牌时不带 Authorization', async () => {
+    const rt = installRuntime(BASE, okResponse({ 'system.name': '又一次读到的' }))
+    try {
+      assert.equal(await brand.loadBrandName(), '又一次读到的')
+      assert.equal(rt.requests.length, 1, '只发一次')
+      assert.equal(rt.requests[0].url, BASE + '/api/system/configs/public')
+      assert.equal(rt.requests[0].method, 'GET')
+      assert.equal(rt.requests[0].header.Authorization, undefined, '没有令牌时不带 Authorization')
+    } finally { rt.uninstall() }
+  })
+
+  await step('applyBrandName：名称换成配置里的；首尾空白去掉；空串、空白、非字符串都不算，名称不变', () => {
+    assert.equal(brand.applyBrandName('  配置里的名字  '), true)
+    assert.equal(brand.brandName(), '配置里的名字', '首尾空白去掉')
+    assert.equal(brand.isBrandNameLoaded(), true)
+    for (const bad of ['', '   ', null, undefined, 123, { name: 'x' }]) {
+      assert.equal(brand.applyBrandName(bad), false, '不算：' + String(bad))
+      assert.equal(brand.brandName(), '配置里的名字', '名称不变：' + String(bad))
+    }
+  })
+
+  await step('applyBrandName：写进本地缓存（键按接口地址分开）、更新 app.globalData.appName、让已打开的页面重新取一次', () => {
+    const saved = config.apiBaseUrl
+    const rt = installRuntime(BASE, okResponse({}))
+    try {
+      config.apiBaseUrl = BASE
+      const notified = []
+      rt.state.pages = [{ onBrandNameChanged() { notified.push('a') } }, { onBrandNameChanged() { notified.push('b') } }, {}]
+      brand.applyBrandName('配置里的名字')
+      assert.deepEqual(Object.keys(rt.storage), ['AIGICRM_BRAND_NAME::' + BASE], '缓存键按接口地址分开')
+      assert.equal(rt.storage['AIGICRM_BRAND_NAME::' + BASE], '配置里的名字')
+      assert.equal(rt.state.app.globalData.appName, '配置里的名字', 'app.globalData.appName 跟着变')
+      assert.deepEqual(notified, ['a', 'b'], '有 onBrandNameChanged 的页面各调一次，没有的不报错')
+    } finally { rt.uninstall(); config.apiBaseUrl = saved }
+  })
+
+  // ---- 三、接线：显示名称的地方都经 brandName()，启动时读一次
+  await step('app.js：启动时调 loadBrandName()；回到前台、没读到时再读；启动时的名称与转发标题都经 brandName()', () => {
+    const appJs = read('app.js')
+    const importLine = appJs.split('\n').find((line) => line.includes("require('./utils/brand-name')"))
+    assert.ok(importLine, 'app.js 引了 brand-name')
+    for (const name of ['brandName', 'loadBrandName', 'isBrandNameLoaded']) assert.ok(importLine.includes(name), '引了 ' + name)
+    const launch = appJs.slice(appJs.indexOf('onLaunch()'), appJs.indexOf('onShow()'))
+    assert.ok(launch.includes('loadBrandName()'), 'onLaunch 里读一次')
+    const show = appJs.slice(appJs.indexOf('onShow()'), appJs.indexOf('onHide()'))
+    assert.ok(show.includes('if (!isBrandNameLoaded()) loadBrandName()'), 'onShow 里：没读到才再读')
+    assert.equal(show.indexOf('loadBrandName()') < show.indexOf('if (this.globalData.demoMode || !getToken()) return'), true, '读名称在「没登录就返回」之前（登录页也要有名称）')
+    assert.ok(appJs.includes('appName: brandName(),'), '启动时的名称')
+    const share = appJs.slice(appJs.indexOf('onShareAppMessage = function'))
+    assert.ok(share.includes('title: brandName()'), '转发标题在转发的时候取')
+    assert.equal(appJs.includes('config.appName'), false, 'app.js 不直接拿 config 里的默认名当名称')
+  })
+
+  await step('首页：初值、进页面时都经 brandName()；读到配置以后 onBrandNameChanged 换成新的；页面里没有写死的名称', () => {
+    const homeJs = read('pages/home/index.js')
+    assert.ok(homeJs.includes('appName: brandName(),'), '首页的初值')
+    assert.ok(homeJs.includes('appName: app.globalData.appName || brandName()'), '首页进页面时取名称')
+    const changed = homeJs.slice(homeJs.indexOf('onBrandNameChanged()'))
+    assert.ok(changed.includes('this.setData({ appName: brandName() })'), '读到配置以后换名称')
+    assert.equal(homeJs.includes("'AIGICRM'"), false, '首页没有写死的名称')
+    assert.equal(homeJs.includes('运筹'), false, '首页没有写死的名称（生肖名也没有）')
+    assert.ok(read('pages/home/index.wxml').includes('<text class="hm-brand-name">{{appName}}</text>'), '首页标题读 appName')
+  })
+
+  await step('登录页：标题由 buildLoginView 经 brandName() 给；读到配置以后 onBrandNameChanged 重建；页面里没有写死的名称', () => {
+    const loginJs = read('pages/login/index.js')
+    const loginWxml = read('pages/login/index.wxml')
+    assert.ok(loginJs.includes('brandName: brandName(),'), '登录页显示的文字由 buildLoginView 给')
+    const changed = loginJs.slice(loginJs.indexOf('onBrandNameChanged()'))
+    assert.ok(changed.includes('this.setData({ loginView: buildLoginView(this.data) })'), '读到配置以后重建')
+    assert.equal(loginJs.includes('运筹'), false, '登录页没有写死的名称')
+    assert.equal(loginWxml.includes('AIGICRM'), false, '登录页没有写死的名称')
+    assert.equal(loginWxml.includes('运筹'), false, '登录页模板里没有写死的名称')
+    assert.ok(loginWxml.includes('<view class="hero-title login-title">{{loginView.brandName}}</view>'), '登录页标题读 loginView.brandName')
+    assert.equal(JSON.parse(read('app.json')).window.navigationBarTitleText, '市场资源管理系统', '导航栏默认标题是通称')
+  })
+
+  await step('按年换生肖的那套从小程序里拿掉了：源码里不再有占位符；「运筹羊年」只是 config/env.js 里的默认名；别的文件不直接读 config 里的 appName', () => {
+    const files = sourceFiles(sourceFile(''))
+    const contents = files.map((file) => [path.relative(sourceFile(''), file), fs.readFileSync(file, 'utf-8')])
+    const withPlaceholder = contents.filter(([, text]) => text.includes('{生肖}')).map(([rel]) => rel)
+    assert.deepEqual(withPlaceholder, [], '小程序源码里不再有占位符')
+    const withDefaultName = contents.filter(([, text]) => text.includes("'运筹羊年'")).map(([rel]) => rel)
+    assert.deepEqual(withDefaultName, ['config/env.js'], '「运筹羊年」只写在 config/env.js（默认名；别处出现就是有人把名字写死进了页面）')
+    const rawReaders = contents.filter(([, text]) => text.includes('config.appName') || text.includes('env.appName')).map(([rel]) => rel)
+    assert.deepEqual(rawReaders, ['utils/brand-name.js'], '别的文件不直接读 config 里的 appName')
+    assert.deepEqual(Object.keys(brand).sort(), ['CONFIG_KEY', 'applyBrandName', 'brandName', 'isBrandNameLoaded', 'loadBrandName'], '不再导出按日期换生肖的函数')
+  })
+}
+
+main().then(() => {
+  console.log(`PASS: test-miniprogram-brand-name (${passed} 条)`)
+}).catch((e) => {
+  console.error('FAIL: test-miniprogram-brand-name')
+  console.error((e && e.stack) || e)
+  process.exit(1)
 })
-
-check('换年: 12-31 还是旧的一年，1 月 1 日就是新的一年（按公历，不看农历）', () => {
-  assert.equal(brand.resolveName('运筹{生肖}年', day(2026, 12, 31)), '运筹马年', '换年: 12-31 还是旧的一年')
-  assert.equal(brand.resolveName('运筹{生肖}年', day(2027, 1, 1)), '运筹羊年', '换年: 1 月 1 日就是新的一年')
-})
-
-check('模板里没有占位符的原样返回；占位符出现几次换几次；空值原样返回，不抛错', () => {
-  assert.equal(brand.resolveName('市场资源管理系统', day(2027, 5, 1)), '市场资源管理系统', '模板里没有占位符的原样返回')
-  assert.equal(brand.resolveName('{生肖}年 · {生肖}', day(2027, 5, 1)), '羊年 · 羊', '占位符出现几次换几次')
-  assert.equal(brand.resolveName('', day(2027, 5, 1)), '', '空字符串原样返回')
-  assert.equal(brand.resolveName(null, day(2027, 5, 1)), null, 'null 原样返回')
-  assert.equal(brand.resolveName(undefined, day(2027, 5, 1)), undefined, 'undefined 原样返回')
-})
-
-check('小程序里的名称是带占位符的模板；brandName() 按日期换好；没给日期、或日期无效时按今天', () => {
-  assert.equal(config.appName, '运筹{生肖}年', 'config.env.appName 是模板')
-  assert.equal(brand.brandName(day(2026, 3, 1)), '运筹马年', 'brandName() 按日期换：2026 年')
-  assert.equal(brand.brandName(day(2027, 3, 1)), '运筹羊年', 'brandName() 按日期换：2027 年')
-  const now = new Date()
-  // 没给日期、或日期无效: 先钉「不抛错」, 再钉「按今天」——直接断言相等的话, 抛出来的错会先于带说明的那一句, 输出里就说不清是哪一条
-  assert.doesNotThrow(() => brand.brandName(), '没给日期按今天')
-  assert.equal(brand.brandName(), brand.resolveName('运筹{生肖}年', now), '没给日期按今天')
-  assert.doesNotThrow(() => brand.brandName(new Date('not a date')), '日期无效时按今天')
-  assert.equal(brand.brandName(new Date('not a date')), brand.resolveName('运筹{生肖}年', now), '日期无效时按今天')
-})
-
-check('显示名称的地方都经 brandName()：启动时的名称与转发标题、首页、登录页；页面里没有写死的名称；导航栏默认标题是通称', () => {
-  const appJs = read('app.js')
-  assert.ok(appJs.includes("require('./utils/brand-name')"), 'app.js 引了 brand-name')
-  assert.equal(appJs.includes('config.appName'), false, 'app.js 不再直接拿模板当名称')
-  assert.ok(appJs.includes('appName: brandName(),'), '启动时的名称')
-  const share = appJs.slice(appJs.indexOf('onShareAppMessage = function'))
-  assert.ok(share.includes('title: brandName()'), '转发标题在转发的时候算')
-
-  const homeJs = read('pages/home/index.js')
-  assert.ok(homeJs.includes('appName: brandName(),'), '首页的初值')
-  assert.ok(homeJs.includes('appName: app.globalData.appName || brandName()'), '首页进页面时取名称')
-  assert.equal(homeJs.includes("'AIGICRM'"), false, '首页没有写死的名称')
-
-  const loginJs = read('pages/login/index.js')
-  const loginWxml = read('pages/login/index.wxml')
-  assert.ok(loginJs.includes('brandName: brandName(),'), '登录页显示的文字由 buildLoginView 给')
-  assert.ok(loginWxml.includes('<view class="hero-title login-title">{{loginView.brandName}}</view>'), '登录页标题读 loginView.brandName')
-  assert.equal(loginWxml.includes('AIGICRM'), false, '登录页没有写死的名称')
-
-  assert.equal(JSON.parse(read('app.json')).window.navigationBarTitleText, '市场资源管理系统', '导航栏默认标题')
-})
-
-check('带占位符的模板只写在 config/env.js 和 brand-name.js 两处；别的文件不再直接读 config 里的 appName', () => {
-  const files = sourceFiles(sourceFile(''))
-  const relative = (file) => path.relative(sourceFile(''), file)
-  const contents = files.map((file) => [relative(file), fs.readFileSync(file, 'utf-8')])
-  const byPath = (a, b) => a.localeCompare(b)
-  const withTemplate = contents.filter(([, text]) => text.includes('{生肖}')).map(([rel]) => rel).sort(byPath)
-  assert.deepEqual(withTemplate, ['config/env.js', 'utils/brand-name.js'], '带占位符的模板只写在两个文件里（别处出现就是有人把模板写死进了页面）')
-  const rawReaders = contents.filter(([, text]) => text.includes('config.appName') || text.includes('env.appName')).map(([rel]) => rel).sort(byPath)
-  assert.deepEqual(rawReaders, ['utils/brand-name.js'], '别的文件不再直接读模板')
-})
-
-console.log(`PASS: test-miniprogram-brand-name (${passed} 条)`)

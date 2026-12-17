@@ -1,7 +1,7 @@
 const { login, loadCurrentUser } = require('../../api/auth')
 const { setToken, getToken } = require('../../utils/auth')
 const { showError } = require('../../utils/feedback')
-// 【FABUSHI-DELTA-20261212 C16 · R7c】系统名称按当天的年份换生肖（登录页显示的文字都由 buildLoginView 给）
+// 系统名称跟着系统配置走（2026-12-18：和年份无关）：登录页显示的文字都由 buildLoginView 给
 const { brandName } = require('../../utils/brand-name')
 
 // 【审核合规 2026-10-09】当前协议/隐私政策版本号(内容实质变更时更新,触发重新征得同意)
@@ -64,6 +64,11 @@ Page({
     this.applyState({ demoMode: getApp().globalData.demoMode })
     this.restoreRemembered()
     this.resumeSessionIfPossible()
+  },
+
+  // 系统名称是启动时异步读到的（登录页常常比它先画出来）：读到以后这里被调一次，标题跟着换
+  onBrandNameChanged() {
+    this.setData({ loginView: buildLoginView(this.data) })
   },
 
   // 【2026-11-06 用户令"登录页怎么没记住密码按钮"】MP 登录页此前从未做过(10-17 那批是 PC 侧), 本次新做:
