@@ -36,6 +36,8 @@ public class FileVersionService {
     private final SysConfigService configService;
     private final JdbcTemplate jdbc;
     private final FolderPermissionService folderPermissionService;
+    /** 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第四张】版本下载和现行版本下载同一处判定 */
+    private final FileQueryService fileQueryService;
     private final FileStorageService fileStorageService;
     private final FileThumbnailService fileThumbnailService;
     private final SysUserMapper userMapper;
@@ -113,11 +115,18 @@ public class FileVersionService {
         return fileVersionMapper.listByFileId(fileId).stream().map(FileService.VersionRow::of).toList();
     }
 
-    /** 版本内容下载(字节来自归档行, 与回收站详情下载同一存储通道)。 */
+    /**
+     * 版本内容下载(字节来自归档行, 与回收站详情下载同一存储通道)。
+     * 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第四张】和现行版本下载同一处判定({@link FileQueryService#canDownloadFile})：
+     * 修之前这里直接问文件夹权限(checkFile 的下载动作), 不看夹内「仅预览」开关——夹设成仅预览, 现行版本 403、
+     * 旧版本照样下得到(上传者、管理员也绕过去了); 也不认「分享给我」——被分享的人现行版本下得到, 旧版本反而 403。
+     * 现在先取文件行; 文件不在了或判定不过一律 403(文件不在时和修之前一样是 403, 不是「文件不存在」)。
+     */
     public void downloadVersion(Long fileId, Integer versionNo,
                                 jakarta.servlet.http.HttpServletResponse response) {
         Long userId = SecurityUtils.getCurrentUserId();
-        if (!folderPermissionService.checkFile(fileId, FolderPermissionService.P_DOWNLOAD, userId)) {
+        BizFile file = fileMapper.selectById(fileId);
+        if (userId == null || file == null || !fileQueryService.canDownloadFile(file, userId)) {
             throw new BusinessException(403, LIT_X);
         }
         BizFileVersion v = fileVersionMapper.byVersionNo(fileId, versionNo);

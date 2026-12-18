@@ -58,13 +58,14 @@ public final class FileServiceFixture {
         FileEvidenceGuard fileEvidenceGuard = new FileEvidenceGuard(incentiveRecordMapper);
         // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】法布施引用守卫和激励佐证守卫成对：jdbc 多数用例给的是替身，查不到就是「没被引用」
         FabushiFileGuard fabushiFileGuard = new FabushiFileGuard(jdbc);
+        FileQueryService fileQueryService = new FileQueryService(fileMapper, folderMapper, fileShareMapper,
+                userMapper, folderPermissionService, incentiveRecordMapper, jdbc);
+        // 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第四张】版本下载也问 fileQueryService.canDownloadFile
         FileVersionService fileVersionService = new FileVersionService(fileVersionMapper, fileMapper, configService,
-                jdbc, folderPermissionService, fileStorageService, fileThumbnailService, userMapper,
+                jdbc, folderPermissionService, fileQueryService, fileStorageService, fileThumbnailService, userMapper,
                 fileEvidenceGuard);
         FileMutationService fileMutationService = new FileMutationService(fileMapper, folderPermissionService,
                 securityAudit, incentiveService, null, fileThumbnailService, userMapper, fabushiFileGuard);
-        FileQueryService fileQueryService = new FileQueryService(fileMapper, folderMapper, fileShareMapper,
-                userMapper, folderPermissionService, incentiveRecordMapper, jdbc);
         FileBatchDownloadService fileBatchDownloadService = new FileBatchDownloadService(fileMapper,
                 fileQueryService, fileStorageService);
         return new FileService(fileMapper, fileVersionMapper, userMapper, folderPermissionService,

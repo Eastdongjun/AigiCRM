@@ -518,6 +518,35 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(1, zipEntries(packed.getResponse().getContentAsByteArray()), "包里有它");
     }
 
+    // ==================== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第四张】旧版本内容下载和现行版本同一处判定 ====================
+
+    @Test
+    void versionDownload_honorsPreviewOnlySwitch_andShareeAccess_theSameWayAsTheCurrentVersion() throws Exception {
+        // ① 仅预览的夹：现行版本下不了，旧版本也下不了（修之前旧版本只问 checkFile，上传者照样下得到）
+        long previewFolder = createFolder(owner, "版本仅预览的夹", 0L);
+        long inFolder = upload(owner, "有版本的.txt", "第一版", "private", previewFolder);
+        assertOk(call(owner, multipart(BASE + "/" + inFolder + "/replace").file(part("有版本的.txt", "第二版"))), "替换出旧版本");
+        appJdbc.update("UPDATE " + FOLDERS + " SET downloadable = 0 WHERE id = ?", previewFolder);
+
+        assertEquals(403, perform(owner, get(BASE + "/download/" + inFolder)).getResponse().getStatus(),
+                "仅预览的夹：现行版本 403");
+        assertEquals(403, perform(owner, get(BASE + "/" + inFolder + "/versions/1/download")).getResponse().getStatus(),
+                "仅预览的夹：旧版本同样 403（和现行版本同一处判定）");
+
+        appJdbc.update("UPDATE " + FOLDERS + " SET downloadable = 1 WHERE id = ?", previewFolder);
+        assertEquals("第一版", downloaded(owner, BASE + "/" + inFolder + "/versions/1/download"), "夹允许下载后旧版本下得到");
+
+        // ② 分享给同事：没有夹的私人文件，现行版本和旧版本都下得到（修之前旧版本被 checkFile 挡回 403）
+        long shared = upload(owner, "分享旧版本.txt", "第一版", "private", null);
+        assertOk(call(owner, multipart(BASE + "/" + shared + "/replace").file(part("分享旧版本.txt", "第二版"))), "替换出旧版本");
+        assertOk(call(owner, json(post(BASE + "/" + shared + "/share"), Map.of("userIds", List.of(mate)))), "分享给同事");
+
+        assertEquals("第二版", downloaded(mate, BASE + "/download/" + shared), "被分享者：现行版本下得到");
+        assertEquals("第一版", downloaded(mate, BASE + "/" + shared + "/versions/1/download"), "被分享者：旧版本也下得到");
+        assertEquals(403, perform(narrow, get(BASE + "/" + shared + "/versions/1/download")).getResponse().getStatus(),
+                "不在范围、没被分享的人：旧版本 403");
+    }
+
     // ==================== 文件夹 ====================
 
     @Test

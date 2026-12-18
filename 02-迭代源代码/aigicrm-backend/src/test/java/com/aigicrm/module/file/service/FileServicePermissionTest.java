@@ -1858,4 +1858,114 @@ class FileServicePermissionTest {
             verify(userMapper).adjustStorageUsed(5L, -100L);
         }
     }
+
+    // ==================== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第四张】旧版本内容下载和现行版本同一处判定 ====================
+    // 修之前：FileVersionService.downloadVersion 直接问文件夹下载权限（checkFile）：
+    // ① 夹设成「仅预览」时，现行版本 403、旧版本照样下得到（上传者、管理员也绕过开关）；
+    // ② 被分享的人现行版本下得到、旧版本反而 403（checkFile 不认分享）。
+    // 修之后：先取文件行，再问 FileQueryService.canDownloadFile，和现行版本完全同一处判定。
+
+    private BizFile aFileForVersionDownload(long id, long uploaderId) {
+        return aFolderFile(id, 100L, uploaderId);
+    }
+
+    @Test
+    void downloadVersion_inPreviewOnlyFolder_is403_evenForUploaderAndAdmin() {
+        BizFile file = aFileForVersionDownload(9L, 1L);
+        BizFileFolder folder = new BizFileFolder();
+        folder.setId(100L);
+        folder.setDownloadable(0);
+        when(fileMapper.selectById(9L)).thenReturn(file);
+        when(folderMapper.selectById(100L)).thenReturn(folder);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        // 修之前旧版本只问 checkFile：对上传者和管理员都回 true，夹的「仅预览」开关完全没看
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 1L)).thenReturn(true);
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "夹是「仅预览」：上传者的旧版本也下不了");
+        }
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(true);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "夹是「仅预览」：管理员的旧版本也下不了");
+        }
+    }
+
+    @Test
+    void downloadVersion_bySharee_isAllowed_whenTheFolderAllowsDownload() {
+        BizFile file = aFileForVersionDownload(9L, 1L);
+        BizFileFolder folder = new BizFileFolder();
+        folder.setId(100L);
+        folder.setDownloadable(1);
+        when(fileMapper.selectById(9L)).thenReturn(file);
+        when(folderMapper.selectById(100L)).thenReturn(folder);
+        when(fileShareMapper.selectCount(any())).thenReturn(1L); // 2 号是被分享者
+        // 修之前旧版本只问 checkFile：对被分享者回 false → 403
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(false);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            // 权限放行了：走到「版本不存在」（替身没给版本行），不是 403
+            assertEquals(400, ex.getCode(), "被分享者：权限这关该放行");
+            assertTrue(ex.getMessage().contains("版本不存在"), "实际: " + ex.getMessage());
+        }
+    }
+
+    @Test
+    void downloadVersion_grantDenyBlocksTheUploaderAndTheSharee() {
+        BizFile file = aFileForVersionDownload(9L, 1L);
+        when(fileMapper.selectById(9L)).thenReturn(file);
+        when(fileShareMapper.selectCount(any())).thenReturn(1L);
+        when(folderPermissionService.checkFile(any(), any(), any())).thenReturn(true);
+        when(folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, 1L)).thenReturn(true);
+        when(folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "禁止导出压过上传者本人");
+            verify(folderPermissionService, never()).checkFile(any(), any(), any());
+        }
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "禁止导出压过被分享者");
+        }
+    }
+
+    @Test
+    void downloadVersion_missingFile_isStill403() {
+        // 修之前是 checkFile 对不存在的文件回 false 的 403；修之后先取文件行取不到，一样回 403（不改语义）
+        when(fileMapper.selectById(9L)).thenReturn(null);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "文件不在了照旧 403");
+        }
+    }
+
+    @Test
+    void downloadVersion_withoutALoggedInUser_is403NotACrash() {
+        // 没登录（取不到当前用户）照旧 403：修之前 checkFile 对 null 用户回 false；修之后不能把 null 丢给 canDownloadFile 抛出空指针
+        BizFile file = aFileForVersionDownload(9L, 1L);
+        when(fileMapper.selectById(9L)).thenReturn(file);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(null);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.downloadVersion(9L, 1, response));
+            assertEquals(403, ex.getCode(), "取不到当前用户：403，不是空指针");
+        }
+    }
 }
