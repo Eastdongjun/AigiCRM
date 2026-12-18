@@ -1680,4 +1680,64 @@ class FileServicePermissionTest {
             verify(userMapper, never()).adjustStorageUsed(anyLong(), anyLong());
         }
     }
+
+    // ==================== 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】被法布施内容引用的文件不许删 ====================
+
+    private BizFile fabushiFile(long id) {
+        BizFile f = new BizFile();
+        f.setId(id);
+        f.setFileScope("fabushi");
+        f.setUploaderId(5L);
+        f.setFileSize(100L);
+        f.setFileName("帖子附件.jpg");
+        when(fileMapper.selectById(id)).thenReturn(f);
+        return f;
+    }
+
+    @Test
+    void deleteFile_referencedByFabushiContent_isRefusedBeforeAnythingIsTouched() {
+        // 权限过了也不删：回 400、不标删、不进回收站链路、不还配额
+        BizFile f = fabushiFile(83L);
+        when(folderPermissionService.canDeleteFabushiFile(f, 5L)).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(5L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.deleteFile(83L));
+            assertEquals(400, ex.getCode());
+            assertTrue(ex.getMessage().contains("法布施内容引用"), "实际: " + ex.getMessage());
+            verify(fileMapper, never()).deleteById(83L);
+            verify(fileMapper, never()).update(any(), any(Wrapper.class));
+            verify(userMapper, never()).adjustStorageUsed(anyLong(), anyLong());
+        }
+    }
+
+    @Test
+    void deleteFile_fabushiReferenced_withoutPermission_isStill403() {
+        // 守卫排在权限之后：没权限的人照旧 403，不告诉他「这个文件被谁引用」
+        BizFile f = fabushiFile(84L);
+        when(folderPermissionService.canDeleteFabushiFile(f, 5L)).thenReturn(false);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(5L);
+            BusinessException ex = assertThrows(BusinessException.class, () -> svc.deleteFile(84L));
+            assertEquals(403, ex.getCode());
+            // 没权限根本不该去问「被不被引用」
+            verify(jdbc, never()).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        }
+    }
+
+    @Test
+    void deleteFile_fabushiFileNobodyPointsAt_goesToTheRecycleBinAsBefore() {
+        // 对照：没有被引用的法布施文件，有权限就照旧删掉、归还配额
+        BizFile f = fabushiFile(85L);
+        when(folderPermissionService.canDeleteFabushiFile(f, 5L)).thenReturn(true);
+        when(fileMapper.deleteById(85L)).thenReturn(1);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(5L);
+            m.when(SecurityUtils::getCurrentUsername).thenReturn("t");
+            svc.deleteFile(85L);
+            verify(fileMapper).deleteById(85L);
+            verify(userMapper).adjustStorageUsed(5L, -100L);
+        }
+    }
 }

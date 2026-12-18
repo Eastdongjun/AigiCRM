@@ -447,6 +447,24 @@ class RecycleServiceTest {
     }
 
     @Test
+    void purgeAllDeletedFiles_skipsFabushiReferencedFile() {
+        // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】在回收站的帖子 / 书目还能恢复，它们的附件、PDF 不清：跳过并计数，台账和内容都留着
+        stubPurgeAllIds(List.of(11L));
+        stubLockedFile(deletedFile(11L, "fabushi", null, 9L, 1024));
+        when(fileService.isIncentiveEvidence(11L)).thenReturn(false);
+        when(fabushiFileGuard.isReferencedByFabushiContent(11L)).thenReturn(true);
+
+        RecycleService.PurgeFilesResult result = service.purgeAllDeletedFiles();
+
+        assertEquals(0, result.purged());
+        assertEquals(1, result.skipped());
+        assertEquals(0, result.failed());
+        verify(fileService, never()).deleteStoredContent(anyString());
+        verify(jdbc, never()).update("DELETE FROM biz_file_share WHERE file_id = ?", 11L);
+        verify(jdbc, never()).update("DELETE FROM biz_file WHERE id = ? AND deleted = 1", 11L);
+    }
+
+    @Test
     void purgeAllDeletedFiles_incentiveFallbackSkipsWhenMapperTenantBlind() {
         stubPurgeAllIds(List.of(11L));
         stubLockedFile(deletedFile(11L, "public", null, 9L, 1024));
@@ -632,6 +650,33 @@ class RecycleServiceTest {
         assertTrue(ex.getMessage().contains("激励记录"), "实际: " + ex.getMessage());
         verify(fileService, never()).deleteStoredContent(anyString());
         verify(jdbc, never()).update("DELETE FROM biz_file WHERE id = ? AND deleted = 1", 11L);
+    }
+
+    @Test
+    void hardDeleteFile_referencedByFabushiContent_rejected() {
+        // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】激励佐证那道闸放行之后还有法布施这一道：字节和台账都不动
+        stubLockedFile(deletedFile(11L, "fabushi", null, 9L, 1024));
+        when(fileService.isIncentiveEvidence(11L)).thenReturn(false);
+        when(fabushiFileGuard.isReferencedByFabushiContent(11L)).thenReturn(true);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.hardDeleteFile(11L));
+
+        assertTrue(ex.getMessage().contains("法布施内容引用"), "实际: " + ex.getMessage());
+        verify(fileService, never()).deleteStoredContent(anyString());
+        verify(jdbc, never()).update("DELETE FROM biz_file_share WHERE file_id = ?", 11L);
+        verify(jdbc, never()).update("DELETE FROM biz_file WHERE id = ? AND deleted = 1", 11L);
+    }
+
+    @Test
+    void hardDeleteFile_incentiveCheckComesFirst() {
+        // 两道闸都在：既是激励佐证又被法布施引用时，报的是激励那句（原有口径不变），并且不再去问法布施
+        stubLockedFile(deletedFile(11L, "public", null, 9L, 1024));
+        when(fileService.isIncentiveEvidence(11L)).thenReturn(true);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.hardDeleteFile(11L));
+
+        assertTrue(ex.getMessage().contains("激励记录"), "实际: " + ex.getMessage());
+        verify(fabushiFileGuard, never()).isReferencedByFabushiContent(anyLong());
     }
 
     @Test

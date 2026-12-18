@@ -37,6 +37,8 @@ public class FileMutationService {
     private static final String LIT_X = "没有访问权限，请联系管理员授权";
     private static final String LIT_X_2 = "文件不存在";
     private static final String LIT_NO_DELETE_PERM = "无权删除该文件";
+    private static final String LIT_FABUSHI_REFERENCED =
+            "该文件正被法布施内容引用（帖子附件 / 复诵 / 语音评论 / 书目 PDF），请先在法布施里移除；内容已在回收站的，先恢复再移除";
 
     private final BizFileMapper fileMapper;
     private final FolderPermissionService folderPermissionService;
@@ -93,6 +95,14 @@ public class FileMutationService {
         // 【P4.1 2026-11-27】无夹 public/incentive 已接入 FolderPermissionService.checkFile（配置优先），
         // 夹内文件原有 checkFile 不变；private 仍上传者专属，fabushi/未知 scope 保持原口径。
         assertCanDeleteFile(fileId, file, userId, scope);
+
+        // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】被法布施内容引用的文件不许删（与激励佐证同一套做法）：
+        // 帖子附件 / 复诵录音 / 语音评论 / 书目 PDF 还指着它，删掉就是悬挂引用。放在权限校验之后、动任何数据之前——
+        // 没权限的人照旧回 403，不泄露「这个文件被谁引用」；批量删除逐条走本方法，那一条带着这句话失败、其余照旧。
+        // 要删先在法布施里移除引用（在回收站的帖子 / 书目先恢复再移除）。
+        if (fabushiFileGuard.isReferencedByFabushiContent(fileId)) {
+            throw new BusinessException(400, LIT_FABUSHI_REFERENCED);
+        }
 
         // 【BIZ-007 2026-11-13 外部审计修复】删除激励佐证必须联动重算学分:
         // 反查引用该文件的激励记录 → 剔除槽位引用 → calcScore 重算(与记录侧 removeFile 同一套

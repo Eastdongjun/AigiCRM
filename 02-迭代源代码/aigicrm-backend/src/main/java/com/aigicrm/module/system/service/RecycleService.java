@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
  * 仅平台管理员可用(定时任务直调 service, 不受控制器守卫影响)。</p>
  *
  * <p>清理并发与数据保全: 恢复/彻底删除/批量清理先对 biz_file 行做 {@code SELECT ... FOR UPDATE},
- * 锁内复核 deleted=1 与内容存在性; 批量清理跳过激励佐证文件; 同一 oss_key 仍有活跃行时只删台账;
+ * 锁内复核 deleted=1 与内容存在性; 批量清理跳过激励佐证文件和被法布施内容引用的文件; 同一 oss_key 仍有活跃行时只删台账;
  * 物理内容删除失败时保留台账待下次重试。</p>
  */
 @Service
@@ -306,7 +306,7 @@ public class RecycleService {
         return "人员已彻底删除（不可恢复）";
     }
 
-    /** 文件彻底删除: 激励记录仍引用时拒绝; 行锁内复核后清分享/内容/台账 */
+    /** 文件彻底删除: 激励佐证、法布施内容仍引用时拒绝; 行锁内复核后清分享/内容/台账 */
     @Transactional
     public String hardDeleteFile(Long id) {
         // 与恢复/批量清理共用行锁口径: 锁内复核 deleted=1, 防并发恢复后误删活跃文件
@@ -316,6 +316,10 @@ public class RecycleService {
         }
         if (isIncentiveEvidence(id)) {
             throw new BusinessException("该文件仍被激励记录引用，不能彻底删除；请先在激励模块处理记录");
+        }
+        // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】在回收站的帖子 / 书目还能恢复，它们的附件、PDF 不能连字节一起清掉
+        if (fabushiFileGuard.isReferencedByFabushiContent(id)) {
+            throw new BusinessException("该文件仍被法布施内容引用，不能彻底删除；请先在法布施模块处理");
         }
         // 【V2026.11.14.2 P0 修正】级联改走 purgeFileCascade: 主行+全部版本+分享+台账,
         // 引用计数防误删——此前只删当前 ossKey, 版本行与旧字节全留(隐私/存储双重泄漏)。
@@ -498,7 +502,7 @@ public class RecycleService {
      * 逐行清理(每行独立判定, 单行失败不阻断其余):
      * <ol>
      *   <li>先对 biz_file 行 {@code FOR UPDATE}, 锁内复核 deleted=1(并发恢复则跳过);</li>
-     *   <li>激励佐证文件跳过(保留台账与内容, 走激励模块处理);</li>
+     *   <li>激励佐证文件、被法布施内容引用的文件跳过(保留台账与内容, 走对应模块处理);</li>
      *   <li>同一 oss_key 仍有 deleted=0 活跃行时只删已删台账, 不动物理内容;</li>
      *   <li>删除内容后仍 contentExists=true 视为物理删除失败, 保留台账待下次重试;</li>
      *   <li>成功才随删 biz_file_share 与台账行。</li>
@@ -516,6 +520,11 @@ public class RecycleService {
                 continue;
             }
             if (isIncentiveEvidence(id)) {
+                skipped++;
+                continue;
+            }
+            // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】被法布施内容引用的同样跳过, 留在回收站
+            if (fabushiFileGuard.isReferencedByFabushiContent(id)) {
                 skipped++;
                 continue;
             }
