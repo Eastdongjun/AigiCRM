@@ -63,10 +63,10 @@ public final class FileServiceFixture {
                 fileEvidenceGuard);
         FileMutationService fileMutationService = new FileMutationService(fileMapper, folderPermissionService,
                 securityAudit, incentiveService, null, fileThumbnailService, userMapper, fabushiFileGuard);
-        FileBatchDownloadService fileBatchDownloadService = new FileBatchDownloadService(fileMapper,
-                folderPermissionService, fileStorageService);
         FileQueryService fileQueryService = new FileQueryService(fileMapper, folderMapper, fileShareMapper,
                 userMapper, folderPermissionService, incentiveRecordMapper, jdbc);
+        FileBatchDownloadService fileBatchDownloadService = new FileBatchDownloadService(fileMapper,
+                fileQueryService, fileStorageService);
         return new FileService(fileMapper, fileVersionMapper, userMapper, folderPermissionService,
                 fileQueryService, fileShareService, fileFolderService, fileStorageService, fileThumbnailService,
                 fileEvidenceGuard, fileVersionService, fileMutationService, fileBatchDownloadService);

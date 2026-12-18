@@ -61,10 +61,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * （ACTION-GUARD-403-FIX-DELTA-20261212；修之前回 500、按编号下载是空的 200）——下载类的方法在守卫那里算「导出」；
  * 名字不在守卫认的前缀里的十个写接口（改名 ×2、替换、回滚、分享、批量删除、批量下载、分片上传 ×3）靠方法上的
  * {@code @ActionGuard} 标了动作，一样被拦（ACTION-GUARD-COVERAGE-DELTA-20261212；之前规则管不着）；
- * 配了「隐藏类型」字段规则的人 → 列表里没有这个字段。</p>
+ * 配了「隐藏类型」字段规则的人 → 列表里没有这个字段；
+ * 公共文件的下载和列表同口径（FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218；修之前公共列表里看不到的文件按编号照样下得到）：
+ * 列表里看不到 → 403，看得到 → 下得到，列表和下载对同一个人的结论一致，没放进夹的和放进公共夹的都一样；
+ * 不登录的公开地址没动；
+ * 批量下载和单个下载是同一处判定：单个下载回「仅预览」的不进包，分享给我的进包（修之前两样都是反的）。</p>
  *
  * <p>夹具：文件都是经接口上传的（收尾时删台账行；字节落在这个测试进程自己的上传目录里，跟着目录一起清）。
- * 只用只看自己的夹具账号上传、生成，碰不到库里别人的数据。</p>
+ * 传文件的都是夹具账号（多数只看自己；公共文件那几条用例另配了看全公司的、看本办事处的），碰不到库里别人的数据。</p>
  */
 class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
@@ -95,6 +99,12 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long admin;
     private long denied;
     private long ruleBound;
+    /** 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】公共文件的下载按查看范围判：三个范围各不相同的人，和一个办事处 */
+    private long narrow;
+    private long wide;
+    private long office;
+    private long officeBoss;
+    private long officePeer;
     /** 经接口建出来的文件、文件夹（收尾时先清挂在它们身上的版本、分享、台账） */
     private final List<Long> madeFiles = new ArrayList<>();
 
@@ -112,6 +122,16 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         denyActions(denied, "文件-守卫", GUARD_ENTITY, "upload", "create", "delete", "export", "edit");
         ruleBound = userWith("文件-隐藏类型", VIEW, UPLOAD);
         bindRule(ruleBound, "文件-隐藏类型", "field_visible", "customer", "{\"hidden\":[\"" + HIDDEN + "\"]}");
+        // 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】三个都只带查看、下载两个码，档案里配的查看范围各不相同。
+        // 范围行要在这个人第一次调接口之前配（类注释）
+        narrow = userWith("文件-只看自己", VIEW, DOWNLOAD);
+        fx.userScope(narrow, "file", "view", "self", "OWNER");
+        wide = userWith("文件-看全公司", VIEW, DOWNLOAD);
+        fx.userScope(wide, "file", "view", "all", "OWNER");
+        office = fx.dept("文件-办事处", company, 3);
+        officeBoss = userIn(office, "文件-办事处主管", VIEW, UPLOAD, DOWNLOAD, FOLDER_MANAGE);
+        officePeer = userIn(office, "文件-办事处同事", VIEW, DOWNLOAD);
+        fx.userScope(officePeer, "file", "view", "dept", "ORG");
     }
 
     /** 版本、分享、回收站台账、上传会话是接口替夹具建出来的：哪条用例半路断了，也别把它们留在库里（先于基类收尾执行） */
@@ -301,6 +321,58 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(401, callWithoutLogin(get(BASE + "/download/" + ownKey)).status(), "不登录按存储键取私人的文件");
     }
 
+    // ==================== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】公共文件的下载和列表同口径 ====================
+    // 修之前：只要是公共文件，下载判定头一行就放过去了——公共列表里看不到的文件，按编号照样下得到。
+    // 修之后：不是自己传的、也没分享给我的公共文件，按这个人的查看范围判，列表里看得见才下得到。
+    // 不登录的公开地址（/download/public/…）是另一条通道，这次没动。
+
+    @Test
+    void aPublicFile_isNotDownloadableByThoseWhoseListDoesNotShowIt() throws Exception {
+        long open = upload(admin, "公共的.txt", "大家的", "public", null);
+
+        MvcResult refused = perform(mate, get(BASE + "/download/" + open));
+        assertEquals(403, refused.getResponse().getStatus(), "只看自己的人：按编号下不到");
+        assertEquals(0, refused.getResponse().getContentLength(), "不发任何字节");
+        assertFalse(ids(records(assertOk(call(mate, get(LIST).param("scope", "public")), "他的公共列表"))).contains(open),
+                "他的公共列表里确实没有这个文件");
+        assertEquals("大家的", downloaded(admin, BASE + "/download/" + open), "传的人照旧下得到");
+        assertEquals(200, performAnonymously(get(BASE + "/download/" + ossKeyOf(open))).getResponse().getStatus(),
+                "不登录的公开地址照旧");
+    }
+
+    @Test
+    void aPublicFile_followsTheViewScopeOfThePersonAsking_exactlyAsTheListDoes() throws Exception {
+        long companyWide = upload(admin, "公共的.txt", "大家的", "public", null);
+        long fromTheOffice = upload(officeBoss, "办事处的.txt", "办事处的", "public", null);
+
+        assertEquals(403, perform(narrow, get(BASE + "/download/" + companyWide)).getResponse().getStatus(),
+                "只看自己的人：下不到");
+        assertEquals("大家的", downloaded(wide, BASE + "/download/" + companyWide), "看全公司的人：下得到");
+
+        List<Long> officeList = ids(records(assertOk(call(officePeer, get(LIST).param("scope", "public")), "本办事处的人的公共列表")));
+        assertTrue(officeList.contains(fromTheOffice), "本办事处的人：列表里有本办事处传的");
+        assertFalse(officeList.contains(companyWide), "本办事处的人：列表里没有公司本部传的");
+        assertEquals("办事处的", downloaded(officePeer, BASE + "/download/" + fromTheOffice), "列表里有 → 下得到");
+        assertEquals(403, perform(officePeer, get(BASE + "/download/" + companyWide)).getResponse().getStatus(),
+                "列表里没有 → 下不到");
+    }
+
+    @Test
+    void aFileInAPublicFolder_isNotDownloadableByThoseWhoseListDoesNotShowIt_andNotInTheirPackage() throws Exception {
+        long folder = createFolder(admin, "公共的夹", "public", 0L);
+        long inside = upload(admin, "公共夹里的.txt", "给大家的", "public", folder);
+
+        assertEquals(403, perform(mate, get(BASE + "/download/" + inside)).getResponse().getStatus(),
+                "只看自己的人：按编号下不到");
+        assertFalse(ids(records(assertOk(call(mate, get(LIST).param("scope", "public").param("folderId", String.valueOf(folder))),
+                "他的这个夹的列表"))).contains(inside), "夹的列表里也没有它");
+        assertBusinessError(call(mate, json(post(BASE + "/batch-download"), Map.of("ids", List.of(inside)))),
+                400, 400, null, "无可下载文件", "批量下载：也不在包里");
+        assertEquals(403, perform(officePeer, get(BASE + "/download/" + inside)).getResponse().getStatus(),
+                "看本办事处的人：公司本部建的夹里的文件下不到");
+        assertEquals("给大家的", downloaded(admin, BASE + "/download/" + inside), "管理员照旧下得到");
+    }
+
     // ==================== 改名、替换、版本 ====================
 
     @Test
@@ -415,6 +487,35 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
         assertEquals(200, result.getResponse().getStatus(), "发一个压缩包");
         assertEquals(2, zipEntries(result.getResponse().getContentAsByteArray()), "里面两个文件");
+    }
+
+    // ==================== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】批量下载和单个下载同一处判定 ====================
+
+    @Test
+    void batchDownload_leavesOutAPreviewOnlyFile_thatTheSingleDownloadRefuses() throws Exception {
+        long folder = createFolder(owner, "仅预览的夹", 0L);
+        long previewOnly = upload(owner, "只能预览的.txt", "看就好", "private", folder);
+        long plain = upload(owner, "打包的.txt", "可以下", "private", null);
+        appJdbc.update("UPDATE " + FOLDERS + " SET downloadable = 0 WHERE id = ?", folder);
+
+        assertEquals(403, perform(owner, get(BASE + "/download/" + previewOnly)).getResponse().getStatus(),
+                "单个下载：夹是「仅预览」，回 403");
+        MvcResult mixed = perform(owner, json(post(BASE + "/batch-download"), Map.of("ids", List.of(previewOnly, plain))));
+        assertEquals(200, mixed.getResponse().getStatus(), "有一个能下的就发包");
+        assertEquals(1, zipEntries(mixed.getResponse().getContentAsByteArray()), "仅预览的那个不在包里");
+        assertBusinessError(call(owner, json(post(BASE + "/batch-download"), Map.of("ids", List.of(previewOnly)))),
+                400, 400, null, "无可下载文件", "全是仅预览的：不发包");
+    }
+
+    @Test
+    void batchDownload_includesAFileSharedToMe_thatTheSingleDownloadAllows() throws Exception {
+        long mine = upload(owner, "分享打包.txt", "给你", "private", null);
+        assertOk(call(owner, json(post(BASE + "/" + mine + "/share"), Map.of("userIds", List.of(mate)))), "分享给同事");
+
+        assertEquals("给你", downloaded(mate, BASE + "/download/" + mine), "单个下载：分享给我的下得到");
+        MvcResult packed = perform(mate, json(post(BASE + "/batch-download"), Map.of("ids", List.of(mine))));
+        assertEquals(200, packed.getResponse().getStatus(), "批量下载：也在包里");
+        assertEquals(1, zipEntries(packed.getResponse().getContentAsByteArray()), "包里有它");
     }
 
     // ==================== 文件夹 ====================
@@ -725,8 +826,13 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     /** 经接口建一个文件夹（断言成功），登记收尾时删。名字自动带上标记。返回它的编号——接口不带数据回传，按名字从库里找 */
     private long createFolder(long userId, String name, long parentId) throws Exception {
+        return createFolder(userId, name, "private", parentId);
+    }
+
+    /** 同上，类型由调用方给（公共夹只有管理员、负责人建得出来） */
+    private long createFolder(long userId, String name, String type, long parentId) throws Exception {
         String fullName = "IT夹具-" + fx.tag() + "-" + name;
-        assertOk(call(userId, folderRequest(fullName, "private", parentId)), "建一个文件夹");
+        assertOk(call(userId, folderRequest(fullName, type, parentId)), "建一个文件夹");
         long id = appJdbc.queryForObject("SELECT id FROM " + FOLDERS + " WHERE folder_name = ?", Long.class, fullName);
         fx.cleanupLater(FOLDERS, id);
         return id;

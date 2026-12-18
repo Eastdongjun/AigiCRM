@@ -421,12 +421,15 @@ public class FileQueryService {
     }
 
     /**
-     * 下载判定里先走的那一段快速放行（见方法体）。下载这条路上 DENY 由 {@link #canDownloadFile} 先行判定，这里不重复查。
+     * 下载判定里的快速放行：上传者本人 / 被分享者。
+     * 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】公共文件不在这里放行了。原来头一行「公共文件」谁都能过——
+     * 文件中心列表里看不到的公共文件（不在自己的查看范围内），按编号、按存储键照样下得到；现在公共文件和夹内文件
+     * 一样走文件夹权限判定（{@link #canDownloadFile}），列表里看得见才下得到。
+     * 下载这条路上 DENY 由 {@link #canDownloadFile} 先行判定，这里不重复查。
      * 没有管理员旁路——【DEC-020 2026-12-06】私人文件对「非上传者」的唯一通路就是上传者本人主动分享
      * （biz_file_share 的被分享者分支）；admin、上级链、权限中心配的授权都不在此列， 也不在 checkFile 里。
      */
     private boolean canAccessFileNoDeny(BizFile file, Long userId) {
-        if (LIT_PUBLIC.equals(file.getFileScope())) return true;
         if (userId.equals(file.getUploaderId())) return true;
         // 检查是否被分享
         return fileShareMapper.selectCount(
@@ -437,13 +440,18 @@ public class FileQueryService {
 
     /**
      * 【文件权限体系】下载权限判定（downloadById 与 ossKey 下载路由 /download/** 同权）：
-     * 快速放行（公共文件 / 上传者本人 / 被分享者，见 canAccessFileNoDeny）通过即可下载；
-     * 夹内文件其余用户按文件夹权限判定（授权/公共文件夹兜底可下载）；
+     * 上传者本人 / 被分享者直接放行；
+     * 其余一律按文件夹权限判定（授权 / 组织矩阵；管理员、上传者的上级链在那边放行）——
+     * 夹内文件看所在夹；【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】公共文件（含没放进夹的公共根目录文件）
+     * 也走这一步：在夹里的按夹的归属组织，没放进夹的按文件的归属组织，看在不在自己的查看范围内。
+     * 没放进夹的那一种，列表是按上传人判的——上传人的办事处和部门不一致时两边可能不同
+     * （FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 第六节第 7 条，待定）；
      * 【DEC-020 2026-12-06】别人的私人文件没有第二条路: checkFile 对非本人一律拒绝, admin 与上级链也不例外,
-     * 只有上传者本人主动分享过的被分享者能从快速放行通过；
+     * 只有上传者本人主动分享过的被分享者能直接放行；
      * 激励文件（fileScope=incentive）额外按"列表可见即可下载"判定——shared=1 且非本人名下的
      * 激励记录中的文件，全员可下载（与 pageFiles incentive 分支同规则，销售总监可下载下属激励材料）；
-     * 非管理员还受夹内文件下载开关约束（1=允许下载，0/空=仅预览，管理员同样受开关约束；激励文件 folderId=null 不受开关约束）。
+     * 最后还受夹内文件下载开关约束（1=允许下载，0/空=仅预览；管理员和上传者同样受约束；无夹文件不受约束）。
+     * 单个下载、按存储键下载、视频预览、批量下载都只问这一处。
      */
     /** 激励"查看全部"资格: admin 或 biz_incentive_grant.can_view_all=1(与 IncentiveService.canViewAll 同语义;
      *  经 jdbc 轻查避免跨模块注入服务/加构造参——文件侧列表与下载双分支共用) */
@@ -459,7 +467,9 @@ public class FileQueryService {
         // 【2026-11-17 P1-1】下载动作的 DENY 前置（actionsFor(download) 含 view，view 的 DENY 一并挡住）。
         if (folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, userId)) return false;
         boolean canDownload = canAccessFileNoDeny(file, userId);
-        if (!canDownload && file.getFolderId() != null) {
+        // 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】没放进夹的公共文件也走文件夹权限判定（按文件的归属组织），
+        // 不再因为「公共」两个字直接放行
+        if (!canDownload && (file.getFolderId() != null || LIT_PUBLIC.equals(file.getFileScope()))) {
             canDownload = folderPermissionService.checkFile(file.getId(), FolderPermissionService.P_DOWNLOAD, userId);
         }
         if (!canDownload && LIT_INCENTIVE.equals(file.getFileScope())) {
@@ -499,7 +509,7 @@ public class FileQueryService {
      * 返回"他人 shared=1 激励记录"五槽文件的并集（可能为空集）。
      * <p><b>安全性说明（为什么不会越权、何时失效）：</b>
      * <ul>
-     *   <li>调用前提：{@link #canDownloadFile} 已先走快速放行（公开文件/上传者/被分享者）和文件夹下载权限，
+     *   <li>调用前提：{@link #canDownloadFile} 已先走快速放行（上传者/被分享者）和文件夹下载权限，
      *       只有这些都不满足的激励文件才会进入本方法；cache 只影响"是否可见"的重复计算，不改变判定规则。</li>
      *   <li>缓存键 = userId + 当前集团；集合只含 {@code shared=1 且 user_id<>本人} 的五槽 fileId，
      *       绝不会把本人私有/未分享记录放进集合。加载时再次按 shared/userId 过滤，防御 SQL/桩异常。</li>

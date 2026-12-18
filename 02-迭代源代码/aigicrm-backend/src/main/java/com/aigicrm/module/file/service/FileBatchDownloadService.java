@@ -15,13 +15,17 @@ import java.util.List;
  *
  * <p>S5.3 从 {@link FileService} 抽出。逐个过下载权限与内容存在性，
  * 无权限/缺内容的静默剔除；同名条目加序号；全被剔除返回 400。</p>
+ *
+ * <p>【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】「能不能下」只问 {@link FileQueryService#canDownloadFile}，
+ * 和单个下载（按编号 / 按存储键 / 视频预览）是同一处判定。修之前这里自己问一遍文件夹下载权限：不看夹内文件的
+ * 下载开关（单个下载回「仅预览」的文件，批量照样打进包里），也不认「分享给我」（单个下载得得到，批量被剔掉）。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class FileBatchDownloadService {
 
     private final BizFileMapper fileMapper;
-    private final FolderPermissionService folderPermissionService;
+    private final FileQueryService fileQueryService;
     private final FileStorageService fileStorageService;
 
     public void batchDownload(List<Long> fileIds, jakarta.servlet.http.HttpServletResponse response) {
@@ -44,15 +48,15 @@ public class FileBatchDownloadService {
         List<BizFile> allowed = new ArrayList<>();
         for (Long id : fileIds == null ? List.<Long>of() : fileIds) {
             BizFile f = fileMapper.selectById(id);
-            if (isDownloadable(f, id, userId)) allowed.add(f);
+            if (isDownloadable(f, userId)) allowed.add(f);
         }
         return allowed;
     }
 
-    /** 存在 + 有下载权限 + 内容仍在存储；三者任一不满足即静默剔除。 */
-    private boolean isDownloadable(BizFile f, Long id, Long userId) {
+    /** 存在 + 有下载权限（和单个下载同一处判定）+ 内容仍在存储；三者任一不满足即静默剔除。 */
+    private boolean isDownloadable(BizFile f, Long userId) {
         return f != null
-                && folderPermissionService.checkFile(id, FolderPermissionService.P_DOWNLOAD, userId)
+                && fileQueryService.canDownloadFile(f, userId)
                 && fileStorageService.contentExists(f.getOssKey());
     }
 

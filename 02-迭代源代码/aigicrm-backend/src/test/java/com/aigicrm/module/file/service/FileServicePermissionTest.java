@@ -655,7 +655,7 @@ class FileServicePermissionTest {
 
     @Test
     void canDownloadFile_shareeAllowedWhenSwitchOn() {
-        // 被分享者：canAccessFile 通过，开关开 → 放行
+        // 被分享者：快速放行（分享给我）通过，开关开 → 放行
         BizFile file = aFolderFile(9L, 100L, 1L);
         BizFileFolder folder = new BizFileFolder();
         folder.setId(100L);
@@ -705,6 +705,124 @@ class FileServicePermissionTest {
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             assertFalse(svc.canDownloadFile(file, 2L));
+        }
+    }
+
+    // ====== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218】公共文件的下载和列表同口径 ======
+    // 修之前：只要是公共文件，「快速放行」头一行就放过去了——列表里看不到的公共文件，按编号、按存储键照样下得到。
+    // 修之后：公共文件里不是自己传、也没分享给我的，和夹内文件一样问文件夹权限判定（checkFile）。
+    // 顺带钉住「禁止导出」的位置：排在一切之前（原来这个类里没有一条用例看着它）。
+
+    /** 没放进夹的公共根目录文件：uploaderId 传的、归属组织 77 */
+    private static BizFile aPublicRootFile(Long id, Long uploaderId) {
+        BizFile file = new BizFile();
+        file.setId(id);
+        file.setUploaderId(uploaderId);
+        file.setFileScope("public");
+        file.setOrgId(77L);
+        file.setOssKey("public/" + uploaderId + "/公开的.txt");
+        return file;
+    }
+
+    /** 放进公共夹（100，允许下载）的文件 */
+    private static BizFile aPublicFolderFile(Long id, Long uploaderId) {
+        BizFile file = aPublicRootFile(id, uploaderId);
+        file.setFolderId(100L);
+        return file;
+    }
+
+    private BizFileFolder aDownloadableFolder(Long id) {
+        BizFileFolder folder = new BizFileFolder();
+        folder.setId(id);
+        folder.setDownloadable(1);
+        return folder;
+    }
+
+    @Test
+    void canDownloadFile_publicRootFile_outsideMyViewScope_isRefused() {
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(false);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertFalse(svc.canDownloadFile(file, 2L), "公共文件不再是「谁都下得到」");
+            verify(folderPermissionService).checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L);
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicRootFile_insideMyViewScope_isAllowed() {
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertTrue(svc.canDownloadFile(file, 2L), "在自己的查看范围内就下得到");
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicFolderFile_outsideMyViewScope_isRefused() {
+        // 夹里的公共文件以前也被「公共文件」那一行放过，连夹的下载权限都没问
+        BizFile file = aPublicFolderFile(9L, 1L);
+        when(folderMapper.selectById(100L)).thenReturn(aDownloadableFolder(100L));
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(false);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertFalse(svc.canDownloadFile(file, 2L), "公共夹里不在自己查看范围内的文件下不到");
+            verify(folderPermissionService).checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L);
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicFile_uploaderIsStillLetThroughWithoutAsking() {
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertTrue(svc.canDownloadFile(file, 1L), "自己传的自己下得到");
+            verify(folderPermissionService, never()).checkFile(any(), any(), any());
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicFile_sharedToMe_isStillLetThroughWithoutAsking() {
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(1L);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertTrue(svc.canDownloadFile(file, 2L), "分享给我的下得到");
+            verify(folderPermissionService, never()).checkFile(any(), any(), any());
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicFile_withAGrantDeny_isRefusedEvenInsideMyViewScope() {
+        // DENY 排在最前：范围够、授权引擎说不给，就是不给（修之前也这样，钉住不让改坏）
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(0L);
+        when(folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        when(folderPermissionService.checkFile(9L, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertFalse(svc.canDownloadFile(file, 2L), "禁止导出压过一切");
+            verify(folderPermissionService, never()).checkFile(any(), any(), any());
+        }
+    }
+
+    @Test
+    void canDownloadFile_publicFile_aGrantDenyBeatsEvenTheUploaderAndTheSharee() {
+        // DENY 排在快速放行之前：自己传的、分享给我的，被禁止了照样不给（修之前也这样，钉住不让改坏）
+        BizFile file = aPublicRootFile(9L, 1L);
+        when(fileShareMapper.selectCount(any())).thenReturn(1L);
+        when(folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, 1L)).thenReturn(true);
+        when(folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, 2L)).thenReturn(true);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertFalse(svc.canDownloadFile(file, 1L), "自己传的：被禁止就是不给");
+            assertFalse(svc.canDownloadFile(file, 2L), "分享给我的：被禁止就是不给");
+            verify(folderPermissionService, never()).checkFile(any(), any(), any());
         }
     }
 
@@ -968,7 +1086,7 @@ class FileServicePermissionTest {
 
     @Test
     void canDownloadFile_incentiveOwnUpload_stillAllowed() {
-        // 本人上传的激励文件仍可下载（canAccessFile 路径不回归，不触发 shared 记录查询）
+        // 本人上传的激励文件仍可下载（上传者快速放行不回归，不触发 shared 记录查询）
         try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
             m.when(SecurityUtils::isAdmin).thenReturn(false);
             assertTrue(svc.canDownloadFile(anIncentiveFile(9L, 1L), 1L));
