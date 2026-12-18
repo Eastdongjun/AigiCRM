@@ -903,7 +903,9 @@ Page({
     const slotKey = this._deviceSlotKey
     if (!slotKey) return
     this._deviceSlotKey = ''
-    const uploaderId = this.currentUserId()
+    // 【BUG-20261218-003】currentUserId 是本文件的普通函数, 不是页面方法: 原先写成 this.currentUserId(),
+    // 从文件选择页回来这一行直接抛错, 后面的取文件、挂槽位都不执行
+    const uploaderId = currentUserId()
     const sinceTs = this._deviceNavTs || 0
     if (!uploaderId) return
     let tries = 0

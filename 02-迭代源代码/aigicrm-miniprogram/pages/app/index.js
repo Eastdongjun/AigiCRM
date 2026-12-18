@@ -10,6 +10,7 @@ const APP_ICONS = {
   files: '文',
   incentiveUpload: '传',
   incentiveQuery: '查',
+  incentiveStats: '析',
   reminder: '铃',
   approval: '审',
   sea: '海',
@@ -28,6 +29,7 @@ const TILE_SUBTITLES = {
   files: '文件、文件夹与分享',
   incentiveUpload: '记录、文件与学分',
   incentiveQuery: '分类、统计、排行与阅读',
+  incentiveStats: '统计与三类排行',
   reminder: '到期与待办提醒',
   approval: '处理审批事项',
   sea: '可见公海客户',
@@ -160,7 +162,10 @@ Page({
     // 【2026-10-23 四项服务拆分】完整工作台(pages/incentive/index)不再是 tabBar 页,
     // 应用中心「四项服务应用」navigateTo 直达; tabBar 轻量客户记录在 pages/incentive/home/index
     // 【2026-11-03 用户令"查询和统计分开"】两入口带 mode 各锁页签集(query=记录/分类/阅读, stats=统计/排行)
-    const routes = { customer: '/pages/customer/index', customerCreate: '/pages/customer/form/index', customerRanking: '/pages/ranking/index?tab=customer', files: '/pages/files/index', task: '/pages/task/index', incentiveUpload: '/pages/incentive/upload/index', incentiveQuery: '/pages/incentive/index?mode=query', incentiveStats: '/pages/incentive/index?mode=stats', reminder: '/pages/reminder/index', approval: '/pages/approval/index', sea: '/pages/sea/index', indicator: '/pages/indicator/index', statistics: '/pages/statistics/index', ranking: '/pages/ranking/index?tab=score' }
+    // 【BUG-20261218-002】法布施卡片 11-15 加进清单时路由表没补, 点了走到下面的 return 就没反应;
+    // 法布施是 tabBar 页(11-16 起), 走 switchTab。每张卡片的键都必须在这张表里(check-mp-entry-contract.mjs)。
+    // 这张表按键查、先后无关; customer 必须留在开头(check-mobile-shell-contract.sh 逐字钉了它), 新卡片往后追加
+    const routes = { customer: '/pages/customer/index', customerCreate: '/pages/customer/form/index', customerRanking: '/pages/ranking/index?tab=customer', files: '/pages/files/index', task: '/pages/task/index', incentiveUpload: '/pages/incentive/upload/index', incentiveQuery: '/pages/incentive/index?mode=query', incentiveStats: '/pages/incentive/index?mode=stats', reminder: '/pages/reminder/index', approval: '/pages/approval/index', sea: '/pages/sea/index', indicator: '/pages/indicator/index', statistics: '/pages/statistics/index', ranking: '/pages/ranking/index?tab=score', fabushi: '/pages/fabushi/index' }
     // 【#11 2026-10-12】tabBar 页必须 switchTab:navigateTo 跳 tabBar 页静默失败
     const tabPages = ['/pages/home/index', '/pages/incentive/home/index', '/pages/fabushi/index', '/pages/app/index', '/pages/profile/index']
     const url = routes[key]

@@ -540,6 +540,9 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-ranking-tabs.js"
   # 【2026-11-04 TDD】激励上传手机文件 H5 回挂选取规则单测(utils/upload-handback.js, 先红后绿)
   run node "$ROOT/scripts/test-miniprogram-upload-handback.js"
+  # 【BUG-20261218-003】激励上传页「手机文件」回来后的回挂(页面 onShow 的行为; 上面那条只测挑文件的纯函数,
+  #   页面里 this.currentUserId() 一调就抛错时它是绿的)
+  run node "$ROOT/scripts/test-miniprogram-incentive-upload-handback.js"
   # 【2026-11-04 TDD】激励统计页 pane 门禁纯函数单测(utils/incentive-panes.js, 先红后绿)
   run node "$ROOT/scripts/test-miniprogram-incentive-panes.js"
   run "$ROOT/scripts/check-read-stats-migration.sh"
@@ -785,6 +788,16 @@ local_contracts() {
   run bash "$ROOT/scripts/test-verify-perm-matrix-guard.sh"
   run "$ROOT/scripts/check-prototype-state-contract.sh"
   run python3 "$ROOT/scripts/check-mobile-navigation-contract.py"
+  # 【BUG-20261218-002 / 003 2026-12-18】小程序入口可达性契约: 写死的页面地址已登记 / 应用中心五张并行维护的表键一致 /
+  #   自定义 tabBar 清单与 app.json 一致 / wxml 事件处理函数存在 / 处理函数读的界面参数有传 / this.xxx() 是页面方法 /
+  #   引入的名字模块有导出。背景: 「应用 → 法布施」卡片 11-15 起没有路由(点了没反应), 激励上传页 onShow 调
+  #   this.currentUserId() 一调就抛错, 两处都在线上 2.0.0 里; 上面那条导航契约只认写死的地址、只扫 pages/, 这两种写法它看不见。
+  run node "$ROOT/scripts/check-mp-entry-contract.mjs"
+  #   契约自身的行为测试(逐条规则的夹具: 改坏会红、不该红的不红; 最后对真实源码树跑一次)
+  run node "$ROOT/scripts/test-check-mp-entry-contract.mjs"
+  # 【BUG-20261218-002】应用中心行为测试: 每张卡片点了都恰好跳转一次、目标是已登记的页面、tab 页走 switchTab、
+  #   图标表 / 副标题表覆盖全部卡片
+  run node "$ROOT/scripts/test-miniprogram-app-center.js"
   # 【2026-11-07 工程纪律守则】复盘25条错误固化的七段机器执法层(假绿写法/显式出口/迁移硬编码id/
   #   部署钉/凭据入仓/嵌套wx:for基线/自登记防复活), 守则=docs/工程纪律守则-20261107.md
   run "$ROOT/scripts/check-discipline-gates.sh"

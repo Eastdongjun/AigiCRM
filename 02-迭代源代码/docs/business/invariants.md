@@ -81,6 +81,11 @@
 **来源**: 2026-10-09 用户裁决(统一不含公海,实测 0=0=0)。
 **验证**: `countExpiredByScope_dateCriteria_excludesSeaArchived` + `page_statusExpired_translatesToDateCriteria`。
 
+### INV-15 小程序入口可达
+**表述**: 小程序里每个入口(卡片 / 菜单 / 按钮 / 底部 tab)点了都必须到达一个已登记的页面, 或执行一段真实存在的处理函数。写死的页面地址必须在 `app.json` 里登记, tabBar 页只能 `switchTab`、其余页面不能; 按键查表的入口(应用中心)每张卡片的键必须在路由表里, 和它并行维护的图标表 / 副标题表 / 分组清单也要有这张卡片; 自定义 tabBar 的地址清单必须和 `app.json` 一致; wxml 绑定的处理函数必须存在, 它读的界面参数必须有地方传; 页面里 `this.xxx()` 的 `xxx` 必须是页面方法或挂上去的属性, 不能是文件里的普通函数; 解构引入的名字, 模块必须导出。
+**来源**: BUG-20261218-002(「应用 → 法布施」卡片 2026-11-15 加进来时路由表就没补, 点了没反应, 线上 2.0.0 与 2.0.2-rc4 都有; 同一页的图标表缺「激励统计」)、BUG-20261218-003(激励上传页 `onShow` 调 `this.currentUserId()`, 一调就抛 `TypeError`, 「手机文件」回来后不挂载, 2026-11-04 起)。两个都是「代码看起来在、点了没反应」: 原有的导航契约只认写死的地址、只扫 `pages/`, 按键查表和页面方法这两种写法它看不见。
+**验证**: `scripts/check-mp-entry-contract.mjs`(七条规则, 随 `dev-verify.sh contracts` 跑; 契约自身的行为测试 `scripts/test-check-mp-entry-contract.mjs` 同链)+ 行为测试 `scripts/test-miniprogram-app-center.js`(每张卡片点了恰好跳转一次、目标页已登记、tab 页走 `switchTab`、图标表 / 副标题表覆盖全部卡片)、`scripts/test-miniprogram-incentive-upload-handback.js`(页面 `onShow` 的回挂)。
+
 ## C. 变更纪律不变量(违者=回归事故)
 
 ### INV-20 批量替换审例外
