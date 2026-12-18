@@ -16,6 +16,7 @@ import com.aigicrm.module.file.service.FileStorageService;
 import com.aigicrm.module.file.service.FileThumbnailService;
 import com.aigicrm.module.file.service.FileVersionService;
 import com.aigicrm.module.file.service.FolderPermissionService;
+import com.aigicrm.module.file.service.FabushiFileGuard;
 import com.aigicrm.module.incentive.mapper.BizIncentiveRecordMapper;
 import com.aigicrm.module.incentive.service.IncentiveService;
 import com.aigicrm.module.system.mapper.SysUserMapper;
@@ -55,11 +56,13 @@ public final class FileServiceFixture {
                 folderPermissionService, fileFolderService, ossClientProvider, ossConfig, null);
         FileThumbnailService fileThumbnailService = new FileThumbnailService();
         FileEvidenceGuard fileEvidenceGuard = new FileEvidenceGuard(incentiveRecordMapper);
+        // 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】法布施引用守卫和激励佐证守卫成对：jdbc 多数用例给的是替身，查不到就是「没被引用」
+        FabushiFileGuard fabushiFileGuard = new FabushiFileGuard(jdbc);
         FileVersionService fileVersionService = new FileVersionService(fileVersionMapper, fileMapper, configService,
                 jdbc, folderPermissionService, fileStorageService, fileThumbnailService, userMapper,
                 fileEvidenceGuard);
         FileMutationService fileMutationService = new FileMutationService(fileMapper, folderPermissionService,
-                securityAudit, incentiveService, null, fileThumbnailService, userMapper);
+                securityAudit, incentiveService, null, fileThumbnailService, userMapper, fabushiFileGuard);
         FileBatchDownloadService fileBatchDownloadService = new FileBatchDownloadService(fileMapper,
                 folderPermissionService, fileStorageService);
         FileQueryService fileQueryService = new FileQueryService(fileMapper, folderMapper, fileShareMapper,

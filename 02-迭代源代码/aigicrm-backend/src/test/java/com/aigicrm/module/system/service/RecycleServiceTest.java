@@ -58,9 +58,12 @@ class RecycleServiceTest {
     private final FileService fileService = mock(FileService.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final PermissionCacheService permissionCacheService = mock(PermissionCacheService.class);
+    /** 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】法布施引用守卫：替身默认「没被引用」，用例按需打桩 */
+    private final com.aigicrm.module.file.service.FabushiFileGuard fabushiFileGuard =
+            mock(com.aigicrm.module.file.service.FabushiFileGuard.class);
     private final RecycleService service = new RecycleService(
             customerMapper, userMapper, deptMapper, logMapper,
-            fileMapper, fileFolderMapper, fileService, jdbc, permissionCacheService);
+            fileMapper, fileFolderMapper, fileService, jdbc, permissionCacheService, fabushiFileGuard);
 
     private final RecycleService controllerService = mock(RecycleService.class);
     private final RecycleController controller = new RecycleController(controllerService);

@@ -59,12 +59,14 @@ class FileServicePermissionTest {
     private final FolderPermissionService folderPermissionService = mock(FolderPermissionService.class);
     private final com.aigicrm.module.file.mapper.BizFileVersionMapper fileVersionMapper =
             mock(com.aigicrm.module.file.mapper.BizFileVersionMapper.class);
+    /** 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】法布施引用守卫经由它查库：替身默认查不到（没被引用），用例按需打桩 */
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
     private final FileService svc = com.aigicrm.module.file.service.support.FileServiceFixture.create(fileMapper, folderMapper, fileShareMapper,
                 fileVersionMapper,
                 configService,
             incentiveRecordMapper, userMapper, providerOf(ossClient), ossConfig, folderPermissionService,
             mock(com.aigicrm.security.SecurityAuditService.class),
-            mock(org.springframework.jdbc.core.JdbcTemplate.class),
+            jdbc,
             mock(com.aigicrm.module.incentive.service.IncentiveService.class)); // BIZ-007 删佐证联动重算 // 2026-10-27 shareFile 集团边界校验新增依赖
 
     private java.nio.file.Path thumbCacheDir;

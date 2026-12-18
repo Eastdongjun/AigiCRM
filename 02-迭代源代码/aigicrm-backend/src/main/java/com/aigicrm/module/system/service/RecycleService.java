@@ -7,6 +7,7 @@ import com.aigicrm.module.file.entity.BizFile;
 import com.aigicrm.module.file.entity.BizFileFolder;
 import com.aigicrm.module.file.mapper.BizFileFolderMapper;
 import com.aigicrm.module.file.mapper.BizFileMapper;
+import com.aigicrm.module.file.service.FabushiFileGuard;
 import com.aigicrm.module.file.service.FileService;
 import com.aigicrm.module.system.entity.SysDept;
 import com.aigicrm.module.system.entity.SysLog;
@@ -96,6 +97,8 @@ public class RecycleService {
     private final FileService fileService;
     private final JdbcTemplate jdbc;
     private final com.aigicrm.security.PermissionCacheService permissionCacheService;
+    /** 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】被法布施内容引用的文件不许彻底删除（与激励佐证同一套做法） */
+    private final FabushiFileGuard fabushiFileGuard;
 
     /** 【2026-11-17 阶段三】激励恢复后清排行缓存；单测/旧上下文可缺省。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)

@@ -45,6 +45,7 @@ public class FileMutationService {
     private final ObjectProvider<RecycleBinService> recycleBinServiceProvider;
     private final FileThumbnailService fileThumbnailService;
     private final SysUserMapper userMapper;
+    private final FabushiFileGuard fabushiFileGuard;
 
     /**
      * 删除文件（进入回收站）。

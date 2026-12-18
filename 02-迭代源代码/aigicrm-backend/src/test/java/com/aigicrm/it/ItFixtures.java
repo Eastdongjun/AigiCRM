@@ -390,6 +390,13 @@ final class ItFixtures {
                 scopeType, userId, title, "published", createdAt);
     }
 
+    /** 【FABUSHI-FILE-DELETE-GUARD-DELTA-20261218】内容的一条附件：fileType 取 image / audio / video。要在它挂的内容和文件之后建 */
+    long fabushiPostAttachment(long postId, String fileType, long fileId) {
+        return insert("biz_fabushi_post_attachment",
+                "INSERT INTO biz_fabushi_post_attachment (post_id, file_type, file_id, sort_order) VALUES (?, ?, ?, 0)",
+                postId, fileType, fileId);
+    }
+
     /** 【FABUSHI-DELTA-20261212 C10】一条评论：type 取 text / highlight / audio；语音评论给 audioFileId，其余给 null。
      *  要在它挂的内容和录音文件之后建（收尾时后建的先删） */
     long fabushiComment(long postId, long userId, String type, Long audioFileId) {

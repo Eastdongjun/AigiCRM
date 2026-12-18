@@ -45,7 +45,8 @@ class RecycleRetentionCascadeTest {
         svc = new RecycleService(
                 mock(BizCustomerMapper.class), mock(SysUserMapper.class), mock(SysDeptMapper.class),
                 mock(SysLogMapper.class), fileMapper, mock(BizFileFolderMapper.class), fileService,
-                jdbc, mock(com.aigicrm.security.PermissionCacheService.class));
+                jdbc, mock(com.aigicrm.security.PermissionCacheService.class),
+                mock(com.aigicrm.module.file.service.FabushiFileGuard.class));
     }
 
     @Test

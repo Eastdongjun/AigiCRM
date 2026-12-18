@@ -30,7 +30,8 @@ class RecycleFabushiBookTest {
     private final RecycleService service = new RecycleService(
             mock(BizCustomerMapper.class), mock(SysUserMapper.class), mock(SysDeptMapper.class),
             mock(SysLogMapper.class), mock(BizFileMapper.class), mock(BizFileFolderMapper.class),
-            mock(FileService.class), jdbc, mock(PermissionCacheService.class));
+            mock(FileService.class), jdbc, mock(PermissionCacheService.class),
+            mock(com.aigicrm.module.file.service.FabushiFileGuard.class));
 
     private void softDeleted(long id) {
         when(jdbc.queryForObject(contains("SELECT deleted FROM biz_fabushi_book"), eq(Integer.class), eq(id)))
