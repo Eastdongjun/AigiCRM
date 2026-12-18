@@ -421,17 +421,10 @@ public class FileQueryService {
     }
 
     /**
-     * 文件访问权限校验（预览/下载共用的快速通道）：公共文件 / 上传者本人 / 被分享者。
+     * 下载判定里先走的那一段快速放行（见方法体）。下载这条路上 DENY 由 {@link #canDownloadFile} 先行判定，这里不重复查。
      * 没有管理员旁路——【DEC-020 2026-12-06】私人文件对「非上传者」的唯一通路就是上传者本人主动分享
      * （biz_file_share 的被分享者分支）；admin、上级链、权限中心配的授权都不在此列， 也不在 checkFile 里。
      */
-    public boolean canAccessFile(BizFile file, Long userId) {
-        // 【2026-11-17 P1-1】DENY 必须压过 owner/公开/分享快速放行。
-        if (folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_VIEW, userId)) return false;
-        return canAccessFileNoDeny(file, userId);
-    }
-
-    /** 下载路径已用 download DENY（actionsFor(download) 含 view）覆盖，避免重复查一遍 view DENY。 */
     private boolean canAccessFileNoDeny(BizFile file, Long userId) {
         if (LIT_PUBLIC.equals(file.getFileScope())) return true;
         if (userId.equals(file.getUploaderId())) return true;
@@ -444,10 +437,10 @@ public class FileQueryService {
 
     /**
      * 【文件权限体系】下载权限判定（downloadById 与 ossKey 下载路由 /download/** 同权）：
-     * canAccessFile（上传者/被分享者/公共文件）通过即可下载；
+     * 快速放行（公共文件 / 上传者本人 / 被分享者，见 canAccessFileNoDeny）通过即可下载；
      * 夹内文件其余用户按文件夹权限判定（授权/公共文件夹兜底可下载）；
      * 【DEC-020 2026-12-06】别人的私人文件没有第二条路: checkFile 对非本人一律拒绝, admin 与上级链也不例外,
-     * 只有上传者本人主动分享过的被分享者能从 canAccessFile 通过；
+     * 只有上传者本人主动分享过的被分享者能从快速放行通过；
      * 激励文件（fileScope=incentive）额外按"列表可见即可下载"判定——shared=1 且非本人名下的
      * 激励记录中的文件，全员可下载（与 pageFiles incentive 分支同规则，销售总监可下载下属激励材料）；
      * 非管理员还受夹内文件下载开关约束（1=允许下载，0/空=仅预览，管理员同样受开关约束；激励文件 folderId=null 不受开关约束）。
@@ -463,7 +456,7 @@ public class FileQueryService {
     }
 
     public boolean canDownloadFile(BizFile file, Long userId) {
-        // 【2026-11-17 P1-1】下载动作的 DENY 前置；与 canAccessFile 的 view DENY 双保险。
+        // 【2026-11-17 P1-1】下载动作的 DENY 前置（actionsFor(download) 含 view，view 的 DENY 一并挡住）。
         if (folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, userId)) return false;
         boolean canDownload = canAccessFileNoDeny(file, userId);
         if (!canDownload && file.getFolderId() != null) {
@@ -506,7 +499,7 @@ public class FileQueryService {
      * 返回"他人 shared=1 激励记录"五槽文件的并集（可能为空集）。
      * <p><b>安全性说明（为什么不会越权、何时失效）：</b>
      * <ul>
-     *   <li>调用前提：{@link #canDownloadFile} 已先走 canAccessFile（管理员/公开文件/上传者/被分享者快速放行），
+     *   <li>调用前提：{@link #canDownloadFile} 已先走快速放行（公开文件/上传者/被分享者）和文件夹下载权限，
      *       只有这些都不满足的激励文件才会进入本方法；cache 只影响"是否可见"的重复计算，不改变判定规则。</li>
      *   <li>缓存键 = userId + 当前集团；集合只含 {@code shared=1 且 user_id<>本人} 的五槽 fileId，
      *       绝不会把本人私有/未分享记录放进集合。加载时再次按 shared/userId 过滤，防御 SQL/桩异常。</li>

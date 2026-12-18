@@ -327,7 +327,7 @@ public class FileController {
             }
 
             // 归属校验：按 oss_key 解析文件记录，与 /download/{id} 同权
-            // （canDownloadFile = canAccessFile(上传者/被分享者/管理员/公共文件) 或夹内文件文件夹下载权限，
+            // （canDownloadFile：上传者 / 被分享者 / 公共文件直接放行，夹内文件其余人看文件夹下载权限；
             //   非管理员还受夹内文件下载开关约束；biz_file 查不到的文件保持现状不阻断）
             FileFacade.KeyedFile keyed = fileFacade.keyedFileFor(rawKey, SecurityUtils.getCurrentUserId());
             if (keyed == null) {

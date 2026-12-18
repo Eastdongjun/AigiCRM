@@ -625,10 +625,6 @@ public class FileService {
         return fileQueryService.getStorageInfo(userId);
     }
 
-    public boolean canAccessFile(BizFile file, Long userId) {
-        return fileQueryService.canAccessFile(file, userId);
-    }
-
     public boolean canDownloadFile(BizFile file, Long userId) {
         return fileQueryService.canDownloadFile(file, userId);
     }

@@ -89,4 +89,21 @@ public final class FileServiceFixture {
         return (FileQueryService) org.springframework.test.util.ReflectionTestUtils
                 .getField(service, "fileQueryService");
     }
+
+    /** 测试要直接问「这一批里哪几个能进下载包」时，拿到真实的批量下载 bean。 */
+    public static FileBatchDownloadService batchOf(FileService service) {
+        return (FileBatchDownloadService) org.springframework.test.util.ReflectionTestUtils
+                .getField(service, "fileBatchDownloadService");
+    }
+
+    /** 测试里给存储服务用的 OSS 客户端提供者：恒给同一个替身。 */
+    public static ObjectProvider<OSS> providerOf(OSS client) {
+        return new ObjectProvider<>() {
+            @Override public OSS getObject(Object... args) { return client; }
+            @Override public OSS getIfAvailable() { return client; }
+            @Override public OSS getIfUnique() { return client; }
+            @Override public OSS getIfAvailable(java.util.function.Supplier<OSS> supplier) { return client; }
+            @Override public OSS getIfUnique(java.util.function.Supplier<OSS> supplier) { return client; }
+        };
+    }
 }

@@ -29,7 +29,7 @@ import java.util.*;
  *
  * 【DEC-020 2026-12-06 用户裁决 2026-11-27】私人空间(private)只属于本人: 别人的私人夹/私人文件对任何人
  *   都不可见不可管——admin、上级链、组织档位、权限中心配的授权(旧表与统一授权引擎)在 private 上一律不参与;
- *   唯一通路是上传者本人主动分享(biz_file_share, 见 FileQueryService.canAccessFile)。本条先于下面两条判定链。
+ *   唯一通路是上传者本人主动分享(biz_file_share, 见 FileQueryService.canDownloadFile)。本条先于下面两条判定链。
  * 判定链(文件夹): admin > 创建人 > 创建人上级链 > 例外授权(未过期) > 组织矩阵(file,manage)
  * 判定链(文件):   admin > 上传者本人恒可管 > 上传者上级链 > 例外授权(未过期) > 组织矩阵(动作分view/manage/delete)
  *   - 矩阵动作映射: view/download→(file,view); upload/rename/replace/share→(file,manage); delete→(file,delete)

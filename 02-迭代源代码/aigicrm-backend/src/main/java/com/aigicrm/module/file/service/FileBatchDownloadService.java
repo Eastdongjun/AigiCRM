@@ -39,7 +39,8 @@ public class FileBatchDownloadService {
         }
     }
 
-    private List<BizFile> collectDownloadable(List<Long> fileIds, Long userId) {
+    /** 包内可见：单测直接问「这一批里哪几个能进包」。 */
+    List<BizFile> collectDownloadable(List<Long> fileIds, Long userId) {
         List<BizFile> allowed = new ArrayList<>();
         for (Long id : fileIds == null ? List.<Long>of() : fileIds) {
             BizFile f = fileMapper.selectById(id);
