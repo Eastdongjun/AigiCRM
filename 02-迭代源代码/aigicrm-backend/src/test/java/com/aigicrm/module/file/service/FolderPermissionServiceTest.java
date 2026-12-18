@@ -388,6 +388,45 @@ class FolderPermissionServiceTest {
         }
     }
 
+    // ===== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第五张】没放进夹的公共文件：下载跟列表同一个锚（上传人） =====
+
+    @Test
+    void checkFile_folderlessPublic_followsTheUploaderAnchorLikeTheList() {
+        // 修之前：没夹的公共文件按 file.orgId（上传人办事处 ?? 部门）走 ORG 档；上传人办事处 ≠ 部门时
+        // 列表按上传人判（看得到 / 看不到），下载却按 file.orgId 判，两边会分叉。
+        // 修之后：夹里的公共文件仍看夹的归属组织；没夹的（含夹行已不存在）跟列表同一个锚（上传人）。
+        BizFile noFolder = file(21L, null, 99L);
+        noFolder.setFileScope("public");
+        noFolder.setOrgId(7L);
+        when(fileMapper.selectById(21L)).thenReturn(noFolder);
+        when(grantMapper.selectList(any())).thenReturn(List.of());
+        SecurityUser u = mock(SecurityUser.class);
+        when(scopeResolver.resolveModuleUsers(any(), eq("file"), any())).thenReturn(List.of(99L)); // OWNER 矩阵含上传人
+        when(scopeResolver.resolveScope(any())).thenReturn(deptDecision(List.of())); // ORG 矩阵空（按 org 7 判会拒）
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            stub(m, u, false);
+            assertTrue(svc.checkFile(21L, FolderPermissionService.P_VIEW, 42L), "上传人在我的可见用户里 → 看得见（和列表一致）");
+            assertTrue(svc.checkFile(21L, FolderPermissionService.P_DOWNLOAD, 42L), "下载同口径");
+        }
+    }
+
+    @Test
+    void checkFile_folderlessPublic_uploaderOutsideMyScopeIsDenied_evenIfFileOrgMatches() {
+        BizFile noFolder = file(22L, null, 99L);
+        noFolder.setFileScope("public");
+        noFolder.setOrgId(7L);
+        when(fileMapper.selectById(22L)).thenReturn(noFolder);
+        when(grantMapper.selectList(any())).thenReturn(List.of());
+        SecurityUser u = mock(SecurityUser.class);
+        when(scopeResolver.resolveModuleUsers(any(), eq("file"), any())).thenReturn(List.of()); // OWNER 矩阵空：上传人不在
+        when(scopeResolver.resolveScope(any())).thenReturn(deptDecision(List.of(7L))); // ORG 档含 file.orgId（修之前会放行）
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            stub(m, u, false);
+            assertFalse(svc.checkFile(22L, FolderPermissionService.P_VIEW, 42L), "上传人不在我的可见用户里 → 列表里没有 → 也看不到");
+            assertFalse(svc.checkFile(22L, FolderPermissionService.P_DOWNLOAD, 42L));
+        }
+    }
+
     // ===== 【T2 2026-11-12】行级 permsForFiles: 类型级授权直达根目录文件行按钮 =====
 
     @Test

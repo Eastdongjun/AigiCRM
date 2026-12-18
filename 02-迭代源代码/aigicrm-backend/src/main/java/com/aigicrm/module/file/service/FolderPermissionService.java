@@ -261,9 +261,15 @@ public class FolderPermissionService {
         FolderRef folderRef = toFolderRef(file, ref);
         if (grantGranted(OBJ_FILE, folderRef.folderType(), file.getFolderId(), file.getOrgId(), file.getUploaderId(), action, userId)) return true;
         // 【2026-11-14 用户令】公共夹文件的查看/下载按 data_scope；不再“公共夹全员默认”。
+        // 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第五张】夹里的按夹的归属组织；没放进夹的公共文件（含夹行已不存在的）
+        // 和列表、行级按钮同一个锚——上传人（matrixVisible）。原来按 file.orgId（上传人办事处 ?? 部门）判 ORG 档，
+        // 上传人办事处 ≠ 部门时列表里有、下载 403（生产只读数到 1 条这种文件）。
         if ("public".equals(folderRef.folderType()) && isPublicReadAction(action)) {
-            Long org = folderRef.ref() != null ? folderRef.ref().getOrgId() : file.getOrgId();
-            return deptVisible(org, userId, matrixActionOf(action));
+            if (folderRef.ref() != null) {
+                return deptVisible(folderRef.ref().getOrgId(), userId, matrixActionOf(action));
+            }
+            Long uploader = file.getUploaderId();
+            return uploader != null && matrixVisible(uploader, userId, matrixActionOf(action));
         }
         // 【拍板 A 2026-11-14 → DEC-020 2026-12-06】私人文件不走组织矩阵。非本人已在入口拒绝,
         // 这里是同一口径的二次防线: 有夹跟夹(夹=private); 无夹跟空间锚(fileScope=private)。

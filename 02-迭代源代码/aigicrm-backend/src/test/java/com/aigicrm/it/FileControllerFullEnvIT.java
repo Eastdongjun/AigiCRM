@@ -105,6 +105,12 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
     private long office;
     private long officeBoss;
     private long officePeer;
+    /** 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第五张】上传人办事处 ≠ 部门：钉「没夹的公共文件下载跟列表同一个锚（上传人）」 */
+    private long crossOffice;
+    private long crossDept;
+    private long crossUploader;
+    private long crossOfficeMate;
+    private long crossOfficeViewer;
     /** 经接口建出来的文件、文件夹（收尾时先清挂在它们身上的版本、分享、台账） */
     private final List<Long> madeFiles = new ArrayList<>();
 
@@ -132,6 +138,24 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         officeBoss = userIn(office, "文件-办事处主管", VIEW, UPLOAD, DOWNLOAD, FOLDER_MANAGE);
         officePeer = userIn(office, "文件-办事处同事", VIEW, DOWNLOAD);
         fx.userScope(officePeer, "file", "view", "dept", "ORG");
+        // 【第五张】部门挂公司下面（不在这个办事处之下），办事处字段是另一个节点——file.org_id 会记成办事处
+        crossOffice = fx.dept("文件-跨办事处", company, 3);
+        crossDept = fx.dept("文件-跨部门", company, 4);
+        crossUploader = userInDeptWithOffice(crossDept, crossOffice, "文件-跨上传人", VIEW, UPLOAD, DOWNLOAD, FOLDER_MANAGE);
+        crossOfficeMate = userInDeptWithOffice(crossOffice, crossOffice, "文件-跨办事处同事", VIEW, UPLOAD, DOWNLOAD, FOLDER_MANAGE);
+        crossOfficeViewer = userInDeptWithOffice(crossOffice, crossOffice, "文件-跨办事处查看者", VIEW, DOWNLOAD);
+        fx.userScope(crossOfficeViewer, "file", "view", "office", "ORG");
+    }
+
+    /** 【第五张】一个在用账号，部门和办事处分两个节点给；角色范围默认只看自己 */
+    private long userInDeptWithOffice(long deptId, long officeId, String name, String... permissions) {
+        long userId = fx.user(name, deptId, officeId, null);
+        ItFixtures.Role role = fx.role(name, "self");
+        for (String permission : permissions) {
+            fx.grantPermission(role, permission);
+        }
+        fx.grantRole(userId, role);
+        return userId;
     }
 
     /** 版本、分享、回收站台账、上传会话是接口替夹具建出来的：哪条用例半路断了，也别把它们留在库里（先于基类收尾执行） */
@@ -371,6 +395,30 @@ class FileControllerFullEnvIT extends AbstractControllerFullEnvIT {
         assertEquals(403, perform(officePeer, get(BASE + "/download/" + inside)).getResponse().getStatus(),
                 "看本办事处的人：公司本部建的夹里的文件下不到");
         assertEquals("给大家的", downloaded(admin, BASE + "/download/" + inside), "管理员照旧下得到");
+    }
+
+    // ==================== 【FILE-DOWNLOAD-SCOPE-ALIGN-DELTA-20261218 · 第五张】没夹的公共文件下载跟列表同一个锚（上传人） ====================
+    // 修之前：没夹的公共文件下载按 file.org_id（上传人办事处 ?? 部门）判 ORG 档，列表按上传人判 OWNER 档——
+    // 上传人办事处 ≠ 部门时两边分叉（列表里有、下载 403 或反过来）。修之后夹内的仍看夹的归属组织，没夹的按上传人。
+
+    @Test
+    void aFolderlessPublicFile_followsTheUploaderAnchor_exactlyAsTheListDoes() throws Exception {
+        // 上传人的部门（crossDept）不在自己的办事处（crossOffice）之下 → 本办事处的人按上传人锚看不到他传的文件；
+        // 但他传的公共文件 file.org_id 记的是办事处（crossOffice），修之前按 org 判就会放行
+        long fromCross = upload(crossUploader, "跨办事处上传的.txt", "办事处≠部门", "public", null);
+        assertEquals(crossOffice, appJdbc.queryForObject("SELECT org_id FROM " + TABLE + " WHERE id = ?", Long.class, fromCross),
+                "file.org_id 记的是上传人的办事处");
+
+        assertFalse(ids(records(assertOk(call(crossOfficeViewer, get(LIST).param("scope", "public")), "他的公共列表"))).contains(fromCross),
+                "本办事处的人的列表里没有它");
+        assertEquals(403, perform(crossOfficeViewer, get(BASE + "/download/" + fromCross)).getResponse().getStatus(),
+                "列表里没有 → 也下不到（修之前按 file.org_id 判会放行）");
+
+        // 对照：部门就在本办事处之下的上传人传的 → 列表里有，也下得到
+        long fromMate = upload(crossOfficeMate, "同办事处上传的.txt", "同办事处", "public", null);
+        assertTrue(ids(records(assertOk(call(crossOfficeViewer, get(LIST).param("scope", "public")), "他的公共列表"))).contains(fromMate),
+                "本办事处的人传的：列表里有");
+        assertEquals("同办事处", downloaded(crossOfficeViewer, BASE + "/download/" + fromMate), "列表里有 → 下得到");
     }
 
     // ==================== 改名、替换、版本 ====================
