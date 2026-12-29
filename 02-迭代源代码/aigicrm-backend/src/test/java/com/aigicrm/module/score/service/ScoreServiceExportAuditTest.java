@@ -85,6 +85,8 @@ class ScoreServiceExportAuditTest {
     void exportGrid_writesFileThenLogsDataRowsAndUserColumns() throws Exception {
         when(itemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(item(1L), item(2L))));
         when(userMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(user(11L), user(12L), user(13L))));
+        // 【2026-12-29 P2】空可见集现在按 0 人导出（不再拼 IN ()），本用例给非空可见用户
+        when(scopeResolver.resolveModuleUsersWithinGroup(any(), eq("score"))).thenReturn(List.of(11L, 12L, 13L));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
@@ -95,6 +97,21 @@ class ScoreServiceExportAuditTest {
         assertTrue(response.getHeader("Content-Disposition").contains("2026-12"), "文件名里的周期不受影响");
         verify(sysLogService).log(eq(ExportAuditService.MODULE_SYSTEM), eq("导出"), eq("学分导出"), isNull(),
                 eq("学分导出；筛选项：period；行数：数据行 2、人员列 3"), isNull());
+    }
+
+    @Test
+    void exportGrid_emptyVisibleScope_doesNotQueryWithEmptyIn() throws Exception {
+        // 【2026-12-29 P2】可见集为空 → 人员列 0 的导出（原实现 IN () 会让 MySQL 500）
+        when(itemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(item(1L))));
+        when(userMapper.selectList(any())).thenReturn(new ArrayList<>());
+        when(scopeResolver.resolveModuleUsersWithinGroup(any(), any())).thenReturn(List.of());
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            newService().exportGrid("2026-12", response);
+        }
+        assertTrue(response.getContentAsByteArray().length > 0, "文件照常写出");
+        verify(sysLogService).log(eq(ExportAuditService.MODULE_SYSTEM), eq("导出"), eq("学分导出"), isNull(),
+                eq("学分导出；筛选项：period；行数：数据行 1、人员列 0"), isNull());
     }
 
     @Test

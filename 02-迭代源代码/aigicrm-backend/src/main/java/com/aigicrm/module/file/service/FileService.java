@@ -469,6 +469,9 @@ public class FileService {
                 "-t", "5", "-an", "-vf", "scale='min(1280,iw)':-2",
                 "-c:v", "libx264", "-preset", "veryfast", "-movflags", "+faststart",
                 tmp.toString()).redirectErrorStream(true).start();
+        // 【2026-12-29 P2】输出边跑边读：原实现 waitFor 之后才读 stdout，ffmpeg 输出超过管道缓冲(~64KB)会阻塞写、进程永不退出
+        java.util.concurrent.CompletableFuture<String> outFuture =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> outputTailOf(p));
         boolean done;
         try {
             done = p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
@@ -483,7 +486,13 @@ public class FileService {
         }
         if (p.exitValue() != 0 || Files.size(tmp) == 0) {
             // 进程自己退出来的，把它说的话带上——报错就在里面
-            log.warn("视频预览转码失败 fileId={} 退出码={} ffmpeg: {}", fileId, p.exitValue(), outputTailOf(p));
+            String out;
+            try {
+                out = outFuture.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception e) {
+                out = "（读不到转码输出：" + e.getMessage() + "）";
+            }
+            log.warn("视频预览转码失败 fileId={} 退出码={} ffmpeg: {}", fileId, p.exitValue(), out);
             return false;
         }
         return true;

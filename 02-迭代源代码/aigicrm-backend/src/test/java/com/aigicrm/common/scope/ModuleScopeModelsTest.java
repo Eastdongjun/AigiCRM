@@ -91,6 +91,7 @@ class ModuleScopeModelsTest {
         assertEquals(ModuleScopeModels.TIER, ModuleScopeModels.modelOf("fabushi", "stats_view"));
         assertEquals(ModuleScopeModels.TIER, ModuleScopeModels.modelOf("fabushi"), "法布施只有统计槽走档位, 其余未登记按档位");
         assertEquals(ModuleScopeModels.POOL, ModuleScopeModels.modelOf("sea", "view"));
+        assertEquals(ModuleScopeModels.POOL, ModuleScopeModels.modelOf("sea", "export"), "公海导出跟随公海列表的池名单模型");
         assertEquals(ModuleScopeModels.TIER, ModuleScopeModels.modelOf("customer", "finance_edit"));
         assertEquals(ModuleScopeModels.TIER, ModuleScopeModels.modelOf(null, "view"));
         assertEquals(ModuleScopeModels.TIER, ModuleScopeModels.modelOf("whatever", "x"));

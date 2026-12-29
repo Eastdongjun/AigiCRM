@@ -117,7 +117,8 @@ public class SeaService {
                                                           List<Long> visiblePoolIds) {
         LambdaQueryWrapper<BizSeaPool> wrapper = new LambdaQueryWrapper<>();
         applyStatus(wrapper, status);
-        wrapper.orderByDesc(BizSeaPool::getEnterDate);
+        // 【2026-12-29 P2】分页唯一 tiebreak：同入池时间再按 id 排
+        wrapper.orderByDesc(BizSeaPool::getEnterDate).orderByDesc(BizSeaPool::getId);
         // enterReason 是 biz_sea_pool 自身字段，直接在 DB 层过滤（保证分页与总数正确）
         if (StringUtils.hasText(enterReason)) {
             wrapper.eq(BizSeaPool::getEnterReason, enterReason);

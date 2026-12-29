@@ -145,6 +145,20 @@ class KernelScopeTest {
         verify(jdbc, never()).queryForList(anyString(), eq(Long.class), eq(8L));
     }
 
+    /**
+     * 【PERM-CENTER-UNIFY-DELTA-20261228】新轨 CUSTOM 只认授权行 scope_config：缺失/空白时仅本人 fail-closed，
+     * 不再回退旧表 sys_user_org/sys_role_org（旧写入口改旧表不再影响新轨）。
+     */
+    @Test
+    void resolver_customBlankConfig_failClosedToSelf_noLegacyOrgFallback() {
+        ScopeSpecResolver r = resolver();
+        GrantReader.GrantRow blank = new GrantReader.GrantRow("CUSTOM", "OWNER", "USER", "7", "customer:view", "  ");
+        ScopeSpec s = r.resolve(su(7L, List.of(10L), 10L), blank);
+        assertEquals(Set.of(7L), s.getOwnerIds(), "scope_config 缺失 → 仅本人");
+        assertTrue(s.getDeptIds().isEmpty(), "不得回退旧表展开部门");
+        verifyNoInteractions(jdbc);
+    }
+
     @Test
     void resolver_unknownScopeType_failClosedEmpty() {
         ScopeSpecResolver r = resolver();
@@ -621,6 +635,32 @@ class KernelScopeTest {
         }
     }
 
+    /** 【2026-12-29】公海导出(sea:export)数据范围跟随公海查看(sea:view)：别名接管，自身 SELF 行不生效 */
+    @Test
+    void scopeNewTrack_seaExport_alwaysFollowsSeaViewAlias() {
+        assertEquals("sea:view", AuthorizationService.viewAliasOf("sea:export"), "sea:export 是 sea:view 的视图别名");
+        assertNull(AuthorizationService.viewAliasOf("customer:view"), "非别名码返回 null");
+        PermActionRegistry registry = mock(PermActionRegistry.class);
+        when(registry.of("sea:export")).thenReturn(def("sea:export", "sea", true, true));
+        GrantReader reader = mock(GrantReader.class);
+        org.mockito.Mockito.lenient().when(reader.grantsOf(any(), eq("sea:export"))).thenReturn(List.of(
+                new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
+        when(reader.grantsOf(any(), eq("sea:view"))).thenReturn(List.of(
+                new GrantReader.GrantRow("MY_DEPT_SUB", "OWNER", "ROLE", "sales")));
+        AuthorizationService svc = auth(reader, registry);
+        when(jdbc.queryForList(anyString(), eq(Long.class), eq(10L))).thenReturn(List.of(11L));
+        when(jdbc.queryForList(anyString(), eq(Long.class), eq(10L), eq(11L))).thenReturn(List.of(7L, 8L));
+        SecurityUser su = suPerm(7L, "sea:view", "sea:export");
+        su.setEmploymentOrgIds(List.of(10L));
+        su.setPrimaryEmploymentOrgId(10L);
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUser).thenReturn(su);
+            ScopeDecision d = svc.scopeNewTrack(su, "sea:export");
+            assertEquals(Set.of(7L, 8L), Set.copyOf(d.getVisibleUserIds()),
+                    "公海导出范围=公海列表范围(sea:view 别名无条件接管)");
+        }
+    }
+
     /**
      * 【P0 四轮修复负例(三轮检查报告)】SELF(OWNER 锚) = 仅本人——两遍维度补齐曾把 SELF 放大成
      * "部门同事"(deptsOfUsers→usersInDepts 两跳), 此负例钉死: 兼职部门同事 99 不得出现。
@@ -692,10 +732,11 @@ class KernelScopeTest {
             m.when(SecurityUtils::getCurrentUser).thenReturn(su);
             ScopeDecision d = svc.scopeNewTrack(su, "customer:view");
             System.out.println("[diag] dept=" + d.getVisibleDeptIds() + " owner=" + d.getVisibleUserIds());
-            assertEquals(Set.of(10L, 20L), Set.copyOf(d.getVisibleDeptIds()),
-                    "SELF(ORG 锚)=本人任职部门(与旧轨 self→deptId 同口径)");
-            assertEquals(Set.of(7L, 99L), Set.copyOf(d.getVisibleUserIds()),
-                    "ORG 锚用户维=部门在职用户(A6 口径, 镜像旧轨)");
+            // 【PERM-CENTER-UNIFY-DELTA-20261228】口径对齐旧轨 Q2：人锚档位 + ORG 锚 → 按负责人解析（不放大为部门集）
+            org.junit.jupiter.api.Assertions.assertTrue(d.getVisibleDeptIds() == null || d.getVisibleDeptIds().isEmpty(),
+                    "人锚档位 + ORG 锚不得放大为部门集");
+            org.junit.jupiter.api.Assertions.assertTrue(d.getVisibleUserIds() != null && d.getVisibleUserIds().contains(7L),
+                    "人锚档位 + ORG 锚按负责人解析，本人恒含");
         }
     }
 
@@ -773,6 +814,37 @@ class KernelScopeTest {
         String seg = wrapper.getSqlSegment();
         assertTrue(seg.contains("1=0"), "空集显式 1=0");
         assertFalse(seg.contains("IN ()"), "不得生成 IN () 语法错误(A6)");
+    }
+
+    /**
+     * 【2026-12-29 修复】槽级聚合只认主体实际持有的槽码：未持有码的遗留 grant（如迁移回填的 file:acl:manage=ALL）
+     * 不得把持有码的范围拉宽。
+     */
+    @Test
+    void scope_fileManageSlot_ignoresGrantsOfUnheldSlotCodes() {
+        PermActionRegistry registry = mock(PermActionRegistry.class);
+        when(registry.of("file:upload")).thenReturn(
+                new PermActionRegistry.ActionDef("file:upload", "file", "file", "uploader_id", null, true, false));
+        when(registry.slotOf("file:upload")).thenReturn(new String[]{"file", "manage"});
+        when(registry.codesOf("file", "manage")).thenReturn(List.of(
+                "file:upload", "file:edit", "file:share", "file:folder:manage", "file:acl:manage"));
+        GrantReader reader = mock(GrantReader.class);
+        // 主体只持 file:upload（SELF）；未持有的 file:acl:manage 有一条遗留 ALL 行（lenient：断言“从未查询它”）
+        when(reader.grantsOf(any(), eq("file:upload"))).thenReturn(List.of(
+                new GrantReader.GrantRow("SELF", "OWNER", "ROLE", "sales")));
+        lenient().when(reader.grantsOf(any(), eq("file:acl:manage"))).thenReturn(List.of(
+                new GrantReader.GrantRow("ALL", "OWNER", "ROLE", "sales")));
+        AuthorizationService svc = auth(reader, registry);
+        // 权限集含个人授权码 file:upload（实际持有槽码之一）
+        SecurityUser su = suPerm(7L, "file:upload");
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUser).thenReturn(su);
+            ScopeDecision d = svc.scopeForUser(su, "file:upload", ScopeRequest.AnchorType.OWNER);
+            assertFalse(d.isAll(), "未持有的 file:acl:manage 遗留 ALL 行不得把槽范围拉成全公司");
+            assertTrue(d.getVisibleUserIds() != null && d.getVisibleUserIds().contains(7L),
+                    "持有码 file:upload 的 SELF 范围生效（含本人）");
+            verify(reader, never()).grantsOf(any(), eq("file:acl:manage"));
+        }
     }
 
     @Test

@@ -58,6 +58,8 @@ class StatisticsQueryServiceTest {
         initTableInfo(com.aigicrm.module.customer.entity.BizInvoice.class);
         initTableInfo(com.aigicrm.module.customer.entity.BizPayment.class);
         initTableInfo(SysLog.class);
+        initTableInfo(com.aigicrm.module.system.entity.SysDept.class);
+        initTableInfo(com.aigicrm.module.system.entity.SysUser.class);
     }
 
     private static void initTableInfo(Class<?> entityType) {
@@ -102,6 +104,7 @@ class StatisticsQueryServiceTest {
     @Mock private SysDeptMapper deptMapper;
     @Mock private SysLogMapper sysLogMapper;
     @Mock private BizApprovalMapper approvalMapper;
+    @Mock private org.springframework.jdbc.core.JdbcTemplate jdbc;
     // 【C1/C2 2026-10-08】dashboardScopeKey 非 admin 分支依赖锚点解析(service 构造注入,此前无该分支直达测试)
     @Mock private com.aigicrm.module.system.service.RolePermScopeService rolePermScopeService;
     // 【2026-11-03 门槛配置化】核心三态双门槛读 sys_config(未 stub 时 getValue 返回 null → 回退默认 50/100)
@@ -121,6 +124,9 @@ class StatisticsQueryServiceTest {
 
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("approval:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("sea:view")).thenReturn(true);
 
             var result = service.dashboard();
 
@@ -128,6 +134,25 @@ class StatisticsQueryServiceTest {
             assertEquals(2L, result.get("todayExpiring"));
             assertEquals(4L, result.get("monthNew"));
             verify(customerService).countExpiringTodayByScope();
+        }
+    }
+
+    @Test
+    void dashboard_returnsEmptyModuleStatsWhenModulePermissionsMissing() {
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("approval:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("sea:view")).thenReturn(false);
+
+            var result = service.dashboard();
+
+            assertEquals(0L, result.get("myCustomers"));
+            assertTrue(((java.util.Map<?, ?>) result.get("approvalStats")).isEmpty());
+            assertTrue(((java.util.Map<?, ?>) result.get("seaStats")).isEmpty());
+            verify(customerService, org.mockito.Mockito.never()).countByScope();
+            verify(approvalService, org.mockito.Mockito.never()).statistics(7L);
+            verify(seaService, org.mockito.Mockito.never()).statistics();
         }
     }
 
@@ -145,6 +170,8 @@ class StatisticsQueryServiceTest {
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUser).thenReturn(su);
             security.when(SecurityUtils::isAdmin).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
 
             service.dailyStats();
         }
@@ -172,6 +199,8 @@ class StatisticsQueryServiceTest {
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUser).thenReturn(su);
             security.when(SecurityUtils::isAdmin).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
 
             service.weeklyStats();
         }
@@ -187,7 +216,7 @@ class StatisticsQueryServiceTest {
         customer.setId(101L);
         customer.setOwnerId(8L);
         when(customerService.getAllActiveCustomers()).thenReturn(List.of(customer));
-        when(indicatorMapper.selectList(null)).thenReturn(List.of());
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
@@ -230,7 +259,7 @@ class StatisticsQueryServiceTest {
         otherIndicator.setIndicator03(2);
         otherIndicator.setIndicator04(1);
         otherIndicator.setIndicator05(2);
-        when(indicatorMapper.selectList(null)).thenReturn(List.of(mineIndicator, otherIndicator));
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(mineIndicator, otherIndicator));
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
@@ -268,7 +297,7 @@ class StatisticsQueryServiceTest {
         var otherIndicator = new com.aigicrm.module.customer.entity.BizCustomerIndicator();
         otherIndicator.setCustomerId(101L); otherIndicator.setRelationshipScore(2); otherIndicator.setIndicator02(2);
         otherIndicator.setIndicator03(2); otherIndicator.setIndicator04(1); otherIndicator.setIndicator05(2);
-        when(indicatorMapper.selectList(null)).thenReturn(List.of(mineIndicator, otherIndicator));
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(mineIndicator, otherIndicator));
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
         com.aigicrm.module.system.entity.SysUser u7 = new com.aigicrm.module.system.entity.SysUser();
@@ -326,7 +355,7 @@ class StatisticsQueryServiceTest {
                 .thenReturn(List.of(owner));
         // 客户可见范围=仅 500(999 在范围外, 即使记录 shared=1 也不进排行)
         when(customerService.getAllActiveCustomers()).thenReturn(List.of(visibleCustomer));
-        when(indicatorMapper.selectList(null)).thenReturn(List.of());
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
         var result = service.customerRankings(null);
@@ -340,8 +369,16 @@ class StatisticsQueryServiceTest {
 
     @Test
     void teamActivitiesAppliesScopeToEveryActivitySource() {
-        // 【WP1.5】团队动态可见人员=客户可见负责人(customer:view 单一源)
+        // 【2026-12-29 按模块权限对应展示】六路来源各用各模块的查看权限与数据范围
+        var su = new com.aigicrm.security.SecurityUser();
+        su.setUserId(7L);
         org.mockito.Mockito.doReturn(List.of(7L)).when(customerVisibilityService).visibleOwnerIds();
+        when(orgScopeResolver.resolveModuleUsers(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("file"), org.mockito.ArgumentMatchers.eq("view")))
+                .thenReturn(List.of(7L));
+        when(orgScopeResolver.resolveModuleUsers(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("approval")))
+                .thenReturn(List.of(7L));
+        when(orgScopeResolver.resolveModuleUsersWithinGroup(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("system")))
+                .thenReturn(List.of(7L));
         when(customerLogMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(incentiveRecordMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(fileMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
@@ -349,12 +386,21 @@ class StatisticsQueryServiceTest {
         when(customerMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(sysLogMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
-        service.teamActivities();
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUser).thenReturn(su);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("incentive:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("approval:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("system:log:view")).thenReturn(true);
+
+            service.teamActivities();
+        }
 
         verify(customerLogMapper).selectList(org.mockito.ArgumentMatchers.argThat(wrapper ->
                 ((LambdaQueryWrapper<BizCustomerLog>) wrapper).getSqlSegment().contains("user_id")));
-        verify(incentiveRecordMapper).selectList(org.mockito.ArgumentMatchers.argThat(wrapper ->
-                ((LambdaQueryWrapper<BizIncentiveRecord>) wrapper).getSqlSegment().contains("user_id")));
+        verify(incentiveService).applyShareVisibility(org.mockito.ArgumentMatchers.any());
+        verify(incentiveRecordMapper).selectList(org.mockito.ArgumentMatchers.any());
         verify(fileMapper).selectList(org.mockito.ArgumentMatchers.argThat(wrapper ->
                 ((LambdaQueryWrapper<BizFile>) wrapper).getSqlSegment().contains("uploader_id")));
         verify(approvalMapper).selectList(org.mockito.ArgumentMatchers.argThat(wrapper ->
@@ -363,6 +409,34 @@ class StatisticsQueryServiceTest {
                 ((LambdaQueryWrapper<BizCustomer>) wrapper).getSqlSegment().contains("owner_id")));
         verify(sysLogMapper).selectList(org.mockito.ArgumentMatchers.argThat(wrapper ->
                 ((LambdaQueryWrapper<SysLog>) wrapper).getSqlSegment().contains("user_id")));
+    }
+
+    @Test
+    void teamActivities_skipsSourcesWhenModulePermissionMissing() {
+        var su = new com.aigicrm.security.SecurityUser();
+        su.setUserId(7L);
+        when(orgScopeResolver.resolveModuleUsers(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("file"), org.mockito.ArgumentMatchers.eq("view")))
+                .thenReturn(List.of(7L));
+        when(fileMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUser).thenReturn(su);
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("incentive:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("approval:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("system:log:view")).thenReturn(false);
+
+            service.teamActivities();
+        }
+
+        verify(fileMapper).selectList(org.mockito.ArgumentMatchers.any());
+        verify(customerLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        verify(customerMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        verify(incentiveRecordMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        verify(incentiveService, org.mockito.Mockito.never()).applyShareVisibility(org.mockito.ArgumentMatchers.any());
+        verify(approvalMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        verify(sysLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
     }
 
     /** 【裁决 2026-10-10 + 2026-11-03 双门槛配置化】核心三态=纯金额门槛:
@@ -470,7 +544,7 @@ class StatisticsQueryServiceTest {
     @Test
     void indicatorStatsUsesStageAmountTableAsAmountSource() {
         when(customerService.getAllActiveCustomers()).thenReturn(List.of());
-        when(indicatorMapper.selectList(null)).thenReturn(List.of());
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
         try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
@@ -501,7 +575,7 @@ class StatisticsQueryServiceTest {
         var otherIndicator = new com.aigicrm.module.customer.entity.BizCustomerIndicator();
         otherIndicator.setCustomerId(101L);
         otherIndicator.setRelationshipScore(3);
-        when(indicatorMapper.selectList(null)).thenReturn(java.util.List.of(mineIndicator, otherIndicator));
+        when(indicatorMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(mineIndicator, otherIndicator));
         when(stageAmountMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
 
         try (org.mockito.MockedStatic<com.aigicrm.security.SecurityUtils> security = org.mockito.Mockito.mockStatic(com.aigicrm.security.SecurityUtils.class)) {
@@ -531,30 +605,211 @@ class StatisticsQueryServiceTest {
         when(deptMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         when(customerMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
 
-        var result = service.analysis(2026, null, null);
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
 
-        // 全部统计口径在空集下都是 0(而非报错/全量)
-        assertEquals(0L, result.get("totalCustomers"));
-        var captured = new java.util.ArrayList<LambdaQueryWrapper<com.aigicrm.module.customer.entity.BizCustomer>>();
-        verify(customerMapper, org.mockito.Mockito.atLeastOnce()).selectCount(
-                org.mockito.ArgumentMatchers.argThat(w -> {
-                    captured.add((LambdaQueryWrapper<com.aigicrm.module.customer.entity.BizCustomer>) w);
-                    return true;
-                }));
-        assertFalse(captured.isEmpty(), "应发生客户统计查询");
-        for (var w : captured) {
-            String segment = w.getSqlSegment();
-            assertTrue(segment.contains("1=0"), "空集应显式 1=0, 实际: " + segment);
-            assertFalse(segment.contains("IN ()"), "不得生成 IN () 空集合语法(500 根因): " + segment);
+            var result = service.analysis(2026, null, null);
+
+            // 全部统计口径在空集下都是 0(而非报错/全量)
+            assertEquals(0L, result.get("totalCustomers"));
+            var captured = new java.util.ArrayList<LambdaQueryWrapper<com.aigicrm.module.customer.entity.BizCustomer>>();
+            verify(customerMapper, org.mockito.Mockito.atLeastOnce()).selectCount(
+                    org.mockito.ArgumentMatchers.argThat(w -> {
+                        captured.add((LambdaQueryWrapper<com.aigicrm.module.customer.entity.BizCustomer>) w);
+                        return true;
+                    }));
+            assertFalse(captured.isEmpty(), "应发生客户统计查询");
+            for (var w : captured) {
+                String segment = w.getSqlSegment();
+                assertTrue(segment.contains("1=0"), "空集应显式 1=0, 实际: " + segment);
+                assertFalse(segment.contains("IN ()"), "不得生成 IN () 空集合语法(500 根因): " + segment);
+            }
+            var fileCaptured = new java.util.ArrayList<LambdaQueryWrapper<com.aigicrm.module.file.entity.BizFile>>();
+            verify(fileMapper, org.mockito.Mockito.atLeastOnce()).selectCount(
+                    org.mockito.ArgumentMatchers.argThat(w -> {
+                        fileCaptured.add((LambdaQueryWrapper<com.aigicrm.module.file.entity.BizFile>) w);
+                        return true;
+                    }));
+            for (var w : fileCaptured) {
+                assertTrue(w.getSqlSegment().contains("1=0"), "applyFileScope 空集同样 1=0: " + w.getSqlSegment());
+            }
         }
-        var fileCaptured = new java.util.ArrayList<LambdaQueryWrapper<com.aigicrm.module.file.entity.BizFile>>();
-        verify(fileMapper, org.mockito.Mockito.atLeastOnce()).selectCount(
-                org.mockito.ArgumentMatchers.argThat(w -> {
-                    fileCaptured.add((LambdaQueryWrapper<com.aigicrm.module.file.entity.BizFile>) w);
-                    return true;
-                }));
-        for (var w : fileCaptured) {
-            assertTrue(w.getSqlSegment().contains("1=0"), "applyFileScope 空集同样 1=0: " + w.getSqlSegment());
+    }
+
+    @Test
+    void analysis_hidesModulesWithoutPermission_andSkipsTheirQueries() {
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
+
+            var result = service.analysis(2026, null, null);
+
+            @SuppressWarnings("unchecked")
+            var modules = (java.util.Map<String, Object>) result.get("modules");
+            assertEquals(false, modules.get("customer"));
+            assertEquals(false, modules.get("file"));
+            assertEquals(0L, result.get("totalCustomers"));
+            assertEquals(12, ((int[]) result.get("monthlyCustomers")).length);
+            assertEquals(12, ((int[]) result.get("monthlyFiles")).length);
+            assertTrue(((java.util.List<?>) result.get("officeComparison")).isEmpty());
+            assertTrue(((java.util.Map<?, ?>) result.get("industryStats")).isEmpty());
+            verify(customerMapper, org.mockito.Mockito.never()).selectCount(org.mockito.ArgumentMatchers.any());
+            verify(customerMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(fileMapper, org.mockito.Mockito.never()).selectCount(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void analysis_returnsOnlyPermittedModule() {
+        when(customerMapper.selectCount(org.mockito.ArgumentMatchers.any())).thenReturn(3L);
+        when(customerMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(deptMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        org.mockito.Mockito.doReturn(List.of(7L)).when(customerVisibilityService).visibleOwnerIds();
+
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
+
+            var result = service.analysis(2026, null, null);
+
+            @SuppressWarnings("unchecked")
+            var modules = (java.util.Map<String, Object>) result.get("modules");
+            assertEquals(true, modules.get("customer"));
+            assertEquals(false, modules.get("file"));
+            assertEquals(3L, result.get("totalCustomers"));
+            assertEquals(12, ((int[]) result.get("monthlyFiles")).length);
+            for (int v : (int[]) result.get("monthlyFiles")) assertEquals(0, v, "无 file:view 时月度文件必须恒 0");
+            verify(fileMapper, org.mockito.Mockito.never()).selectCount(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void dailyAndWeeklyStats_hideCustomerAndFileWithoutPermission() {
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
+
+            var daily = service.dailyStats();
+            var weekly = service.weeklyStats();
+
+            assertTrue(((java.util.List<?>) daily.get("customerDays")).isEmpty());
+            assertTrue(((java.util.List<?>) daily.get("fileDays")).isEmpty());
+            assertTrue(((java.util.List<?>) weekly.get("customerWeeks")).isEmpty());
+            assertTrue(((java.util.List<?>) weekly.get("fileWeeks")).isEmpty());
+            verify(customerService, org.mockito.Mockito.never()).dailyNewCustomers();
+            verify(customerService, org.mockito.Mockito.never()).weeklyNewCustomers();
+            verify(fileMapper, org.mockito.Mockito.never()).selectCount(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void fileDashboard_hidesStatsWithoutFileView() {
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
+
+            var result = service.fileDashboard(2026, null, null);
+
+            assertEquals(0L, result.get("totalFiles"));
+            assertEquals(0L, result.get("totalSize"));
+            assertEquals(12, ((int[]) result.get("monthly")).length);
+            verify(fileMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void fileDashboard_computesTotalsMonthlySpaceAndTopUploaders() {
+        BizFile f1 = new BizFile();
+        f1.setId(1L); f1.setFileSize(1024L); f1.setFileScope("public"); f1.setUploaderId(7L);
+        f1.setCreatedAt(java.time.LocalDateTime.of(2026, 3, 5, 10, 0));
+        BizFile f2 = new BizFile();
+        f2.setId(2L); f2.setFileSize(2048L); f2.setFileScope("incentive"); f2.setUploaderId(7L);
+        f2.setCreatedAt(java.time.LocalDateTime.of(2026, 3, 6, 10, 0));
+        BizFile f3 = new BizFile();
+        f3.setId(3L); f3.setFileSize(512L); f3.setFileScope("fabushi"); f3.setUploaderId(8L);
+        f3.setCreatedAt(java.time.LocalDateTime.of(2025, 12, 1, 10, 0));
+        when(fileMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(f1, f2, f3));
+        var u7 = new com.aigicrm.module.system.entity.SysUser(); u7.setId(7L); u7.setRealName("甲");
+        var u8 = new com.aigicrm.module.system.entity.SysUser(); u8.setId(8L); u8.setRealName("乙");
+        when(userMapper.selectByIds(org.mockito.ArgumentMatchers.<java.util.Collection<Long>>any()))
+                .thenReturn(List.of(u7, u8));
+
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(true);
+
+            var result = service.fileDashboard(2026, null, null);
+
+            assertEquals(3L, result.get("totalFiles"));
+            assertEquals(3584L, result.get("totalSize"));
+            assertEquals(2L, result.get("yearUploaded"));
+            int[] monthly = (int[]) result.get("monthly");
+            assertEquals(2, monthly[2]);
+            @SuppressWarnings("unchecked")
+            var space = (java.util.List<java.util.Map<String, Object>>) result.get("spaceCounts");
+            assertEquals(4, space.size());
+            assertEquals(1L, space.get(0).get("count"), "公共空间 1 份");
+            assertEquals(0L, space.get(1).get("count"), "私人空间 0 份");
+            assertEquals(1L, space.get(2).get("count"), "激励空间 1 份");
+            assertEquals(1L, space.get(3).get("count"), "法布施空间 1 份");
+            @SuppressWarnings("unchecked")
+            var top = (java.util.List<java.util.Map<String, Object>>) result.get("topUploaders");
+            assertEquals(2, top.size());
+            assertEquals(7L, top.get(0).get("userId"));
+            assertEquals(2L, top.get(0).get("count"));
+            assertEquals("甲", top.get(0).get("realName"));
+        }
+    }
+
+    @Test
+    void personnelDashboard_hidesStatsWithoutUserView() {
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("system:user:view")).thenReturn(false);
+
+            var result = service.personnelDashboard();
+
+            assertEquals(0L, result.get("totalUsers"));
+            verify(deptMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(userMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
+    void personnelDashboard_computesCountsAndDistributions() {
+        var d1 = new com.aigicrm.module.system.entity.SysDept(); d1.setId(10L); d1.setDeptName("部门A");
+        var d2 = new com.aigicrm.module.system.entity.SysDept(); d2.setId(11L); d2.setDeptName("部门B");
+        var u1 = new com.aigicrm.module.system.entity.SysUser();
+        u1.setId(1L); u1.setStatus(1); u1.setDeptId(10L); u1.setCreatedAt(java.time.LocalDateTime.now());
+        var u2 = new com.aigicrm.module.system.entity.SysUser();
+        u2.setId(2L); u2.setStatus(0); u2.setDeptId(10L); u2.setCreatedAt(java.time.LocalDateTime.now().minusYears(1));
+        var u3 = new com.aigicrm.module.system.entity.SysUser();
+        u3.setId(3L); u3.setStatus(1); u3.setDeptId(11L); u3.setCreatedAt(java.time.LocalDateTime.now());
+        when(deptMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(d1, d2));
+        when(userMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(u1, u2, u3));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("FROM sys_user_role"), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenReturn(List.of(java.util.Map.of("roleName", "销售", "cnt", 2L)));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("FROM sys_position"), org.mockito.ArgumentMatchers.eq(Long.class), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenReturn(4L);
+
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(() -> SecurityUtils.hasAuthority("system:user:view")).thenReturn(true);
+            security.when(SecurityUtils::getCurrentGroupIds).thenReturn(List.of(1L));
+
+            var result = service.personnelDashboard();
+
+            assertEquals(3L, result.get("totalUsers"));
+            assertEquals(2L, result.get("activeUsers"));
+            assertEquals(1L, result.get("disabledUsers"));
+            assertEquals(2L, result.get("monthNewUsers"));
+            assertEquals(2L, result.get("deptCount"));
+            assertEquals(4L, result.get("positionCount"));
+            @SuppressWarnings("unchecked")
+            var deptDist = (java.util.List<java.util.Map<String, Object>>) result.get("deptDistribution");
+            assertEquals("部门A", deptDist.get(0).get("deptName"));
+            assertEquals(2L, deptDist.get(0).get("count"));
+            @SuppressWarnings("unchecked")
+            var roleDist = (java.util.List<java.util.Map<String, Object>>) result.get("roleDistribution");
+            assertEquals("销售", roleDist.get(0).get("roleName"));
+            assertEquals(2L, roleDist.get(0).get("count"));
         }
     }
 
@@ -566,15 +821,24 @@ class StatisticsQueryServiceTest {
     void teamActivities_emptyScopeSet_returnsEmptyWithoutQueryingSources() {
         org.mockito.Mockito.doReturn(List.of()).when(customerVisibilityService).visibleOwnerIds();
 
-        var result = service.teamActivities();
+        try (MockedStatic<SecurityUtils> security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            // 只开 customer:view：客户可见集为空 → 客户两路跳过；其余模块无权限也跳过 → 六路零查询
+            security.when(() -> SecurityUtils.hasAuthority("customer:view")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasAuthority("incentive:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("file:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("approval:view")).thenReturn(false);
+            security.when(() -> SecurityUtils.hasAuthority("system:log:view")).thenReturn(false);
 
-        assertTrue(result.isEmpty(), "空集范围 → 空动态");
-        verify(customerLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
-        verify(incentiveRecordMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
-        verify(fileMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
-        verify(approvalMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
-        verify(customerMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
-        verify(sysLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            var result = service.teamActivities();
+
+            assertTrue(result.isEmpty(), "空集范围 → 空动态");
+            verify(customerLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(incentiveRecordMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(fileMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(approvalMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(customerMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+            verify(sysLogMapper, org.mockito.Mockito.never()).selectList(org.mockito.ArgumentMatchers.any());
+        }
     }
 
     private BigDecimal money(String value) {

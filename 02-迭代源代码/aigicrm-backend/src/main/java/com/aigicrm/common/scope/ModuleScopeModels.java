@@ -114,8 +114,10 @@ public final class ModuleScopeModels {
         // 【法布施一期 2026-11-15】团队统计独立档
         MODEL_OF_SLOT.put(slot(MOD_FABUSHI, "stats_view"), TIER);
         MODEL_OF_SLOT.put(slot(MOD_SEA, "view"), POOL);
+        // 【2026-12-29】公海导出（sea:export）范围跟随 sea:view（视图别名），同属池名单模型（不展示 11 档下拉）
+        MODEL_OF_SLOT.put(slot(MOD_SEA, "export"), POOL);
 
-        LABEL_OF_MODEL.put(POOL, "按公海池名单（在「公海池」面板按池配置可见部门/角色/人员）");
+        LABEL_OF_MODEL.put(POOL, "按公海池名单（按办事处划分；在「公海池」面板按池配置可见部门/角色/人员）");
         LABEL_OF_MODEL.put(GRANT, "按激励专项授权（在「激励授权」面板按人配置）");
         LABEL_OF_MODEL.put(FOLDER, "按文件夹权限（在「文件夹权限」面板按文件夹配置）");
 

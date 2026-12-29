@@ -1057,6 +1057,23 @@ class FileServicePermissionTest {
     }
 
     @Test
+    void canDownloadFile_incentiveShared_whenViewSharedDisabled_returnsFalse() {
+        // 【2026-12-29 P1-5】can_view_shared=0：他人 shared 激励记录里的文件不再可下载（与 InspectAccessService.canViewShared 同口径）
+        BizIncentiveRecord incRecord = new BizIncentiveRecord();
+        incRecord.setUserId(3L);
+        incRecord.setShared(1);
+        incRecord.setFileIds(List.of(9L));
+        when(incentiveRecordMapper.selectList(any())).thenReturn(List.of(incRecord));
+        java.util.Map<String, Object> row = new java.util.HashMap<>();
+        row.put("can_view_shared", 0);
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("SELECT can_view_shared FROM biz_incentive_grant"), any(Object[].class))).thenReturn(List.of(row));
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::isAdmin).thenReturn(false);
+            assertFalse(svc.canDownloadFile(anIncentiveFile(9L, 1L), 2L));
+        }
+    }
+
+    @Test
     void canDownloadFile_incentiveInSharedRecord_trackSlotVisible() {
         // 激励文件出现在他人共享记录的 file_track_ids 槽位中 → 同样可见可下载（五个槽位任一命中）
         BizIncentiveRecord incRecord = new BizIncentiveRecord();

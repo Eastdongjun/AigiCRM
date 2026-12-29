@@ -45,6 +45,12 @@ public class PermCenterService {
     private final UserDetailsServiceImpl userDetailsService;
     private final OrgScopeResolver scopeResolver;
     private final RolePermScopeService rolePermScopeService;
+    /** 【PERM-CENTER-UNIFY-DELTA-20261228】生效预览改走统一引擎（非 final：不进构造器，单测手构不受影响） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.AuthorizationService authorizationService;
+    /** 【2026-12-29】文件统一授权引擎（非 final：不进构造器，单测手构不受影响）；缺省按旧表展示 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.module.file.service.FileGrantService fileGrantService;
     private final SeaConfigService seaConfigService;
     private final IncentiveService incentiveService;
     private final CustomerService customerService;
@@ -86,11 +92,40 @@ public class PermCenterService {
             {"fabushi", "stats_view", "法布施·团队统计数据范围"},
     };
 
+    /**
+     * 【2026-12-29 修复】单轨后文件槽与内部基础范围槽同样由 sys_perm_grant 的 11 档消费，预览补齐这些「漏掉的行」。
+     * 与 SCOPE_TARGETS 分开维护：后者与旧 PermScopeManager.vue 的手写映射做双源对账
+     * （scripts/check-perm-scope-targets-parity.sh），文件槽已不在旧面板配置，故不进那张表。
+     */
+    private static final String[][] EXTRA_SCOPE_TARGETS = {
+            target("file", "view", "文件·查看(file:view)"),
+            target("file", "manage", "文件管理操作（上传/编辑/分享/文件夹管理/ACL）(file,manage 槽)"),
+            target("file", "delete", "文件·删除(file:delete)"),
+            target("file", "version_rollback", "文件版本回滚(file:version:rollback)"),
+            target("fabushi", "file_view", "法布施文件查看(fabushi:file_view)"),
+            target("fabushi", "file_delete", "法布施文件删除(fabushi:file:delete)"),
+            target("system", "base_scope", "基础数据范围(system:base:scope)"),
+    };
+
+    /** 构造范围槽行（不用字面量数组，避免被 check-perm-scope-targets-parity.sh 的旧面板对账误扫） */
+    private static String[] target(String module, String action, String label) {
+        return new String[]{module, action, label};
+    }
+
     /** 范围解析目标清单的只读副本；ModuleScopeModelsTest 据此对账"每个槽都登记了范围模型"(新增槽只改这里会红) */
     public static String[][] scopeTargets() {
         String[][] copy = new String[SCOPE_TARGETS.length][];
         for (int i = 0; i < SCOPE_TARGETS.length; i++) {
             copy[i] = SCOPE_TARGETS[i].clone();
+        }
+        return copy;
+    }
+
+    /** 预览补充槽清单的只读副本（文件/内部基础范围；单测对账用） */
+    public static String[][] extraScopeTargets() {
+        String[][] copy = new String[EXTRA_SCOPE_TARGETS.length][];
+        for (int i = 0; i < EXTRA_SCOPE_TARGETS.length; i++) {
+            copy[i] = EXTRA_SCOPE_TARGETS[i].clone();
         }
         return copy;
     }
@@ -128,7 +163,7 @@ public class PermCenterService {
         userInfo.put("dataScopeLabel", labelOf(target.getDataScope()));
         Map<String, String> moduleScopes = new LinkedHashMap<>();
         for (String module : com.aigicrm.common.scope.ModuleScopeModels.moduleModels().keySet()) {
-            moduleScopes.put(module, rolePermScopeService.effectiveScopeCode(target, module, "view"));
+            moduleScopes.put(module, authorizationService != null ? authorizationService.legacyScopeCodeFor(target, module) : rolePermScopeService.effectiveScopeCode(target, module, "view"));
         }
         moduleScopes.put("statistics", moduleScopes.get(LIT_CUSTOMER));
         userInfo.put("moduleScopes", moduleScopes);
@@ -160,6 +195,9 @@ public class PermCenterService {
         for (String[] t : SCOPE_TARGETS) {
             scopes.add(buildScopeRow(target, t));
         }
+        for (String[] t : EXTRA_SCOPE_TARGETS) {
+            scopes.add(buildScopeRow(target, t));
+        }
         return scopes;
     }
 
@@ -170,10 +208,18 @@ public class PermCenterService {
         row.put("module", module);
         row.put("action", action);
         row.put("label", t[2]);
-        List<String> effective = rolePermScopeService.effectiveScopes(target, module, action);
+        String code = authorizationService != null ? authorizationService.actionCodeOf(module, action) : null;
+        List<String> effective = new java.util.ArrayList<>();
+        if (code != null) {
+            // 【2026-12-29 修复】按槽聚合展示（file manage 5 码 / 用户管理 3 码共享槽；主体优先级与鉴权同源）
+            effective.add(authorizationService.legacyScopeCodeForSlot(target, module, action));
+        } else {
+            List<String> old = rolePermScopeService.effectiveScopes(target, module, action);
+            if (old != null) effective.addAll(old);
+        }
         String tierLabel = effective == null || effective.isEmpty() ? "默认"
                 : effective.stream().map(PermCenterService::labelOf).distinct().collect(java.util.stream.Collectors.joining("、"));
-        String model = com.aigicrm.common.scope.ModuleScopeModels.modelOf(module, action);
+        String model = previewModelOf(module, action);
         row.put("scopeModel", model);
         if (!com.aigicrm.common.scope.ModuleScopeModels.TIER.equals(model)) {
             // 公海(池名单)这类非档位模型: 档位名/锚点/可见人数对它没有意义, 显示"范围在哪配"的短标签, 其余留空让前端画"—"
@@ -188,14 +234,24 @@ public class PermCenterService {
         // 【PERM-SCOPE-DELTA-20261202】中文档位(多码并集逐个翻译), 管理员核对不用再查枚举
         row.put("scope", effective == null || effective.isEmpty() ? "默认" : String.join(",", effective));
         row.put("scopeLabel", tierLabel);
-        ScopeRequest.AnchorType anchor = rolePermScopeService.anchorOf(target, module, action);
+        ScopeRequest.AnchorType anchor = code != null
+                ? authorizationService.anchorForSlot(target, module, action)
+                : rolePermScopeService.anchorOf(target, module, action);
         row.put("anchor", anchor.name());
         ScopeRequest req = ScopeRequest.builder().user(target).module(module).action(action).anchor(anchor).build();
-        applyVisibleCounts(row, scopeResolver.resolveScope(req));
+        applyVisibleCounts(row, code != null
+                ? authorizationService.scopeForUser(target, code, anchor)
+                : scopeResolver.resolveScope(req));
         if (LIT_CUSTOMER.equals(module) && "view".equals(action)) {
             row.put(KEY_VISIBLE_CUSTOMERS,customerService.countByScopeFor(target));
         }
         return row;
+    }
+
+    /** 预览行范围模型：file 槽在单轨后由 11 档授予表真实消费（权限中心授权树同口径），其余按 ModuleScopeModels */
+    private static String previewModelOf(String module, String action) {
+        if ("file".equals(module)) return com.aigicrm.common.scope.ModuleScopeModels.TIER;
+        return com.aigicrm.common.scope.ModuleScopeModels.modelOf(module, action);
     }
 
     private void applyVisibleCounts(Map<String, Object> row, ScopeDecision d) {
@@ -238,6 +294,12 @@ public class PermCenterService {
     /** 【T8 2026-11-12】文件授权清单: ROLE 按角色码匹配 / USER 按 id，含已过期行如实展示 expired=true。 */
     private List<Map<String, Object>> buildFileGrants(SecurityUser target, Long userId) {
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        // 【2026-12-29 修复】运行期 FILE_GRANT_MODE=dual/new 时文件判定读 biz_file_grant（统一授权引擎），
+        // 预览原先恒读旧表 biz_folder_type_default，与真实生效不一致；legacy 模式保持读旧表，缺省（单测直构）同旧口径。
+        if (fileGrantService != null
+                && !com.aigicrm.module.file.service.FileGrantService.MODE_LEGACY.equals(fileGrantService.mode())) {
+            return buildUnifiedFileGrants(target, userId, now);
+        }
         java.util.Set<Long> roleIds = new java.util.HashSet<>();
         java.util.Map<Long, String> roleNames = new java.util.HashMap<>();
         for (com.aigicrm.module.system.entity.SysRole r : roleMapper.selectList(null)) {
@@ -251,6 +313,162 @@ public class PermCenterService {
             }
         }
         return fileGrants;
+    }
+
+    /** 【2026-12-29】统一授权表（biz_file_grant）预览行：主体含 USER/ROLE/POSITION，带 effect/scope/来源/过期/私人空间失效标记 */
+    private List<Map<String, Object>> buildUnifiedFileGrants(SecurityUser target, Long userId,
+                                                              java.time.LocalDateTime now) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (jdbc == null) return out;
+        java.util.Set<Long> roleIds = new java.util.LinkedHashSet<>();
+        java.util.Map<Long, String> roleNames = new java.util.HashMap<>();
+        if (target.getRoleCodes() != null && !target.getRoleCodes().isEmpty()) {
+            try {
+                String ph = String.join(",", target.getRoleCodes().stream().map(x -> "?").toList());
+                List<Map<String, Object>> roles = jdbc.queryForList(
+                        "SELECT id, role_name FROM sys_role WHERE status = 1 AND role_code IN (" + ph + ")",
+                        target.getRoleCodes().toArray());
+                for (Map<String, Object> r : roles) {
+                    Long id = longOf(r.get("id"));
+                    if (id != null) {
+                        roleIds.add(id);
+                        roleNames.put(id, r.get("role_name") == null ? null : String.valueOf(r.get("role_name")));
+                    }
+                }
+            } catch (Exception ignore) { /* 角色信息查询失败按无角色处理 */ }
+        }
+        List<Long> positionIds = new ArrayList<>();
+        java.util.Map<Long, String> positionNames = new java.util.HashMap<>();
+        if (target.getPositions() != null) {
+            for (var p : target.getPositions()) {
+                if (p != null && p.getId() != null) {
+                    positionIds.add(p.getId());
+                    positionNames.put(p.getId(), p.getName());
+                }
+            }
+        }
+        Long tenantId = 1L;
+        var cur = com.aigicrm.security.SecurityUtils.getCurrentUser();
+        if (cur != null && cur.getCurrentGroupId() != null) tenantId = cur.getCurrentGroupId();
+        List<Object> args = new ArrayList<>();
+        StringBuilder sb = new StringBuilder(
+                "SELECT g.id, g.subject_type, g.subject_id, g.object_type, g.object_id, g.space_type, g.action, g.effect, "
+                        + "g.inherit, g.scope_org_id, g.scope_level, g.scope_mode, g.expire_at, g.source, "
+                        + "f.folder_type AS target_folder_type, bf.file_scope AS target_file_scope, "
+                        + "pf.folder_type AS target_parent_folder_type "
+                        + "FROM biz_file_grant g "
+                        + "LEFT JOIN biz_file_folder f ON g.object_type = 'FOLDER' AND f.id = g.object_id "
+                        + "LEFT JOIN biz_file bf ON g.object_type = 'FILE' AND bf.id = g.object_id "
+                        + "LEFT JOIN biz_file_folder pf ON bf.folder_id = pf.id "
+                        + "WHERE g.tenant_id = ? AND (");
+        args.add(tenantId);
+        boolean any = false;
+        if (userId != null) {
+            sb.append("(g.subject_type = 'USER' AND g.subject_id = ?)");
+            args.add(userId);
+            any = true;
+        }
+        if (!roleIds.isEmpty()) {
+            if (any) sb.append(" OR ");
+            sb.append("(g.subject_type = 'ROLE' AND g.subject_id IN (")
+                    .append(String.join(",", roleIds.stream().map(x -> "?").toList())).append("))");
+            args.addAll(roleIds);
+            any = true;
+        }
+        if (!positionIds.isEmpty()) {
+            if (any) sb.append(" OR ");
+            sb.append("(g.subject_type = 'POSITION' AND g.subject_id IN (")
+                    .append(String.join(",", positionIds.stream().map(x -> "?").toList())).append("))");
+            args.addAll(positionIds);
+            any = true;
+        }
+        if (!any) return out;
+        sb.append(") ORDER BY g.id");
+        List<Map<String, Object>> rows;
+        try {
+            rows = jdbc.queryForList(sb.toString(), args.toArray());
+        } catch (Exception e) {
+            return out;
+        }
+        for (Map<String, Object> r : rows) {
+            out.add(buildUnifiedFileGrantRow(r, target, roleNames, positionNames, now));
+        }
+        return out;
+    }
+
+    private Map<String, Object> buildUnifiedFileGrantRow(Map<String, Object> r, SecurityUser target,
+                                                         java.util.Map<Long, String> roleNames,
+                                                         java.util.Map<Long, String> positionNames,
+                                                         java.time.LocalDateTime now) {
+        String subjectType = String.valueOf(r.get("subject_type"));
+        Object subjectId = r.get("subject_id");
+        String subjectName;
+        if ("USER".equals(subjectType)) {
+            subjectName = target.getRealName();
+        } else if ("ROLE".equals(subjectType)) {
+            subjectName = roleNames.get(longOf(subjectId));
+        } else {
+            subjectName = positionNames.get(longOf(subjectId));
+        }
+        if (subjectName == null) subjectName = subjectType + "#" + subjectId;
+        String objectType = String.valueOf(r.get("object_type"));
+        String action = r.get("action") == null ? "" : String.valueOf(r.get("action"));
+        String effect = r.get("effect") == null ? "ALLOW" : String.valueOf(r.get("effect"));
+        java.time.LocalDateTime expiresAt = toLocalDateTime(r.get("expire_at"));
+        boolean denied = "DENY".equalsIgnoreCase(effect);
+        Map<String, Object> fg = new LinkedHashMap<>();
+        fg.put("id", r.get("id"));
+        fg.put("objectType", objectType);
+        fg.put("objectId", r.get("object_id"));
+        fg.put("folderId", "FOLDER".equals(objectType) ? r.get("object_id") : null);
+        fg.put("spaceType", r.get("space_type"));
+        fg.put("folderType", r.get("space_type") == null ? null : String.valueOf(r.get("space_type")));
+        fg.put("action", action);
+        fg.put("effect", effect);
+        fg.put("perms", (denied ? "DENY:" : "") + action);
+        fg.put("scopeMode", r.get("scope_mode"));
+        fg.put("scopeLevel", r.get("scope_level"));
+        fg.put("scopeOrgId", r.get("scope_org_id"));
+        fg.put("inherit", r.get("inherit"));
+        fg.put("source", r.get("source"));
+        fg.put("subjectType", subjectType);
+        fg.put("subjectName", subjectName);
+        fg.put("expiresAt", expiresAt);
+        fg.put("expired", expiresAt != null && expiresAt.isBefore(now));
+        fg.put("ineffective", !denied && targetsPrivateUnified(objectType, r));
+        return fg;
+    }
+
+    private static boolean targetsPrivateUnified(String objectType, Map<String, Object> r) {
+        if ("SPACE".equals(objectType)) {
+            return "private".equalsIgnoreCase(String.valueOf(r.get("space_type")));
+        }
+        if ("FOLDER".equals(objectType)) {
+            return "private".equalsIgnoreCase(String.valueOf(r.get("target_folder_type")));
+        }
+        if ("FILE".equals(objectType)) {
+            return "private".equalsIgnoreCase(String.valueOf(r.get("target_file_scope")))
+                    || "private".equalsIgnoreCase(String.valueOf(r.get("target_parent_folder_type")));
+        }
+        return false;
+    }
+
+    private static Long longOf(Object o) {
+        if (o instanceof Number n) return n.longValue();
+        try {
+            return o == null ? null : Long.valueOf(String.valueOf(o));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static java.time.LocalDateTime toLocalDateTime(Object o) {
+        if (o == null) return null;
+        if (o instanceof java.time.LocalDateTime ldt) return ldt;
+        if (o instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        if (o instanceof java.time.OffsetDateTime odt) return odt.toLocalDateTime();
+        if (o instanceof java.util.Date d) return new java.sql.Timestamp(d.getTime()).toLocalDateTime();
+        return null;
     }
 
     private boolean matchesGrantSubject(com.aigicrm.module.file.entity.BizFolderTypeDefault g,
@@ -278,21 +496,78 @@ public class PermCenterService {
         return fg;
     }
 
-    /** 【T8】菜单可见性: 该用户 role_menu 可见菜单行(名称/路径/类型), 与侧栏渲染同源(status=1)。 */
+    /**
+     * 【T8】菜单可见性: 该用户 role_menu + 个人级动作授权(USER grant_kind='ACTION') 对应菜单行
+     * （含上级目录链；与 AuthService.mergePersonalMenus 同口径，与侧栏渲染同源 status=1）。
+     */
     private Map<String, Object> buildMenuVisibility(Long userId) {
-        // 【D1 修复 2026-11-16】ORDER BY 的 sort_order/id 不在 SELECT 列表 → MySQL 3065
-        // (DISTINCT 与排序列必须同列表)。包一层派生表：内层去重并携带排序列，外层只回传三列。
-        List<Map<String, Object>> menus = jdbc.queryForList(
-                "SELECT t.menu_name, t.path, t.menu_type FROM (" +
-                "SELECT DISTINCT m.menu_name, m.path, m.menu_type, m.sort_order, m.id FROM sys_menu m " +
-                "JOIN sys_role_menu rm ON rm.menu_id = m.id " +
-                "JOIN sys_user_role ur ON ur.role_id = rm.role_id " +
-                "WHERE ur.user_id = ? AND m.status = 1" +
-                ") t ORDER BY t.sort_order, t.id", userId);
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        try {
+            List<Map<String, Object>> roleMenus = jdbc.queryForList(
+                    "SELECT m.id, m.parent_id, m.menu_name, m.path, m.menu_type, m.sort_order FROM sys_menu m "
+                            + "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                            + "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+                            + "WHERE ur.user_id = ? AND m.status = 1", userId);
+            for (Map<String, Object> m : roleMenus) putMenu(byId, m);
+        } catch (Exception ignore) { /* 菜单可见性缺失不阻断预览 */ }
+        // 【2026-12-29 修复】个人级 ACTION 授权码并入菜单可见性（此前只查角色菜单，与 /auth/info 不一致）
+        try {
+            List<String> personalCodes = jdbc.queryForList(
+                    "SELECT DISTINCT action_code FROM sys_perm_grant WHERE tenant_id = 1 "
+                            + "AND subject_type = 'USER' AND subject_id = ? AND effect = 'ALLOW' "
+                            + "AND grant_kind = 'ACTION' AND (expire_at IS NULL OR expire_at > NOW())",
+                    String.class, String.valueOf(userId));
+            for (String code : personalCodes) {
+                List<Map<String, Object>> extra = jdbc.queryForList(
+                        "SELECT m.id, m.parent_id, m.menu_name, m.path, m.menu_type, m.sort_order FROM sys_menu m "
+                                + "WHERE m.permission = ? AND m.status = 1", code);
+                for (Map<String, Object> m : extra) {
+                    if (putMenu(byId, m)) {
+                        Long pid = longOf(m.get("parent_id"));
+                        int guard = 0;
+                        while (pid != null && pid != 0L && guard++ < 20) {
+                            if (byId.containsKey(pid)) break;
+                            List<Map<String, Object>> parents = jdbc.queryForList(
+                                    "SELECT id, parent_id, menu_name, path, menu_type, sort_order FROM sys_menu "
+                                            + "WHERE id = ? AND status = 1", pid);
+                            if (parents.isEmpty()) break;
+                            Map<String, Object> p = parents.get(0);
+                            putMenu(byId, p);
+                            pid = longOf(p.get("parent_id"));
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignore) { /* 个人菜单查询失败不影响角色菜单 */ }
+        List<Map<String, Object>> menus = new ArrayList<>(byId.values());
+        menus.sort(java.util.Comparator
+                .comparingInt((Map<String, Object> m) -> {
+                    Object s = m.get("sort_order");
+                    return s instanceof Number n ? n.intValue() : 0;
+                })
+                .thenComparingLong(m -> {
+                    Long id = longOf(m.get("id"));
+                    return id == null ? 0L : id;
+                }));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> m : menus) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("menu_name", m.get("menu_name"));
+            row.put("path", m.get("path"));
+            row.put("menu_type", m.get("menu_type"));
+            out.add(row);
+        }
         Map<String, Object> menuVisibility = new LinkedHashMap<>();
-        menuVisibility.put("menuCount", menus.size());
-        menuVisibility.put("menus", menus);
+        menuVisibility.put("menuCount", out.size());
+        menuVisibility.put("menus", out);
         return menuVisibility;
+    }
+
+    /** 菜单行入表（按 id 去重）；返回是否首次加入 */
+    private static boolean putMenu(Map<Long, Map<String, Object>> byId, Map<String, Object> m) {
+        Long id = longOf(m.get("id"));
+        if (id == null) return false;
+        return byId.putIfAbsent(id, m) == null;
     }
 
     /** 【T8】规则引擎指纹: 生产实况=零绑定(权限维度全面核查 2026-11-09 实证), 指纹恒空属正常。 */

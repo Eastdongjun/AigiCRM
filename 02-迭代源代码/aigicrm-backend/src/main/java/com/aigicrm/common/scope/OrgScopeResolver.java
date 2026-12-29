@@ -67,6 +67,21 @@ public class OrgScopeResolver {
     /** 解析当前用户可见 userIds（恒含本人；all 返回 null）；不再叠加任何系统级开关 */
     /** @return empty=all（不过滤），of(list)=可见 userIds（list 可为空=无人可见） */
     public Optional<List<Long>> resolve(SecurityUser user) {
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】单轨：以专用基础范围码 system:base:scope 承接旧默认档（resolveVisibleDeptIds/DataScopeGuard 等基础范围）
+        com.aigicrm.common.auth.AuthorizationService auth = authServiceProvider == null ? null : authServiceProvider.getIfAvailable();
+        if (auth != null && auth.isNewTrack("system")) {
+            ScopeDecision bd = auth.scopeForUser(user, "system:base:scope", ScopeRequest.AnchorType.OWNER);
+            if (bd.isAll()) return Optional.empty();
+            return Optional.of(bd.getVisibleUserIds() == null ? List.of() : bd.getVisibleUserIds());
+        }
+        return resolveLegacyVisible(user);
+    }
+
+    /**
+     * 【2026-12-29】旧轨默认基础范围（dataScopes 并集 / 单 dataScope）：显式绕过读开关，
+     * 供对账旧基线（system:base:scope 槽）使用，口径与 {@link #resolve(SecurityUser)} 旧轨分支逐字一致。
+     */
+    public Optional<List<Long>> resolveLegacyVisible(SecurityUser user) {
         if (user == null) return Optional.of(List.of());
         List<String> scopes = user.getDataScopes();
         if (scopes != null && scopes.size() > 1) {
@@ -75,9 +90,27 @@ public class OrgScopeResolver {
         return resolveSingle(user, user.getDataScope() != null ? user.getDataScope() : "self");
     }
 
+    /** 【2026-12-29】对账用旧轨默认范围的 ScopeDecision 形态（空/全量对齐 ScopeDecision.all()） */
+    public ScopeDecision resolveLegacyDefault(SecurityUser user) {
+        if (user == null) return ScopeDecision.none();
+        Optional<List<Long>> visible = resolveLegacyVisible(user);
+        if (visible.isEmpty()) return ScopeDecision.all();
+        ScopeDecision d = new ScopeDecision();
+        d.setVisibleUserIds(visible.get());
+        d.setVisibleDeptIds(List.of());
+        return d;
+    }
+
     /** 按指定范围 code 解析可见 userIds（empty=全部）——每模块/动作独立范围；不再叠加系统级开关 */
     public Optional<List<Long>> resolveScope(SecurityUser user, String scope) {
         if (user == null || scope == null) return Optional.of(List.of());
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】file 模块切新轨后按档位字符串走统一引擎（FileScopeLevels 消费）
+        com.aigicrm.common.auth.AuthorizationService auth = authServiceProvider == null ? null : authServiceProvider.getIfAvailable();
+        if (auth != null && auth.isNewTrack("file")) {
+            ScopeDecision d = auth.scopeForLegacyLevel(user, scope, ScopeRequest.AnchorType.OWNER);
+            if (d.isAll()) return Optional.empty();
+            return Optional.of(d.getVisibleUserIds() == null ? List.of() : d.getVisibleUserIds());
+        }
         return resolveSingle(user, scope);
     }
 
@@ -94,6 +127,26 @@ public class OrgScopeResolver {
      */
     public List<Long> resolveModuleUsers(SecurityUser user, String module) {
         return resolveModuleUsers(user, module, "view");
+    }
+
+    /**
+     * 【2026-12-29 修复】调用方锚点口径统一：新轨（perm.read.&lt;module&gt;=new）下锚点以
+     * `sys_perm_grant.anchor` 为准（AuthorizationService.anchorForUser，与 scope()/预览同源）；
+     * 旧轨或解析不出时回退调用方给的 legacyFallback（归档 role_perm_scope 的 anchorOf）。
+     * 修「权限中心按码改锚点后，客户列表/详情/统计缓存键仍读归档旧锚点」的口径分叉。
+     */
+    public ScopeRequest.AnchorType effectiveAnchor(SecurityUser user, String module, String action,
+                                                   ScopeRequest.AnchorType legacyFallback) {
+        com.aigicrm.common.auth.AuthorizationService auth =
+                authServiceProvider == null ? null : authServiceProvider.getIfAvailable();
+        if (auth != null && auth.isNewTrack(module)) {
+            String code = auth.actionCodeOf(module, action);
+            if (code != null) {
+                ScopeRequest.AnchorType a = auth.anchorForUser(user, code);
+                if (a != null) return a;
+            }
+        }
+        return legacyFallback;
     }
 
     /**
@@ -344,6 +397,12 @@ public class OrgScopeResolver {
      * 直接部门树解析, 不依赖部门内是否有用户("部门无人则客户不可见"的坑)。
      */
     public List<Long> resolveDeptScope(SecurityUser user, String scope) {
+        com.aigicrm.common.auth.AuthorizationService authDept = authServiceProvider == null ? null : authServiceProvider.getIfAvailable();
+        if (authDept != null && authDept.isNewTrack("file")) {
+            ScopeDecision dd = authDept.scopeForLegacyLevel(user, scope, ScopeRequest.AnchorType.ORG);
+            if (dd.isAll()) return null;
+            return dd.getVisibleDeptIds() == null ? List.of() : dd.getVisibleDeptIds();
+        }
         if (user == null || scope == null) return List.of();
         return switch (scope) {
             case "all" -> null;

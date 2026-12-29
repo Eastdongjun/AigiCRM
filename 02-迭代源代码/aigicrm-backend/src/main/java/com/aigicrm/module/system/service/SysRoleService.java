@@ -178,14 +178,9 @@ public class SysRoleService {
         if (role.getOrgIds() != null && !role.getOrgIds().isEmpty()) {
             saveRoleOrgs(role);
         }
-        // 【T10.4 2026-11-12】新角色写 file 域矩阵默认行(view/manage/delete=self 保守档):
-        // V2026.11.10.1 CROSS JOIN 只覆盖当时已有角色, 此后新建角色 file 三档回退 self——
-        // 与配置页"本部门可管"文案不符(勾了不生效歧义)。默认最保守, 上线后由权限中心按需放宽。
-        for (String act : new String[]{"view", "manage", "delete"}) {
-            jdbc.update("INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor) "
-                            + "VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE scope_level=VALUES(scope_level)",
-                    role.getRoleCode(), "ROLE", role.getRoleCode(), "file", act, "self", "OWNER");
-        }
+        // 【2026-12-29 修复】原实现在这里给新角色预插 7 条 file 码 grant（含未持有的 file:acl:manage）。
+        // 未持有码的 grant 会在槽级聚合/删除保护/预览里制造噪音，且会污染 (file,manage) 槽的范围并集；
+        // 改为不预插：真正授予某个范围码时由 saveGrant / syncRoleGrantsAfterMenuWrite 按需补默认 SELF 行。
         // 【Redis 权限缓存】新角色已绑定用户（前端可能同时授用户），立即失效该角色下用户缓存
         permissionCacheService.evictByRole(role.getId());
     }
@@ -369,8 +364,39 @@ public class SysRoleService {
         assertNoAdminOnlyCodes(roleId, includedCodes);
         expandByCode(expanded, includedCodes);
         insertRoleMenus(roleId, expanded);
-        // 【P0-5 修复 2026-11-13 方案二】槽码授权双写: 动作轴权威仍在 sys_role_menu(本期不迁移)
-        dualUpsertSlotGrants(roleId, includedCodes);
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】停用角色菜单编辑对新轨 sys_perm_grant 的旧式双写（读旧表取范围）
+        // dualUpsertSlotGrants(roleId, includedCodes);
+        // 【2026-12-29 P2】但旧写接口仍会改 sys_role_menu：同步维护新轨 ROLE grant 行（新增码补默认范围、移除码删行），
+        // 否则经角色编辑新勾的范围码没有 grant 行 → 新轨解析为空（列表全空）
+        syncRoleGrantsAfterMenuWrite(roleId, includedCodes, previousCodes);
+    }
+
+    /** 【2026-12-29 P2】角色菜单写接口与单轨授权表同步：新增码补默认 grant（范围码 SELF / 非范围码 ALL），移除码删 ROLE 行 */
+    private void syncRoleGrantsAfterMenuWrite(Long roleId, java.util.Set<String> includedCodes,
+                                             java.util.Set<String> previousCodes) {
+        SysRole role = roleMapper.selectById(roleId);
+        if (role == null || role.getRoleCode() == null) return;
+        String roleCode = role.getRoleCode();
+        java.util.Set<String> prev = previousCodes == null ? java.util.Set.of() : previousCodes;
+        for (String code : includedCodes) {
+            if (prev.contains(code)) continue;
+            Integer scopeReq = null;
+            try {
+                scopeReq = jdbc.queryForObject("SELECT scope_required FROM sys_action WHERE code = ?", Integer.class, code);
+            } catch (Exception ignore) { /* 元数据缺失按非范围码处理 */ }
+            // 【2026-12-29 修复】非范围码不落 grant 行（scope 语义恒 ALL/no-op；落行只会制造噪音并挡删除）
+            if (scopeReq == null || scopeReq != 1) continue;
+            jdbc.update("INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect) "
+                            + "SELECT 1, 'ROLE', ?, ?, 'SELF', 'OWNER', 'ALLOW' FROM DUAL "
+                            + "WHERE NOT EXISTS (SELECT 1 FROM sys_perm_grant g WHERE g.tenant_id = 1 AND g.subject_type = 'ROLE' "
+                            + "AND g.subject_id = ? AND g.action_code = ?)",
+                    roleCode, code, roleCode, code);
+        }
+        for (String code : prev) {
+            if (includedCodes.contains(code)) continue;
+            jdbc.update("DELETE FROM sys_perm_grant WHERE tenant_id = 1 AND subject_type = 'ROLE' AND subject_id = ? AND action_code = ?",
+                    roleCode, code);
+        }
     }
 
     /** 提交集补全目录锚点父链（仅 menu_type=1 目录行，环保护 20 层）。 */

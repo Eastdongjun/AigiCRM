@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -80,9 +81,16 @@ class SysRoleFacadeTest {
 
     @Test
     void update_convertsFirst_thenOverridesTheIdWithTheOneFromThePath() {
-        SysRoleRequest request = AppJson.mapper()
-                .readValue(AppJson.text(SampleValues.fill(SysRole.class)), SysRoleRequest.class);
-        SysRole expected = AppJson.mapper().readValue(AppJson.text(request), SysRole.class);
+        // 【2026-12-29 D2】只带允许编辑的字段（menuIds/orgIds/dataScope 已被接口 400 拒收）
+        SysRoleRequest request = new SysRoleRequest();
+        request.setRoleName("角色甲");
+        request.setRoleCode("role_a");
+        request.setDescription("说明");
+        request.setOrgId(3L);
+        request.setGroupId(1L);
+        request.setSortOrder(7);
+        request.setStatus(1);
+        SysRole expected = SysRoleFacade.toEntity(request);
         expected.setId(42L);
 
         facade.update(42L, request);
@@ -90,6 +98,52 @@ class SysRoleFacadeTest {
         ArgumentCaptor<SysRole> captor = ArgumentCaptor.forClass(SysRole.class);
         verify(roleService).update(captor.capture());
         assertEquals(AppJson.tree(expected), AppJson.tree(captor.getValue()));
+    }
+
+    @Test
+    void create_withLegacyPermissionFields_isRefused() {
+        // 【2026-12-29 D2】menuIds / orgIds / dataScope 不得经角色新增写入
+        for (String field : List.of("menuIds", "orgIds", "dataScope")) {
+            SysRoleRequest request = new SysRoleRequest();
+            request.setRoleName("角色甲");
+            request.setRoleCode("role_a");
+            if ("menuIds".equals(field)) request.setMenuIds(List.of(1L));
+            if ("orgIds".equals(field)) request.setOrgIds(List.of(3L));
+            if ("dataScope".equals(field)) request.setDataScope("all");
+
+            BusinessException refused = assertThrows(BusinessException.class, () -> facade.create(request));
+
+            assertEquals(400, refused.getCode(), field);
+            assertEquals(SysRoleFacade.LEGACY_PERM_FIELDS_DISABLED, refused.getMessage(), field);
+        }
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void update_withLegacyPermissionFields_isRefused() {
+        for (String field : List.of("menuIds", "orgIds", "dataScope")) {
+            SysRoleRequest request = new SysRoleRequest();
+            request.setRoleName("角色甲");
+            if ("menuIds".equals(field)) request.setMenuIds(List.of(1L));
+            if ("orgIds".equals(field)) request.setOrgIds(List.of(3L));
+            if ("dataScope".equals(field)) request.setDataScope("all");
+
+            BusinessException refused = assertThrows(BusinessException.class, () -> facade.update(42L, request));
+
+            assertEquals(400, refused.getCode(), field);
+            assertEquals(SysRoleFacade.LEGACY_PERM_FIELDS_DISABLED, refused.getMessage(), field);
+        }
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void updateOrgs_isDisabled() {
+        // 【2026-12-29 D2】旧组织集合写入口停用，不再写旧表 sys_role_org
+        BusinessException refused = assertThrows(BusinessException.class, () -> facade.updateOrgs(42L, List.of(3L)));
+
+        assertEquals(400, refused.getCode());
+        assertTrue(refused.getMessage().contains("旧组织集合写入口已停用"));
+        verifyNoInteractions(roleService);
     }
 
     @Test

@@ -209,6 +209,10 @@ public class StatisticsQueryService {
     private final com.aigicrm.common.scope.OrgScopeResolver orgScopeResolver;
     private final SeaService seaService;
     private final ApprovalService approvalService;
+    /** 【2026-12-29】团队动态「激励上传」按激励模块自己的分享可见性过滤（与 /api/incentive/records 同源） */
+    private final com.aigicrm.module.incentive.service.IncentiveService incentiveService;
+    /** 【2026-12-29 模块看板】人员看板角色分布/岗位数聚合（只读统计 SQL） */
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final BizCustomerMapper customerMapper;
     private final BizCustomerLogMapper customerLogMapper;
     private final BizIncentiveRecordMapper incentiveRecordMapper;
@@ -257,8 +261,10 @@ public class StatisticsQueryService {
         // 是范围签名之外的独立维度, 同签名不同池可见度的用户会在 TTL 内互串公海统计;
         // 其余 7 项为范围决定, 走共享缓存。
         String scopeKey = dashboardScopeKey();
+        // 【2026-12-29】用户段并入 scopeKey（含权限版本与模块权限标记）：同一用户权限变更后缓存即时换键
+        String userKey = userId + "@" + scopeKey;
         DashboardCacheEntry hit = dashboardCache.get(scopeKey);
-        UserStatsCacheEntry userHit = userStatsCache.get(userId);
+        UserStatsCacheEntry userHit = userStatsCache.get(userKey);
         boolean dashFresh = hit != null && System.currentTimeMillis() < hit.expireAt();
         boolean userFresh = userHit != null && System.currentTimeMillis() < userHit.expireAt();
         if (dashFresh && userFresh) {
@@ -274,7 +280,7 @@ public class StatisticsQueryService {
         }
         if (!userFresh) {
             long ttl = ThreadLocalRandom.current().nextLong(DASHBOARD_TTL_MS / 2, DASHBOARD_TTL_MS);
-            userStatsCache.put(userId, new UserStatsCacheEntry(userStats, System.currentTimeMillis() + ttl));
+            userStatsCache.put(userKey, new UserStatsCacheEntry(userStats, System.currentTimeMillis() + ttl));
         }
         return mergeDashboard(shared, userStats);
     }
@@ -311,11 +317,15 @@ public class StatisticsQueryService {
         String groupPrefix = com.aigicrm.common.scope.GroupScopeUtil.tenantCachePrefix();
         // 【C1】规则引擎指纹:与 applyDataScope→applyRuleEngineFilter 同一维度,admin 与非 admin 都并入
         String ruleFp = ruleFingerprint(user);
+        com.aigicrm.common.scope.ScopeRequest.AnchorType legacyAnchor =
+                rolePermScopeService.anchorOf(user, LIT_CUSTOMER, "view");
+        com.aigicrm.common.scope.ScopeRequest.AnchorType anchor =
+                orgScopeResolver.effectiveAnchor(user, LIT_CUSTOMER, "view", legacyAnchor);
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(user)
                 .module(LIT_CUSTOMER)
                 .action("view")
-                .anchor(rolePermScopeService.anchorOf(user, LIT_CUSTOMER, "view"))
+                .anchor(anchor != null ? anchor : legacyAnchor)
                 .build();
         com.aigicrm.common.scope.ScopeDecision d = orgScopeResolver.resolveScope(req);
         String base;
@@ -330,7 +340,12 @@ public class StatisticsQueryService {
             base = (ids == null || ids.isEmpty()) ? "own:none"
                     : "own:" + ids.stream().sorted().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
         }
-        return epochPrefix + groupPrefix + base + "|" + ruleFp;
+        // 【2026-12-29】并入看板涉及的模块权限标记：同范围但有无 customer:view/approval:view/sea:view 的用户
+        // 共享缓存段内容不同（无权限模块返回空），不并入会互串。
+        String modulePerms = "p" + (SecurityUtils.hasAuthority("customer:view") ? "1" : "0")
+                + (SecurityUtils.hasAuthority("approval:view") ? "1" : "0")
+                + (SecurityUtils.hasAuthority("sea:view") ? "1" : "0");
+        return epochPrefix + groupPrefix + base + "|" + ruleFp + "|" + modulePerms;
     }
 
     /**
@@ -348,20 +363,33 @@ public class StatisticsQueryService {
     /** 【体检 P1 2026-10-12】用户级看板缓存段(approvalStats+seaStats, 均为签名外用户维度);
      *  取代原仅审批的 ApprovalCacheEntry(两维度并入同一段, 缓存条目数不变) */
     private record UserStatsCacheEntry(Map<String, Object> value, long expireAt) {}
-    private final java.util.concurrent.ConcurrentHashMap<Long, UserStatsCacheEntry> userStatsCache =
+    private final java.util.concurrent.ConcurrentHashMap<String, UserStatsCacheEntry> userStatsCache =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private Map<String, Object> computeDashboardUser(Long userId) {
         Map<String, Object> data = new HashMap<>();
-        data.put("approvalStats", approvalService.statistics(userId));
-        data.put("seaStats", seaService.statistics());
+        // 【2026-12-29 按模块权限对应展示】审批/公海卡片各自按对应查看权限返回，无权限返回空对象
+        data.put("approvalStats", SecurityUtils.hasAuthority("approval:view")
+                ? approvalService.statistics(userId) : Map.of());
+        data.put("seaStats", SecurityUtils.hasAuthority("sea:view")
+                ? seaService.statistics() : Map.of());
         return data;
     }
 
     /** 范围共享的 7 项统计（不含 approvalStats/seaStats 两个用户级维度） */
     private Map<String, Object> computeDashboardShared() {
         Map<String, Object> data = new HashMap<>();
-
+        if (!SecurityUtils.hasAuthority("customer:view")) {
+            // 【2026-12-29】无客户查看权：客户模块统计不做查询，返回空值（前端隐藏对应卡片）
+            data.put("myCustomers", 0L);
+            data.put("inProtection", 0L);
+            data.put(LIT_EXPIRING, 0L);
+            data.put("expired", 0L);
+            data.put("expiringDetails", List.of());
+            data.put("todayExpiring", 0L);
+            data.put("monthNew", 0L);
+            return data;
+        }
         data.put("myCustomers", customerService.countByScope());
         data.put("inProtection", customerService.countInProtectionByScope());
         data.put(LIT_EXPIRING, customerService.countExpiringByScope());
@@ -393,21 +421,26 @@ public class StatisticsQueryService {
      */
     public Map<String, Object> dailyStats() {
         Map<String, Object> result = new HashMap<>();
-        result.put("customerDays", customerService.dailyNewCustomers());
+        boolean canCustomer = SecurityUtils.hasAuthority("customer:view");
+        boolean canFile = SecurityUtils.hasAuthority("file:view");
+        result.put("modules", moduleFlags(canCustomer, canFile));
+        result.put("customerDays", canCustomer ? customerService.dailyNewCustomers() : List.of());
 
-        LocalDate today = LocalDate.now();
         List<Map<String, Object>> fileDays = new ArrayList<>();
-        for (LocalDate cursor : monthDaysThrough(today)) {
-            LambdaQueryWrapper<BizFile> fw = new LambdaQueryWrapper<>();
-            fw.ge(BizFile::getCreatedAt, cursor.atStartOfDay())
-              .lt(BizFile::getCreatedAt, cursor.plusDays(1).atStartOfDay());
-            applyFileScope(fw);
-            long count = fileMapper.selectCount(fw);
-            Map<String, Object> item = new HashMap<>();
-            item.put("day", cursor.getDayOfMonth());
-            item.put("date", cursor.toString());
-            item.put("value", count);
-            fileDays.add(item);
+        if (canFile) {
+            LocalDate today = LocalDate.now();
+            for (LocalDate cursor : monthDaysThrough(today)) {
+                LambdaQueryWrapper<BizFile> fw = new LambdaQueryWrapper<>();
+                fw.ge(BizFile::getCreatedAt, cursor.atStartOfDay())
+                  .lt(BizFile::getCreatedAt, cursor.plusDays(1).atStartOfDay());
+                applyFileScope(fw);
+                long count = fileMapper.selectCount(fw);
+                Map<String, Object> item = new HashMap<>();
+                item.put("day", cursor.getDayOfMonth());
+                item.put("date", cursor.toString());
+                item.put("value", count);
+                fileDays.add(item);
+            }
         }
         result.put("fileDays", fileDays);
 
@@ -421,25 +454,30 @@ public class StatisticsQueryService {
      */
     public Map<String, Object> weeklyStats() {
         Map<String, Object> result = new HashMap<>();
-        result.put("customerWeeks", customerService.weeklyNewCustomers());
+        boolean canCustomer = SecurityUtils.hasAuthority("customer:view");
+        boolean canFile = SecurityUtils.hasAuthority("file:view");
+        result.put("modules", moduleFlags(canCustomer, canFile));
+        result.put("customerWeeks", canCustomer ? customerService.weeklyNewCustomers() : List.of());
 
-        LocalDate today = LocalDate.now();
         List<Map<String, Object>> fileWeeks = new ArrayList<>();
-        int wn = 1;
-        for (LocalDate start : monthWeekStartsThrough(today)) {
-            LocalDate end = start.plusDays(6);
-            boolean isCurrent = !end.isBefore(today);
-            if (end.isAfter(today)) end = today;
-            LambdaQueryWrapper<BizFile> fw = new LambdaQueryWrapper<>();
-            fw.ge(BizFile::getCreatedAt, start.atStartOfDay())
-              .lt(BizFile::getCreatedAt, end.plusDays(1).atStartOfDay());
-            applyFileScope(fw);
-            long count = fileMapper.selectCount(fw);
-            Map<String, Object> item = new HashMap<>();
-            item.put("label", isCurrent ? "本周" : "W" + wn);
-            item.put("value", count);
-            fileWeeks.add(item);
-            wn++;
+        if (canFile) {
+            LocalDate today = LocalDate.now();
+            int wn = 1;
+            for (LocalDate start : monthWeekStartsThrough(today)) {
+                LocalDate end = start.plusDays(6);
+                boolean isCurrent = !end.isBefore(today);
+                if (end.isAfter(today)) end = today;
+                LambdaQueryWrapper<BizFile> fw = new LambdaQueryWrapper<>();
+                fw.ge(BizFile::getCreatedAt, start.atStartOfDay())
+                  .lt(BizFile::getCreatedAt, end.plusDays(1).atStartOfDay());
+                applyFileScope(fw);
+                long count = fileMapper.selectCount(fw);
+                Map<String, Object> item = new HashMap<>();
+                item.put("label", isCurrent ? "本周" : "W" + wn);
+                item.put("value", count);
+                fileWeeks.add(item);
+                wn++;
+            }
         }
         result.put("fileWeeks", fileWeeks);
 
@@ -499,22 +537,29 @@ public class StatisticsQueryService {
                                   double avgScore, double qualifyRate) {}
 
     private IndicatorContext loadIndicatorContext() {
-        List<BizCustomerIndicator> indicators = indicatorMapper.selectList(null);
         // 【注释修正 2026-11-08】指标随客户可见范围过滤(visibleCustomers: admin 全量; 其余按 statistics 模块
         // 数据范围解析可见人员并按 ownerId 过滤, 未分配负责人的客户保持可见)——统计范围必须 ≤ 明细可见范围。
         List<BizCustomer> allCustomers = visibleCustomers(customerService.getAllActiveCustomers());
         Map<Long, BizCustomer> customerMap = new HashMap<>();
         for (BizCustomer c : allCustomers) customerMap.put(c.getId(), c);
+        java.util.List<Long> visibleIds = new ArrayList<>(customerMap.keySet());
+        // 【2026-12-29 P2】指标/阶段金额按可见客户集下推 SQL（列名 QueryWrapper 免 Lambda 缓存；空集用恒假条件，绝不拼 IN ()）
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<BizCustomerIndicator> iw =
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+        if (visibleIds.isEmpty()) iw.apply("1 = 0"); else iw.in("customer_id", visibleIds);
+        List<BizCustomerIndicator> indicators = indicatorMapper.selectList(iw);
         // 【排行负责人修复 2026-11-17】ownerName 是 exist=false 字段，必须批量回填
         if (!customerMap.isEmpty()) fillCustomerOwnerNames(customerMap.values());
-        // 【G2 2026-09-21】指标随客户可见性同步收口——coveredCount/avgScore/排行均以指标为口径
+        // 【G2 2026-09-21】指标随客户可见性同步收口——coveredCount/avgScore/排行均以指标为口径（二次兜底过滤）
         indicators = indicators.stream()
                 .filter(ind -> ind.getCustomerId() != null && customerMap.containsKey(ind.getCustomerId()))
                 .toList();
 
         // 【裁决 2026-10-10】核心判定金额源换阶段总额年度口径(纯金额三态, 五项评分不再参与)
-        Map<Long, java.math.BigDecimal[]> annualAmounts = annualAmountsByCustomer(
-                stageAmountMapper.selectList(null));
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.aigicrm.module.customer.entity.BizCustomerStageAmount> sw =
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+        if (visibleIds.isEmpty()) sw.apply("1 = 0"); else sw.in("customer_id", visibleIds);
+        Map<Long, java.math.BigDecimal[]> annualAmounts = annualAmountsByCustomer(stageAmountMapper.selectList(sw));
         // 【2026-11-03 门槛配置化】双门槛读一次配置贯穿本请求
         List<java.math.BigDecimal> coreThresholds = java.util.Arrays.asList(coreThresholds());
         return new IndicatorContext(indicators, allCustomers, customerMap, annualAmounts, coreThresholds);
@@ -931,29 +976,283 @@ public class StatisticsQueryService {
      */
     public Map<String, Object> analysis(int year, Long officeId, Long deptId) {
         final int finalYear = (year == 0) ? LocalDate.now().getYear() : year;
+        // 【2026-12-29 按模块权限对应展示】经营分析混装客户/文件两个模块：各自按对应的查看权限码判权，
+        // 无权限的模块整块返回空值且不做任何查询（前端按同一权限置隐对应卡片）。
+        boolean canCustomer = SecurityUtils.hasAuthority("customer:view");
+        boolean canFile = SecurityUtils.hasAuthority("file:view");
         Map<String, Object> data = new HashMap<>();
+        data.put("modules", moduleFlags(canCustomer, canFile));
+        if (canCustomer) {
+            data.put("monthlyCustomers", monthlyCustomerCounts(finalYear, officeId, deptId));
+            data.put("officeComparison", buildOfficeComparison(visibleOfficeIdsForCompare(), officeId, deptId));
+            LocalDate today = LocalDate.now();
+            LocalDateTime yearStart = LocalDateTime.of(finalYear, 1, 1, 0, 0);
+            LocalDateTime yearEnd = LocalDateTime.of(finalYear + 1, 1, 1, 0, 0);
+            data.put("totalCustomers", customerMapper.selectCount(scopedCustomerQuery(officeId, deptId)));
+            data.put("inProtection", customerMapper.selectCount(
+                    scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getProtectionStatus, "active")));
+            data.put(LIT_EXPIRING, customerMapper.selectCount(
+                    scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getProtectionStatus, LIT_EXPIRING)));
+            data.put("expired", customerMapper.selectCount(
+                    scopedCustomerQuery(officeId, deptId).lt(BizCustomer::getExpireDate, today)));
+            long todayExpiring = customerMapper.selectCount(
+                    scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getExpireDate, today));
+            data.put("todayExpiring", todayExpiring);
+            data.put("yearNew", customerMapper.selectCount(
+                    scopedCustomerQuery(officeId, deptId)
+                            .ge(BizCustomer::getCreatedAt, yearStart).lt(BizCustomer::getCreatedAt, yearEnd)));
+            data.put("industryStats", industryStats(officeId, deptId));
+        } else {
+            data.put("monthlyCustomers", new int[12]);
+            data.put("officeComparison", List.of());
+            data.put("totalCustomers", 0L);
+            data.put("inProtection", 0L);
+            data.put(LIT_EXPIRING, 0L);
+            data.put("expired", 0L);
+            data.put("todayExpiring", 0L);
+            data.put("yearNew", 0L);
+            data.put("industryStats", Map.of());
+        }
+        data.put("monthlyFiles", canFile ? monthlyFileCounts(finalYear, officeId, deptId) : new int[12]);
+        return data;
+    }
 
-        data.put("monthlyCustomers", monthlyCustomerCounts(finalYear, officeId, deptId));
-        data.put("monthlyFiles", monthlyFileCounts(finalYear));
-        data.put("officeComparison", buildOfficeComparison(visibleOfficeIdsForCompare()));
+    /** 模块可见性标记（analysis 应答附带，供前端/多端按对应模块展示） */
+    private static Map<String, Object> moduleFlags(boolean customer, boolean file) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("customer", customer);
+        m.put("file", file);
+        return m;
+    }
 
-        LocalDate today = LocalDate.now();
-        LocalDateTime yearStart = LocalDateTime.of(finalYear, 1, 1, 0, 0);
-        LocalDateTime yearEnd = LocalDateTime.of(finalYear + 1, 1, 1, 0, 0);
-        data.put("totalCustomers", customerMapper.selectCount(scopedCustomerQuery(officeId, deptId)));
-        data.put("inProtection", customerMapper.selectCount(
-                scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getProtectionStatus, "active")));
-        data.put(LIT_EXPIRING, customerMapper.selectCount(
-                scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getProtectionStatus, LIT_EXPIRING)));
-        data.put("expired", customerMapper.selectCount(
-                scopedCustomerQuery(officeId, deptId).lt(BizCustomer::getExpireDate, today)));
-        long todayExpiring = customerMapper.selectCount(
-                scopedCustomerQuery(officeId, deptId).eq(BizCustomer::getExpireDate, today));
-        data.put("todayExpiring", todayExpiring);
-        data.put("yearNew", customerMapper.selectCount(
-                scopedCustomerQuery(officeId, deptId)
-                        .ge(BizCustomer::getCreatedAt, yearStart).lt(BizCustomer::getCreatedAt, yearEnd)));
-        data.put("industryStats", industryStats(officeId, deptId));
+    // ==================== 【2026-12-29 模块看板】文件看板 / 人员看板 ====================
+
+    private static final java.util.List<String> FILE_SPACE_KEYS =
+            java.util.List.of("public", "private", "incentive", "fabushi");
+
+    private static String fileSpaceLabel(String key) {
+        return switch (key) {
+            case "public" -> "公共空间";
+            case "private" -> "私人空间";
+            case "incentive" -> "激励空间";
+            case "fabushi" -> "法布施空间";
+            default -> "其他";
+        };
+    }
+
+    /**
+     * 文件看板：文件总数/总大小/年度月度上传趋势/空间分布/上传人 Top8。
+     * 【权限】statistics:view 入口 + file:view（无 file:view 不查询、返回空值）；
+     * 【范围】文件 (file,view) 上传人数据范围 + 部门/办事处组织过滤（与月度文件统计同源）。
+     */
+    public Map<String, Object> fileDashboard(int year, Long officeId, Long deptId) {
+        final int finalYear = (year == 0) ? LocalDate.now().getYear() : year;
+        boolean canFile = SecurityUtils.hasAuthority("file:view");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("modules", Map.of("file", canFile));
+        if (!canFile) {
+            data.put("totalFiles", 0L);
+            data.put("totalSize", 0L);
+            data.put("yearUploaded", 0L);
+            data.put("monthUploaded", 0L);
+            data.put("monthly", new int[12]);
+            data.put("spaceCounts", emptyFileSpaceCounts());
+            data.put("topUploaders", List.of());
+            return data;
+        }
+        LambdaQueryWrapper<BizFile> w = new LambdaQueryWrapper<>();
+        applyFileScope(w);
+        applyFileOfficeScope(w, officeId, deptId);
+        List<BizFile> files = fileMapper.selectList(w);
+        if (files == null) files = List.of();
+        long totalSize = 0L;
+        int[] monthly = new int[12];
+        long yearUploaded = 0L;
+        long monthUploaded = 0L;
+        Map<String, Long> space = new LinkedHashMap<>();
+        for (String k : FILE_SPACE_KEYS) space.put(k, 0L);
+        long otherSpace = 0L;
+        Map<Long, Long> uploaderCounts = new HashMap<>();
+        LocalDate now = LocalDate.now();
+        for (BizFile f : files) {
+            if (f == null) continue;
+            if (f.getFileSize() != null) totalSize += f.getFileSize();
+            String scope = f.getFileScope() == null || f.getFileScope().isBlank()
+                    ? "public" : f.getFileScope().trim().toLowerCase();
+            if (space.containsKey(scope)) space.merge(scope, 1L, Long::sum);
+            else otherSpace++;
+            if (f.getCreatedAt() != null) {
+                if (f.getCreatedAt().getYear() == finalYear) {
+                    monthly[f.getCreatedAt().getMonthValue() - 1]++;
+                    yearUploaded++;
+                }
+                if (f.getCreatedAt().getYear() == now.getYear()
+                        && f.getCreatedAt().getMonthValue() == now.getMonthValue()) {
+                    monthUploaded++;
+                }
+            }
+            if (f.getUploaderId() != null) uploaderCounts.merge(f.getUploaderId(), 1L, Long::sum);
+        }
+        List<Map<String, Object>> spaceCounts = new ArrayList<>();
+        for (String k : FILE_SPACE_KEYS) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", k);
+            row.put("label", fileSpaceLabel(k));
+            row.put("count", space.getOrDefault(k, 0L));
+            spaceCounts.add(row);
+        }
+        if (otherSpace > 0) {
+            Map<String, Object> other = new LinkedHashMap<>();
+            other.put("key", "other");
+            other.put("label", "其他");
+            other.put("count", otherSpace);
+            spaceCounts.add(other);
+        }
+        data.put("totalFiles", (long) files.size());
+        data.put("totalSize", totalSize);
+        data.put("yearUploaded", yearUploaded);
+        data.put("monthUploaded", monthUploaded);
+        data.put("monthly", monthly);
+        data.put("spaceCounts", spaceCounts);
+        data.put("topUploaders", topUploaders(uploaderCounts, 8));
+        return data;
+    }
+
+    private static List<Map<String, Object>> emptyFileSpaceCounts() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String k : FILE_SPACE_KEYS) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", k);
+            row.put("label", fileSpaceLabel(k));
+            row.put("count", 0L);
+            out.add(row);
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> topUploaders(Map<Long, Long> counts, int limit) {
+        List<Map.Entry<Long, Long>> entries = new ArrayList<>(counts.entrySet());
+        entries.sort((a, b) -> {
+            int c = Long.compare(b.getValue(), a.getValue());
+            return c != 0 ? c : Long.compare(a.getKey(), b.getKey());
+        });
+        List<Map.Entry<Long, Long>> top = entries.size() > limit ? entries.subList(0, limit) : entries;
+        if (top.isEmpty()) return List.of();
+        Map<Long, String> names = new HashMap<>();
+        try {
+            List<Long> ids = top.stream().map(Map.Entry::getKey).toList();
+            List<SysUser> users = userMapper.selectByIds(ids);
+            if (users != null) for (SysUser u : users) names.put(u.getId(), u.getRealName());
+        } catch (Exception ignore) { /* 名称补齐失败按 用户#id 展示 */ }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<Long, Long> e : top) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("userId", e.getKey());
+            row.put("realName", names.getOrDefault(e.getKey(), "用户#" + e.getKey()));
+            row.put("count", e.getValue());
+            out.add(row);
+        }
+        return out;
+    }
+
+    /**
+     * 人员看板：人员总数/在职停用/本月新增/部门数/岗位数/部门分布 Top8/角色分布 Top10。
+     * 【权限】statistics:view 入口 + system:user:view（无权限不查询、返回空值）；
+     * 【范围】按当前用户可见集团（GroupScopeUtil.visibleGroupIds → 集团内部门 → 人员）。
+     */
+    public Map<String, Object> personnelDashboard() {
+        boolean can = SecurityUtils.hasAuthority("system:user:view");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("modules", Map.of("personnel", can));
+        if (!can) return fillEmptyPersonnel(data);
+
+        List<Long> groupIds = com.aigicrm.common.scope.GroupScopeUtil.visibleGroupIds();
+        if (groupIds == null || groupIds.isEmpty()) return fillEmptyPersonnel(data);
+        List<SysDept> depts = deptMapper.selectList(new LambdaQueryWrapper<SysDept>()
+                .in(SysDept::getGroupId, groupIds));
+        if (depts == null) depts = List.of();
+        List<Long> deptIds = depts.stream().map(SysDept::getId).filter(java.util.Objects::nonNull).toList();
+        if (deptIds.isEmpty()) return fillEmptyPersonnel(data);
+        List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .in(SysUser::getDeptId, deptIds));
+        if (users == null) users = List.of();
+
+        long active = 0L;
+        long disabled = 0L;
+        long monthNew = 0L;
+        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        Map<Long, Long> deptCounts = new HashMap<>();
+        for (SysUser u : users) {
+            if (u == null) continue;
+            if (Integer.valueOf(1).equals(u.getStatus())) active++;
+            else disabled++;
+            if (u.getCreatedAt() != null && !u.getCreatedAt().isBefore(monthStart)) monthNew++;
+            if (u.getDeptId() != null) deptCounts.merge(u.getDeptId(), 1L, Long::sum);
+        }
+        Map<Long, String> deptNames = new HashMap<>();
+        for (SysDept d : depts) if (d != null && d.getId() != null) deptNames.put(d.getId(), d.getDeptName());
+
+        List<Map.Entry<Long, Long>> deptEntries = new ArrayList<>(deptCounts.entrySet());
+        deptEntries.sort((a, b) -> {
+            int c = Long.compare(b.getValue(), a.getValue());
+            return c != 0 ? c : Long.compare(a.getKey(), b.getKey());
+        });
+        List<Map<String, Object>> deptDistribution = new ArrayList<>();
+        for (Map.Entry<Long, Long> e : deptEntries.subList(0, Math.min(8, deptEntries.size()))) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("deptId", e.getKey());
+            row.put("deptName", deptNames.getOrDefault(e.getKey(), "部门#" + e.getKey()));
+            row.put("count", e.getValue());
+            deptDistribution.add(row);
+        }
+
+        List<Map<String, Object>> roleDistribution = new ArrayList<>();
+        long positionCount = 0L;
+        try {
+            String ph = String.join(",", deptIds.stream().map(x -> "?").toList());
+            List<Map<String, Object>> roles = jdbc.queryForList(
+                    "SELECT r.role_name AS roleName, COUNT(DISTINCT ur.user_id) AS cnt "
+                            + "FROM sys_user_role ur JOIN sys_role r ON r.id = ur.role_id "
+                            + "JOIN sys_user u ON u.id = ur.user_id "
+                            + "WHERE u.deleted = 0 AND u.dept_id IN (" + ph + ") "
+                            + "GROUP BY r.id, r.role_name ORDER BY cnt DESC, r.id LIMIT 10",
+                    deptIds.toArray());
+            if (roles != null) {
+                for (Map<String, Object> r : roles) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    Object rn = r.get("roleName") != null ? r.get("roleName") : r.get("role_name");
+                    row.put("roleName", rn == null ? "未命名角色" : String.valueOf(rn));
+                    Object c = r.get("cnt") != null ? r.get("cnt") : r.get("count");
+                    row.put("count", c instanceof Number n ? n.longValue() : 0L);
+                    roleDistribution.add(row);
+                }
+            }
+            Long pc = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_position WHERE status = 1 AND org_id IN (" + ph + ")",
+                    Long.class, deptIds.toArray());
+            positionCount = pc == null ? 0L : pc;
+        } catch (Exception ignore) { /* 角色/岗位统计失败不阻断看板 */ }
+
+        data.put("totalUsers", (long) users.size());
+        data.put("activeUsers", active);
+        data.put("disabledUsers", disabled);
+        data.put("monthNewUsers", monthNew);
+        data.put("deptCount", (long) deptIds.size());
+        data.put("positionCount", positionCount);
+        data.put("deptDistribution", deptDistribution);
+        data.put("roleDistribution", roleDistribution);
+        return data;
+    }
+
+    private static Map<String, Object> fillEmptyPersonnel(Map<String, Object> data) {
+        data.put("totalUsers", 0L);
+        data.put("activeUsers", 0L);
+        data.put("disabledUsers", 0L);
+        data.put("monthNewUsers", 0L);
+        data.put("deptCount", 0L);
+        data.put("positionCount", 0L);
+        data.put("deptDistribution", List.of());
+        data.put("roleDistribution", List.of());
         return data;
     }
 
@@ -994,7 +1293,7 @@ public class StatisticsQueryService {
         return monthlyCustomers;
     }
 
-    private int[] monthlyFileCounts(int year) {
+    private int[] monthlyFileCounts(int year, Long officeId, Long deptId) {
         int[] monthlyFiles = new int[12];
         for (int m = 1; m <= 12; m++) {
             LocalDateTime from = LocalDateTime.of(year, m, 1, 0, 0);
@@ -1002,9 +1301,20 @@ public class StatisticsQueryService {
             LambdaQueryWrapper<BizFile> fw = new LambdaQueryWrapper<>();
             fw.ge(BizFile::getCreatedAt, from).lt(BizFile::getCreatedAt, to);
             applyFileScope(fw);
+            // 【2026-12-29 P2】文件月度统计同步按办事处/部门树收窄（与客户口径一致；BizFile.orgId=上传时归属组织快照）
+            applyFileOfficeScope(fw, officeId, deptId);
             monthlyFiles[m - 1] = fileMapper.selectCount(fw).intValue();
         }
         return monthlyFiles;
+    }
+
+    /** 【2026-12-29 P2】文件按办事处/部门筛选：deptId 优先（子树），其次 officeId（子树） */
+    private void applyFileOfficeScope(LambdaQueryWrapper<BizFile> w, Long officeId, Long deptId) {
+        Long root = deptId != null ? deptId : officeId;
+        if (root == null) return;
+        java.util.List<Long> subtree = com.aigicrm.common.util.DeptTreeUtils.expandSubtree(deptMapper, root);
+        if (subtree.isEmpty()) w.apply("1 = 0");
+        else w.in(BizFile::getOrgId, subtree);
     }
 
     /** 【WP1.5 2026-11-13】对比列表可见办事处集；null=全量（范围外办事处靠 total==0 跳过）。 */
@@ -1024,14 +1334,20 @@ public class StatisticsQueryService {
         return java.util.Optional.of(visibleOfficeIds);
     }
 
-    private List<Map<String, Object>> buildOfficeComparison(java.util.Optional<java.util.Set<Long>> visibleOfficeIds) {
+    private List<Map<String, Object>> buildOfficeComparison(java.util.Optional<java.util.Set<Long>> visibleOfficeIds,
+                                                            Long officeId, Long deptId) {
         var allDepts = deptMapper.selectList(
                 new LambdaQueryWrapper<SysDept>()
                         .eq(SysDept::getDeptType, 3));
+        // 【2026-12-29 P2】officeId/deptId 筛选时对比列表同步收窄到该组织子树（与文档「所有统计同步收窄」一致）
+        Long scopeRoot = deptId != null ? deptId : officeId;
+        java.util.Set<Long> scopedDeptIds = scopeRoot == null ? null
+                : new java.util.HashSet<>(com.aigicrm.common.util.DeptTreeUtils.expandSubtree(deptMapper, scopeRoot));
         // 【WP1.5 2026-11-13】办事处列表先按可见范围过滤(customer:view): 范围外办事处不再进入对比循环
         // (此前靠 total==0 跳过, 范围外每处白跑 3 条 count; 输出口径不变, 只列有可见客户的办事处)
         List<Map<String, Object>> officeComparison = new ArrayList<>();
         for (var dept : allDepts) {
+            if (scopedDeptIds != null && !scopedDeptIds.contains(dept.getId())) continue;
             if (visibleOfficeIds.isEmpty() || visibleOfficeIds.get().contains(dept.getId())) {
                 buildOfficeRow(dept.getId(), dept.getDeptName()).ifPresent(officeComparison::add);
             }
@@ -1109,23 +1425,55 @@ public class StatisticsQueryService {
      * 团队动态
      * 【需求】首页团队动态流：跟进/激励/文件/审批/新增客户/系统日志，取最近 15 条
      * 【方法】六个来源各自 LIMIT 查询后按时间倒序合并
+     * 【2026-12-29 按模块权限对应展示】六路来源分别按所属模块的查看权限码判权并各用各自模块的数据范围：
+     * 客户跟进/新增客户→customer:view + customer 可见负责人集；激励上传→incentive:view + 激励分享可见性；
+     * 文件→file:view + (file,view) 上传人范围；审批→approval:view + (approval,view) 申请人范围；
+     * 系统日志→system:log:view + 系统模块集团/数据范围。无权限的来源整路跳过（不查询不泄露）。
      */
     public List<Map<String, Object>> teamActivities() {
         List<Map<String, Object>> activities = new ArrayList<>();
-        // 【2026-08-08 设计规则（最终）：统计按账号数据范围】visible=null 表示全量不过滤。
-        // 【WP1.5 2026-11-13】口径切换 customer:view(可见人员=客户可见负责人集合)
-        List<Long> visibleUserIds = customerVisibilityService.visibleOwnerIds();
-        // 【A6 2026-10-20 审计】空集守卫: in(空集合) 生成 IN () 语法错误(500)——六路恒空, 直接空列表
-        if (visibleUserIds != null && visibleUserIds.isEmpty()) {
-            return activities;
+        com.aigicrm.security.SecurityUser current = SecurityUtils.getCurrentUser();
+
+        // 客户域：跟进日志 + 新增客户（customer:view）
+        if (SecurityUtils.hasAuthority("customer:view")) {
+            List<Long> visibleOwnerIds = customerVisibilityService.visibleOwnerIds();
+            if (visibleOwnerIds == null) {
+                appendCustomerLogActivities(activities, null, true);
+                appendNewCustomerActivities(activities, null, true);
+            } else if (!visibleOwnerIds.isEmpty()) {
+                appendCustomerLogActivities(activities, visibleOwnerIds, false);
+                appendNewCustomerActivities(activities, visibleOwnerIds, false);
+            }
         }
-        boolean scopeAll = visibleUserIds == null;
-        appendCustomerLogActivities(activities, visibleUserIds, scopeAll);
-        appendIncentiveActivities(activities, visibleUserIds, scopeAll);
-        appendFileActivities(activities, visibleUserIds, scopeAll);
-        appendApprovalActivities(activities, visibleUserIds, scopeAll);
-        appendNewCustomerActivities(activities, visibleUserIds, scopeAll);
-        appendSysLogActivities(activities, visibleUserIds, scopeAll);
+        // 激励域：激励上传（incentive:view；可见性=激励自己的分享制，不再借客户可见人）
+        if (SecurityUtils.hasAuthority("incentive:view")) {
+            appendIncentiveActivities(activities);
+        }
+        // 文件域（file:view + 文件槽数据范围）
+        if (SecurityUtils.hasAuthority("file:view") && current != null) {
+            List<Long> visibleUploaders = orgScopeResolver.resolveModuleUsers(current, "file", "view");
+            if (visibleUploaders == null) {
+                appendFileActivities(activities, null, true);
+            } else if (!visibleUploaders.isEmpty()) {
+                appendFileActivities(activities, visibleUploaders, false);
+            }
+        }
+        // 审批域（approval:view + 审批槽数据范围）
+        if (SecurityUtils.hasAuthority("approval:view") && current != null) {
+            List<Long> visibleApplicants = orgScopeResolver.resolveModuleUsers(current, "approval");
+            if (visibleApplicants == null) {
+                appendApprovalActivities(activities, null, true);
+            } else if (!visibleApplicants.isEmpty()) {
+                appendApprovalActivities(activities, visibleApplicants, false);
+            }
+        }
+        // 系统日志域（system:log:view + 系统模块集团/数据范围）
+        if (SecurityUtils.hasAuthority("system:log:view") && current != null) {
+            List<Long> logUsers = orgScopeResolver.resolveModuleUsersWithinGroup(current, "system");
+            if (logUsers != null && !logUsers.isEmpty()) {
+                appendSysLogActivities(activities, logUsers, false);
+            }
+        }
         return sortAndTrimActivities(activities);
     }
 
@@ -1144,10 +1492,10 @@ public class StatisticsQueryService {
         }
     }
 
-    private void appendIncentiveActivities(List<Map<String, Object>> activities, List<Long> visibleUserIds,
-                                           boolean scopeAll) {
+    private void appendIncentiveActivities(List<Map<String, Object>> activities) {
         LambdaQueryWrapper<BizIncentiveRecord> incWrapper = new LambdaQueryWrapper<>();
-        if (!scopeAll) incWrapper.in(BizIncentiveRecord::getUserId, visibleUserIds);
+        // 激励模块自己的可见性口径：本人 + 已分享（与 /api/incentive/records 同源）
+        incentiveService.applyShareVisibility(incWrapper);
         incWrapper.orderByDesc(BizIncentiveRecord::getCreatedAt).last(LIT_LIMIT_5);
         // 循环变量避开受限标识符 record（SonarLint S6213）
         for (BizIncentiveRecord incRecord : incentiveRecordMapper.selectList(incWrapper)) {

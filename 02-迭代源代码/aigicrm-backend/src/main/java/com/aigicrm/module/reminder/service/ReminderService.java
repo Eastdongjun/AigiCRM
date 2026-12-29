@@ -339,7 +339,9 @@ public class ReminderService {
         wrapper.isNotNull(BizCustomer::getExpireDate)
                 .le(BizCustomer::getExpireDate, deadline)
                 .notIn(BizCustomer::getStatus, "sea", LIT_ARCHIVED) // 【B5 2026-09-22】归档不参与统计/提醒/到期检查(统一口径)
-                .orderByAsc(BizCustomer::getExpireDate);
+                .orderByAsc(BizCustomer::getExpireDate)
+                // 【2026-12-29 P2】分页唯一 tiebreak：同到期日再按 id 排，否则 LIMIT/OFFSET 翻页会漏行/重行
+                .orderByAsc(BizCustomer::getId);
         if (StringUtils.hasText(keyword)) {
             wrapper.like(BizCustomer::getCustomerName, keyword);
         }
@@ -519,18 +521,30 @@ public class ReminderService {
         if (visibleOwners != null) {
             custWrapper.in(BizCustomer::getOwnerId, visibleOwners.isEmpty() ? List.of(-1L) : visibleOwners);
         }
-        Long totalExpiring = customerMapper.selectCount(custWrapper);
+        // 【2026-12-29 P2】未随访数改为「窗口内可见客户数 − 窗口内今日已跟进的客户数（按客户去重）」：
+        // 原写法用 owner 维度全量 processed 计数，客户滑出窗口后会多扣（把计数扣成 0 掩盖未跟进客户）
+        List<BizCustomer> expiringCustomers = customerMapper.selectList(custWrapper.select(BizCustomer::getId));
+        long totalExpiring = expiringCustomers == null ? 0L : expiringCustomers.size();
+        java.util.Set<Long> expiringIds = new java.util.HashSet<>();
+        if (expiringCustomers != null) {
+            for (BizCustomer c : expiringCustomers) if (c != null && c.getId() != null) expiringIds.add(c.getId());
+        }
 
         // 查今日已跟进的客户数(【2026-09-23】口径随去重统一改 processedAt:今日处理过=今日跟进)
         LocalDateTime todayStart = today.atStartOfDay();
-        LambdaQueryWrapper<BizReminder> remWrapper = new LambdaQueryWrapper<BizReminder>()
-                .eq(BizReminder::getReminderType, LIT_EXPIRING)
-                .eq(BizReminder::getStatus, LIT_PROCESSED)
-                .ge(BizReminder::getProcessedAt, todayStart);
-        if (visibleOwners != null) {
-            remWrapper.in(BizReminder::getOwnerId, visibleOwners.isEmpty() ? List.of(-1L) : visibleOwners);
+        long processedToday = 0L;
+        if (!expiringIds.isEmpty()) {
+            List<BizReminder> processed = reminderMapper.selectList(new LambdaQueryWrapper<BizReminder>()
+                    .select(BizReminder::getCustomerId)
+                    .eq(BizReminder::getReminderType, LIT_EXPIRING)
+                    .eq(BizReminder::getStatus, LIT_PROCESSED)
+                    .ge(BizReminder::getProcessedAt, todayStart)
+                    .in(BizReminder::getCustomerId, expiringIds));
+            if (processed != null) {
+                processedToday = processed.stream()
+                        .map(BizReminder::getCustomerId).filter(java.util.Objects::nonNull).distinct().count();
+            }
         }
-        Long processedToday = reminderMapper.selectCount(remWrapper);
 
         LambdaQueryWrapper<BizReminder> shareWrapper = new LambdaQueryWrapper<BizReminder>()
                 .in(BizReminder::getReminderType, List.of("share_to", "share_by", "share_owner"))

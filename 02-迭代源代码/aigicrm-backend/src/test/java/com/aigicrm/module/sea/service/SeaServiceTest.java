@@ -131,6 +131,52 @@ class SeaServiceTest {
         assertFalse(joined.contains("20"), "IN 参数不应含禁用池 id 20: " + joined);
     }
 
+    /** 【2026-12-29】公海导出（sea:export）数据范围与列表同一可见池口径：禁用池不进导出查询，与 page() 共用 seaListWrapper */
+    @Test
+    void exportList_usesSameVisiblePoolScopeAsList() {
+        SecurityUser u = new SecurityUser();
+        u.setUserId(1L);
+        u.setDataScope("all");
+        setCurrentUser(u);
+        BizSeaConfig enabled = new BizSeaConfig();
+        enabled.setId(10L);
+        enabled.setStatus(1);
+        BizSeaConfig disabled = new BizSeaConfig();
+        disabled.setId(20L);
+        disabled.setStatus(0);
+
+        BizSeaConfigMapper configMapper = mock(BizSeaConfigMapper.class);
+        when(configMapper.selectList(any())).thenReturn(List.of(enabled, disabled));
+        when(configMapper.selectById(10L)).thenReturn(enabled);
+        SysDeptMapper deptMapper = mock(SysDeptMapper.class);
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        BizSeaPoolMapper poolMapper = mock(BizSeaPoolMapper.class);
+        BizSeaPool pool = new BizSeaPool();
+        pool.setId(100L);
+        pool.setCustomerId(500L);
+        pool.setPoolId(10L);
+        pool.setStatus("available");
+        when(poolMapper.selectList(any())).thenReturn(List.of(pool));
+        SeaConfigService configService = new SeaConfigService(configMapper, poolMapper, deptMapper, userMapper,
+                mock(com.aigicrm.module.system.mapper.SysRoleMapper.class),
+                mock(com.aigicrm.security.SecurityAuditService.class));
+        SeaService seaService = new SeaService(poolMapper, configMapper, customerMapper(),
+                userMapper, deptMapper, configService, mock(CustomerService.class),
+                mock(com.aigicrm.module.customer.service.CustomerEventService.class));
+
+        List<BizSeaPool> rows = seaService.exportList(null, null, null, null, null, null);
+
+        assertEquals(1, rows.size());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<BizSeaPool>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(poolMapper).selectList(captor.capture());
+        String sql = captor.getValue().getExpression().getSqlSegment();
+        assertTrue(sql.contains("pool_id IN"), "导出也必须走可见池过滤: " + sql);
+        String joined = String.valueOf(captor.getValue().getParamNameValuePairs().values());
+        assertTrue(joined.contains("10"), "导出 IN 参数应含可见启用池 10: " + joined);
+        assertFalse(joined.contains("20"), "导出 IN 参数不应含禁用池 20: " + joined);
+    }
+
     private BizCustomerMapper customerMapper() {
         BizCustomerMapper m = mock(BizCustomerMapper.class);
         BizCustomer c = new BizCustomer();

@@ -1124,10 +1124,10 @@ class SysRoleServiceTest {
         }
     }
 
-    // ===== 【T10.4 2026-11-12】新角色 file 域矩阵默认行(view/manage/delete=self 保守档) =====
+    // ===== 【2026-12-29 修复】新角色不再预插未持有码的 file grant 行 =====
 
     @Test
-    void create_writesFileScopeDefaults() {
+    void create_doesNotPreinsertUnheldFileGrants() {
         SysRoleMapper roleMapper = mock(SysRoleMapper.class);
         org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
         SysRoleService service = new SysRoleService(roleMapper,
@@ -1144,14 +1144,11 @@ class SysRoleServiceTest {
 
             service.create(role);
 
-            // file 三档(view/manage/delete)各写一行 self/OWNER——新角色不再回退隐式档
-            var ins = org.mockito.Mockito.times(3);
-            verify(jdbc, ins).update(
-                    org.mockito.ArgumentMatchers.contains("INSERT INTO role_perm_scope"),
-                    org.mockito.ArgumentMatchers.eq("r10"), org.mockito.ArgumentMatchers.eq("ROLE"),
-                    org.mockito.ArgumentMatchers.eq("r10"), org.mockito.ArgumentMatchers.eq("file"),
-                    org.mockito.ArgumentMatchers.anyString(),
-                    org.mockito.ArgumentMatchers.eq("self"), org.mockito.ArgumentMatchers.eq("OWNER"));
+            // 未持有任何权限码的新角色不应有 grant 行（否则槽级聚合/删除保护/预览被未持有行污染）
+            verify(jdbc, org.mockito.Mockito.never()).update(
+                    org.mockito.ArgumentMatchers.contains("INSERT INTO sys_perm_grant"),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         }
     }
 

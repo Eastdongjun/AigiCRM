@@ -417,6 +417,7 @@ public class IncentiveStatsService {
         Long mainCategoryId = q.mainCategoryId();
         String customerName = q.customerName();
         String salesperson = q.salesperson();
+        Long salespersonId = q.salespersonId();
         String startDate = q.startDate();
         String endDate = q.endDate();
         String period = q.period();
@@ -435,7 +436,7 @@ public class IncentiveStatsService {
         if (!applyCustomerNameFilter(wrapper, customerName, keyword)) return List.of();
         applyProductFilter(wrapper, product);
         applyKeywordFilter(wrapper, keyword);
-        if (!applySalespersonFilter(wrapper, salesperson)) return List.of();
+        if (!applySalespersonFilter(wrapper, salesperson, salespersonId)) return List.of();
         applyCategoryFilter(wrapper, mainCategoryId);
         if (!applyOrgFilter(wrapper, orgIds)) return List.of();
         if (!applyDevTypeFilter(wrapper, devType)) return List.of();
@@ -550,10 +551,16 @@ public class IncentiveStatsService {
         }
     }
 
-    private boolean applySalespersonFilter(LambdaQueryWrapper<BizIncentiveRecord> wrapper, String salesperson) {
+    private boolean applySalespersonFilter(LambdaQueryWrapper<BizIncentiveRecord> wrapper, String salesperson, Long salespersonId) {
+        // 【2026-12-29 P2】优先按人员编号精确匹配（重名/前缀不再串数据）；旧姓名参数保留兼容并转义 LIKE 通配符
+        if (salespersonId != null) {
+            wrapper.eq(BizIncentiveRecord::getUserId, salespersonId);
+            return true;
+        }
         if (salesperson == null || salesperson.isBlank()) return true;
+        String escaped = salesperson.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         List<SysUser> users = userMapper.selectList(
-            new LambdaQueryWrapper<SysUser>().like(SysUser::getRealName, salesperson)
+            new LambdaQueryWrapper<SysUser>().like(SysUser::getRealName, escaped)
         );
         if (users.isEmpty()) return false;
         wrapper.in(BizIncentiveRecord::getUserId, users.stream().map(SysUser::getId).toList());

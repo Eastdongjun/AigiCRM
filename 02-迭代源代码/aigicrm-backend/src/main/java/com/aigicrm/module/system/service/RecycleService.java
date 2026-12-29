@@ -186,6 +186,8 @@ public class RecycleService {
         if (userMapper.restoreDeleted(id) != 1) {
             throw new BusinessException(LIT_X_7);
         }
+        // 【2026-12-29 P1-3】恢复后角色已清空，残留的个人级授权行同样清空（否则恢复即恢复旧个人授权）
+        jdbc.update("DELETE FROM sys_perm_grant WHERE tenant_id = 1 AND subject_type = 'USER' AND subject_id = ?", String.valueOf(id));
         // 权限即时生效: 版本递增 + 缓存失效(与 SysUserService 删除/改权限同口径)
         jdbc.update("UPDATE sys_user SET perm_version = perm_version + 1 WHERE id = ?", id);
         permissionCacheService.evict(id);
@@ -295,6 +297,8 @@ public class RecycleService {
         jdbc.update("DELETE FROM sys_user_position WHERE user_id = ?", id);
         jdbc.update("DELETE FROM sys_user_org WHERE user_id = ?", id);
         jdbc.update("DELETE FROM sys_org_admin WHERE user_id = ?", id);
+        // 【2026-12-29 P1-3】个人级授权行随人员清理，不留孤儿行（避免 future 复用 id 时权限复活）
+        jdbc.update("DELETE FROM sys_perm_grant WHERE tenant_id = 1 AND subject_type = 'USER' AND subject_id = ?", String.valueOf(id));
         int deleted = jdbc.update("DELETE FROM sys_user WHERE id = ? AND deleted = 1", id);
         if (deleted != 1) {
             throw new BusinessException(LIT_X_3);
@@ -440,8 +444,9 @@ public class RecycleService {
 
     // ==================== 文件回收站清理 ====================
 
-    // native-sql-audit[71]: 回收站保留期清理是系统级维护任务(跨全部集团), 按保留期/台账状态过滤而非会话集团;
+    // native-sql-audit[73]: 回收站保留期清理是系统级维护任务(跨全部集团), 按保留期/台账状态过滤而非会话集团;
     // 只做物理内容删除与台账硬删, 不经任何业务读接口, 不放大角色可见范围。
+    // 【2026-12-29 P1-3】+2 处：hardDeleteUser / restoreUser 按 subject_id 清理该用户的 sys_perm_grant USER 行（防恢复后个人授权复活）。
     /**
      * 清理超过保留期的已删除文件(物理内容+台账行)。retentionDays<=0 视为不自动清理。
      * 用 JdbcTemplate 直连 SQL 跨租户执行: 系统级维护任务不受会话租户拦截器影响。

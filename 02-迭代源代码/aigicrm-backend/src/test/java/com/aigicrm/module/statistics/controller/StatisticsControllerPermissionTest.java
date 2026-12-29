@@ -27,6 +27,8 @@ class StatisticsControllerPermissionTest {
     void detailedStatisticsRequireStatisticsView() throws Exception {
         assertEquals("hasAuthority('statistics:view')", authorization("indicatorStats"));
         assertEquals("hasAuthority('statistics:view')", authorization("analysis", int.class, Long.class, Long.class));
+        assertEquals("hasAuthority('statistics:view')", authorization("fileDashboard", int.class, Long.class, Long.class));
+        assertEquals("hasAuthority('statistics:view')", authorization("personnelDashboard"));
     }
 
     private String authorization(String methodName, Class<?>... parameterTypes) throws Exception {

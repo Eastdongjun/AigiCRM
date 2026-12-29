@@ -73,6 +73,12 @@ public class AuthService {
     /** 【WP5 2026-11-13】权限版本号(/auth/info 回传双端比对) */
     private final com.aigicrm.common.auth.PermEpochService permEpochService;
     private final com.aigicrm.module.system.service.RolePermScopeService rolePermScopeService;
+    /** 【PERM-CENTER-UNIFY-DELTA-20261228】统一引擎读值（非 final：不进 RequiredArgsConstructor 构造器，单测手构不受影响） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.AuthorizationService authorizationService;
+    /** 【2026-12-29】个人级动作授权并入 /auth/info 用（非 final：不进 RequiredArgsConstructor 构造器，单测手构不受影响） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public LoginResponse login(LoginRequest request, String clientIp) {
         String username = request.getUsername() != null ? request.getUsername().trim() : "";
@@ -245,8 +251,16 @@ public class AuthService {
 
         SysUser user = userMapper.selectById(userId);
         List<SysRole> roles = roleMapper.selectRolesByUserId(userId);
-        List<SysMenu> menus = menuMapper.selectMenusByUserId(userId);
-        Set<String> permissions = menuMapper.selectPermissionsByUserId(userId);
+        List<SysMenu> menus = new ArrayList<>(menuMapper.selectMenusByUserId(userId));
+        Set<String> permissions = new LinkedHashSet<>(menuMapper.selectPermissionsByUserId(userId));
+        // 【2026-12-29】个人级动作授权（sys_perm_grant 的 USER 行，权限中心「按用户」勾选）并集并入 /auth/info：
+        // permissions 加上个人码 + 菜单树并入该码对应菜单行与上级目录链。
+        // 此前个人码只在 SecurityUser.permissions 生效（接口 @PreAuthorize 放行），/auth/info 权限集没有 → 前端按码显隐看不到。
+        Set<String> personalCodes = personalGrantCodes(userId);
+        if (!personalCodes.isEmpty()) {
+            permissions.addAll(personalCodes);
+            menus = mergePersonalMenus(menus, personalCodes);
+        }
 
         String deptName = "";
         String officeName = "";
@@ -297,7 +311,7 @@ public class AuthService {
         java.util.Map<String, String> moduleScopes = new java.util.LinkedHashMap<>();
         com.aigicrm.security.SecurityUser currentUser = SecurityUtils.getCurrentUser();
         for (String module : com.aigicrm.common.scope.ModuleScopeModels.moduleModels().keySet()) {
-            moduleScopes.put(module, rolePermScopeService.effectiveScopeCode(currentUser, module, "view"));
+            moduleScopes.put(module, authorizationService != null ? authorizationService.legacyScopeCodeFor(currentUser, module) : rolePermScopeService.effectiveScopeCode(currentUser, module, "view"));
         }
         moduleScopes.put("statistics", moduleScopes.get("customer"));
         response.setModuleScopes(moduleScopes);
@@ -366,6 +380,49 @@ public class AuthService {
                 .filter(m -> m.getMenuType() == 2 || (m.getChildren() != null && !m.getChildren().isEmpty()))
                 .sorted(Comparator.comparingInt(m -> m.getSortOrder() != null ? m.getSortOrder() : 0))
                 .toList();
+    }
+
+    /** 【2026-12-29】个人级动作授权码（sys_perm_grant USER 行 effect=ALLOW 未过期）；jdbc 未注入（单测直构）返回空集 */
+    private Set<String> personalGrantCodes(Long userId) {
+        if (jdbcTemplate == null || userId == null) return Set.of();
+        try {
+            List<String> codes = jdbcTemplate.queryForList(
+                    "SELECT DISTINCT action_code FROM sys_perm_grant "
+                            + "WHERE tenant_id = 1 AND subject_type = 'USER' AND subject_id = ? "
+                            + "AND effect = 'ALLOW' AND grant_kind = 'ACTION' AND (expire_at IS NULL OR expire_at > NOW())",
+                    String.class, String.valueOf(userId));
+            return new LinkedHashSet<>(codes);
+        } catch (Exception e) {
+            log.warn("个人级授权码加载失败 userId={}: {}", userId, e.getMessage());
+            return Set.of();
+        }
+    }
+
+    /** 【2026-12-29】个人级授权码对应的菜单行（含上级目录链）并入角色菜单集，供 /auth/info 菜单树使用 */
+    private List<SysMenu> mergePersonalMenus(List<SysMenu> menus, Set<String> personalCodes) {
+        try {
+            List<SysMenu> extra = menuMapper.selectList(new LambdaQueryWrapper<SysMenu>()
+                    .in(SysMenu::getPermission, personalCodes).eq(SysMenu::getStatus, 1));
+            if (extra == null || extra.isEmpty()) return menus;
+            List<SysMenu> merged = new ArrayList<>(menus);
+            Set<Long> have = new HashSet<>();
+            for (SysMenu m : menus) if (m.getId() != null) have.add(m.getId());
+            for (SysMenu m : extra) {
+                if (m.getId() != null && have.add(m.getId())) merged.add(m);
+                Long pid = m.getParentId();
+                int guard = 0;
+                while (pid != null && pid != 0L && guard++ < 20 && have.add(pid)) {
+                    SysMenu p = menuMapper.selectById(pid);
+                    if (p == null || p.getStatus() == null || p.getStatus() != 1) break;
+                    merged.add(p);
+                    pid = p.getParentId();
+                }
+            }
+            return merged;
+        } catch (Exception e) {
+            log.warn("个人级授权菜单装载失败: {}", e.getMessage());
+            return menus;
+        }
     }
 
     // ── 忘记密码 ──

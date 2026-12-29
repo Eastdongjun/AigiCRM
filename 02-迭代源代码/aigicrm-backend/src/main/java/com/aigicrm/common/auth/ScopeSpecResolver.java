@@ -20,7 +20,8 @@ import java.util.Set;
  *   - "本部门" = sys_employment 全部有效任职组织(锁定决策#2, 多任职并集)——不再单点 user.dept_id
  *   - 子树 = sys_org_closure 闭包表(一次 join 取代逐层递归)
  *   - MY_OFFICE/MY_REGION = 任职组织的最近 dept_type 祖先(3/2); 无祖先 → 空集 fail-closed(继承 WP1.3)
- *   - CUSTOM = scope_config JSON 优先, 未配置回退 sys_user_org/sys_role_org 原始行(includeChildren 语义=WP1.2)
+ *   - CUSTOM = 只认授权行 scope_config JSON(includeChildren 语义=WP1.2); 缺失→仅本人 fail-closed,
+ *     不再回退 sys_user_org/sys_role_org(PERM-CENTER-UNIFY-DELTA-20261228 单一化收敛)
  *   - MY_TEAM = manager_id 链 ≤5 层(与旧 resolveTeam 同算法)
  * 本类不查开关/不做并集决策(那是 AuthorizationService 的编排职责)。
  */
@@ -80,7 +81,8 @@ public class ScopeSpecResolver {
      * ① 精确取当前授权行的 scope_config(subject+action 定位, 不再"按主体取首条"串档);
      * ② 严格按行 includeChildren: false 只加本组织(不展开子树), true 展开闭包——
      *    旧实现无条件 closure 把"指定部门(不含下级)"放大成整棵子树(越权放宽)。
-     * ③ scope_config 缺失回退旧表原始行(用户级∪角色级, 逐行 includeChildren 同语义)。
+     * ③ 【PERM-CENTER-UNIFY-DELTA-20261228】新轨 CUSTOM 只认本授权行 scope_config；不再回退旧表
+     *    sys_user_org/sys_role_org（旧写入口改旧表不再影响新轨）。scope_config 缺失/为空 → 仅本人 fail-closed。
      */
     private ScopeSpec resolveCustom(SecurityUser user, GrantReader.GrantRow grant) {
         Long self = user.getUserId();
@@ -88,9 +90,6 @@ public class ScopeSpecResolver {
         String cfg = grant.getScopeConfig();
         if (cfg != null && !cfg.isBlank() && !"null".equals(cfg)) {
             refs = parseOrgRefsLoose(cfg);
-        }
-        if (refs.isEmpty()) {
-            refs = legacyOrgRefs(user);
         }
         if (refs.isEmpty()) return self == null ? ScopeSpec.none() : ScopeSpec.ofOwners(List.of(self));
 
@@ -124,29 +123,6 @@ public class ScopeSpecResolver {
             while (num.find()) {
                 out.add(new CustomOrgRef(Long.valueOf(num.group(2)), true));
             }
-        }
-        return out;
-    }
-
-    /** 旧表 CUSTOM 授权组织原始行(用户级∪角色级, 逐行 includeChildren, 不预展开) */
-    private List<CustomOrgRef> legacyOrgRefs(SecurityUser user) {
-        List<CustomOrgRef> out = new ArrayList<>();
-        try {
-            jdbc.query("SELECT org_id, include_children FROM sys_user_org WHERE user_id = ?",
-                    rs -> {
-                        long orgId = rs.getLong(1);
-                        int flag = rs.getInt(2);
-                        out.add(new CustomOrgRef(orgId, flag == 1));
-                    }, user.getUserId());
-            if (out.isEmpty() && user.getRoleCodes() != null && !user.getRoleCodes().isEmpty()) {
-                String ph = String.join(",", user.getRoleCodes().stream().map(r -> "?").toList());
-                jdbc.query("SELECT DISTINCT org_id, include_children FROM sys_role_org WHERE role_code IN (" + ph + ")",
-                        rs -> {
-                            out.add(new CustomOrgRef(rs.getLong(1), rs.getInt(2) == 1));
-                        }, user.getRoleCodes().toArray());
-            }
-        } catch (Exception e) {
-            log.warn("CUSTOM 旧表行装载失败: {}", e.getMessage());
         }
         return out;
     }
@@ -190,6 +166,13 @@ public class ScopeSpecResolver {
         if (orgIds == null) return out;
         for (Long orgId : orgIds) {
             if (orgId == null) continue;
+            // 【PERM-CENTER-UNIFY-DELTA-20261228】自身即目标类型时取自身（某用户直接挂在“办事处/大区”部门上，
+            // 旧轨 resolveAncestorScope 会命中自身所在部门；此前只向上查会把 MY_OFFICE_SUB 解析成空集）
+            Integer selfType = deptTypeOf(orgId);
+            if (selfType != null && selfType == deptType) {
+                out.add(orgId);
+                continue;
+            }
             // 最近祖先=沿闭包深度升序第一个 dept_type 命中者
             List<Long> ancestors = ancestorsOf(orgId);
             for (Long anc : ancestors) {

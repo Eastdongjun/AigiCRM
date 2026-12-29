@@ -102,7 +102,15 @@ public class AuthorizationService {
 
     /** 【P2-12】视图别名(导出/排行跟随列表授权; 锁定决策#9): 自身无授权按别名码解析 */
     private static final java.util.Map<String, String> VIEW_ALIASES = java.util.Map.of(
-            "customer:export", "customer:view");
+            "customer:export", "customer:view",
+            // 【2026-12-29】公海导出数据范围跟随公海列表（公海池名单可见池；V2026.12.29.7 把 sea:export 置为带范围码）
+            "sea:export", "sea:view");
+
+    /** 【2026-12-29】视图别名（某码范围恒跟随另一码）：权限中心树据此把该码下拉标成"跟随 xx"，
+     * 避免展示一个保存后不生效的范围下拉。 */
+    public static String viewAliasOf(String actionCode) {
+        return actionCode == null ? null : VIEW_ALIASES.get(actionCode);
+    }
 
     /**
      * 【WP7】(module, action) 槽 → 动作码(注册表首个命中); 无槽码返回 null(双轨恒旧轨)。
@@ -128,6 +136,10 @@ public class AuthorizationService {
         }
         if (!def.isScopeRequired()) {
             return ScopeDecision.all(); // 入口/路由码: 无范围语义(规格 §3.3 no-op)
+        }
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】admin 旁路与旧轨一致：admin 角色恒全量（不依赖 grant 行）
+        if (user.hasRole(com.aigicrm.common.enums.RoleCode.ADMIN.getCode())) {
+            return ScopeDecision.all();
         }
         if (!"new".equals(readMode(def.getModule()))) {
             return legacyScope(user, actionCode);
@@ -225,7 +237,241 @@ public class AuthorizationService {
         PermActionRegistry.ActionDef def = registry.of(actionCode);
         if (def == null) return ScopeDecision.none();
         if (!def.isScopeRequired()) return ScopeDecision.all();
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】admin 旁路与旧轨一致（预览/对账/双轨守卫共用）
+        if (user != null && user.hasRole(com.aigicrm.common.enums.RoleCode.ADMIN.getCode())) return ScopeDecision.all();
         return newTrackScope(user, def, anchorOverride);
+    }
+
+    // ==================== 【PERM-CENTER-UNIFY-DELTA-20261228】统一引擎读值（供 /auth/info、预览、锚点使用） ====================
+
+    private static String legacyCodeOfScopeType(String st) {
+        if (st == null) return "self";
+        return switch (st) {
+            case "ALL" -> "all";
+            case "MY_TEAM" -> "team";
+            case "MY_DIRECT_REPORTS" -> "direct";
+            case "MY_OFFICE_SUB" -> "office";
+            case "MY_OFFICE" -> "office_only";
+            case "MY_REGION_SUB" -> "region";
+            case "MY_REGION" -> "region_only";
+            case "MY_DEPT_SUB", "MY_PRIMARY_DEPT_SUB" -> "dept";
+            case "MY_DEPT", "MY_PRIMARY_DEPT" -> "org";
+            case "CUSTOM" -> "custom";
+            default -> "self";
+        };
+    }
+
+    private static int legacyRank(String code) {
+        return switch (code) {
+            case "all" -> 0;
+            case "region" -> 1;
+            case "region_only" -> 2;
+            case "office" -> 3;
+            case "office_only" -> 4;
+            case "dept" -> 5;
+            case "org_and_children" -> 6;
+            case "org" -> 7;
+            case "team" -> 8;
+            case "direct" -> 9;
+            default -> 10;
+        };
+    }
+
+    private List<java.util.Map<String, Object>> grantRowsForUser(SecurityUser user, String actionCode) {
+        if (user == null || actionCode == null || jdbc == null) return List.of();
+        try {
+            List<Object> args = new java.util.ArrayList<>();
+            StringBuilder sb = new StringBuilder(
+                    "SELECT subject_type, scope_type, anchor FROM sys_perm_grant "
+                            + "WHERE tenant_id = 1 AND action_code = ? AND effect = 'ALLOW' "
+                            + "AND (expire_at IS NULL OR expire_at > NOW()) AND (");
+            args.add(actionCode);
+            boolean any = false;
+            if (user.getUserId() != null) {
+                sb.append("(subject_type = 'USER' AND subject_id = ?)");
+                args.add(String.valueOf(user.getUserId()));
+                any = true;
+            }
+            // 【2026-12-29 修复】按会话主体补齐 POSITION 行（与 GrantReader.subjectsOf 同口径；此前漏岗位主体，
+            // 导致 /auth/info 展示档位、预览标签/锚点、dominantAnchor 对岗位级授权视而不见）
+            if (user.getPositions() != null) {
+                for (var p : user.getPositions()) {
+                    if (p == null || p.getId() == null) continue;
+                    if (any) sb.append(" OR ");
+                    sb.append("(subject_type = 'POSITION' AND subject_id = ?)");
+                    args.add(String.valueOf(p.getId()));
+                    any = true;
+                }
+            }
+            if (user.getRoleCodes() != null && !user.getRoleCodes().isEmpty()) {
+                if (any) sb.append(" OR ");
+                sb.append("(subject_type = 'ROLE' AND subject_id IN (");
+                for (int i = 0; i < user.getRoleCodes().size(); i++) {
+                    if (i > 0) sb.append(",");
+                    sb.append("?");
+                    args.add(user.getRoleCodes().get(i));
+                }
+                sb.append("))");
+                any = true;
+            }
+            if (!any) return List.of();
+            sb.append(") ORDER BY id");
+            return jdbc.queryForList(sb.toString(), args.toArray());
+        } catch (Exception e) {
+            log.warn("读取授予表范围失败 action={}: {}", actionCode, e.getMessage());
+            return List.of();
+        }
+    }
+
+    /** 【2026-12-29】主体优先级 USER > POSITION > ROLE（与 grantsForSlot 同口径）：只保留最高优先级主体的行 */
+    private static List<java.util.Map<String, Object>> preferredSubjectRows(List<java.util.Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return List.of();
+        for (String st : new String[]{"USER", "POSITION"}) {
+            List<java.util.Map<String, Object>> hit = rows.stream()
+                    .filter(r -> st.equals(String.valueOf(r.get("subject_type")))).toList();
+            if (!hit.isEmpty()) return hit;
+        }
+        return rows;
+    }
+
+    /** 按动作码从 sys_perm_grant 取“最宽”的旧档位词（供 /auth/info 展示与预览 label 用） */
+    public String legacyScopeCodeForCode(SecurityUser user, String actionCode) {
+        List<java.util.Map<String, Object>> rows = preferredSubjectRows(grantRowsForUser(user, actionCode));
+        if (rows.isEmpty()) return "self";
+        List<String> codes = new java.util.ArrayList<>();
+        for (java.util.Map<String, Object> r : rows) {
+            codes.add(legacyCodeOfScopeType(String.valueOf(r.get("scope_type"))));
+        }
+        if (codes.isEmpty()) return "self";
+        codes.sort(java.util.Comparator.comparingInt(AuthorizationService::legacyRank));
+        return codes.get(0);
+    }
+
+    /** 【2026-12-29】槽级聚合后的展示档位码（供预览；一槽多码按主体优先级+持有码合并，与鉴权 grantsForSlot 同源） */
+    public String legacyScopeCodeForSlot(SecurityUser user, String module, String action) {
+        String rep = actionCodeOf(module, action);
+        if (rep == null) return "self";
+        List<GrantReader.GrantRow> rows = grantsForSlot(user, rep);
+        if (rows.isEmpty()) return "self";
+        List<String> codes = new java.util.ArrayList<>();
+        for (GrantReader.GrantRow r : rows) codes.add(legacyCodeOfScopeType(r.getScopeType()));
+        if (codes.isEmpty()) return "self";
+        codes.sort(java.util.Comparator.comparingInt(AuthorizationService::legacyRank));
+        return codes.get(0);
+    }
+
+    /** 【2026-12-29】槽级聚合后的主导锚点（任一 ORG 即 ORG；供预览） */
+    public ScopeRequest.AnchorType anchorForSlot(SecurityUser user, String module, String action) {
+        String rep = actionCodeOf(module, action);
+        if (rep == null) return ScopeRequest.AnchorType.OWNER;
+        for (GrantReader.GrantRow r : grantsForSlot(user, rep)) {
+            if ("ORG".equals(String.valueOf(r.getAnchor()))) return ScopeRequest.AnchorType.ORG;
+        }
+        return ScopeRequest.AnchorType.OWNER;
+    }
+
+    /** 模块 → 该模块展示用范围（module=incentive/fabushi 分别取各自统计码；statistics 跟随 customer） */
+    public String legacyScopeCodeFor(SecurityUser user, String module) {
+        String code;
+        if ("incentive".equals(module)) code = "incentive:stats:view";
+        else if ("fabushi".equals(module)) code = "fabushi:stats:view";
+        else if ("statistics".equals(module)) code = "customer:view";
+        else code = registry == null ? null : registry.codeOf(module, "view");
+        if (code == null || code.isEmpty()) return "self";
+        return legacyScopeCodeForCode(user, code);
+    }
+
+    /** 【PERM-CENTER-UNIFY-DELTA-20261228】按旧档位字符串（FileScopeLevels 等专项面板的档位）走新引擎 ScopeSpecResolver 解析 */
+    public ScopeDecision scopeForLegacyLevel(SecurityUser user, String legacyLevel, ScopeRequest.AnchorType anchorOverride) {
+        if (user == null || legacyLevel == null || legacyLevel.isBlank()) return ScopeDecision.none();
+        String st = normalizeLegacyLevel(legacyLevel);
+        if (st == null) return ScopeDecision.none();
+        try {
+            // 【PERM-CENTER-UNIFY-DELTA-20261228】旧档位 "custom" 的组织仍取自旧表 sys_user_org/sys_role_org：
+            // 新轨 grant 的 CUSTOM 只认 scope_config（不再回退旧表），旧档位桥接这里按旧口径自带 scopeConfig。
+            String scopeConfig = "CUSTOM".equals(st) ? legacyCustomConfigJson(user) : null;
+            GrantReader.GrantRow row = new GrantReader.GrantRow(st, "OWNER", "USER",
+                    String.valueOf(user.getUserId()), null, scopeConfig);
+            ScopeSpec spec = specResolver.resolve(user, row);
+            if (spec == null) return ScopeDecision.none();
+            if (spec.isAll()) return ScopeDecision.all();
+            java.util.Set<Long> owners = new java.util.HashSet<>();
+            if (spec.getOwnerIds() != null) owners.addAll(spec.getOwnerIds());
+            owners.add(user.getUserId());
+            java.util.Set<Long> depts = new java.util.HashSet<>();
+            if (spec.getDeptIds() != null) depts.addAll(spec.getDeptIds());
+            if (anchorOverride == ScopeRequest.AnchorType.ORG) {
+                return buildOrgDecision(new ScopeSets(owners, depts));
+            }
+            return buildOwnerDecision(user, owners);
+        } catch (Exception e) {
+            log.warn("旧档位字符串新引擎解析失败 level={}: {}", legacyLevel, e.getMessage());
+            return ScopeDecision.none();
+        }
+    }
+
+    /** 旧档位 "custom" 的组织集合（用户级 sys_user_org → 角色级 sys_role_org 回退）转 scope_config JSON；无则 null */
+    private String legacyCustomConfigJson(SecurityUser user) {
+        if (user == null || user.getUserId() == null) return null;
+        try {
+            java.util.List<java.util.Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT org_id, include_children FROM sys_user_org WHERE user_id = ?", user.getUserId());
+            if (rows.isEmpty() && user.getRoleCodes() != null && !user.getRoleCodes().isEmpty()) {
+                String ph = String.join(",", user.getRoleCodes().stream().map(r -> "?").toList());
+                rows = jdbc.queryForList(
+                        "SELECT DISTINCT org_id, include_children FROM sys_role_org WHERE role_code IN (" + ph + ")",
+                        user.getRoleCodes().toArray());
+            }
+            if (rows.isEmpty()) return null;
+            StringBuilder sb = new StringBuilder("[");
+            for (java.util.Map<String, Object> r : rows) {
+                Object orgId = r.get("org_id");
+                if (orgId == null) continue;
+                Object ic = r.get("include_children");
+                boolean includeChildren = ic instanceof Number n ? n.intValue() == 1
+                        : Boolean.TRUE.equals(ic) || "1".equals(String.valueOf(ic));
+                if (sb.length() > 1) sb.append(',');
+                sb.append("{\"orgId\":").append(orgId)
+                        .append(",\"includeChildren\":").append(includeChildren).append('}');
+            }
+            sb.append(']');
+            return sb.length() > 2 ? sb.toString() : null;
+        } catch (Exception e) {
+            log.warn("旧档位 custom 组织装载失败: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private static String normalizeLegacyLevel(String lvl) {
+        String s = lvl.trim();
+        String up = s.toUpperCase();
+        java.util.Set<String> known = java.util.Set.of("ALL", "SELF", "MY_TEAM", "MY_DIRECT_REPORTS", "MY_DEPT", "MY_DEPT_SUB",
+                "MY_PRIMARY_DEPT", "MY_PRIMARY_DEPT_SUB", "MY_OFFICE", "MY_OFFICE_SUB", "MY_REGION", "MY_REGION_SUB", "CUSTOM");
+        if (known.contains(up)) return up;
+        return switch (s.toLowerCase()) {
+            case "all" -> "ALL";
+            case "self" -> "SELF";
+            case "team" -> "MY_TEAM";
+            case "direct", "direct_reports" -> "MY_DIRECT_REPORTS";
+            case "office" -> "MY_OFFICE_SUB";
+            case "office_only" -> "MY_OFFICE";
+            case "region" -> "MY_REGION_SUB";
+            case "region_only" -> "MY_REGION";
+            case "dept", "dept_and_children", "org_and_children" -> "MY_DEPT_SUB";
+            case "org" -> "MY_DEPT";
+            case "custom" -> "CUSTOM";
+            default -> null;
+        };
+    }
+
+    /** 从 sys_perm_grant 取锚点（主体优先级 USER>POSITION>ROLE；同主体任一 ORG 即 ORG）；无行回落 OWNER */
+    public ScopeRequest.AnchorType anchorForUser(SecurityUser user, String actionCode) {
+        List<java.util.Map<String, Object>> rows = preferredSubjectRows(grantRowsForUser(user, actionCode));
+        if (rows.isEmpty()) return ScopeRequest.AnchorType.OWNER;
+        for (java.util.Map<String, Object> r : rows) {
+            if ("ORG".equals(String.valueOf(r.get("anchor")))) return ScopeRequest.AnchorType.ORG;
+        }
+        return ScopeRequest.AnchorType.OWNER;
     }
 
     /** 【P1-10 修复】新轨+集团收口(对账 WithinGroup 槽用; 与 scopeWithinGroup 同口径, 显式绕过读开关) */
@@ -270,6 +516,11 @@ public class AuthorizationService {
         // 【FILE-07】调用方显式锚点优先; 无请求锚点(会话入口 scope())按配置锚
         ScopeRequest.AnchorType anchor = anchorOverride != null
                 ? anchorOverride : dominantAnchor(resolveCode, def);
+        // 【PERM-CENTER-UNIFY-DELTA-20261228 Q2 对齐旧轨】以人为锚的档位(self/team/direct)即使带 ORG 锚也按负责人解析
+        // （旧轨 resolveScopeLegacy anyPersonScoped 同款；否则 ORG 锚下 SELF 会被放大成本部门，E2-S3 教训）
+        if (anchor == ScopeRequest.AnchorType.ORG && groups.deptBased().isEmpty()) {
+            anchor = ScopeRequest.AnchorType.OWNER;
+        }
         ScopeDecision d = anchor == ScopeRequest.AnchorType.ORG
                 ? buildOrgDecision(sets)
                 : buildOwnerDecision(user, sets.owners());
@@ -361,12 +612,26 @@ public class AuthorizationService {
         if (slot == null || slot.length == 0) return grantReader.grantsOf(user, actionCode);
         List<GrantReader.GrantRow> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (String c : registry.codesOf(slot[0], slot[1])) {
+        List<String> slotCodes = registry.codesOf(slot[0], slot[1]);
+        // 【2026-12-29 修复】一槽多码聚合只认主体**实际持有**的槽码：迁移给所有角色回填了未持有码的 grant
+        // （如 role 06 未持 file:acl:manage 却有 MY_DEPT_SUB 行），若把它并进来，在权限中心把其他 4 码收窄后
+        // 仍会被遗留行拉回宽档。主体一个槽码都不持有（预览/对账/单测桩等非鉴权场景）时保持原全量聚合语义。
+        Set<String> held = user != null && user.getPermissions() != null
+                ? user.getPermissions() : Set.of();
+        List<String> heldSlotCodes = slotCodes.stream().filter(held::contains).toList();
+        List<String> aggregateCodes = heldSlotCodes.isEmpty() ? slotCodes : heldSlotCodes;
+        for (String c : aggregateCodes) {
             for (GrantReader.GrantRow g : grantReader.grantsOf(user, c)) {
                 String key = g.getSubjectType() + ":" + g.getSubjectId() + ":" + g.getScopeType() + ":" + g.getAnchor();
                 if (seen.add(key)) out.add(g);
             }
         }
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】主体优先级 USER > POSITION > ROLE（与旧轨「首个匹配主体类型决定口径」一致：
+        // 用户级覆盖角色级，不能因角色级 grant 更宽(如 ALL)被并集盖掉）
+        boolean hasUser = out.stream().anyMatch(g -> "USER".equals(g.getSubjectType()));
+        boolean hasPos = out.stream().anyMatch(g -> "POSITION".equals(g.getSubjectType()));
+        if (hasUser) return out.stream().filter(g -> "USER".equals(g.getSubjectType())).toList();
+        if (hasPos) return out.stream().filter(g -> "POSITION".equals(g.getSubjectType())).toList();
         return out;
     }
 
@@ -502,7 +767,11 @@ public class AuthorizationService {
 
     /** 主导锚点: 镜像旧轨 P2-3 口径——锚点以 role_perm_scope.anchorOf 配置为准(grant 行 anchor 仅双写参考) */
     private ScopeRequest.AnchorType dominantAnchor(String actionCode, PermActionRegistry.ActionDef def) {
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】优先从 sys_perm_grant 读锚点；授予表无行（未迁移/单测桩）回落旧配置锚点
         SecurityUser user = SecurityUtils.getCurrentUser();
+        if (!grantRowsForUser(user, actionCode).isEmpty()) {
+            return anchorForUser(user, actionCode);
+        }
         String module = def != null ? def.getModule() : legacyModuleOf(actionCode);
         return rolePermScopeService.anchorOf(user, module, legacySlotAction(actionCode));
     }

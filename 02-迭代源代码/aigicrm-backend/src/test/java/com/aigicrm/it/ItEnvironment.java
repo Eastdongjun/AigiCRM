@@ -85,6 +85,10 @@ final class ItEnvironment {
             this.redis = startRedis();
             this.admin = new JdbcTemplate(new DriverManagerDataSource(adminJdbcUrl(), "root", rootPassword));
             prepareDatabase();
+            // 【2026-12-29】空库重放会把 V2026.12.28.1 写的 perm.read.*=new 一并带上，而现有 ItFixtures 仍只写旧表
+            // role_perm_scope（含 * * 通配/自定义组织等旧轨语义）→ 真库集成测试统一显式切回旧轨读取，保持夹具契约；
+            // 单轨新引擎的行为由 KernelScopeTest/PermCenterGrantServiceTest 与测试服 reconcile 覆盖。
+            admin.update("UPDATE sys_config SET config_value = 'old' WHERE config_key LIKE 'perm.read.%'");
             loadAppliedVersions();
             createAppUser();
             verifyAppUserCanConnect();

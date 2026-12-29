@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
 
-    private static final String SCOPES = "/api/system/perm-scopes";
+    private static final String GRANT = "/api/system/perm-center/grant";
     private static final String ROLES = "/api/system/roles";
 
     private long admin;
@@ -47,6 +47,7 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
         alice = userWith("版本-甲", "customer:view");
         bob = userWith("版本-乙", "customer:view");
         role = fx.role("版本-被改的角色", "self");
+        fx.grantPermission(role, "customer:view");
         untouchedRole = fx.role("版本-没被改的角色", "self");
     }
 
@@ -60,6 +61,7 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
             appJdbc.update("DELETE FROM role_perm_scope WHERE assignee_type = 'ROLE' AND assignee_key = ?", code);
             appJdbc.update("DELETE FROM sys_perm_grant WHERE subject_type = 'ROLE' AND subject_id = ?", code);
         }
+        appJdbc.update("DELETE FROM sys_perm_grant WHERE subject_type = 'USER' AND subject_id = ?", String.valueOf(alice));
         if (renamedCode != null) {
             appJdbc.update("DELETE FROM sys_role_org WHERE role_id IN (SELECT id FROM sys_role WHERE role_code = ?)", renamedCode);
         }
@@ -68,6 +70,12 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
     /** 两个夹具账号库里的 perm_version（按编号排序） */
     private List<Long> versions() {
         return appJdbc.queryForList("SELECT perm_version FROM sys_user WHERE id IN (?, ?) ORDER BY id", Long.class, alice, bob);
+    }
+
+    /** 【2026-12-29】统一保存要求必填 expectedEpoch（乐观锁）；每次保存前取当前版本 */
+    private long epoch() {
+        Long e = appJdbc.queryForObject("SELECT epoch FROM sys_perm_epoch WHERE id = 1", Long.class);
+        return e == null ? 1L : e;
     }
 
     private List<Long> bumpedSince(List<Long> before, String what) {
@@ -83,23 +91,27 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
     @Test
     void scopeSaves_roleRenamesAndRoleDeletes_eachMakeEveryUsersPermVersionGrow() throws Exception {
         List<Long> seen = versions();
-        Map<String, Object> viewAll = Map.of("module", "customer", "action", "view", "scopeLevel", "all", "anchor", "OWNER");
+        Map<String, Object> viewAll = Map.of("actionCode", "customer:view", "scopeType", "all", "anchor", "OWNER");
+        Map<String, Object> viewSelf = Map.of("actionCode", "customer:view", "scopeType", "self", "anchor", "OWNER");
 
-        assertOk(call(admin, json(put(SCOPES + "/" + role.code()), List.of(viewAll))), "给角色保存一条范围配置");
+        // 【2026-12-29】旧 /api/system/perm-scopes 写入口已停用，改走权限中心统一保存接口
+        assertOk(call(admin, json(put(GRANT), Map.of("subjectType", "ROLE", "subjectKey", role.code(),
+                "expectedEpoch", epoch(), "scopes", List.of(viewAll)))), "给角色保存一条范围配置");
         seen = bumpedSince(seen, "保存范围配置");
 
-        assertOk(call(admin, json(put(SCOPES + "/" + role.code()), List.of())), "清空这个角色的范围配置");
-        seen = bumpedSince(seen, "清空范围配置");
+        assertOk(call(admin, json(put(GRANT), Map.of("subjectType", "ROLE", "subjectKey", role.code(),
+                "expectedEpoch", epoch(), "scopes", List.of(viewSelf)))), "改角色的范围配置");
+        seen = bumpedSince(seen, "改范围配置");
 
-        assertOk(call(admin, json(put(SCOPES + "/assignee/USER/" + alice), List.of(
-                Map.of("module", "customer", "action", "view", "scopeLevel", "self", "anchor", "OWNER")))), "给用户保存一条范围配置");
+        assertOk(call(admin, json(put(GRANT), Map.of("subjectType", "USER", "subjectKey", String.valueOf(alice),
+                "expectedEpoch", epoch(), "scopes", List.of(viewSelf)))), "给用户保存一条范围配置");
         // 这里的返回值不接：下一段（建角色）开头会重新取一次基线
         bumpedSince(seen, "用户级范围配置");
 
         SysRole body = new SysRole();
         body.setRoleName("IT夹具-" + fx.tag() + "-角色-要改名的");
         body.setRoleCode("it-" + fx.tag() + "-role-bump");
-        body.setDataScope("self");
+        // 【2026-12-29 D2】dataScope 不再经角色 API 写入（400）；新建角色由库默认 self 兜底
         body.setStatus(1);
         assertOk(call(admin, json(post(ROLES), body)), "建一个角色");
         createdCode = body.getRoleCode();
@@ -124,11 +136,15 @@ class ScopeWritesBumpPermVersionIT extends AbstractControllerFullEnvIT {
     void withoutTheGrantCode_nothingIsWritten_andTheVersionStays() throws Exception {
         List<Long> before = versions();
 
-        assertDeniedByPermission(call(alice, json(put(SCOPES + "/" + untouchedRole.code()),
-                List.of(Map.of("module", "customer", "action", "view", "scopeLevel", "all", "anchor", "OWNER")))), "没有授权码的人保存范围配置");
+        assertDeniedByPermission(call(alice, json(put(GRANT), Map.of(
+                "subjectType", "ROLE", "subjectKey", untouchedRole.code(),
+                "scopes", List.of(Map.of("actionCode", "customer:view", "scopeType", "all", "anchor", "OWNER"))))),
+                "没有授权码的人保存范围配置");
 
         assertEquals(before, versions(), "没有写发生：版本号不动");
         assertEquals(0L, count("SELECT COUNT(*) FROM role_perm_scope WHERE assignee_type = 'ROLE' AND assignee_key = ?", untouchedRole.code()),
                 "配置也没写进去");
+        assertEquals(0L, count("SELECT COUNT(*) FROM sys_perm_grant WHERE subject_type = 'ROLE' AND subject_id = ?", untouchedRole.code()),
+                "新轨授权表也没写进去");
     }
 }

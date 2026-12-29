@@ -180,8 +180,10 @@ public class FileQueryService {
         // 【2026-11-10 拍板②激励按组织】可见 = 上传人 ∈ 组织矩阵(file,view)集 ∪ 本人 ∨ 记录分享
         Set<Long> orgVisible = folderPermissionService.matrixSet(userId, "view");
         if (orgVisible == null) {
-            // 组织矩阵=全部(file view 配到 all): 激励附件本域不过滤(分享语义兜底在 record 侧)
-            if (!sharedFileIds.isEmpty()) {
+            // 组织矩阵=全部(file:view 配到 all)：仅本人上传 ∪ 可看的他人分享文件（can_view_shared=0 时仅本人）
+            if (sharedFileIds.isEmpty()) {
+                wrapper.eq(BizFile::getUploaderId, userId);
+            } else {
                 wrapper.and(w -> w.in(BizFile::getUploaderId, java.util.List.of(userId))
                         .or().in(BizFile::getId, sharedFileIds));
             }
@@ -463,6 +465,25 @@ public class FileQueryService {
         return n != null && n > 0;
     }
 
+    /**
+     * 【2026-12-29 P1-5】激励「查看已分享」资格（与 IncentiveAccessService.canViewShared 同口径）：
+     * admin 恒真；否则 biz_incentive_grant.can_view_shared（无记录默认开，显式 0 = 收窄）。
+     * 关掉后，他人 shared=1 激励记录的五槽文件不再进入可见集合（列表/下载/预览同源）。
+     */
+    private boolean incentiveViewSharedGranted(Long userId) {
+        if (userId == null) return true;
+        if (SecurityUtils.isAdmin()) return true;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT can_view_shared FROM biz_incentive_grant WHERE user_id = ?", userId);
+            if (rows == null || rows.isEmpty()) return true;
+            Object v = rows.get(0).get("can_view_shared");
+            return v == null || ((Number) v).intValue() == 1;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     public boolean canDownloadFile(BizFile file, Long userId) {
         // 【2026-11-17 P1-1】下载动作的 DENY 前置（actionsFor(download) 含 view，view 的 DENY 一并挡住）。
         if (folderPermissionService.hasFileGrantDeny(file, FolderPermissionService.P_DOWNLOAD, userId)) return false;
@@ -521,6 +542,8 @@ public class FileQueryService {
      */
     private Set<Long> incentiveVisibleFileIds(Long userId) {
         if (userId == null) return Collections.emptySet();
+        // 【2026-12-29 P1-5】「查看已分享」被关闭 → 他人共享文件一律不可见（即时生效，不走缓存）
+        if (!incentiveViewSharedGranted(userId)) return Collections.emptySet();
         String fingerprint = incentiveRecordMapper.selectSharedVisibilityFingerprint(userId);
         if (fingerprint == null) {
             // 指纹不可用（异常/无结果）：退回原全量加载口径，且不写缓存
@@ -542,6 +565,7 @@ public class FileQueryService {
     /** 按原口径全量加载：SELECT shared=1 AND user_id<>userId，解析五槽 JSON 并合并。 */
     private Set<Long> loadIncentiveVisibleFileIds(Long userId) {
         if (userId == null) return Collections.emptySet();
+        if (!incentiveViewSharedGranted(userId)) return Collections.emptySet();
         List<BizIncentiveRecord> sharedRecords = incentiveRecordMapper.selectList(
                 new LambdaQueryWrapper<BizIncentiveRecord>()
                         .eq(BizIncentiveRecord::getShared, 1)

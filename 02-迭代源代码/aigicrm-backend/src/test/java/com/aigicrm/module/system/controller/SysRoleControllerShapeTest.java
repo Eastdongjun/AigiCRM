@@ -6,11 +6,13 @@ import com.aigicrm.architecture.dto.ControllerJsonPins;
 import com.aigicrm.architecture.dto.SampleValues;
 import com.aigicrm.common.BusinessException;
 import com.aigicrm.module.system.entity.SysRole;
+import com.aigicrm.module.system.service.SysRoleFacade;
 import com.aigicrm.module.system.service.SysRoleService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,6 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 角色七个接口对外的行为（CONTROLLER-ENTITY-CLEANUP-DELTA-20261210，清控制器之前先钉）。
  * 搬之前，请求体直接读成实体交给服务、服务给的实体原样发出去（不入库的 menuIds / orgIds 两栏也在 JSON 里）；
  * 搬之后，请求体读成 Request、经门面转成实体，出参经门面转成 Response。这个文件在两种情况下都原样跑、一个字不改。
+ * 【2026-12-29 D2 修订】角色 CRUD API 封旧写通道：menuIds/orgIds/dataScope 一律 400 拒收；
+ * PUT /{id}/orgs 停用（400），不再写旧表 sys_role_org。
  * 完整环境里的那一层另见 {@code SysRoleControllerFullEnvIT}。
  */
 class SysRoleControllerShapeTest {
@@ -92,42 +96,53 @@ class SysRoleControllerShapeTest {
     }
 
     @Test
-    void updateOrgs_passesTheIdAndTheListThrough_andRepliesWithAnEmptySuccess() {
+    void updateOrgs_legacyWriteEndpoint_isDisabled() {
+        // 【2026-12-29 D2】旧组织集合写入口停用：不再写死表 sys_role_org，统一走权限中心
         MvcResult result = ControllerJsonPins.sendJson(mockMvc, put(COLLECTION + "/7/orgs"), "[3,5]");
 
-        ControllerJsonPins.assertEmptySuccess(result, "保存成功、不带数据");
-        verify(roleService).updateOrgs(7L, List.of(3L, 5L));
+        ControllerJsonPins.assertRejected(result, SysRoleFacade.LEGACY_ORG_WRITE_DISABLED);
+        verifyNoInteractions(roleService);
     }
 
     @Test
-    void updateOrgs_withAnEmptyList_clearsTheSet() {
+    void updateOrgs_withAnEmptyList_isAlsoDisabled() {
         MvcResult result = ControllerJsonPins.sendJson(mockMvc, put(COLLECTION + "/7/orgs"), "[]");
 
-        ControllerJsonPins.assertEmptySuccess(result, "保存成功、不带数据");
-        List<Long> sent = ControllerJsonPins.receivedList(captor -> verify(roleService).updateOrgs(eq(7L), captor.capture()));
-        assertTrue(sent.isEmpty(), "空列表要原样传给服务（清空组织集合走的就是这一条）");
+        ControllerJsonPins.assertRejected(result, SysRoleFacade.LEGACY_ORG_WRITE_DISABLED);
+        verifyNoInteractions(roleService);
     }
 
     @Test
     void create_handsTheServiceTheBodyReadStraightIntoTheEntity() {
-        String body = filledBody();
+        String body = editableBody();
 
         MvcResult result = ControllerJsonPins.sendJson(mockMvc, post(COLLECTION), body);
 
         ControllerJsonPins.assertEmptySuccess(result, "新建成功、不带数据");
         SysRole sent = ControllerJsonPins.received(SysRole.class, captor -> verify(roleService).create(captor.capture()));
         ControllerJsonPins.assertSameJson(ControllerJsonPins.read(body, SysRole.class), sent,
-                "服务应该收到和「把这段请求体直接读成实体」一模一样的对象（menuIds、orgIds 也在内）");
+                "服务应该收到和「把这段请求体直接读成实体」一模一样的对象");
     }
 
     @Test
     void create_bodyWithAnUnknownField_isIgnored() {
-        String body = filledBody().replaceFirst("\\{", "{\"nope\":1,");
+        String body = editableBody().replaceFirst("\\{", "{\"nope\":1,");
 
         ControllerJsonPins.sendJson(mockMvc, post(COLLECTION), body);
 
         SysRole sent = ControllerJsonPins.received(SysRole.class, captor -> verify(roleService).create(captor.capture()));
         ControllerJsonPins.assertSameJson(ControllerJsonPins.read(body, SysRole.class), sent, "请求体里多出来的字段应被忽略，其余照旧");
+    }
+
+    @Test
+    void create_withLegacyPermissionFields_isRejectedBeforeReachingTheService() {
+        // 【2026-12-29 D2】menuIds / orgIds / dataScope 不再经角色 CRUD 写入：一律 400 指向权限中心
+        for (String legacy : List.of("\"menuIds\":[1,2]", "\"orgIds\":[3]", "\"dataScope\":\"all\"")) {
+            String body = "{\"roleName\":\"甲\",\"roleCode\":\"r1\"," + legacy + "}";
+            MvcResult result = ControllerJsonPins.sendJson(mockMvc, post(COLLECTION), body);
+            ControllerJsonPins.assertRejected(result, SysRoleFacade.LEGACY_PERM_FIELDS_DISABLED);
+        }
+        verifyNoInteractions(roleService);
     }
 
     @Test
@@ -156,7 +171,7 @@ class SysRoleControllerShapeTest {
 
     @Test
     void update_takesTheIdFromThePath_andEverythingElseFromTheBody() {
-        String body = filledBody();
+        String body = editableBody();
         SysRole expected = ControllerJsonPins.read(body, SysRole.class);
         expected.setId(42L);
 
@@ -165,6 +180,17 @@ class SysRoleControllerShapeTest {
         ControllerJsonPins.assertEmptySuccess(result, "编辑成功、不带数据");
         SysRole sent = ControllerJsonPins.received(SysRole.class, captor -> verify(roleService).update(captor.capture()));
         ControllerJsonPins.assertSameJson(expected, sent, "编号取路径上的，其余取请求体的");
+    }
+
+    @Test
+    void update_withLegacyPermissionFields_isRejectedBeforeReachingTheService() {
+        // 【2026-12-29 D2】编辑也不得再改 menuIds/orgIds/dataScope
+        for (String legacy : List.of("\"menuIds\":[1,2]", "\"orgIds\":[3]", "\"dataScope\":\"all\"")) {
+            String body = "{\"roleName\":\"甲\"," + legacy + "}";
+            MvcResult result = ControllerJsonPins.sendJson(mockMvc, put(COLLECTION + "/42"), body);
+            ControllerJsonPins.assertRejected(result, SysRoleFacade.LEGACY_PERM_FIELDS_DISABLED);
+        }
+        verifyNoInteractions(roleService);
     }
 
     @Test
@@ -188,7 +214,16 @@ class SysRoleControllerShapeTest {
         verify(roleService).delete(42L);
     }
 
-    private static String filledBody() {
-        return AppJson.text(SampleValues.fill(SysRole.class));
+    /** 【2026-12-29 D2】角色 CRUD 可写字段夹具（不含已封禁的 menuIds/orgIds/dataScope） */
+    private static String editableBody() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("roleName", "角色甲");
+        body.put("roleCode", "role_a");
+        body.put("description", "说明");
+        body.put("orgId", 3L);
+        body.put("groupId", 1L);
+        body.put("sortOrder", 7);
+        body.put("status", 1);
+        return AppJson.text(body);
     }
 }

@@ -40,6 +40,9 @@ public class KernelOrgSyncService {
                     "AND NOT EXISTS (SELECT 1 FROM sys_employment e WHERE e.user_id = u.id)", userId);
         } catch (Exception e) {
             log.warn("任职同步失败 userId={}: {}", userId, e.getMessage());
+            // 【2026-12-29 修复】@Transactional 内吞异常会让「先 DELETE 后失败」的半成品变更一起提交；
+            // 抛出触发回滚，由调用方（PermissionCacheService.syncEmployment）兜底记录。
+            throw new IllegalStateException("任职同步失败 userId=" + userId, e);
         }
     }
 
@@ -59,6 +62,8 @@ public class KernelOrgSyncService {
                     ") SELECT ancestor_id, descendant_id, MAX(depth) FROM closure GROUP BY ancestor_id, descendant_id");
         } catch (Exception e) {
             log.warn("闭包重建失败(表未就绪?): {}", e.getMessage());
+            // 【2026-12-29 修复】不能吞：否则 DELETE 已执行、INSERT 失败的半成品会随事务提交（闭包被清空）
+            throw new IllegalStateException("闭包重建失败", e);
         }
     }
 
@@ -81,6 +86,8 @@ public class KernelOrgSyncService {
                     "AND NOT EXISTS (SELECT 1 FROM sys_employment e WHERE e.user_id = u.id)");
         } catch (Exception e) {
             log.warn("全量任职重建失败(表未就绪?): {}", e.getMessage());
+            // 【2026-12-29 修复】同上：抛异常触发事务回滚，避免 sys_employment 被清空只提交 DELETE
+            throw new IllegalStateException("全量任职重建失败", e);
         }
     }
 }

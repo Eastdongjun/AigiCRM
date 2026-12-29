@@ -55,10 +55,21 @@ class ReminderServiceTest {
 
     @Test
     void pendingCount_combinesUnfollowedExpiringAndSharedReminders() {
+        // 【2026-12-29 P2】新口径：窗口内可见客户(5) − 其中今日已跟进(按客户去重 2) + 共享待办(3) = 6
         authenticate(1L, "all");
         when(scopeResolver.resolveModuleUsers(any(), anyString())).thenReturn(null);
-        when(customerMapper.selectCount(any())).thenReturn(5L);
-        when(reminderMapper.selectCount(any())).thenReturn(2L, 3L);
+        List<BizCustomer> expiring = new java.util.ArrayList<>();
+        for (long id = 11L; id <= 15L; id++) {
+            BizCustomer c = new BizCustomer();
+            c.setId(id);
+            expiring.add(c);
+        }
+        when(customerMapper.selectList(any())).thenReturn(expiring);
+        BizReminder r1 = new BizReminder(); r1.setCustomerId(11L);
+        BizReminder r2 = new BizReminder(); r2.setCustomerId(12L);
+        BizReminder r2dup = new BizReminder(); r2dup.setCustomerId(12L);
+        when(reminderMapper.selectList(any())).thenReturn(List.of(r1, r2, r2dup));
+        when(reminderMapper.selectCount(any())).thenReturn(3L);
 
         assertEquals(6L, service.pendingCount());
     }

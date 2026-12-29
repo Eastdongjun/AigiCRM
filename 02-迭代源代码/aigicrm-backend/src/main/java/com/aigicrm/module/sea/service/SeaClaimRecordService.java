@@ -162,6 +162,10 @@ public class SeaClaimRecordService {
         LambdaQueryWrapper<BizApproval> claimBase = new LambdaQueryWrapper<BizApproval>()
                 .eq(BizApproval::getApprovalType, LIT_CLAIM);
         List<Long> visibleApplicants = scopeResolver.resolveModuleUsers(SecurityUtils.getCurrentUser(), "sea");
+        // 【2026-12-29 P2】可见集为空 → 直接全 0（MyBatis-Plus 对空 list 的 in() 会渲染成 IN ()，MySQL 语法错 500）
+        if (visibleApplicants != null && visibleApplicants.isEmpty()) {
+            return Map.of("total", 0L, "approved", 0L, "rejected", 0L, "pending", 0L);
+        }
         if (visibleApplicants != null) claimBase.in(BizApproval::getApplicantId, visibleApplicants);
         long totalAll = approvalMapper.selectCount(claimBase);
         long approved = countClaim("approved", visibleApplicants);
@@ -171,6 +175,7 @@ public class SeaClaimRecordService {
     }
 
     private long countClaim(String status, List<Long> visibleApplicants) {
+        if (visibleApplicants != null && visibleApplicants.isEmpty()) return 0L;
         return approvalMapper.selectCount(new LambdaQueryWrapper<BizApproval>()
                 .eq(BizApproval::getApprovalType, LIT_CLAIM).eq(BizApproval::getStatus, status)
                 .in(visibleApplicants != null, BizApproval::getApplicantId, visibleApplicants));

@@ -222,7 +222,15 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
         long scoped = userWith("激励-榜单-改档位", "incentive:rank:view");
         String roleCode = appJdbc.queryForObject("SELECT r.role_code FROM sys_role r JOIN sys_user_role ur ON ur.role_id = r.id "
                 + "WHERE ur.user_id = ? AND r.role_code <> 'admin'", String.class, scoped);
-        fx.scope("ROLE", roleCode, "incentive", "rank_view", "self", "OWNER");
+        // 【2026-12-29】此用例验证「统一保存接口写 sys_perm_grant → 激励排行立刻生效」= 新轨行为；
+        // 空库 IT 夹具默认把 perm.read.* 切回 old（旧表夹具契约），这里仅对 incentive 临时切 new 并在 finally 还原。
+        String prevIncentiveRead = appJdbc.queryForObject(
+                "SELECT config_value FROM sys_config WHERE config_key = 'perm.read.incentive'", String.class);
+        appJdbc.update("UPDATE sys_config SET config_value = 'new' WHERE config_key = 'perm.read.incentive'");
+        applicationContext.getBean(com.aigicrm.common.auth.AuthorizationService.class).evictReadMode();
+        // 初始档位「仅本人」直接落授予表（新轨读 sys_perm_grant）
+        appJdbc.update("INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect, grant_kind) "
+                + "VALUES (1, 'ROLE', ?, 'incentive:rank:view', 'SELF', 'OWNER', 'ALLOW', 'SCOPE')", roleCode);
         long category = fx.incentiveCategory("榜单");
         fx.incentiveRecord(scoped, category, null, period, ItFixtures.IncentiveSlots.NONE, 0);
         fx.incentiveRecord(colleague, category, null, period, ItFixtures.IncentiveSlots.NONE, 0);
@@ -230,8 +238,12 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
             assertEquals(List.of(scoped), userIdsOnTheScoreboard(scoped, period), "档位是「仅本人」：榜上只有自己（这一下也把缓存填上了）");
 
             long scopeAdmin = adminIn(company, "激励-改档位的管理员", "system:scope:grant");
-            assertOk(call(scopeAdmin, json(put("/api/system/perm-scopes/" + roleCode), List.of(
-                    Map.of("module", "incentive", "action", "rank_view", "scopeLevel", "all", "anchor", "OWNER")))),
+            // 【2026-12-29】旧 /api/system/perm-scopes 写入口已停用，改走权限中心统一保存接口
+            Long curEpoch = appJdbc.queryForObject("SELECT epoch FROM sys_perm_epoch WHERE id = 1", Long.class);
+            assertOk(call(scopeAdmin, json(put("/api/system/perm-center/grant"), Map.of(
+                    "subjectType", "ROLE", "subjectKey", roleCode,
+                    "expectedEpoch", curEpoch == null ? 1L : curEpoch,
+                    "scopes", List.of(Map.of("actionCode", "incentive:rank:view", "scopeType", "all", "anchor", "OWNER"))))),
                     "把这个角色的「激励·排行」档位改成全公司");
 
             // 不等缓存过期、不重启：紧接着查
@@ -241,6 +253,9 @@ class IncentiveControllerFullEnvIT extends AbstractControllerFullEnvIT {
             // 经接口保存会换一行新的配置、写授予表：这两样不是夹具插的，按角色编码清掉
             appJdbc.update("DELETE FROM role_perm_scope WHERE assignee_type = 'ROLE' AND assignee_key = ?", roleCode);
             appJdbc.update("DELETE FROM sys_perm_grant WHERE subject_type = 'ROLE' AND subject_id = ?", roleCode);
+            appJdbc.update("UPDATE sys_config SET config_value = ? WHERE config_key = 'perm.read.incentive'",
+                    prevIncentiveRead == null ? "old" : prevIncentiveRead);
+            applicationContext.getBean(com.aigicrm.common.auth.AuthorizationService.class).evictReadMode();
         }
     }
 

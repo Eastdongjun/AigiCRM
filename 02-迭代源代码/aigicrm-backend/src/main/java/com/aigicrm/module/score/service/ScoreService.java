@@ -132,6 +132,8 @@ public class ScoreService {
     }
 
     private List<SysUser> activeUsers(List<Long> visible) {
+        // 【2026-12-29 P2】可见集为空 → 空结果（空 list 的 in() 会成 IN () → MySQL 500）
+        if (visible != null && visible.isEmpty()) return Collections.emptyList();
         LambdaQueryWrapper<SysUser> userWrapper = new LambdaQueryWrapper<SysUser>().eq(SysUser::getStatus, 1);
         if (visible != null) userWrapper.in(SysUser::getId, visible);
         return userMapper.selectList(userWrapper);
@@ -532,10 +534,11 @@ public class ScoreService {
         List<BizScoreItem> items = listItems();
         LambdaQueryWrapper<SysUser> userWrapper = new LambdaQueryWrapper<SysUser>().eq(SysUser::getStatus, 1);
         List<Long> visible = visibleUserIds();
-        if (visible != null) userWrapper.in(SysUser::getId, visible);
-        List<SysUser> allUsers = userMapper.selectList(userWrapper);
+        boolean emptyScope = visible != null && visible.isEmpty();
+        if (visible != null && !emptyScope) userWrapper.in(SysUser::getId, visible);
+        List<SysUser> allUsers = emptyScope ? Collections.emptyList() : userMapper.selectList(userWrapper);
         Map<String, Integer> scoreMap = new HashMap<>();
-        if (period != null && !period.isEmpty()) {
+        if (period != null && !period.isEmpty() && !emptyScope) {
             LambdaQueryWrapper<BizScoreEntry> ew = new LambdaQueryWrapper<>();
             ew.eq(BizScoreEntry::getPeriod, period);
             if (visible != null) ew.in(BizScoreEntry::getUserId, visible);

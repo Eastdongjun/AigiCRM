@@ -442,7 +442,11 @@ public class CustomerWriteService {
     private void applyNameValidation(BizCustomer existing, BizCustomer customer) {
         // 【2026-11-17 客户名称全集团唯一】改名才查重；未改名保留历史 dup_exempt（祖父条款）。
         // 改名后 dup_exempt=0，进入严格唯一集合；归一化只影响 name_norm，展示名仅 trim。
-        if (customer.getCustomerName() == null) return;
+        if (customer.getCustomerName() == null) {
+            // 【2026-12-29 P2】未改名时不得让请求体覆写 name_norm（mass assignment）：强制回填库内值
+            customer.setNameNorm(existing.getNameNorm());
+            return;
+        }
         String nameNorm = CustomerNameNormalizer.normalizeOrThrow(customer.getCustomerName());
         String existingNorm = existing.getNameNorm() != null
                 ? existing.getNameNorm()
@@ -470,6 +474,15 @@ public class CustomerWriteService {
         customer.setAdjustDate(null);
         // 【2026-11-02 裁决B】捞取日期=审批域派生字段(仅 applyClaimReset 写入), 通用编辑不得直改
         customer.setClaimDate(existing.getClaimDate());
+        // 【2026-12-29 P2】服务端派生/审计字段冻结：请求体不可覆写创建时间/转移日/删除元数据（mass assignment 防护）
+        customer.setCreatedAt(null);
+        customer.setUpdatedAt(null);
+        customer.setTransferDate(existing.getTransferDate());
+        customer.setDeleted(existing.getDeleted());
+        customer.setDeletedAt(existing.getDeletedAt());
+        customer.setDeletedBy(existing.getDeletedBy());
+        customer.setDeletedReason(existing.getDeletedReason());
+        customer.setDeleteSource(existing.getDeleteSource());
         customerLifecycleService.calculateExpireDates(customer);
     }
 

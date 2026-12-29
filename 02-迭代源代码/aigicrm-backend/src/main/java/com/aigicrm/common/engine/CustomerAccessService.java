@@ -127,11 +127,15 @@ public class CustomerAccessService {
     /** 【批② 统一数据访问层】单条客户访问判定: 与列表 applyDataScope 共用 OrgScopeResolver 同一链路 */
     private boolean canAccessCustomer(com.aigicrm.security.SecurityUser user, String action, BizCustomer customer) {
         if (user == null) return false;
+        com.aigicrm.common.scope.ScopeRequest.AnchorType legacyAnchor =
+                rolePermScopeService.anchorOf(user, LIT_CUSTOMER, action);
+        com.aigicrm.common.scope.ScopeRequest.AnchorType anchor =
+                scopeResolver.effectiveAnchor(user, LIT_CUSTOMER, action, legacyAnchor);
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(user)
                 .module(LIT_CUSTOMER)
                 .action(action)
-                .anchor(rolePermScopeService.anchorOf(user, LIT_CUSTOMER, action))
+                .anchor(anchor != null ? anchor : legacyAnchor)
                 .targetOwnerId(customer.getOwnerId())
                 .targetDeptId(customer.getDeptId())
                 .build();

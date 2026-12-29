@@ -24,6 +24,10 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SeaConfigService {
+    /** 【PERM-CENTER-UNIFY-DELTA-20261228】统一引擎（非 final：不进构造器，单测手构不受影响） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.AuthorizationService seaGrantAuth;
+
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_SEAPOOL = "seaPool:";
     private static final String LIT_LABEL = "label";
@@ -196,7 +200,10 @@ public class SeaConfigService {
      */
     private boolean isInScope(String deptIdsCsv, String userIdsCsv, String roleIdsCsv, SecurityUser user, boolean allowDataScopeAll) {
         if (user == null) return false;
-        if (allowDataScopeAll && "all".equals(user.getDataScope())) return true;
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】VIEW 放行：admin / 统一引擎基础范围码(原 role dataScope=all) / 旧字段兜底
+        if (allowDataScopeAll && ("all".equals(user.getDataScope()) || user.hasRole(com.aigicrm.common.enums.RoleCode.ADMIN.getCode())
+                || (seaGrantAuth != null && seaGrantAuth.scopeForUser(user, "system:base:scope",
+                        com.aigicrm.common.scope.ScopeRequest.AnchorType.OWNER).isAll()))) return true;
         if (csvContains(userIdsCsv, user.getUserId())) return true;
         if (user.getDeptId() != null && csvContains(deptIdsCsv, user.getDeptId())) return true;
         if (roleScopeHit(roleIdsCsv, user)) return true;

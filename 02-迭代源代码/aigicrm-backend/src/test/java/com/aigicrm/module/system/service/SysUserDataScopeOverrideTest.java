@@ -221,7 +221,9 @@ class SysUserDataScopeOverrideTest {
         user.setDataScopeOverride("  ");
         service.update(user);
         verify(userMapper).updateById(any(SysUser.class));
-        assertNull(existing.getDataScopeOverride(), "空白覆盖应归一为 null(跟随角色)");
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】停写 data_scope_override 后：update 不再改写该列（范围由权限中心 sys_perm_grant 管理）
+        org.junit.jupiter.api.Assertions.assertEquals("team", existing.getDataScopeOverride(),
+                "更新用户不应再覆盖 data_scope_override（旧值保留，范围由权限中心管理）");
     }
 
     // ===== 【2026-12-10 补】没有「角色授予」权限的人，不能重置系统管理员角色账号的口令（服务层独立兜底） =====

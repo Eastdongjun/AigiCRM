@@ -22,6 +22,17 @@ import java.util.TreeSet;
 @Service
 @RequiredArgsConstructor
 public class PermissionExplainService {
+    /** 【PERM-CENTER-UNIFY-DELTA-20261228】展示用基础范围码：统一引擎 system:base:scope（无则回落旧字段） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aigicrm.common.auth.AuthorizationService explainAuth;
+
+    private String baseScopeOf(com.aigicrm.security.SecurityUser u) {
+        if (explainAuth != null && u != null) {
+            try { return explainAuth.legacyScopeCodeForCode(u, "system:base:scope"); } catch (Exception ignore) { }
+        }
+        return u == null ? "self" : u.getDataScope();
+    }
+
 
     private final OrgScopeResolver scopeResolver;
     private final com.aigicrm.security.UserDetailsServiceImpl userDetailsService;
@@ -55,8 +66,8 @@ public class PermissionExplainService {
         // 角色与数据范围
         List<String> roleCodes = user.getRoleCodes() != null ? user.getRoleCodes() : List.of();
         result.put("roles", roleCodes);
-        result.put("dataScope", user.getDataScope());
-        result.put("dataScopes", user.getDataScopes());
+        result.put("dataScope", baseScopeOf(user));
+        result.put("dataScopes", java.util.List.of(baseScopeOf(user)));
 
         result.put("dataScopeExplanation", dataScopeExplanations(roleCodes, user));
 
@@ -90,10 +101,10 @@ public class PermissionExplainService {
         List<String> out = new ArrayList<>();
         if (roleCodes.size() <= 1) {
             out.add(String.format("单一角色 %s,数据范围=%s",
-                    roleCodes.isEmpty() ? "(无角色)" : roleCodes.get(0), user.getDataScope()));
+                    roleCodes.isEmpty() ? "(无角色)" : roleCodes.get(0), baseScopeOf(user)));
         } else {
             out.add(String.format("多角色并集:有效数据范围取最宽(%s);各角色范围=%s",
-                    user.getDataScope(), user.getDataScopes()));
+                    baseScopeOf(user), java.util.List.of(baseScopeOf(user))));
         }
         return out;
     }
@@ -124,7 +135,7 @@ public class PermissionExplainService {
     private List<String> commonBlockers(Set<String> permissions, SecurityUser user) {
         List<String> blockers = new ArrayList<>();
         if (permissions.isEmpty()) blockers.add("无任何权限码——检查角色是否绑定菜单");
-        if ("self".equals(user.getDataScope())) blockers.add("数据范围=self:仅能看自己负责的数据");
+        if ("self".equals(baseScopeOf(user))) blockers.add("数据范围=self:仅能看自己负责的数据");
         if (user.getCurrentGroupId() == null) blockers.add("无有效集团归属:业务接口将 fail-closed 拒绝");
         return blockers;
     }

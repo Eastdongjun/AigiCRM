@@ -37,9 +37,8 @@ public class RolePermScopeController {
     @PutMapping("/{roleCode}")
     public Result<java.util.Map<String, Object>> updateScopes(@PathVariable String roleCode,
                                      @RequestBody List<Map<String, Object>> configs) {
-        rolePermScopeService.updateScopes(com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_ROLE, roleCode, configs);
-        // 【WP5 2026-11-13】保存授权返回 {epoch, affectedUsers}(规格 WP5; 前端可提示生效人数)
-        return Result.ok(saveAck());
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】旧范围写入口已停用：统一走 PUT /api/system/perm-center/grant
+        throw new BusinessException(400, "旧范围写入口已停用，请使用权限中心统一保存（/api/system/perm-center/grant）");
     }
 
     // ==================== 【批③ 正交配置层】主体三级通用端点 ====================
@@ -60,8 +59,8 @@ public class RolePermScopeController {
                 && !com.aigicrm.common.scope.ScopeConfig.ASSIGNEE_USER.equals(type)) {
             throw new BusinessException("仅支持岗位(POSITION)/用户(USER)级配置, 角色级请走 /{roleCode}");
         }
-        rolePermScopeService.updateScopes(type, key, configs);
-        return Result.ok(saveAck());
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】旧范围写入口已停用：统一走 PUT /api/system/perm-center/grant
+        throw new BusinessException(400, "旧范围写入口已停用，请使用权限中心统一保存（/api/system/perm-center/grant）");
     }
 
     /** 【WP6 2026-11-13】影响分析(规格 WP6): 保存前计算受影响用户——主体绑定的在职用户数+角色清单 */

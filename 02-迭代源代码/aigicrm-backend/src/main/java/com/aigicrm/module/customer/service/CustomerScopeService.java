@@ -52,11 +52,15 @@ public class CustomerScopeService {
             wrapper.eq(BizCustomer::getOwnerId, -1L);
             return;
         }
+        com.aigicrm.common.scope.ScopeRequest.AnchorType legacyAnchor =
+                rolePermScopeService.anchorOf(scopeUser, LIT_CUSTOMER, "view");
+        com.aigicrm.common.scope.ScopeRequest.AnchorType anchor =
+                scopeResolver.effectiveAnchor(scopeUser, LIT_CUSTOMER, "view", legacyAnchor);
         com.aigicrm.common.scope.ScopeRequest req = com.aigicrm.common.scope.ScopeRequest.builder()
                 .user(scopeUser)
                 .module(LIT_CUSTOMER)
                 .action("view")
-                .anchor(rolePermScopeService.anchorOf(scopeUser, LIT_CUSTOMER, "view"))
+                .anchor(anchor != null ? anchor : legacyAnchor)
                 .build();
         com.aigicrm.common.scope.ScopeDecision d = scopeResolver.resolveScope(req);
         if (d == null) {

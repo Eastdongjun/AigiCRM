@@ -186,6 +186,8 @@ public class IncentiveController {
             @RequestParam(required = false) Long mainCategoryId,
             @RequestParam(required = false) String customerName,
             @RequestParam(required = false) String salesperson,
+            // 【2026-12-29 P2】按人员编号精确筛选（重名/前缀不再串数据；旧 salesperson 姓名参数保留兼容）
+            @RequestParam(required = false) Long salespersonId,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String period,
@@ -198,7 +200,7 @@ public class IncentiveController {
             @RequestParam(required = false) Long recordId,
             // 【P4.1 2026-11-27】MP 四项服务页传 true: 记录内附文件行级 uploaderId/perms（与 /file/list 同源）
             @RequestParam(required = false) Boolean withFilePerms) {
-        return Result.ok(incentiveService.getCustomerRecords(new IncentiveCustomerRecordQuery(industry, mainCategoryId, customerName, salesperson, startDate, endDate, period, orgIds, devType, product, keyword, recordId), Boolean.TRUE.equals(withFilePerms)));
+        return Result.ok(incentiveService.getCustomerRecords(new IncentiveCustomerRecordQuery(industry, mainCategoryId, customerName, salesperson, salespersonId, startDate, endDate, period, orgIds, devType, product, keyword, recordId), Boolean.TRUE.equals(withFilePerms)));
     }
 
     @PreAuthorize("hasAuthority('incentive:view')")

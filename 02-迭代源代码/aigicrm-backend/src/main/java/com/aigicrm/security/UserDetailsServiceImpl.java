@@ -115,7 +115,18 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     }
 
     private SecurityUser buildSecurityUser(SysUser user) {
-        Set<String> permissions = menuMapper.selectPermissionsByUserId(user.getId());
+        Set<String> permissions = new java.util.HashSet<>(menuMapper.selectPermissionsByUserId(user.getId()));
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】个人级动作授权：sys_perm_grant 的 USER 行（effect=ALLOW 且未过期）
+        // 与角色菜单码并集；按用户页「勾选动作项」即写这里。读取失败不阻断登录（角色权限仍可用）。
+        try {
+            permissions.addAll(jdbc.queryForList(
+                    "SELECT DISTINCT action_code FROM sys_perm_grant "
+                            + "WHERE tenant_id = 1 AND subject_type = 'USER' AND subject_id = ? "
+                            + "AND effect = 'ALLOW' AND grant_kind = 'ACTION' AND (expire_at IS NULL OR expire_at > NOW())",
+                    String.class, String.valueOf(user.getId())));
+        } catch (Exception e) {
+            log.warn("个人级授权码加载失败 userId={}: {}", user.getId(), e.getMessage());
+        }
         List<SimpleGrantedAuthority> authorities = permissions.stream()
                 .map(SimpleGrantedAuthority::new)
                 .toList();

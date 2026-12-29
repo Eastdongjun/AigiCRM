@@ -604,7 +604,8 @@ public class SysUserService {
         Long managerId = user.getManagerId() != null && user.getManagerId() > 0 ? user.getManagerId() : null;
         assertManagerNotCircular(existing.getId(), managerId);
         existing.setManagerId(managerId);
-        existing.setDataScopeOverride(StringUtils.hasText(user.getDataScopeOverride()) ? user.getDataScopeOverride() : null);
+        // 【PERM-CENTER-UNIFY-DELTA-20261228】停写 data_scope_override：数据范围统一由权限中心 sys_perm_grant 管理
+        // existing.setDataScopeOverride(StringUtils.hasText(user.getDataScopeOverride()) ? user.getDataScopeOverride() : null);
         existing.setStatus(user.getStatus());
         // 【PERSON-PICKER-DELTA-20261208】账号类型只有管理员能改；不是管理员的、或没传的，保持原值
         if (SecurityUtils.isAdmin() && user.getAccountKind() != null) {
@@ -977,6 +978,8 @@ public class SysUserService {
         jdbc.update("DELETE FROM sys_user_position WHERE user_id=?", userId);
         jdbc.update("DELETE FROM sys_user_org WHERE user_id=?", userId);
         jdbc.update("DELETE FROM sys_org_admin WHERE user_id=?", userId);
+        // 【2026-12-29 P1-3】个人级授权行随删除清理：否则回收站恢复后角色为空、USER grant 仍让其权限复活
+        jdbc.update("DELETE FROM sys_perm_grant WHERE tenant_id = 1 AND subject_type = 'USER' AND subject_id = ?", String.valueOf(userId));
 
         // 4. 软删除用户
         userMapper.deleteById(userId);

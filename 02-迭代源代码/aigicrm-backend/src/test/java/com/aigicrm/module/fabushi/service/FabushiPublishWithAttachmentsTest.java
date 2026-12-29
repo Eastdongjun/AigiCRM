@@ -178,6 +178,18 @@ class FabushiPublishWithAttachmentsTest {
     }
 
     @Test
+    void attachmentUploadedBySomeoneElse_isRefused_403() {
+        // 【2026-12-29 P1-4】只能挂本人上传的法布施文件（管理员除外）：防枚举 fileId 把他人的法布施文件挂到自己帖子
+        BizFile f = file(2696L, "fabushi");
+        f.setUploaderId(99L);
+        when(fileMapper.selectById(2696L)).thenReturn(f);
+        BusinessException ex = rejected(body("suishi", List.of(item(2696L, "image", null))));
+        assertEquals(403, ex.getCode());
+        assertEquals("只能使用本人在法布施空间上传的文件", ex.getMessage());
+        assertTrue(written.isEmpty());
+    }
+
+    @Test
     void withoutTheKey_orWithAnEmptyList_thePostIsWrittenAlone() {
         svc.createData(body("suishi", null));
         svc.createData(body("suishi", List.of()));

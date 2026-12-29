@@ -3,6 +3,7 @@ package com.aigicrm.it;
 import com.aigicrm.common.scope.OrgScopeResolver;
 import com.aigicrm.module.system.controller.SysRoleController;
 import com.aigicrm.module.system.entity.SysRole;
+import com.aigicrm.module.system.service.SysRoleFacade;
 import com.aigicrm.module.system.service.SysRoleService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -24,10 +25,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 【CONTROLLER-ENTITY-CLEANUP-DELTA-20261210 · 完整环境的钉】角色控制器在真应用上端到端打一遍（2026-12-11）。
  * 底座和几类断言的说明见 {@link AbstractControllerFullEnvIT}。
  *
- * <p>七个接口：读列表、读详情、读 / 写「自定义组织」的集合、新建、编辑、删除。钉的是登记；列表、详情 = 服务给的；
+ * <p>七个接口：读列表、读详情、读「自定义组织」的集合（写入口停用）、新建、编辑、删除。钉的是登记；列表、详情 = 服务给的；
  * 新建：名称 / 编码留空 → 400、库里不写；编码重复 → 400；不是管理员建不了管理员角色、也授不出比自己宽的档位（403）；
  * 成功时库里那一行逐列相同、集团默认落到建的人所在集团、操作日志多一行（详情是角色名）；
- * 编辑 → 库里逐列相同、操作日志「编辑」；组织集合可以整体替换、也可以清空；删除 → 行没了、它的组织集合和范围配置一并没了；
+ * 编辑 → 库里逐列相同、操作日志「编辑」；【2026-12-29 D2】menuIds/orgIds/dataScope 经角色接口写入 → 400 拒绝，
+ * 旧组织集合写入口 PUT /{id}/orgs 停用 → 400 且不写 sys_role_org；删除 → 行没了、它的组织集合和范围配置一并没了；
  * 只能看的人调写接口 → 403；没有权限码 → 403；配了守卫规则 → 四个写接口都被拦；字段规则把说明那一栏去掉。</p>
  *
  * <p>夹具：角色都是经接口建的（收尾时删，连带它名下的组织集合行和创建时自动写的三条范围配置）。</p>
@@ -126,15 +128,17 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void create_landsEveryFieldInTheRow_defaultsTheGroupToTheCreators_andIsLogged() throws Exception {
-        SysRole body = request("新建", "create", "self");
+        SysRole body = request("新建", "create");
         long logs = logCount(editor);
 
         long id = create(editor, body);
 
         assertRowMatches(SysRole.class, id, body, "新建角色");
         assertEquals(1L, count("SELECT group_id FROM " + TABLE + " WHERE id = ?", id), "没带集团时落到建的人所在的集团");
-        assertEquals(3L, count("SELECT COUNT(*) FROM role_perm_scope WHERE role_code = ?", body.getRoleCode()),
-                "新角色自动带文件域的三条范围配置");
+        assertEquals(0L, count("SELECT COUNT(*) FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id = ? "
+                        + "AND action_code IN ('file:view','file:upload','file:edit','file:share','file:folder:manage','file:acl:manage','file:delete')",
+                        body.getRoleCode()),
+                "【2026-12-29 修复】新角色不预插未持有码的 grant 行（授予范围码时由 saveGrant/syncRoleGrantsAfterMenuWrite 按需补 SELF）");
         assertEquals(logs + 1, logCount(editor), "新建进操作日志");
         // 【OPERATION-LOG-DETAIL-FIX-DELTA-20261212】详情是角色名。12-11 钉的还是空串：切面从入参取名字时，遇到第一个没有的取值方法
         // （角色没有 getCustomerName）就把整段试错中断了；现在没有的跳过、接着找
@@ -143,11 +147,11 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void create_withABlankNameOrCode_isRefused_andNothingIsWritten() throws Exception {
-        SysRole noName = request("没名字", "blank", "self");
+        SysRole noName = request("没名字", "blank");
         noName.setRoleName("  ");
         assertBusinessError(call(editor, json(post(COLLECTION), noName)), 400, 400, null, "角色名称不能为空", "名称留空的新建");
 
-        SysRole noCode = request("没编码", "blank", "self");
+        SysRole noCode = request("没编码", "blank");
         noCode.setRoleCode("  ");
         assertBusinessError(call(editor, json(post(COLLECTION), noCode)), 400, 400, null, "角色编码不能为空", "编码留空的新建");
 
@@ -157,7 +161,7 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void create_withACodeAlreadyInUse_isRefused() throws Exception {
-        SysRole body = request("重复编码", "dup", "self");
+        SysRole body = request("重复编码", "dup");
         body.setRoleCode(createdCodes.get(0));
 
         assertBusinessError(call(editor, json(post(COLLECTION), body)), 400, 400, null, "角色编码已存在", "编码重复的新建");
@@ -165,19 +169,22 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void aNonAdmin_cannotCreateTheAdminRole_norOneWiderThanHimself() throws Exception {
-        SysRole adminRole = request("冒充管理员", "admin", "self");
+        SysRole adminRole = request("冒充管理员", "admin");
         adminRole.setRoleCode("admin");
         assertBusinessError(call(editor, json(post(COLLECTION), adminRole)), 403, 403, null, "无权操作系统管理员角色", "不是管理员建管理员角色");
 
-        assertBusinessError(call(editor, json(post(COLLECTION), request("更宽的档位", "wide", "all"))),
-                403, 403, null, "无权授予超出自身数据范围的角色", "只看自己的人授出全公司");
+        // 【2026-12-29 D2】dataScope 不再经角色 API 写入：400 指向权限中心（服务层越权档位守卫另有单测钉住）
+        SysRole wide = request("更宽的档位", "wide");
+        wide.setDataScope("all");
+        assertBusinessError(call(editor, json(post(COLLECTION), wide)),
+                400, 400, null, SysRoleFacade.LEGACY_PERM_FIELDS_DISABLED, "角色 API 带 dataScope=all");
     }
 
     // ==================== 写：编辑、组织集合 ====================
 
     @Test
     void update_landsInTheRow_andIsLogged() throws Exception {
-        long target = create(editor, "被改的", "to-edit", "self");
+        long target = create(editor, "被改的", "to-edit");
         SysRole body = new SysRole();
         body.setRoleName("IT夹具-" + fx.tag() + "-角色-改过的");
         body.setDescription("IT夹具-" + fx.tag() + "-改过的说明");
@@ -200,23 +207,21 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void theOrgSet_canBeReplacedAndClearedThroughItsOwnEndpoint_andBothAreLogged() throws Exception {
-        long target = create(editor, "带集合的", "orgs", "self");
-        long logs = logCount(editor);
+    void theOrgSetWriteEndpoint_isDisabled_andNeverWritesTheLegacyTable() throws Exception {
+        // 【2026-12-29 D2】旧组织集合写入口停用：统一走权限中心，不再写死表 sys_role_org
+        long target = create(editor, "带集合的", "orgs");
 
-        assertOk(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of(branch))), "替换组织集合");
-        assertEquals(List.of(branch), orgsOf(target), "集合应换成给的那一份");
-
-        assertOk(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of())), "清空组织集合");
-        assertEquals(List.of(), orgsOf(target), "空集合就是清空");
-        assertEquals(logs + 2, logCount(editor), "两次都进操作日志");
-        assertLatestLog(editor, "系统", "编辑", "ID:" + target, "改组织集合");
+        assertBusinessError(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of(branch))),
+                400, 400, null, SysRoleFacade.LEGACY_ORG_WRITE_DISABLED, "旧写入口: 替换组织集合");
+        assertBusinessError(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of())),
+                400, 400, null, SysRoleFacade.LEGACY_ORG_WRITE_DISABLED, "旧写入口: 清空组织集合");
+        assertEquals(List.of(), orgsOf(target), "旧写入口停用后 sys_role_org 不得被写入");
     }
 
     @Test
     void theOrgSet_ofAMissingRole_isRefused() throws Exception {
         assertBusinessError(call(editor, json(put(COLLECTION + "/" + missingId() + "/orgs"), List.of(branch))),
-                400, 400, null, "角色不存在", "改一个不存在的角色的组织集合");
+                400, 400, null, SysRoleFacade.LEGACY_ORG_WRITE_DISABLED, "改一个不存在的角色的组织集合（写入口已停用先拒）");
         assertBusinessError(call(viewer, get(COLLECTION + "/" + missingId() + "/orgs")), 400, 400, null, "角色不存在",
                 "读一个不存在的角色的组织集合");
     }
@@ -225,16 +230,18 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void delete_removesTheRow_itsOrgSetAndItsScopeRows_andIsLogged() throws Exception {
-        long target = create(editor, "被删的", "to-delete", "self");
+        long target = create(editor, "被删的", "to-delete");
         String code = codeOf(target);
-        assertOk(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of(branch))), "先给角色一个组织集合");
+        // 旧写入口已停用：直接往旧表种一行历史集合，验证删除仍连带清理
+        appJdbc.update("INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES (?,?,1)", target, branch);
         long logs = logCount(editor);
 
         assertOk(call(editor, delete(COLLECTION + "/" + target)), "删除角色");
 
         assertEquals(0L, count("SELECT COUNT(*) FROM " + TABLE + " WHERE id = ?", target), "删除是真删：库里不应再有这一行");
         assertEquals(0L, count("SELECT COUNT(*) FROM sys_role_org WHERE role_id = ?", target), "它的组织集合一并删掉");
-        assertEquals(0L, count("SELECT COUNT(*) FROM role_perm_scope WHERE role_code = ?", code), "它的范围配置一并删掉");
+        assertEquals(0L, count("SELECT COUNT(*) FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id = ?", code),
+                "它的范围授权（新轨 ROLE grant）一并删掉");
         assertFalse(ids(call(editor, get(COLLECTION)).json().path("data")).contains(target), "列表里不再有它");
         assertEquals(logs + 1, logCount(editor), "删除进操作日志");
         assertLatestLog(editor, "系统", "删除", "ID:" + target, "删除角色");
@@ -244,8 +251,8 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void aViewer_withoutTheWriteCodes_isDeniedOnAllFourWrites() throws Exception {
-        long target = create(editor, "只读用例的", "viewer", "self");
-        SysRole body = request("只读改不动", "viewer-new", "self");
+        long target = create(editor, "只读用例的", "viewer");
+        SysRole body = request("只读改不动", "viewer-new");
 
         assertDeniedByPermission(call(viewer, json(post(COLLECTION), body)), "只能看的人新建角色");
         assertDeniedByPermission(call(viewer, json(put(COLLECTION + "/" + target), body)), "只能看的人编辑角色");
@@ -256,8 +263,8 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void aUserWithoutThePermissionCode_isDeniedOnAllSevenEndpoints() throws Exception {
-        long target = create(editor, "无权限用例的", "outsider", "self");
-        SysRole body = request("无权限改不动", "outsider-new", "self");
+        long target = create(editor, "无权限用例的", "outsider");
+        SysRole body = request("无权限改不动", "outsider-new");
 
         assertDeniedByPermission(call(outsider, get(COLLECTION)), "没有权限码的人调角色列表");
         assertDeniedByPermission(call(outsider, get(COLLECTION + "/" + target)), "没有权限码的人读角色详情");
@@ -271,10 +278,10 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     @Test
     void aUserWithDenyRules_isStoppedByTheActionGuardOnAllFourWrites() throws Exception {
-        long target = create(editor, "守卫用例的", "guard", "self");
-        assertOk(call(editor, json(put(COLLECTION + "/" + target + "/orgs"), List.of(branch))), "先给角色一个组织集合");
+        long target = create(editor, "守卫用例的", "guard");
+        appJdbc.update("INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES (?,?,1)", target, branch);
         long before = count("SELECT COUNT(*) FROM " + TABLE);
-        SysRole body = request("守卫改不动", "guard-new", "self");
+        SysRole body = request("守卫改不动", "guard-new");
 
         assertDeniedByGuard(call(denied, json(post(COLLECTION), body)), "create", "配了禁止新建的人新建角色");
         assertDeniedByGuard(call(denied, json(put(COLLECTION + "/" + target), body)), "edit", "配了禁止编辑的人编辑角色");
@@ -287,13 +294,12 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     // ==================== 夹具与取数 ====================
 
-    /** 一段每个字段都填了的请求体。dataScope 是兜底档位 */
-    private SysRole request(String mark, String codeSuffix, String dataScope) {
+    /** 一段可写字段都填了的请求体（【2026-12-29 D2】menuIds/orgIds/dataScope 已由角色 API 封禁，不再携带） */
+    private SysRole request(String mark, String codeSuffix) {
         SysRole role = new SysRole();
         role.setRoleName("IT夹具-" + fx.tag() + "-角色-" + mark);
         role.setRoleCode("it-" + fx.tag() + "-role-" + codeSuffix);
         role.setDescription("IT夹具-" + fx.tag() + "-说明-" + mark);
-        role.setDataScope(dataScope);
         role.setSortOrder(7);
         role.setStatus(1);
         return role;
@@ -301,11 +307,7 @@ class SysRoleControllerFullEnvIT extends AbstractControllerFullEnvIT {
 
     /** 经接口建一个角色（断言成功），登记收尾时删。返回它的编号——新建接口不带数据回传，按编码从库里找 */
     private long create(long userId, String mark, String codeSuffix) throws Exception {
-        return create(userId, mark, codeSuffix, "self");
-    }
-
-    private long create(long userId, String mark, String codeSuffix, String dataScope) throws Exception {
-        return create(userId, request(mark, codeSuffix, dataScope));
+        return create(userId, request(mark, codeSuffix));
     }
 
     private long create(long userId, SysRole body) throws Exception {

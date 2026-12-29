@@ -175,6 +175,34 @@ public class PermissionCacheService {
         }
     }
 
+    /**
+     * 【2026-12-29 修复】事务内已自增 epoch 的写点（权限中心统一保存）专用：
+     * 提交后清全量权限缓存 + 推进内核缓存/广播（epoch 用调用方已自增的新值，不再二次自增）。
+     * 其余写点继续用 {@link #evictAll()}（提交后 markChanged 自增一次）。
+     */
+    public void evictAllAfterEpochBump(long newEpoch) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() { doEvictAll(); markEpochNowAfterBump(newEpoch); rebuildOrgData(); }
+                    });
+        } else {
+            doEvictAll();
+            markEpochNowAfterBump(newEpoch);
+            rebuildOrgData();
+        }
+    }
+
+    private void markEpochNowAfterBump(long newEpoch) {
+        try {
+            com.aigicrm.common.auth.PermEpochService epoch = permEpochServiceProvider.getIfAvailable();
+            if (epoch != null) epoch.markChangedAfterBump(newEpoch);
+        } catch (Exception e) {
+            log.warn("权限版本 markChangedAfterBump 失败(表未就绪?): {}", e.getMessage());
+        }
+    }
+
     /** 【P0-4 修复 2026-11-13】全局写点(组织/岗位结构变更)→ 闭包+全量任职重建(幂等; 失败不阻断) */
     private void rebuildOrgData() {
         try {

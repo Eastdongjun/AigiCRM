@@ -100,6 +100,23 @@ public class PermEpochService {
     }
 
     /**
+     * 【2026-12-29 修复】调用方已在事务内自增 epoch（权限中心统一保存：SELECT ... FOR UPDATE 防并发窗口，
+     * 同事务内 UPDATE sys_perm_epoch SET epoch = epoch + 1）后的提交后收尾：
+     * 推进本机缓存/新内核缓存/计分板并广播 WS + Redis，但**不再自增**（避免一次保存 epoch 跳 2、
+     * 保存响应里的 epoch 与库内实际值不一致）。
+     */
+    public synchronized long markChangedAfterBump(long epoch) {
+        cachedEpoch = epoch;
+        cachedAt = System.currentTimeMillis();
+        grantReader.evictAll();
+        registry.invalidate();
+        evictScoreboards();
+        broadcastLocal(epoch);
+        publish();
+        return epoch;
+    }
+
+    /**
      * 【P4.3】Redis 订阅端：其他实例写权限后，本机推进缓存并广播 WS。
      * 收到自己发布的版本（epoch <= cachedEpoch）只刷新时间，不重复广播。
      */

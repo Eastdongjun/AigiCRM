@@ -295,6 +295,13 @@ public class FabushiPostService {
         BizFile file = fileMapper.selectById(fileId);
         if (file == null || (file.getDeleted() != null && file.getDeleted() == 1)) throw new BusinessException(404, "文件不存在");
         if (!"fabushi".equals(file.getFileScope())) throw new BusinessException(400, "附件须上传到法布施空间");
+        // 【2026-12-29 P1-4】只能挂本人上传的文件（管理员维护内容除外）：
+        // 否则任何有 fabushi:create 的人枚举 fileId 就能把别人的法布施文件挂到自己帖子，借社区可见性绕过上传人范围
+        Long uid = com.aigicrm.security.SecurityUtils.getCurrentUserId();
+        if (uid != null && file.getUploaderId() != null && !uid.equals(file.getUploaderId())
+                && !com.aigicrm.security.SecurityUtils.isAdmin()) {
+            throw new BusinessException(403, "只能使用本人在法布施空间上传的文件");
+        }
     }
 
     private AttachmentInput parseAttachmentInput(Map<String, Object> body) {

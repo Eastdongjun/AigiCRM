@@ -74,6 +74,11 @@ public class FabushiRecitationService {
         if (!"fabushi".equals(file.getFileScope())) {
             throw new BusinessException(400, "复诵音频须上传到法布施空间");
         }
+        // 【2026-12-29 P1-4】只能使用本人上传的法布施文件（与发帖/评论附件同口径）
+        if (file.getUploaderId() != null && !user.getUserId().equals(file.getUploaderId())
+                && !com.aigicrm.security.SecurityUtils.isAdmin()) {
+            throw new BusinessException(403, "只能使用本人在法布施空间上传的文件");
+        }
         BizFabushiRecitation row = new BizFabushiRecitation();
         row.setPostId(postId);
         row.setUserId(user.getUserId());
