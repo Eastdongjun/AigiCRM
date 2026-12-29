@@ -1,10 +1,10 @@
 # AIGICRM API 清单(自动生成)
 
-> 生成时间: 2026-12-16 | 来源: 后端 controller 源码扫描
+> 生成时间: 2026-12-29 | 来源: 后端 controller 源码扫描
 > 本文件由 scripts/gen-api.py 自动生成,**禁止手改**;接口变更后重新运行。
 > 权限码与 docs/permission/permission-dict.md 对应。
 
-## 接口清单(359 个)
+## 接口清单(374 个)
 
 | 方法 | 路径 | 权限码 | 方法名 | 文件 |
 |---|---|---|---|---|
@@ -248,7 +248,9 @@
 | GET | `/api/statistics/customer-rankings` | `hasAuthority('statistics:view')` | customerRankings | StatisticsController.java |
 | GET | `/api/statistics/daily-stats` | `hasAuthority('statistics:view')` | dailyStats | StatisticsController.java |
 | GET | `/api/statistics/dashboard` | `hasAuthority('statistics:view')` | dashboard | StatisticsController.java |
+| GET | `/api/statistics/file-dashboard` | `hasAuthority('statistics:view')` | fileDashboard | StatisticsController.java |
 | GET | `/api/statistics/indicator-stats` | `hasAuthority('statistics:view')` | indicatorStats | StatisticsController.java |
+| GET | `/api/statistics/personnel-dashboard` | `hasAuthority('statistics:view')` | personnelDashboard | StatisticsController.java |
 | GET | `/api/statistics/team-activities` | `hasAuthority('statistics:view')` | teamActivities | StatisticsController.java |
 | GET | `/api/statistics/weekly-stats` | `hasAuthority('statistics:view')` | weeklyStats | StatisticsController.java |
 | GET | `/api/system/audit-logs` | `hasAuthority('system:log:view')` | page | SysAuditLogController.java |
@@ -289,9 +291,22 @@
 | GET | `/api/system/logs` | `hasAuthority('system:log:view')` | page | SysLogController.java |
 | GET | `/api/system/logs/counts` | `hasAuthority('system:log:view')` | counts | SysLogController.java |
 | GET | `/api/system/menus/tree` | `hasAuthority('system:menu:view')` | tree | SysMenuController.java |
+| PUT | `/api/system/perm-center/grant` | `hasAnyAuthority('system:role:grant','system:role:edit','system:scope:grant')` | saveGrant | PermCenterController.java |
 | GET | `/api/system/perm-center/meta` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | meta | PermCenterController.java |
+| POST | `/api/system/perm-center/meta/action` | `hasAuthority('system:role:grant')` | createAction | PermCenterController.java |
+| DELETE | `/api/system/perm-center/meta/action/{id}` | `hasAuthority('system:role:grant')` | deleteAction | PermCenterController.java |
+| PUT | `/api/system/perm-center/meta/action/{id}` | `hasAuthority('system:role:grant')` | updateAction | PermCenterController.java |
+| POST | `/api/system/perm-center/meta/menu` | `hasAuthority('system:role:grant')` | createMenu | PermCenterController.java |
+| DELETE | `/api/system/perm-center/meta/menu/{id}` | `hasAuthority('system:role:grant')` | deleteMenu | PermCenterController.java |
+| PUT | `/api/system/perm-center/meta/menu/{id}` | `hasAuthority('system:role:grant')` | updateMenu | PermCenterController.java |
+| POST | `/api/system/perm-center/meta/module` | `hasAuthority('system:role:grant')` | createModule | PermCenterController.java |
+| DELETE | `/api/system/perm-center/meta/module/{code}` | `hasAuthority('system:role:grant')` | deleteModule | PermCenterController.java |
+| PUT | `/api/system/perm-center/meta/module/{code}` | `hasAuthority('system:role:grant')` | updateModule | PermCenterController.java |
+| GET | `/api/system/perm-center/meta/overview` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')` | metaOverview | PermCenterController.java |
 | GET | `/api/system/perm-center/preview` | `hasAuthority('system:config:view')` | preview | PermCenterController.java |
 | GET | `/api/system/perm-center/scope-tiers` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')` | scopeTiers | PermCenterController.java |
+| GET | `/api/system/perm-center/subject/{type}/{key}` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')` | subjectState | PermCenterController.java |
+| GET | `/api/system/perm-center/tree` | `hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')` | tree | PermCenterController.java |
 | GET | `/api/system/perm-scopes/assignee/{type}/{key}` | `hasAuthority('system:config:view')` | getAssigneeScopes | RolePermScopeController.java |
 | PUT | `/api/system/perm-scopes/assignee/{type}/{key}` | `hasAuthority('system:scope:grant')` | updateAssigneeScopes | RolePermScopeController.java |
 | GET | `/api/system/perm-scopes/impact/{type}/{key}` | `hasAuthority('system:scope:grant')` | impact | RolePermScopeController.java |

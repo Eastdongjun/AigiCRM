@@ -318,6 +318,12 @@ bash scripts/deploy-db.sh
 应用的数据库账号没有建表权限，迁移不随应用启动。脚本的备份文件名会打印出来，记进部署记录。
 确实需要手工改数据（不是迁移）时，按 `docs/deployment/manual-data-ops.md` 的纪律登记。
 
+⚠️ **2026-12-29 历史迁移禁止手工重放**：`V2026.12.28.4` 等重同步迁移是 `ON DUPLICATE KEY UPDATE` **覆盖语义**——权限中心上线后手工
+`mysql < 旧迁移.sql` 重放会把已配置的 ROLE 授权覆盖回旧轨值（`V2026.12.28.5` 在 `V2026.12.29.5` 之后因数据源 USER 行已清空而 no-op）。
+历史迁移只由 Flyway 经 `deploy-db.sh` 管理；回退/修复走「迁移前全库 dump 恢复」或新增迁移。
+自 2026-12-29 起 `deploy-backend.sh` 启动前执行**迁移先于后端机器断言**（`assert_migrations_applied`：生产 `flyway_schema_history`
+必须已包含本地最新迁移版本，否则中止部署，不发生上传/替换/重启）。
+
 ### 8.6 部署后验证
 
 - 公网首页 200 + 登录 200

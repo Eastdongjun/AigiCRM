@@ -1,7 +1,7 @@
 # AIGICRM 数据字典(自动生成)
 
-> 生成时间: 2026-11-11 | 来源: 生产 39.99.35.218 MySQL information_schema
-> 共 63 张表。本文件由 scripts/gen-data-dictionary.sh 自动生成,**禁止手改**;库结构变更后重新运行脚本。
+> 生成时间: 2026-12-29 | 来源: 生产 39.99.35.218 MySQL information_schema
+> 共 97 张表。本文件由 scripts/gen-data-dictionary.sh 自动生成,**禁止手改**;库结构变更后重新运行脚本。
 
 ## biz_approval 审批记录
 
@@ -12,7 +12,7 @@
 | `approval_code` | varchar(30) | NO | NULL |  | 审批编号(P2024-001) |
 | `approval_type` | varchar(50) | NO | NULL | MUL | 类型: claim/transfer/extend/storage |
 | `applicant_id` | bigint | NO | NULL | MUL | 申请人ID |
-| `customer_id` | bigint | YES | NULL |  | 关联客户ID |
+| `customer_id` | bigint | YES | NULL | MUL | 关联客户ID |
 | `current_node` | varchar(100) | YES | NULL |  | 当前审批节点 |
 | `action_after_approve` | varchar(200) | YES | NULL |  | 通过后动作描述 |
 | `extra_data` | json | YES | NULL |  | 扩展数据 |
@@ -126,6 +126,13 @@
 | `legal_entity_id` | bigint | YES | NULL |  |  |
 | `approved_extend_days` | int | NO | 0 |  | 累计已审批延期天数(只增不减;expireDate=开票推导+本值) |
 | `alias` | varchar(200) | YES | NULL |  | 别名/简称/曾用名(搜索命中,查重提示口径同主名) |
+| `name_norm` | varchar(100) | YES | NULL |  | 归一化客户名（NFKC/空格折叠/小写/括号统一） |
+| `dup_exempt` | tinyint | NO | 0 |  | 1=历史同名豁免（祖父条款），不参与活跃唯一 |
+| `deleted_at` | datetime | YES | NULL |  | 删除时间 |
+| `deleted_by` | bigint | YES | NULL |  | 删除人 |
+| `deleted_reason` | varchar(255) | YES | NULL |  | 删除原因 |
+| `delete_source` | varchar(20) | YES | NULL |  | user/migration/system/cleanup |
+| `active_name` | varchar(100) | YES | NULL |  | 活跃唯一名；已删/豁免为 NULL（MySQL 唯一索引允许多 NULL） |
 
 ## biz_customer_event 客户生命线事件(只增不改)
 
@@ -167,7 +174,7 @@
 |---|---|---|---|---|---|
 | `id` | bigint | NO | NULL | PRI |  |
 | `customer_id` | bigint | NO | NULL | MUL |  |
-| `user_id` | bigint | NO | NULL |  | 记录人 |
+| `user_id` | bigint | NO | NULL | MUL | 记录人 |
 | `log_type` | varchar(50) | YES | NULL |  | 类型(终端考察/技术交流/产品试点报告/其他) |
 | `content` | text | NO | NULL |  | 跟进内容 |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP | MUL |  |
@@ -214,6 +221,227 @@
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `tenant_id` | bigint | NO | 1 | MUL | 集团ID |
 
+## biz_fabushi_activity 法布施共读活动
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `title` | varchar(200) | NO | NULL |  |  |
+| `book_id` | bigint | NO | NULL | MUL | 共读书目 |
+| `description` | varchar(1000) | YES | NULL |  |  |
+| `start_date` | date | NO | NULL |  |  |
+| `end_date` | date | NO | NULL |  |  |
+| `status` | varchar(20) | NO | active | MUL | active进行中/ended已结束 |
+| `created_by` | bigint | NO | NULL |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_activity_join 法布施活动参与
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `activity_id` | bigint | NO | NULL | MUL |  |
+| `user_id` | bigint | NO | NULL | MUL |  |
+| `joined_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+
+## biz_fabushi_book 法布施书目
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `category_code` | varchar(50) | NO | NULL | MUL | 类别(字典 fabushi_category.value) |
+| `title` | varchar(200) | NO | NULL |  | 书名 |
+| `author` | varchar(100) | YES | NULL |  | 作者 |
+| `publisher` | varchar(100) | YES | NULL |  | 出版社/版本来源 |
+| `edition_type` | varchar(50) | YES | NULL |  | 版本类型(字典 fabushi_edition_type.value) |
+| `pages` | int | YES | NULL |  | 页数 |
+| `pdf_file_id` | bigint | YES | NULL | MUL | 电子书PDF文件id(空=未挂载) |
+| `layout_type` | varchar(20) | NO | scan |  | 版式标记 text=文本版 scan=影印版 |
+| `status` | varchar(20) | NO | pending |  | pending待审核/approved通过/rejected驳回/disabled停用 |
+| `reject_reason` | varchar(500) | YES | NULL |  | 驳回原因 |
+| `created_by` | bigint | NO | NULL | MUL | 提交人 |
+| `approved_by` | bigint | YES | NULL |  | 审核人 |
+| `approved_at` | datetime | YES | NULL |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_bookmark 法布施阅读器页码书签（批1：标记/跳转/管理）
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL | 书签归属人 |
+| `book_id` | bigint | NO | NULL | MUL | 法布施书目ID |
+| `page` | int | NO | NULL |  | 页码（1 起） |
+| `note` | varchar(200) | YES | NULL |  | 可选书签备注 |
+| `deleted` | tinyint | NO | 0 |  | 逻辑删 0否 1是 |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_comment 法布施统一评论
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `post_id` | bigint | NO | NULL | MUL |  |
+| `user_id` | bigint | NO | NULL | MUL | 评论人 |
+| `type` | varchar(20) | NO | text |  | text文字/highlight重点/audio语音跟读 |
+| `content` | varchar(2000) | YES | NULL |  | 文字内容(text/highlight) |
+| `audio_file_id` | bigint | YES | NULL | MUL | 语音文件id(audio) |
+| `parent_comment_id` | bigint | YES | NULL |  | 父评论(0/NULL=顶级) |
+| `status` | varchar(20) | NO | published |  | published/offline |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_like 法布施木鱼点赞
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `post_id` | bigint | NO | NULL | MUL |  |
+| `user_id` | bigint | NO | NULL |  | 点赞人 |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_post 法布施统一内容(心得/诵读/正能量)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `scope_type` | varchar(20) | NO | NULL | MUL | 内容类型: songdu=每日诵读 suishi=每日随施 zaidu=再读一本 (D1 2026-11-23 重构, 原 heart/recitation/znl 已迁移) |
+| `book_id` | bigint | YES | NULL | MUL | 关联书目(正能量可空) |
+| `section_id` | bigint | YES | NULL |  | 关联章节(诵读挂结构, 通读可空) |
+| `user_id` | bigint | NO | NULL | MUL | 发布人 |
+| `title` | varchar(200) | YES | NULL |  | 标题(正能量流可空) |
+| `content` | text | YES | NULL |  | 文字内容 |
+| `status` | varchar(20) | NO | published |  | published已发布/offline已下架 |
+| `offline_by` | bigint | YES | NULL |  | 下架操作人 |
+| `offline_at` | datetime | YES | NULL |  |  |
+| `offline_reason` | varchar(500) | YES | NULL |  | 下架原因(留痕) |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_post_attachment 法布施内容附件
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `post_id` | bigint | NO | NULL | MUL |  |
+| `file_type` | varchar(20) | NO | NULL |  | image/audio/video |
+| `file_id` | bigint | NO | NULL | MUL | biz_file.id |
+| `sort_order` | int | NO | 0 |  |  |
+| `duration_seconds` | int | YES | NULL |  | 音/视频时长(秒) |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_read_status 法布施内容已读记录
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL |  |
+| `post_id` | bigint | NO | NULL | MUL |  |
+| `read_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+
+## biz_fabushi_reading_progress 法布施阅读进度
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL |  |
+| `book_id` | bigint | NO | NULL | MUL |  |
+| `last_page` | int | NO | 1 |  |  |
+| `total_pages` | int | YES | NULL |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_recitation 法布施复诵记录(D14 2026-11-23): 他人朗读/背诵他人内容, 不计入本人每日诵读完成度
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI | 主键 |
+| `post_id` | bigint | NO | NULL | MUL | 被复诵的内容(biz_fabushi_post) |
+| `user_id` | bigint | NO | NULL | MUL | 复诵人(sys_user) |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `audio_file_id` | bigint | NO | NULL | MUL | 复诵音频(biz_file, file_scope=fabushi) |
+| `duration_seconds` | int | YES | NULL |  | 复诵时长(秒, ≤60; 未知暂放行沿 F1 口径) |
+| `deleted` | tinyint | NO | 0 |  | 逻辑删除 |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  | 创建时间 |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  | 更新时间 |
+
+## biz_fabushi_section 法布施书目章节结构
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `book_id` | bigint | NO | NULL | MUL |  |
+| `parent_id` | bigint | NO | 0 |  | 父章节(0=根) |
+| `level_code` | varchar(50) | NO | NULL |  | 层级(字典 fabushi_section_level.value) |
+| `title` | varchar(200) | NO | NULL |  |  |
+| `sort_order` | int | NO | 0 |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_shelf 法布施书架
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL |  |
+| `book_id` | bigint | NO | NULL | MUL |  |
+| `status` | varchar(20) | NO | reading |  | wish/reading/finished/favorite |
+| `pinned` | tinyint | NO | 0 |  | 是否置顶 0否 1是 |
+| `sort_no` | int | NO | 0 |  | 手动排序号，越小越前 |
+| `group_id` | bigint | YES | NULL |  | 自建分组ID；NULL=未分组/按类别自动归类 |
+| `finished_at` | datetime | YES | NULL |  | 标记已读完的时刻（本月读完统计口径） |
+| `last_section_id` | bigint | YES | NULL |  | 续读章节 |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_shelf_group 法布施书架分组（自建组 + 10 大类型自动组模板）
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL | 自建组=所属用户；自动模板组=0 |
+| `name` | varchar(64) | NO | NULL |  | 分组名（自动组=类别字典 label） |
+| `group_type` | varchar(20) | NO | custom |  | custom/auto |
+| `category_code` | varchar(64) | YES | NULL |  | 自动组对应的 fabushi_category 字典 value |
+| `sort_no` | int | NO | 0 |  |  |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## biz_fabushi_user_setting 法布施个人设置
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | UNI |  |
+| `reminder_enabled` | tinyint | NO | 0 |  | 缺卡提醒开关 |
+| `freq_code` | varchar(50) | YES | daily |  | 频率(字典 fabushi_remind_freq.value) |
+| `remind_time` | varchar(5) | NO | 20:00 |  | 提醒时间HH:mm |
+| `sound_enabled` | tinyint | NO | 1 |  | 木鱼音效开关 |
+| `tenant_id` | bigint | NO | 1 |  | 集团隔离 |
+| `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
 ## biz_file 文件表
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -230,11 +458,16 @@
 | `uploader_id` | bigint | NO | NULL | MUL | 上传者ID |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP | MUL |  |
 | `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
-| `deleted` | tinyint | YES | 0 |  |  |
+| `deleted` | tinyint | YES | 0 | MUL |  |
+| `deleted_at` | datetime | YES | NULL |  | 进回收站时间 |
+| `deleted_by` | bigint | YES | NULL |  | 删除人(我的回收站归属口径) |
 | `version` | int | NO | 1 |  | 版本号,覆盖替换+1 |
 | `replace_by` | bigint | YES | NULL |  | 最近替换人 |
 | `replaced_at` | datetime | YES | NULL |  | 最近替换时间 |
 | `org_id` | bigint | YES | NULL | MUL | 归属组织快照(上传人当时组织节点) |
+| `md5` | varchar(64) | YES | NULL |  |  |
+| `deleted_reason` | varchar(255) | YES | NULL |  |  |
+| `delete_source` | varchar(20) | YES | NULL |  |  |
 
 ## biz_file_folder 文件目录表
 
@@ -249,7 +482,48 @@
 | `sort_order` | int | YES | 0 |  |  |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `downloadable` | tinyint | NO | 1 |  | 下载开关:1=允许下载,0=仅预览 |
+| `deleted` | int | NO | 0 | MUL | 0=在用 1=回收站(@TableLogic) |
+| `deleted_at` | datetime | YES | NULL |  | 进回收站时间 |
+| `deleted_by` | bigint | YES | NULL |  | 删除人(我的回收站归属口径) |
 | `org_id` | bigint | YES | NULL | MUL | 归属组织快照(创建人当时组织节点; 存量公共夹归总部) |
+
+## biz_file_grant 文件统一授权（空间/文件夹/文件 + 数据范围 + 继承）
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `subject_type` | varchar(10) | NO | NULL |  | ROLE/POSITION/USER |
+| `subject_id` | bigint | NO | NULL |  |  |
+| `object_type` | varchar(10) | NO | NULL |  | SPACE/FOLDER/FILE |
+| `object_id` | bigint | YES | NULL |  |  |
+| `action` | varchar(30) | NO | NULL |  |  |
+| `effect` | varchar(10) | NO | ALLOW |  |  |
+| `inherit` | tinyint | NO | 1 |  |  |
+| `scope_org_id` | bigint | YES | NULL |  |  |
+| `scope_level` | varchar(20) | YES | NULL |  |  |
+| `expire_at` | datetime | YES | NULL |  |  |
+| `created_by` | bigint | YES | NULL |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `space_type` | varchar(20) | YES | NULL |  | SPACE 空间类型 public/private/incentive/fabushi; NULL=任意空间(旧 blank 迁移行) |
+| `legacy_ref` | varchar(120) | YES | NULL |  | 旧表迁移来源 ftd:<id>:<action> |
+| `source` | varchar(20) | NO | manual |  | manual/legacy/dual_write/migration |
+| `scope_mode` | varchar(10) | NO | SUBTREE |  | ANY/RELATIVE/EXACT/SUBTREE |
+| `object_key` | bigint | YES | NULL |  |  |
+| `scope_key` | varchar(200) | YES | NULL |  |  |
+
+## biz_file_link 文件与业务对象统一引用
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `file_id` | bigint | NO | NULL | MUL |  |
+| `biz_type` | varchar(30) | NO | NULL |  | incentive_record/fabushi_post/fabushi_book/... |
+| `biz_id` | bigint | NO | NULL |  |  |
+| `slot` | varchar(30) | YES | NULL |  |  |
+| `relation_type` | varchar(20) | NO | ATTACHMENT |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
 
 ## biz_file_share 
 
@@ -261,6 +535,25 @@
 | `shared_by_user_id` | bigint | YES | NULL |  |  |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `tenant_id` | bigint | NO | 1 | MUL | 集团ID |
+
+## biz_file_version 文件版本历史(replace 归档旧版本, 支持回滚)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `file_id` | bigint | NO | NULL | MUL | 主文件 id(biz_file.id) |
+| `version_no` | int | NO | NULL |  | 该版本对应的 file.version 值(被替换前主行的版本号) |
+| `oss_key` | varchar(500) | NO | NULL | MUL | 该版本存储 key |
+| `oss_url` | varchar(1000) | YES | NULL |  | 该版本下载 URL(与主行同方案) |
+| `file_size` | bigint | YES | NULL |  |  |
+| `file_type` | varchar(200) | YES | NULL |  |  |
+| `file_name` | varchar(500) | YES | NULL |  | 该版本文件名快照(改名后仍可辨识) |
+| `uploaded_by` | bigint | YES | NULL |  | 归档操作人(replace 执行人) |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP | MUL | 归档时间 |
+| `md5` | varchar(64) | YES | NULL |  |  |
+| `change_reason` | varchar(255) | YES | NULL |  |  |
+| `created_by` | bigint | YES | NULL |  |  |
 
 ## biz_folder_acl 文件夹-角色授权表
 
@@ -283,7 +576,7 @@
 | `object_type` | varchar(10) | NO | FILE |  | 动作对象: FOLDER|FILE |
 | `folder_id` | bigint | YES | NULL |  | 逐夹定向(NULL=该空间全部) |
 | `scope_org_id` | bigint | YES | NULL |  | 授权组织范围(NULL=不限组织) |
-| `scope_level` | varchar(10) | YES | NULL |  | 数据范围: self|dept|office|region|all (NULL=不限) |
+| `scope_level` | varchar(20) | YES | NULL |  | 数据范围档位码: 与 DataScopeType 同一套(custom/region/region_only/office/office_only/dept/org/team/direct/self; NULL=不限) |
 | `subject_type` | varchar(10) | NO | ROLE |  | 授权主体: ROLE=角色 | USER=人员 |
 | `subject_id` | bigint | NO | NULL |  | 主体 id: sys_role.id | sys_user.id |
 | `perms` | varchar(500) | NO | NULL |  | 权限 CSV: view,upload,edit,delete,share,download,create |
@@ -368,6 +661,10 @@
 | `status` | varchar(20) | YES | uploaded |  | 状态 |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP | MUL |  |
 | `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `deleted_at` | datetime | YES | NULL |  |  |
+| `deleted_by` | bigint | YES | NULL |  |  |
+| `deleted_reason` | varchar(255) | YES | NULL |  |  |
 
 ## biz_invoice 
 
@@ -393,6 +690,53 @@
 | `confirmed_at` | datetime | YES | NULL |  | 确认时间 |
 | `voided_reason` | varchar(500) | YES | NULL |  | 作废原因 |
 
+## biz_lifecycle_item 交接/组织移动受影响行明细(精确回滚)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `request_id` | bigint | NO | NULL | MUL |  |
+| `biz_type` | varchar(30) | NO | NULL |  | customer/task/reminder/file/folder/approval/approval_node/user_role/customer_org/file_org/folder_org |
+| `biz_id` | bigint | NO | NULL |  |  |
+| `old_ref` | bigint | YES | NULL |  | 原归属人/原 dept_id/原 org_id |
+| `new_ref` | bigint | YES | NULL |  | 新归属人/新 dept_id/新 org_id |
+| `old_ref2` | bigint | YES | NULL |  | 客户组织移动: 原 office_id |
+| `new_ref2` | bigint | YES | NULL |  | 客户组织移动: 新 office_id |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+
+## biz_lifecycle_request 离职交接/组织移动一级审批请求
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `request_type` | varchar(20) | NO | NULL |  | HANDOVER/ORG_MOVE |
+| `applicant_id` | bigint | NO | NULL |  |  |
+| `subject_user_id` | bigint | NO | NULL |  | 交接=离职人；组织移动=被移动人 |
+| `target_user_id` | bigint | YES | NULL |  | 交接继任人 |
+| `target_dept_id` | bigint | YES | NULL |  | 组织移动目标部门 |
+| `reason` | varchar(500) | YES | NULL |  |  |
+| `copy_roles` | tinyint | NO | 0 |  |  |
+| `status` | varchar(20) | NO | pending |  | pending/approved/rejected/rolled_back |
+| `approver_id` | bigint | NO | NULL |  |  |
+| `approved_by` | bigint | YES | NULL |  |  |
+| `approved_at` | datetime | YES | NULL |  |  |
+| `rejected_by` | bigint | YES | NULL |  |  |
+| `rejected_at` | datetime | YES | NULL |  |  |
+| `reject_reason` | varchar(500) | YES | NULL |  |  |
+| `snapshot_json` | json | YES | NULL |  | 组织移动=人员原 dept/office/org |
+| `result_json` | json | YES | NULL |  | 各类型迁移行数 |
+| `rolled_back_at` | datetime | YES | NULL |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `transfer_incentives` | tinyint | NO | 0 |  | 1=把离职人当前激励记录 user_id 转给继任人 |
+| `transfer_reports` | tinyint | NO | 0 |  | 1=把 manager_id=离职人的直属下级改挂继任人 |
+| `approver_snapshot_json` | json | YES | NULL |  | 创建时审批人解析快照: type/roleId/roleCode/userId/userName/source/resolvedAt |
+| `approver_changed_by` | bigint | YES | NULL |  | 审批人转交操作人(仅 admin) |
+| `approver_changed_at` | datetime | YES | NULL |  | 审批人转交时间 |
+| `approver_change_reason` | varchar(255) | YES | NULL |  | 审批人转交原因 |
+
 ## biz_payment 回款记录
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -414,6 +758,44 @@
 | `confirmed_at` | datetime | YES | NULL |  | 确认时间 |
 | `voided_reason` | varchar(500) | YES | NULL |  | 作废原因 |
 
+## biz_recycle_bin 统一回收站（主表软删 + 快照）
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `biz_type` | varchar(20) | NO | NULL |  | customer/user/file/incentive/task/reminder |
+| `biz_id` | bigint | NO | NULL |  |  |
+| `snapshot_json` | json | YES | NULL |  |  |
+| `snapshot_key` | varchar(255) | YES | NULL |  |  |
+| `deleted_by` | bigint | YES | NULL |  |  |
+| `deleted_at` | datetime | NO | NULL |  |  |
+| `reason` | varchar(255) | YES | NULL |  |  |
+| `source` | varchar(20) | YES | NULL |  |  |
+| `restored_at` | datetime | YES | NULL |  |  |
+| `purged_at` | datetime | YES | NULL |  |  |
+| `status` | varchar(20) | NO | deleted |  |  |
+
+## biz_recycle_export 回收站 ZIP 导出台账
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `export_no` | varchar(40) | NO | NULL |  |  |
+| `requested_by` | bigint | NO | NULL |  |  |
+| `types_json` | json | NO | NULL |  | ["customer","user","file","task","incentive","reminder"] |
+| `filter_json` | json | YES | NULL |  | deleted_at 范围/关键字 |
+| `status` | varchar(20) | NO | pending | MUL | pending/running/ready/failed/expired |
+| `file_path` | varchar(500) | YES | NULL |  |  |
+| `file_size` | bigint | YES | NULL |  |  |
+| `checksum_sha256` | char(64) | YES | NULL |  |  |
+| `expires_at` | datetime | NO | NULL |  |  |
+| `downloaded_at` | datetime | YES | NULL |  |  |
+| `error_msg` | varchar(500) | YES | NULL |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+
 ## biz_reminder 提醒记录表
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -429,6 +811,10 @@
 | `processed_at` | datetime | YES | NULL |  |  |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+| `deleted` | tinyint | NO | 0 |  |  |
+| `deleted_at` | datetime | YES | NULL |  |  |
+| `deleted_by` | bigint | YES | NULL |  |  |
+| `deleted_reason` | varchar(255) | YES | NULL |  |  |
 
 ## biz_score_entry 
 
@@ -559,6 +945,29 @@
 | `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
 | `deleted` | tinyint | NO | 0 |  |  |
 | `tenant_id` | bigint | YES | NULL |  | 集团隔离 |
+| `deleted_at` | datetime | YES | NULL |  |  |
+| `deleted_by` | bigint | YES | NULL |  |  |
+| `deleted_reason` | varchar(255) | YES | NULL |  |  |
+
+## biz_upload_session 分片上传会话(断点续传/秒传)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | 1 | MUL |  |
+| `upload_id` | varchar(40) | NO | NULL | UNI |  |
+| `uploader_id` | bigint | NO | NULL |  |  |
+| `file_name` | varchar(255) | NO | NULL |  |  |
+| `file_size` | bigint | NO | NULL |  |  |
+| `md5` | varchar(64) | YES | NULL |  |  |
+| `file_scope` | varchar(20) | NO | NULL |  |  |
+| `folder_id` | bigint | YES | NULL |  |  |
+| `total_chunks` | int | NO | NULL |  |  |
+| `received_chunks` | int | NO | 0 |  |  |
+| `status` | varchar(20) | NO | uploading |  | uploading/completed/expired |
+| `file_id` | bigint | YES | NULL |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
 
 ## flyway_schema_history 
 
@@ -626,6 +1035,20 @@
 | `assignee_key` | varchar(50) | NO | NULL |  | 主体键: ROLE=角色编码 / POSITION=岗位ID / USER=用户ID |
 | `anchor` | varchar(10) | NO | OWNER |  | 范围锚点: OWNER=按负责人 / ORG=按客户归属组织(dept_id) |
 
+## sys_action 动作注册表(code=现有权限码字符串, 一字不改)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `resource_id` | bigint | NO | NULL | MUL |  |
+| `action_code` | varchar(50) | NO | NULL |  |  |
+| `code` | varchar(150) | NO | NULL | UNI |  |
+| `name` | varchar(100) | NO | NULL |  |  |
+| `scope_required` | tinyint | NO | 1 |  |  |
+| `view_like` | tinyint | NO | 0 |  |  |
+| `audit_level` | tinyint | NO | 0 |  |  |
+| `status` | tinyint | NO | 1 |  |  |
+
 ## sys_audit_log 安全审计日志(append-only)
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -687,11 +1110,25 @@
 | `id` | bigint | NO | NULL | PRI |  |
 | `dict_name` | varchar(100) | NO | NULL |  |  |
 | `dict_code` | varchar(100) | NO | NULL | UNI |  |
+| `module_code` | varchar(50) | NO | common | MUL |  |
 | `status` | int | YES | 1 |  |  |
 | `built_in` | tinyint | YES | 0 |  | 是否内置(1=内置不可删) |
 | `remark` | varchar(500) | YES | NULL |  |  |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `updated_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
+
+## sys_employment 任职表(多任职=范围并集, 锁定决策#2; 本部门=全部有效任职组织)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL |  |
+| `org_id` | bigint | NO | NULL | MUL |  |
+| `position_id` | bigint | NO | 0 |  |  |
+| `is_primary` | tinyint | NO | 0 |  |  |
+| `valid_from` | date | YES | NULL |  |  |
+| `valid_to` | date | YES | NULL |  |  |
+| `status` | tinyint | NO | 1 |  |  |
 
 ## sys_group 集团表
 
@@ -762,6 +1199,58 @@
 | `user_id` | bigint | YES | NULL | MUL |  |
 | `created_at` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 
+## sys_org_closure 组织闭包(本部门/大区/办事处解析基建; 组织变更事件重建=WP5)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `ancestor_id` | bigint | NO | NULL | PRI |  |
+| `descendant_id` | bigint | NO | NULL | PRI |  |
+| `depth` | int | NO | NULL |  |  |
+
+## sys_perm_epoch 权限版本号(保存即生效+双端刷新, WP5 消费)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | tinyint | NO | 1 | PRI |  |
+| `epoch` | bigint | NO | 1 |  |  |
+
+## sys_perm_grant 统一授权表(主体×动作×范围; effect 仅 ALLOW, 无 DENY=锁定决策#3)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `tenant_id` | bigint | NO | NULL | MUL |  |
+| `subject_type` | varchar(10) | NO | NULL | MUL |  |
+| `subject_id` | varchar(64) | NO | NULL |  |  |
+| `action_code` | varchar(150) | NO | NULL | MUL |  |
+| `scope_type` | varchar(24) | NO | SELF |  |  |
+| `scope_config` | json | YES | NULL |  |  |
+| `anchor` | varchar(10) | NO | OWNER |  |  |
+| `effect` | varchar(10) | NO | ALLOW |  |  |
+| `expire_at` | datetime | YES | NULL | MUL |  |
+| `created_by` | bigint | YES | NULL |  |  |
+| `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+
+## sys_permission_meta 权限点注册表(2026-11-15)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `code` | varchar(100) | NO | NULL | PRI |  |
+| `name` | varchar(100) | NO | NULL |  |  |
+| `type` | varchar(20) | NO | NULL |  |  |
+| `module` | varchar(30) | NO | NULL |  |  |
+| `parent_code` | varchar(100) | YES | NULL |  |  |
+| `scope_module` | varchar(30) | YES | NULL |  |  |
+| `scope_action` | varchar(30) | YES | NULL |  |  |
+| `scope_mode` | varchar(20) | NO | NONE |  |  |
+| `admin_only` | tinyint | NO | 0 |  |  |
+| `requires_org_admin` | tinyint | NO | 0 |  |  |
+| `deprecated` | tinyint | NO | 0 |  |  |
+| `no_endpoint` | tinyint | NO | 0 |  |  |
+| `depends_on` | varchar(100) | YES | NULL |  |  |
+| `updated_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+
 ## sys_permission_rule 权限规则表
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -796,6 +1285,13 @@
 | `create_time` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 | `update_time` | datetime | YES | CURRENT_TIMESTAMP |  |  |
 
+## sys_position_role 岗位-角色绑定(岗位身份动作来源)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `position_id` | bigint | NO | NULL | PRI |  |
+| `role_id` | bigint | NO | NULL | PRI |  |
+
 ## sys_position_rule 岗位-权限规则关联表
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -803,6 +1299,23 @@
 | `id` | bigint | NO | NULL | PRI |  |
 | `position_id` | bigint | NO | NULL | MUL |  |
 | `rule_id` | bigint | NO | NULL | MUL |  |
+
+## sys_resource 权限资源注册表(WP2 规格书 §2.1)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `module_code` | varchar(50) | NO | NULL | MUL |  |
+| `resource_code` | varchar(50) | NO | NULL |  |  |
+| `name` | varchar(100) | NO | NULL |  |  |
+| `owner_column` | varchar(64) | YES | NULL |  |  |
+| `dept_column` | varchar(64) | YES | NULL |  |  |
+| `region_column` | varchar(64) | YES | NULL |  |  |
+| `office_column` | varchar(64) | YES | NULL |  |  |
+| `tenant_column` | varchar(64) | NO | tenant_id |  |  |
+| `default_anchor` | varchar(10) | NO | OWNER |  |  |
+| `object_policy` | varchar(20) | NO | NONE |  |  |
+| `status` | tinyint | NO | 1 |  |  |
 
 ## sys_role 角色表
 
@@ -827,6 +1340,14 @@
 | `id` | bigint | NO | NULL | PRI |  |
 | `role_id` | bigint | NO | NULL | MUL |  |
 | `menu_id` | bigint | NO | NULL |  |  |
+
+## sys_role_menu_admin_bak_20261114 
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `role_id` | bigint | NO | NULL |  |  |
+| `menu_id` | bigint | NO | NULL |  |  |
+| `backed_at` | datetime | NO | NULL |  |  |
 
 ## sys_role_org 角色-组织关联表
 
@@ -857,6 +1378,15 @@
 | `operator_name` | varchar(64) | YES | NULL |  |  |
 | `remark` | varchar(500) | YES | NULL |  | 变更说明(可选) |
 | `created_at` | datetime | NO | CURRENT_TIMESTAMP |  |  |
+
+## sys_scope_type 数据范围类型(12 档)
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `code` | varchar(24) | NO | NULL | PRI |  |
+| `name` | varchar(50) | NO | NULL |  |  |
+| `sort_order` | int | NO | 0 |  |  |
+| `status` | tinyint | NO | 1 |  |  |
 
 ## sys_token_blacklist token撤销黑名单(DB兜底)
 
@@ -898,6 +1428,11 @@
 | `pwd_reset_required` | tinyint | NO | 0 |  | 1=必须先改密才能使用系统(首登/管理员重置后)(V10) |
 | `pwd_changed_at` | datetime | YES | NULL |  | 改密时刻(token撤销依据,DB级) |
 | `perm_version` | int | NO | 0 |  | 权限版本号(缓存自愈比对) |
+| `deleted_at` | datetime | YES | NULL |  |  |
+| `deleted_by` | bigint | YES | NULL |  |  |
+| `deleted_reason` | varchar(255) | YES | NULL |  |  |
+| `delete_source` | varchar(20) | YES | NULL |  |  |
+| `account_kind` | varchar(16) | NO | normal |  | 账号类型：normal=普通账号，service=服务账号（监控、冒烟等，不进选人下拉） |
 
 ## sys_user_archive 
 
@@ -942,6 +1477,15 @@
 | `org_id` | bigint | NO | NULL |  |  |
 | `include_children` | tinyint | YES | 0 |  |  |
 
+## sys_user_pick_recent 选人组件「最近」页签：谁最近选过谁（每人留几个由应用自己维护）
+
+| 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | bigint | NO | NULL | PRI |  |
+| `user_id` | bigint | NO | NULL | MUL | 谁选的（sys_user.id） |
+| `picked_user_id` | bigint | NO | NULL |  | 被选的人（sys_user.id） |
+| `picked_at` | datetime | NO | CURRENT_TIMESTAMP |  | 最近一次选中并确认的时间 |
+
 ## sys_user_position 用户-岗位关联表
 
 | 字段 | 类型 | 可空 | 默认 | 键 | 说明 |
@@ -958,5 +1502,8 @@
 |---|---|---|---|---|---|
 | `id` | bigint | NO | NULL | PRI |  |
 | `user_id` | bigint | NO | NULL | MUL |  |
-| `role_id` | bigint | NO | NULL |  |  |
+| `role_id` | bigint | NO | NULL | MUL |  |
+| `source` | varchar(10) | NO | MANUAL |  |  |
+| `expire_at` | datetime | YES | NULL |  |  |
+| `created_by` | bigint | YES | NULL |  |  |
 

@@ -227,15 +227,16 @@ cd aigicrm-backend && mvn -q -Dtest=ArchitectureTest test
 > **实证（2026-11-23 直连生产）**：53 张含 `tenant_id` 的表、共 **5764 行**，
 > `tenant_id` **只有 `1` 一个值，零例外**。详见 `03-阶段/06-测试/02-证据/PROD-BASELINE-20261123.md` §二。
 >
-> 开通第二集团前，以下三项必须先处理，否则会静默产生错误行为：
+> 开通第二集团前，以下四项必须先处理，否则会静默产生错误行为：
 
 | # | 位置 | 问题 | 后果 |
 |---|---|---|---|
 | MG-1 | `biz_fabushi_shelf_group` 的 10 个自动组模板行（`user_id=0, tenant_id=1`） | 模板行只有一份，不会按集团复制 | 集团 2 的用户**看不到任何自动分组**，书架功能残缺 |
 | MG-2 | `biz_fabushi_shelf_group` 唯一键 `uk_fb_shelf_group_user_name (user_id, name)` | **不含 `tenant_id`** | 集团 2 插入同名自动组时**唯一键冲突**，迁移/初始化直接失败。需改为 `(tenant_id, user_id, name)` |
 | MG-3 | 全库 `tenant_id` 均无单独索引（既有 12 张 `biz_fabushi_*` 亦如此） | 单集团下选择性为 0，建索引无意义 | 多集团后租户过滤列无索引，大表全扫。需按访问路径补 `(tenant_id, ...)` 复合索引 |
+| MG-4 | 权限中心裸 SQL 硬编码 `tenant_id = 1`（`PermCenterGrantService` 13 处 + 类头锚注释已登记；`PermCenterService`、`SysUserService`、`RecycleService`、`SysRoleService`、`RolePermScopeService` 等存量） | 绕过租户插件，`sys_perm_grant` / `sys_perm_epoch` / `sys_perm_module` 等新表与相关读写不区分租户 | 第二集团上线后会跨集团读写权限授权；开通前必须把批量裸 SQL 改为动态租户（`PermCenterGrantService` 类头已留锚注释指向本条） |
 
-**关闭条件**：确定要支持多集团时，把本节升为独立需求，MG-1/MG-2/MG-3 逐项落地后才可开通第二集团。
+**关闭条件**：确定要支持多集团时，把本节升为独立需求，MG-1~MG-4 逐项落地后才可开通第二集团。
 
 ---
 

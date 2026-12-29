@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-16",
- "count": 359,
+ "generated_at": "2026-12-29",
+ "count": 374,
  "endpoints": [
   {
    "method": "POST",
@@ -1444,9 +1444,21 @@
   },
   {
    "method": "GET",
+   "path": "/api/statistics/file-dashboard",
+   "permission": "hasAuthority('statistics:view')",
+   "handler": "fileDashboard"
+  },
+  {
+   "method": "GET",
    "path": "/api/statistics/indicator-stats",
    "permission": "hasAuthority('statistics:view')",
    "handler": "indicatorStats"
+  },
+  {
+   "method": "GET",
+   "path": "/api/statistics/personnel-dashboard",
+   "permission": "hasAuthority('statistics:view')",
+   "handler": "personnelDashboard"
   },
   {
    "method": "GET",
@@ -1689,10 +1701,76 @@
    "handler": "tree"
   },
   {
+   "method": "PUT",
+   "path": "/api/system/perm-center/grant",
+   "permission": "hasAnyAuthority('system:role:grant','system:role:edit','system:scope:grant')",
+   "handler": "saveGrant"
+  },
+  {
    "method": "GET",
    "path": "/api/system/perm-center/meta",
    "permission": "hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')",
    "handler": "meta"
+  },
+  {
+   "method": "POST",
+   "path": "/api/system/perm-center/meta/action",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "createAction"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/system/perm-center/meta/action/{id}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "deleteAction"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/system/perm-center/meta/action/{id}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "updateAction"
+  },
+  {
+   "method": "POST",
+   "path": "/api/system/perm-center/meta/menu",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "createMenu"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/system/perm-center/meta/menu/{id}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "deleteMenu"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/system/perm-center/meta/menu/{id}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "updateMenu"
+  },
+  {
+   "method": "POST",
+   "path": "/api/system/perm-center/meta/module",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "createModule"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/system/perm-center/meta/module/{code}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "deleteModule"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/system/perm-center/meta/module/{code}",
+   "permission": "hasAuthority('system:role:grant')",
+   "handler": "updateModule"
+  },
+  {
+   "method": "GET",
+   "path": "/api/system/perm-center/meta/overview",
+   "permission": "hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')",
+   "handler": "metaOverview"
   },
   {
    "method": "GET",
@@ -1705,6 +1783,18 @@
    "path": "/api/system/perm-center/scope-tiers",
    "permission": "hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant')",
    "handler": "scopeTiers"
+  },
+  {
+   "method": "GET",
+   "path": "/api/system/perm-center/subject/{type}/{key}",
+   "permission": "hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')",
+   "handler": "subjectState"
+  },
+  {
+   "method": "GET",
+   "path": "/api/system/perm-center/tree",
+   "permission": "hasAnyAuthority('system:menu:view','system:role:view','system:scope:grant','system:role:edit')",
+   "handler": "tree"
   },
   {
    "method": "GET",
