@@ -80,7 +80,6 @@ print("PASS: team activities resolve current account scope (customer:view single
 # 【P0-5 B-java28 2026-11-18】teamActivities 拆分后六路来源各自成方法；作用域谓词钉随到对应来源方法
 for wrapper, method in (
     ("logWrapper", "appendCustomerLogActivities"),
-    ("incWrapper", "appendIncentiveActivities"),
     ("fileWrapper", "appendFileActivities"),
     ("apprWrapper", "appendApprovalActivities"),
     ("custWrapper", "appendNewCustomerActivities"),
@@ -89,6 +88,13 @@ for wrapper, method in (
     if not re.search(rf"{wrapper}\.in\([^\n]*visibleUserIds", method_body(method)):
         raise SystemExit(f"FAIL: team activity {wrapper} has scoped predicate")
     print(f"PASS: team activity {wrapper} has scoped predicate")
+# 【2026-12-29 按模块权限】激励上传动态改走激励模块自身可见性口径(本人+已分享, 与 /api/incentive/records 同源),
+# 不再借客户可见人列表; 钉住必须调用 applyShareVisibility(incWrapper) 或保留可见人 IN 谓词。
+inc_body = method_body("appendIncentiveActivities")
+if not (re.search(r"applyShareVisibility\(incWrapper\)", inc_body)
+        or re.search(r"incWrapper\.in\([^\n]*visibleUserIds", inc_body)):
+    raise SystemExit("FAIL: team activity incWrapper has scoped predicate")
+print("PASS: team activity incWrapper has scoped predicate")
 
 print("PASS: statistics scope contract is aligned; live database fixture coverage remains separate.")
 PY

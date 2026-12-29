@@ -26,9 +26,9 @@ if [ "$ENV" = "local" ]; then
     docker exec -e "MYSQL_PWD=$DB_PASS" "$DB_C" mysql -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -N --default-character-set=utf8mb4 -e "$1"
   }
 elif [ "$ENV" = "prod" ]; then
-  SSH_FN=ssh_prod; MYSQL_C=${APP_SLUG:-aigicrm}-mysql; LABEL="生产 39.99.35.218"; DB_USER=root; DB_PASS="$DB_PASSWORD"
+  SSH_FN=ssh_prod; MYSQL_C=${APP_SLUG:-aigicrm}-mysql; LABEL="生产 ${PROD_HOST:-}"; DB_USER=root; DB_PASS="$DB_PASSWORD"
 else
-  SSH_FN=ssh_test; MYSQL_C=shared-mysql; LABEL="测试 111.229.37.220"; DB_USER="${TEST_DB_ADMIN_USER:-}"; DB_PASS="${TEST_DB_ADMIN_PASSWORD:-}"
+  SSH_FN=ssh_test; MYSQL_C=shared-mysql; LABEL="测试 ${TEST_HOST:-}"; DB_USER="${TEST_DB_ADMIN_USER:-}"; DB_PASS="${TEST_DB_ADMIN_PASSWORD:-}"
   if [ -z "$DB_USER" ] || [ -z "$DB_PASS" ]; then
     echo "错误: 测试数据字典生成需要 TEST_DB_ADMIN_USER 和 TEST_DB_ADMIN_PASSWORD（仅 SSH 测试账号不足）" >&2
     exit 1

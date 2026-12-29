@@ -33,7 +33,7 @@ function resetApp(patch) {
     globalData: Object.assign({
       demoMode: false,
       apiBaseUrl: 'https://api.test',
-      currentUser: { id: 2, username: 'NO001', roles: ['0'] },
+      currentUser: { id: 2, username: 'fixture_user', roles: ['0'] },
       permissions: [],
       permissionsLoaded: false,
       permissionRefreshPromise: null,

@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { tokenKey } from './_env.mjs'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
@@ -17,7 +18,7 @@ try {
 
 // —— ⑤ 登录页记住勾选: 暂存 token→清→进登录页→勾选→截图→恢复
 try {
-  const KEYS = ['AIGICRM_TOKEN::http://111.229.37.220', 'AIGICRM_TOKEN::https://www.aigicrm.com']
+  const KEYS = [tokenKey(), 'AIGICRM_TOKEN::https://www.aigicrm.com']
   const saved = {}
   for (const k of KEYS) {
     const v = await mini.callWxMethod('getStorageSync', k)

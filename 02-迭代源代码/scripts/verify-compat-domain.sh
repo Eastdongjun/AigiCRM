@@ -31,7 +31,8 @@ if bash scripts/verify-webview-kernel-compat.sh --self-test > /tmp/cmp-neg.log 2
 else bad "CMP-03 负例自证失效"; tail -3 /tmp/cmp-neg.log; fi
 
 echo "=== [CMP-04] 领域层通用工具参数化实跑(注入位/消费位分离) ==="
-DOM=/Users/dongjun/东来/Agent/05-领域/01-工程/06-测试/01-技能/test-system/scripts/verify-kernel-compat.sh
+AGENT_ROOT="${AIGICRM_AGENT_ROOT:-$HOME/东来/Agent}"
+DOM="${AIGICRM_VERIFY_KERNEL_COMPAT:-$AGENT_ROOT/05-领域/01-工程/06-测试/01-技能/test-system/scripts/verify-kernel-compat.sh}"
 if [ -f "$DOM" ]; then
   # 【2026-12-02 对齐 CMP-01 口径】注入位只有 worker shim chunk: 阅读器 chunk 经静态 import 拿到同一份 polyfill,
   # 自身不再内联补丁字面量; 这里仍把 useFabushiPdfReader-*.js 当注入位, 自 11 月底起一直红(本脚本不在任何门禁里)。

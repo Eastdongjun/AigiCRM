@@ -14,7 +14,15 @@
 #   PERF-09 ensure-expiring 全表扫描型任务 单次<5000ms
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-performance.sh
 set -uo pipefail
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
 # 【2026-12-02】管理员账号名此前写死 admin(与文件头的 AIGI_TEST_USER 不符)
 API_USER="${AIGI_TEST_USER:-admin}"

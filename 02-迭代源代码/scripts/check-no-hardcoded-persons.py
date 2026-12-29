@@ -18,8 +18,10 @@
   注: 姓名名单以 SHA-256 哈希保存（公开仓库不落真实姓名）；命中只回报哈希前缀。
   注（2026-12-01 用户拍板 D2）: 冻结 Flyway 迁移**注释**里的历史真实姓名——保留+登记
       （改注释破坏校验和），迁移链换代时一并脱敏；本契约对 .sql 注释行放行即是此裁决的执行。
-  注（2026-12-01 用户拍板 D3）: fabushi 权限冒烟/MP 阅读器冒烟暂以真实工号账号为主语
-      （权限范围断言绑这些用户的真实数据）——P3_ALLOW/P1 路径豁免登记，待专用夹具账号建立后换。
+  注（2026-12-01 用户拍板 D3 → 2026-12-29 用户令「豁免脚本改为从环境变量读取，不要硬编码」）:
+      fabushi 权限冒烟改为从 FABUSHI_SMOKE_USERS（JSON：admin/director/admin_staff/sales → {uid,username}）读取，
+      MP 阅读器冒烟改为从 MP_SMOKE_TOKEN_FILE/MP_SMOKE_BOOK_FILE/MP_SMOKE_TITLE/MP_SMOKE_SHOT 读取，
+      tabbar 权限测试合成人设改为 fixture_user —— 这 4 条路径豁免已删除（仅留冻结迁移 1 条）。
   注: .md 不在扫描面（花名册类文档已另行处理: git rm + 历史清除 2026-12-01）；新文档一律不放业务仓。
 负例自证：--self-test 合成含工号字符串/姓名可执行行/userId=1L 的文件必须检出，纯注释文件零误报。
 """
@@ -55,12 +57,6 @@ P_USERID_ONE = re.compile(r'(?:[Oo]wnerId|[Uu]serId)\s*(?:=|\()\s*1L\b')
 PATH_ALLOW_P1 = {
     # healthcheck 清理迁移: 执行体按夹具账号定位做删除(设计使然; 夹具账号, 非在职员工)
     'aigicrm-backend/src/main/resources/db/migration/V2026.11.09.4__healthcheck_cleanup_batch.sql': '夹具账号清理(TY101/TY008/NM006), V2026.11.09.4 冻结链',
-    # D3 登记 2026-12-01: 权限范围断言绑真实用户的实际数据, 待专用夹具账号建立后换掉主语
-    'scripts/fabushi/permission_phase2_smoke.py': '真实员工作权限冒烟主语, 待夹具账号(D3 2026-12-01)',
-    'scripts/fabushi/permission_role_smoke.py': '真实员工作权限冒烟主语, 待夹具账号(D3 2026-12-01)',
-    'scripts/miniprogram/mp_ty004_reader.mjs': '阅读器冒烟账号 TY004, 待夹具账号(D3 2026-12-01)',
-    # tabbar 权限测试的合成人设(假用户, 非真实员工判定主语); 改字面量会牵动测试断言, 登记
-    'scripts/test-miniprogram-tabbar-perm.js': '合成夹具人设 NO001(非真实员工), 登记 2026-12-01',
 }
 PATH_ALLOW_P3 = {
     # 系统定时任务以内置 admin(id=1) 身份执行 —— H2 2026-10-08 登记

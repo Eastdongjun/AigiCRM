@@ -42,7 +42,14 @@ assert_prod_env_pinned() { :; }
 probe() { if [ "${STUB_PROBE:-0}" = 1 ]; then echo "$STUB_PROBE_UNBOUND_VAR" >&2; fi; }   # 异常中止探针: 引用一个未定义的变量
 ssh_test()      { probe; echo "fetch_jar" >> "$PHASE_LOG"; }
 scp_test()      { cp "$STUB_JAR" "$2"; echo "fetch_jar" >> "$PHASE_LOG"; }   # $2 是本地路径: 把夹具 jar 放到位
-ssh_prod_once() { echo "ssh_prod_once" >> "$PHASE_LOG"; exit 99; }
+ssh_prod_once() {
+  # 【2026-12-29 P4】迁移顺序断言(assert_migrations_applied)只读查 flyway_schema_history, 不应被当作部署远端动作:
+  # 夹具里回 "1"(已应用)；其余远端命令仍按原哨兵拦停。
+  case "$*" in
+    *flyway_schema_history*) echo 1; return 0 ;;
+  esac
+  echo "ssh_prod_once" >> "$PHASE_LOG"; exit 99
+}
 ssh_prod()      { echo "ssh_prod" >> "$PHASE_LOG"; exit 99; }
 scp_prod()      { probe; echo "scp_prod" >> "$PHASE_LOG"; exit 99; }
 STUB
@@ -76,6 +83,9 @@ FX_TEST='zz9-prov'"-test-75"
 
 # ---- 临时仓库做出一个提交 ----
 echo 'tracked' > "$R/tracked.txt"
+# 【2026-12-29 P4】deploy-backend 的迁移顺序断言需要本地迁移目录存在一个版本化迁移（真实仓库同路径）
+mkdir -p "$R/aigicrm-backend/src/main/resources/db/migration"
+echo '-- fixture migration for assert_migrations_applied' > "$R/aigicrm-backend/src/main/resources/db/migration/V2026.09.11.1__fixture.sql"
 git -C "$R" init -q
 git -C "$R" add -A
 git -C "$R" -c user.name=fixture -c user.email=fixture@example.invalid commit -q --no-verify -m fixture

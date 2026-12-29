@@ -32,7 +32,8 @@ fi
 grep -Fq "/system/perm-center" "$MIG/V2026.11.05.1__pc_menu_restructure_incentive_perm_center.sql" || fail 'migration must drop the standalone perm-center menu node'
 grep -Fq "/system/perm-center" "$MIG/V2026.11.03.2__perm_center_menu.sql" || fail 'history: 11-03 seed migration must remain intact'
 [ -f "$UI/views/system/PermCenter.vue" ] || fail 'PermCenter.vue must exist'
-grep -Fq "PermScopeManager" "$UI/views/system/PermCenter.vue" || fail 'PermCenter tab-1 must embed PermScopeManager'
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：tab-1 统一授权树改为 PermGrantTree（按角色/按用户同一棵树：模块→菜单→动作项→数据范围；旧 PermScopeManager 不再挂载）
+grep -Fq "PermGrantTree" "$UI/views/system/PermCenter.vue" || fail 'PermCenter tab-1 must embed PermGrantTree (single-track grant tree)'
 grep -Fq "SeaConfigManager" "$UI/views/system/PermCenter.vue" || fail 'PermCenter tab-2 must embed SeaConfigManager'
 # 【2026-11-10 骨架 v3(用户令"整个权限中心UI好好设计")】单层六域导航(cfg-nav 同语言):
 # 授权配置(功能与范围/激励授权/公海池/文件权限) + 核对与审计(生效预览/变更审计);
@@ -66,6 +67,17 @@ if grep -Fq "handleSavePerm" "$UI/views/system/role.vue"; then
   fail 'role.vue perm dialog must be read-only (no handleSavePerm; writable entry = PermCenter)'
 fi
 grep -Fq "去权限中心配置" "$UI/views/system/role.vue" || fail 'role.vue must offer jump to PermCenter'
+# 【2026-12-29 D2】角色 CRUD API 封旧写通道：menuIds/orgIds/dataScope 400 拒收；旧 PUT /{id}/orgs 停用（不写 sys_role_org）
+grep -Fq 'LEGACY_PERM_FIELDS_DISABLED' "$BE/com/aigicrm/module/system/service/SysRoleFacade.java" || fail 'SysRoleFacade 缺旧权限写字段拒绝文案'
+grep -Fq 'role.getMenuIds() != null || role.getOrgIds() != null || role.getDataScope() != null' "$BE/com/aigicrm/module/system/service/SysRoleFacade.java" || fail 'SysRoleFacade 未拒绝 menuIds/orgIds/dataScope 旧写字段'
+grep -Fq 'LEGACY_ORG_WRITE_DISABLED' "$BE/com/aigicrm/module/system/service/SysRoleFacade.java" || fail 'SysRoleFacade 未停用旧组织集合写入口'
+if grep -Fq "roleService.updateOrgs(id, orgIds)" "$BE/com/aigicrm/module/system/service/SysRoleFacade.java"; then
+  fail 'SysRoleFacade.updateOrgs 仍写旧表 sys_role_org（D2 已停用）'
+fi
+# 【2026-12-29 D1】新建模块必须自动写 perm.read.<module>=new 并清读模式缓存（否则运行期走旧轨、勾选范围不生效）
+grep -Fq 'ensureReadModeNew(code)' "$BE/com/aigicrm/module/system/service/PermMetaService.java" || fail 'PermMetaService.createModule 未写读开关 new（D1）'
+grep -Fq 'READ_SWITCH_PREFIX + moduleCode' "$BE/com/aigicrm/module/system/service/PermMetaService.java" || fail 'PermMetaService 未使用 READ_SWITCH_PREFIX 写 perm.read.<module>（D1）'
+grep -Fq 'evictReadMode()' "$BE/com/aigicrm/module/system/service/PermMetaService.java" || fail 'PermMetaService 新建模块后未清读模式缓存（D1）'
 # 收口反钉: CategoryManager 不再承载激励授权区块
 if grep -Fq "revokePerm" "$UI/views/system/CategoryManager.vue"; then
   fail 'CategoryManager must not host incentive grant table (moved to PermCenter)'

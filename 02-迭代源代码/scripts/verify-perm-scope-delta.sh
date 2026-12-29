@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
 # 权限/数据范围收口运行态回归(PERM-SCOPE-DELTA-20261202 + PERM-SCOPE-DELTA-20261206; 12-02 深度检查的 E2/E1b 两组实验转常驻)
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant，夹具与写入面已从旧
+#   role_perm_scope / PUT /api/system/perm-scopes/** 迁到权限中心统一保存接口（PUT /api/system/perm-center/grant；
+#   保存即 evictAll 清 GrantReader 30s 进程内缓存）。新人锚档位+ORG 锚不再改写落库锚点，改由运行时按负责人解析(Q2)。
 # 核对: A 元数据下发(11 档/中文档位/模型/兜底档位/文件域相对范围=不限+10 档)
-#       B 仅本人严格(角色级 self、按码 self/OWNER、存量脏锚点 self/ORG 都只看自己)
+#       B 仅本人严格(customer:view=self/OWNER、self/ORG、direct/ORG、team/ORG 都只看自己)
 #       C 两个系统开关与客户默认共享规则下线、组织管理员通道只留管人(有下属/是组织管理员时, 可见范围不因此变宽; 列表层与解析器层都判硬断言)
-#       D 按码行优先于角色级(角色 region + 码 self → 只剩自己)
-#       E 写入面(需管理员凭据): 按人档强制 OWNER / 三个新档位放行 / ROLE 通配放行 / USER 通配拒绝
+#       D 档位语义(单轨下每码一行 grant): region_only/office_only/office/org
+#       E 写入面(权限中心统一保存接口): 按人档带 ORG → 运行时仍按负责人解析 / 新档位放行 / 用户级覆盖角色级 / 未知档位拒绝 / 未勾选码不可配范围
 # 用法: bash scripts/verify-perm-scope-delta.sh                                   (A–E; 夹具与管理员口令都运行期随机)
 #       AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-perm-scope-delta.sh   (E 段改用真实管理员)
 # 依赖: ssh 别名 aigicrm-test 免密; 服务器 ~/aigicrm/.env 提供 DB_PASSWORD/DB_NAME(不在本脚本出现)。
 # 夹具前缀 pmd12_, trap 清理; 只读真实数据, 不改真实角色。
 set -uo pipefail
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_USER="${AIGI_TEST_USER:-admin}"
 API_PASS="${AIGI_TEST_PASS:-}"
 SSH="ssh -o ConnectTimeout=20 -o BatchMode=yes aigicrm-test"
@@ -41,6 +52,8 @@ cleanup() {
        DELETE FROM sys_user WHERE username LIKE 'pmd12\_%';
        DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE' OR role_code LIKE 'pmd12\_admrole%');
        DELETE FROM sys_role WHERE role_code='$ROLE' OR role_code LIKE 'pmd12\_admrole%';
+       DELETE FROM sys_org_closure WHERE descendant_id IN (SELECT id FROM sys_dept WHERE dept_name LIKE 'pmd12\_%')
+         OR ancestor_id IN (SELECT id FROM sys_dept WHERE dept_name LIKE 'pmd12\_%');
        DELETE FROM sys_dept WHERE dept_name LIKE 'pmd12\_%';" >/dev/null
   LEFT=$(db "SELECT (SELECT COUNT(*) FROM sys_user WHERE username LIKE 'pmd12\_%') + (SELECT COUNT(*) FROM sys_dept WHERE dept_name LIKE 'pmd12\_%') + (SELECT COUNT(*) FROM biz_customer WHERE customer_name LIKE '${PFX}%') + (SELECT COUNT(*) FROM sys_role WHERE role_code='$ROLE' OR role_code LIKE 'pmd12\_admrole%');" | tr -d '[:space:]')
   [ "$LEFT" = "0" ] && info "夹具清理干净(残留 0)" || bad "夹具残留 $LEFT"
@@ -79,11 +92,22 @@ D_OFF=$(db "SELECT id FROM sys_dept WHERE dept_name='pmd12_off';" | tail -1)
 db "INSERT INTO sys_dept (group_id, parent_id, dept_name, dept_type, status) VALUES ($TG,$D_OFF,'pmd12_d2',4,1),($TG,$D_OFF,'pmd12_d3',4,1);" >/dev/null
 D_D2=$(db "SELECT id FROM sys_dept WHERE dept_name='pmd12_d2';" | tail -1); D_D3=$(db "SELECT id FROM sys_dept WHERE dept_name='pmd12_d3';" | tail -1)
 [ -n "$D_RGN" ] && [ -n "$D_OFF" ] && [ -n "$D_D2" ] && [ -n "$D_D3" ] || { bad "组织树夹具创建失败"; echo "==> 权限范围收口回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
+# 【PERM-CENTER-UNIFY-DELTA-20261228】新轨的 MY_DEPT(_SUB)/MY_OFFICE(_SUB)/MY_REGION(_SUB) 读 sys_employment 任职组织
+# 与 sys_org_closure 闭包（旧轨沿 sys_user.dept_id + parent_id 递归）；夹具是 SQL 直插，需自行补闭包行与任职行
+db "INSERT IGNORE INTO sys_org_closure (ancestor_id, descendant_id, depth)
+WITH RECURSIVE up AS (
+  SELECT id AS desc_id, id AS anc_id, 0 AS depth FROM sys_dept WHERE dept_name LIKE 'pmd12\_%'
+  UNION ALL
+  SELECT up.desc_id, p.parent_id, up.depth + 1 FROM up JOIN sys_dept p ON p.id = up.anc_id
+  WHERE p.parent_id IS NOT NULL AND p.parent_id <> 0 AND up.depth < 20
+)
+SELECT anc_id, desc_id, depth FROM up;" >/dev/null
 mkuser() { db "INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('$1','$H','$1',1,0,$2,$2);" >/dev/null; }
 mkuser pmd12_bot "$D_D2"; mkuser pmd12_col "$D_D2"; mkuser pmd12_u3 "$D_D3"
 UB=$(db "SELECT id FROM sys_user WHERE username='pmd12_bot';" | tail -1)
 UC=$(db "SELECT id FROM sys_user WHERE username='pmd12_col';" | tail -1)
 U3=$(db "SELECT id FROM sys_user WHERE username='pmd12_u3';" | tail -1)
+db "INSERT INTO sys_employment (user_id, org_id, position_id, is_primary, status) VALUES ($UB,$D_D2,0,1,1),($UC,$D_D2,0,1,1),($U3,$D_D3,0,1,1);" >/dev/null
 mkcust() { db "INSERT INTO biz_customer (customer_name, customer_code, tenant_id, owner_id, dept_id, office_id, region_id, status, deleted, created_at) VALUES ('${PFX}$1','PMD12-$1-$TS',$TG,$2,$3,$D_OFF,$D_RGN,'normal',0,NOW());" >/dev/null; }
 mkcust bot "$UB" "$D_D2"; mkcust col "$UC" "$D_D2"; mkcust u3 "$U3" "$D_D3"
 db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES ($TG,'PMD12ROLE$TS','$ROLE','范围收口回归,即删','self',1);" >/dev/null
@@ -91,8 +115,7 @@ RID=$(db "SELECT id FROM sys_role WHERE role_code='$ROLE';" | tail -1)
 db "INSERT INTO sys_role_menu (role_id, menu_id) VALUES ($RID,$MENU_VIEW); INSERT INTO sys_user_role (user_id, role_id) VALUES ($UB,$RID);" >/dev/null
 bump() { db "UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$UB;" >/dev/null; }
 run() { bump; local T; T=$(login pmd12_bot); names "$T"; }
-clr()  { db "DELETE FROM role_perm_scope WHERE role_code='$ROLE' OR assignee_key='$ROLE';" >/dev/null; }
-row()  { db "INSERT INTO role_perm_scope (role_code, module, action, scope_level, assignee_type, assignee_key, anchor) VALUES ('$ROLE','$1','$2','$3','ROLE','$ROLE','$4');" >/dev/null; }
+clr()  { db "DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id='$ROLE'; DELETE FROM role_perm_scope WHERE role_code='$ROLE' OR assignee_key='$ROLE';" >/dev/null; }
 setrole() { db "UPDATE sys_role SET data_scope='$1' WHERE id=$RID;" >/dev/null; }
 expect() { # $1=标签 $2=实得 $3=期望
   if [ "$2" = "$3" ]; then ok "$1 → [$2]"; else bad "$1: 期望[$3] 实得[$2]"; fi; }
@@ -145,14 +168,6 @@ MP=$(grep '^META_PASS=' "$META_OUT" | cut -d= -f2 | tr -d '[:space:]'); MF=$(gre
 PASS=$((PASS + ${MP:-0})); FAIL=$((FAIL + ${MF:-1}))
 rm -f "$META_OUT"
 
-echo "--- B 仅本人严格 ---"
-clr; setrole self; R=$(run); expect "S1 角色级 self, 无按码行" "$R" "bot"
-clr; row '*' '*' self OWNER; R=$(run); expect "S2 按码 */* self/OWNER" "$R" "bot"
-clr; row customer view self ORG; R=$(run); expect "S3 按码 customer:view=self/ORG(存量脏锚点, E2-S3)" "$R" "bot"
-clr; row customer view direct ORG; R=$(run); expect "S3b 按码 customer:view=direct/ORG(本人及直接下级, 没有下级)" "$R" "bot"
-clr; row customer view team ORG; R=$(run); expect "S3c 按码 customer:view=team/ORG(没有下级)" "$R" "bot"
-clr; row customer view self OWNER; R=$(run); expect "S4 按码 customer:view=self/OWNER" "$R" "bot"
-
 # ---- 管理员凭据(C 段的解析器层断言与 E 段写入面都要用): 优先用 AIGI_TEST_USER/AIGI_TEST_PASS; 没给就现造一个只带权限中心所需权限码的夹具管理员 ----
 AT=""
 if [ -n "$API_PASS" ]; then
@@ -167,6 +182,25 @@ else
   AT=$(login pmd12_adm)
   [ -n "$AT" ] && info "未提供 AIGI_TEST_PASS: 使用夹具管理员(仅权限中心 4 个权限码, 运行后即删)" || bad "夹具管理员登录失败"
 fi
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant，档位经权限中心统一保存接口写入
+# （真实新配置面；保存即 evictAll 清 GrantReader 30s 进程内缓存——直接改库在 TTL 内读不到新值）
+grant_put() { # $1=JSON body → stdout http_code；响应体落 /tmp/pmd12-last.json
+  curl -s -m 20 -o /tmp/pmd12-last.json -w '%{http_code}' -X PUT "$BASE/api/system/perm-center/grant" \
+    -H "Authorization: Bearer $AT" -H "Origin: $BASE" -H 'Content-Type: application/json' -d "$1"
+}
+role_scope() { # role_scope <档位(旧档位字符串/新 scope_type 均可)> [anchor=OWNER] — 给夹具角色写 customer:view 的范围
+  local body resp
+  body="{\"subjectType\":\"ROLE\",\"subjectKey\":\"$ROLE\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"$1\",\"anchor\":\"${2:-OWNER}\"}]}"
+  resp=$(curl -s -m 20 -X PUT "$BASE/api/system/perm-center/grant" -H "Authorization: Bearer $AT" -H "Origin: $BASE" -H 'Content-Type: application/json' -d "$body")
+  case "$resp" in *'"code":200'*) return 0;; *) echo "role_scope 失败: $resp" >&2; return 1;; esac
+}
+
+echo "--- B 仅本人严格 ---"
+clr; role_scope self OWNER || bad "S1 保存范围失败"; R=$(run); expect "S1 角色级 self(customer:view=self/OWNER)" "$R" "bot"
+clr; role_scope self ORG || bad "S3 保存范围失败"; R=$(run); expect "S3 按码 customer:view=self/ORG(存量脏锚点, E2-S3)" "$R" "bot"
+clr; role_scope direct ORG || bad "S3b 保存范围失败"; R=$(run); expect "S3b 按码 customer:view=direct/ORG(本人及直接下级, 没有下级)" "$R" "bot"
+clr; role_scope team ORG || bad "S3c 保存范围失败"; R=$(run); expect "S3c 按码 customer:view=team/ORG(没有下级)" "$R" "bot"
+
 # preview_count <bot的uid> → 权限中心生效预览里 (customer,view) 行的可见人数(解析器层, 不经客户列表的 auto_share); 解析失败输出 PARSE_ERR:
 preview_count() {
   getjson "$BASE/api/system/perm-center/preview?userId=$1" "$AT" | python3 -c '
@@ -184,15 +218,15 @@ echo "--- C 两个系统开关与客户默认共享规则下线(有下属/是组
 # 库里若还留着 superior=true 的旧值, 正是用来证明"后端不再读它"的反例。
 AS=$(db "SELECT config_value FROM sys_config WHERE config_key='customer.auto_share';" | tail -1)
 info "customer.auto_share 现值(已下线, 只留痕, 不应再影响列表): $AS"
-clr; setrole self
+clr; role_scope self OWNER || bad "C1 保存范围失败"
 db "UPDATE sys_user SET manager_id=$UB WHERE id=$U3;" >/dev/null
 bump; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C1 生效预览解析失败 $PC"; else expect "C1 解析器层: 角色级 self + 有直接下级 → (customer,view) 可见人数" "$PC" "1"; fi
 R=$(run); expect "C1b 列表层: 角色级 self, u3 是 bot 的直接下级(共享规则已下线, 不再并入)" "$R" "bot"
-setrole dept; bump; PC=$(preview_count "$UB")
+role_scope dept OWNER || bad "C2 保存范围失败"; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C2 生效预览解析失败 $PC"; else expect "C2 解析器层: 角色级 dept + 直接下级在隔壁部门 → 可见人数" "$PC" "2"; fi
 R=$(run); expect "C2b 列表层: 角色级 dept(本部门及以下), 直接下级 u3 在隔壁部门" "$R" "bot,col"
-setrole self; clr; row customer view org ORG; bump; PC=$(preview_count "$UB")
+clr; role_scope org ORG || bad "C2c 保存范围失败"; PC=$(preview_count "$UB")
 if parse_failed "$PC"; then bad "C2c 生效预览解析失败 $PC"; else expect "C2c 解析器层: 按码 customer:view=org/ORG + 直接下级在隔壁部门 → 可见部门数(部门 d2)" "$(getjson "$BASE/api/system/perm-center/preview?userId=$UB" "$AT" | python3 -c '
 import json,sys
 try:
@@ -204,17 +238,17 @@ R=$(run); expect "C2d 列表层: 按码 customer:view=org/ORG(本部门·按组�
 db "UPDATE sys_user SET manager_id=NULL WHERE id=$U3;" >/dev/null
 # C3 组织管理员通道(PERM-SCOPE-DELTA-20261206 R2): 托管组织只用于管人, 不再提升档位——
 # 角色级 self 的组织管理员, 客户列表里仍然只有自己(此前被提升到 org_and_children: 本部门及下级 ∪ 托管组织子树)。
-clr; setrole self
+clr; role_scope self OWNER || bad "C3 保存范围失败"
 db "INSERT INTO sys_org_admin (user_id, org_id) VALUES ($UB,$D_OFF);" >/dev/null
 R=$(run); expect "C3 角色级 self + 组织管理员(托管办事处 off, 同办事处还有 col/u3) → 只见本人" "$R" "bot"
 db "DELETE FROM sys_org_admin WHERE user_id=$UB;" >/dev/null
 
-echo "--- D 按码行优先于角色级 ---"
-clr; row customer view self OWNER; setrole region; R=$(run); expect "A3 角色级 region + 按码 customer:view=self/OWNER" "$R" "bot"
-clr; row customer view region_only OWNER; R=$(run); expect "A4 角色级 region + 按码 customer:view=region_only(本大区·本级, 无大区直属人员)" "$R" "bot"
-clr; row customer view office_only OWNER; R=$(run); expect "A5 按码 customer:view=office_only(本办事处·本级, 无办事处直属人员)" "$R" "bot"
-clr; row customer view office OWNER; R=$(run); expect "A6 按码 customer:view=office(本办事处及以下)" "$R" "bot,col,u3"
-clr; row customer view org OWNER; R=$(run); expect "A7 按码 customer:view=org(本部门, 不含下级)" "$R" "bot,col"
+echo "--- D 档位语义(单轨：每码一行 grant) ---"
+clr; role_scope self OWNER || bad "A3 保存范围失败"; R=$(run); expect "A3 customer:view=self/OWNER" "$R" "bot"
+clr; role_scope region_only OWNER || bad "A4 保存范围失败"; R=$(run); expect "A4 customer:view=region_only(本大区·本级, 无大区直属人员)" "$R" "bot"
+clr; role_scope office_only OWNER || bad "A5 保存范围失败"; R=$(run); expect "A5 customer:view=office_only(本办事处·本级, 无办事处直属人员)" "$R" "bot"
+clr; role_scope office OWNER || bad "A6 保存范围失败"; R=$(run); expect "A6 customer:view=office(本办事处及以下)" "$R" "bot,col,u3"
+clr; role_scope org OWNER || bad "A7 保存范围失败"; R=$(run); expect "A7 customer:view=org(本部门, 不含下级)" "$R" "bot,col"
 
 # ---- E 写入面 ----
 echo "--- E 写入面 ---"
@@ -242,24 +276,33 @@ except Exception as e: print("PARSE_ERR:"+str(e))')
     if parse_failed "$pv"; then bad "E0 预览解析失败 $pv"; else
       expect "E0 生效预览带中文档位/模块名, 公海=池名单, 四项激励统计=独立档位槽, 无未翻译行" "$pv" "True|True|pool|tier|0"
     fi
-    U="$BASE/api/system/perm-scopes/$ROLE"
-    code=$(putjson "$U" "$AT" '[{"module":"customer","action":"view","scopeLevel":"direct","anchor":"ORG"}]')
-    ANCH=$(db "SELECT anchor FROM role_perm_scope WHERE role_code='$ROLE' AND module='customer' AND action='view';" | tail -1)
-    [ "$code" = "200" ] && [ "$ANCH" = "OWNER" ] && ok "E1 按人档(direct)带 ORG 保存 → 落库锚点被强制为 OWNER" || bad "E1 http=$code anchor=$ANCH(期望 200/OWNER)"
-    R=$(run); expect "E1 生效: direct/ORG 存不进去, 仍只看自己" "$R" "bot"
-    code=$(putjson "$U" "$AT" '[{"module":"customer","action":"view","scopeLevel":"region_only"},{"module":"customer","action":"view","scopeLevel":"office_only","anchor":"ORG"},{"module":"customer","action":"delete","scopeLevel":"org"}]')
-    N=$(db "SELECT COUNT(*) FROM role_perm_scope WHERE role_code='$ROLE' AND scope_level IN ('region_only','office_only','org');" | tr -d '[:space:]')
-    [ "$code" = "200" ] && [ "$N" = "2" ] && ok "E2 新档位 region_only/office_only/org 保存放行(同槽后者覆盖前者, 落库 2 行)" || bad "E2 http=$code rows=$N(期望 200/2)"
-    code=$(putjson "$U" "$AT" '[{"module":"*","action":"*","scopeLevel":"dept"}]')
-    N=$(db "SELECT COUNT(*) FROM role_perm_scope WHERE role_code='$ROLE' AND module='*' AND action='*' AND scope_level='dept';" | tr -d '[:space:]')
-    [ "$code" = "200" ] && [ "$N" = "1" ] && ok "E3 角色默认范围行(ROLE 通配)保存放行" || bad "E3 http=$code rows=$N(期望 200/1)"
-    code=$(putjson "$BASE/api/system/perm-scopes/assignee/USER/$UB" "$AT" '[{"module":"*","action":"*","scopeLevel":"team"}]')
-    [ "$code" = "400" ] && ok "E4 用户级通配被拒(400, 会整体遮蔽角色模块级范围)" || bad "E4 http=$code(期望 400)"
-    code=$(putjson "$U" "$AT" '[{"module":"customer","action":"view","scopeLevel":"galaxy"}]')
+    # E1 按人档(direct)带 ORG：新接口放行（不再强制改写落库锚点），运行时按负责人解析(Q2) → 仍只看自己
+    code=$(grant_put "{\"subjectType\":\"ROLE\",\"subjectKey\":\"$ROLE\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"direct\",\"anchor\":\"ORG\"}]}")
+    R=$(run)
+    [ "$code" = "200" ] && [ "$R" = "bot" ] && ok "E1 按人档(direct)+ORG 保存 200 → 运行时按负责人解析(仍只看自己)" || bad "E1 http=$code R=[$R](期望 200/bot)"
+    # E2 新档位(office_only/org) 保存放行并落库为 MY_OFFICE / MY_DEPT（多码同一次保存）
+    db "INSERT IGNORE INTO sys_role_menu (role_id, menu_id) SELECT $RID, id FROM sys_menu WHERE permission='customer:delete';" >/dev/null
+    code=$(grant_put "{\"subjectType\":\"ROLE\",\"subjectKey\":\"$ROLE\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"office_only\",\"anchor\":\"ORG\"},{\"actionCode\":\"customer:delete\",\"scopeType\":\"org\"}]}")
+    N=$(db "SELECT COUNT(*) FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id='$ROLE' AND ((action_code='customer:view' AND scope_type='MY_OFFICE') OR (action_code='customer:delete' AND scope_type='MY_DEPT'));" | tr -d '[:space:]')
+    [ "$code" = "200" ] && [ "$N" = "2" ] && ok "E2 新档位 office_only/org 保存放行并落库 2 行(MY_OFFICE/MY_DEPT)" || bad "E2 http=$code rows=$N(期望 200/2)"
+    # E3 用户级覆盖：USER customer:view=office 保存放行，优先于角色级(self) → 可见 bot,col,u3；清除用户级覆盖后回落角色级
+    clr; role_scope self OWNER || bad "E3 角色级保存失败"
+    code=$(grant_put "{\"subjectType\":\"USER\",\"subjectKey\":\"$UB\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"office\",\"anchor\":\"OWNER\"}]}")
+    R=$(run)
+    [ "$code" = "200" ] && [ "$R" = "bot,col,u3" ] && ok "E3 用户级 customer:view=office 保存放行且优先于角色级(self) → [bot,col,u3]" || bad "E3 http=$code R=[$R](期望 200/bot,col,u3)"
+    curl -s -m 20 -X PUT "$BASE/api/system/perm-center/grant" -H "Authorization: Bearer $AT" -H "Origin: $BASE" -H 'Content-Type: application/json' \
+      -d "{\"subjectType\":\"USER\",\"subjectKey\":\"$UB\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[\"customer:view\"],\"scopes\":[]}" >/dev/null
+    R=$(run); expect "E3b 清除用户级覆盖后回落角色级(self)" "$R" "bot"
+    # E4 未知档位码被拒
+    code=$(grant_put "{\"subjectType\":\"ROLE\",\"subjectKey\":\"$ROLE\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"galaxy\"}]}")
     case "$code" in
-      200) bad "E5 未知档位码被放行(http=200)" ;;
-      *)   ok "E5 未知档位码被拒(http=$code)" ;;
+      200) bad "E4 未知档位码被放行(http=200)" ;;
+      *)   ok "E4 未知档位码被拒(http=$code)" ;;
     esac
+    # E5 未勾选权限码的角色不能配范围（先摘掉 customer:delete 菜单绑定）
+    db "DELETE FROM sys_role_menu WHERE role_id=$RID AND menu_id IN (SELECT id FROM sys_menu WHERE permission='customer:delete');" >/dev/null
+    code=$(grant_put "{\"subjectType\":\"ROLE\",\"subjectKey\":\"$ROLE\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:delete\",\"scopeType\":\"org\"}]}")
+    [ "$code" = "400" ] && ok "E5 未勾选权限码的角色配范围被拒(http=400)" || bad "E5 http=$code(期望 400)"
     clr
 fi
 

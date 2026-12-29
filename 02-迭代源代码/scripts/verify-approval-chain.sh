@@ -17,7 +17,15 @@
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-approval-chain.sh
 # 依赖: ssh 别名 aigicrm-test 免密; 服务器 ~/aigicrm/.env 提供 DB_PASSWORD。
 set -uo pipefail
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_USER="${AIGI_TEST_USER:-admin}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
 PASS=0; FAIL=0

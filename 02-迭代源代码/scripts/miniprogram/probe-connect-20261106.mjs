@@ -2,11 +2,12 @@ import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
+import { devtoolsCli, mpProjectPath } from './_env.mjs'
 
 mkdirSync('/tmp/mp-debug-shots', { recursive: true })
 const mini = await automator.launch({
-  cliPath: '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
-  projectPath: '/Users/dongjun/东来/项目/02-已上线/01-AIGICRM/02-迭代源代码/aigicrm-miniprogram',
+  cliPath: devtoolsCli(),
+  projectPath: mpProjectPath(),
   port: 9424,
   timeout: 120000
 })

@@ -523,6 +523,31 @@ assert_worktree_clean() {
   echo "✅ 工作区干净(已跟踪文件没有未提交改动)"
 }
 
+# 【2026-12-29 P4】迁移/代码原子顺序机器断言：生产库必须已应用本次代码所带的最新迁移
+#   （先 scripts/deploy-db.sh，后 scripts/deploy-backend.sh；FLYWAY_ENABLED 默认 false，应用启动不自动迁移）。
+#   本地迁移目录按版本自然序（sort -V）取最新 V<version>，查询生产 flyway_schema_history 是否有该版本且 success=1。
+#   不通过即返回非 0（调用方 set -e 中止，不发生任何上传/替换/重启）。
+assert_migrations_applied() {
+  local mig_dir expected applied latest
+  mig_dir="${AIGICRM_MIGRATION_DIR:-$(_source_root)/aigicrm-backend/src/main/resources/db/migration}"
+  [ -d "$mig_dir" ] || { echo "❌ 迁移目录不存在, 无法做迁移顺序断言: $mig_dir" >&2; return 1; }
+  expected="$(ls "$mig_dir"/V*__*.sql 2>/dev/null | sed -n 's#.*/V\([0-9][0-9.]*\)__.*#\1#p' | sort -V | tail -1)"
+  [ -n "$expected" ] || { echo "❌ 迁移目录没有版本化迁移文件, 无法做迁移顺序断言: $mig_dir" >&2; return 1; }
+  applied="$(ssh_prod_once "
+    PW=\$(docker exec ${APP_SLUG}-mysql sh -c 'printf %s \"\$MYSQL_ROOT_PASSWORD\"')
+    docker exec -e MYSQL_PWD=\"\$PW\" ${APP_SLUG}-mysql mysql -uroot -N -B '$DB_NAME' -e \"SELECT COUNT(*) FROM flyway_schema_history WHERE version='$expected' AND success=1\"
+  " 2>/dev/null | tr -d '[:space:]')" || applied=""
+  if [ "$applied" != "1" ]; then
+    latest="$(ssh_prod_once "
+      PW=\$(docker exec ${APP_SLUG}-mysql sh -c 'printf %s \"\$MYSQL_ROOT_PASSWORD\"')
+      docker exec -e MYSQL_PWD=\"\$PW\" ${APP_SLUG}-mysql mysql -uroot -N -B '$DB_NAME' -e \"SELECT version FROM flyway_schema_history WHERE success=1 ORDER BY installed_rank DESC LIMIT 1\"
+    " 2>/dev/null | tr -d '[:space:]')" || latest="未知"
+    echo "❌ 迁移先于后端断言失败：生产库尚未应用最新迁移 V${expected}（当前已应用最新: ${latest:-未知}）。请先运行 scripts/deploy-db.sh 完成迁移，再部署后端。" >&2
+    return 1
+  fi
+  echo "✅ 迁移版本断言通过：生产库已应用最新迁移 V${expected}（先迁移、后发布后端）"
+}
+
 assert_backend_artifact() { # $1=从测试服取回的 jar
   local jar="$1" want_md5 want_sha have_md5 have_sha
   want_md5="$(manifest_field backend.jar.md5)"    || { echo "❌ 冻结清单没有登记后端 jar 的 md5, 无法核对" >&2; return 1; }

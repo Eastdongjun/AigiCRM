@@ -143,10 +143,34 @@ call_line="$(grep -nE '^[[:space:]]*assert_file_grant_mode[[:space:]]*$' "$DEPLO
 first_remote="$(grep -nE '(^|[^a-z_])(ssh_prod|ssh_test|scp_prod|scp_test)(_once)?[[:space:]]' "$DEPLOY_BACKEND" | head -1 | cut -d: -f1)"
 [ -n "$first_remote" ] || fail "deploy-backend.sh 里找不到远端调用, 无法判断校验顺序"
 [ "$call_line" -lt "$first_remote" ] || fail "deploy-backend.sh 的 assert_file_grant_mode(第 $call_line 行)必须早于第一个远端动作(第 $first_remote 行)"
+# 【2026-12-29 P4】迁移先于后端机器断言：必须定义在 deploy-lib、调用在 deploy-backend 且早于任何部署远端动作
+declare -F assert_migrations_applied >/dev/null 2>&1 || fail "deploy-lib.sh 未提供 assert_migrations_applied(迁移先于后端机器断言)"
+mig_call_line="$(grep -nE '^[[:space:]]*assert_migrations_applied[[:space:]]*$' "$DEPLOY_BACKEND" | head -1 | cut -d: -f1)"
+[ -n "$mig_call_line" ] || fail "deploy-backend.sh 必须调用 assert_migrations_applied(单独一行, 调用方 set -e)"
+[ "$mig_call_line" -lt "$first_remote" ] || fail "deploy-backend.sh 的 assert_migrations_applied(第 $mig_call_line 行)必须早于第一个远端动作(第 $first_remote 行)"
 # rollback.sh: 后端回滚函数里必须先校验
 rb_start="$(grep -nE '^rollback_backend\(\) \{' "$ROLLBACK" | cut -d: -f1)"
 rb_call="$(awk -v s="$rb_start" 'NR > s && /^[[:space:]]*assert_file_grant_mode[[:space:]]*$/ { print NR; exit }' "$ROLLBACK")"
 [ -n "$rb_call" ] || fail "rollback.sh 的后端回滚必须调用 assert_file_grant_mode"
+
+# ---- ⑥b assert_migrations_applied 行为（迁移先于后端机器断言） ----
+mkdir -p "$TMP/mig"
+: > "$TMP/mig/V1__base.sql"
+: > "$TMP/mig/V2026.12.28.1__a.sql"
+: > "$TMP/mig/V2026.12.29.6__z.sql"
+ssh_prod_once() { echo "1"; }
+AIGICRM_MIGRATION_DIR="$TMP/mig" assert_migrations_applied >/dev/null 2>&1 \
+  || fail "assert_migrations_applied: 生产库已应用最新迁移时应放行"
+ssh_prod_once() { echo "0"; }
+rc=0; AIGICRM_MIGRATION_DIR="$TMP/mig" assert_migrations_applied >/dev/null 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || fail "assert_migrations_applied: 生产库未应用最新迁移时必须拒绝(先 deploy-db.sh 后 deploy-backend.sh)"
+# 空目录 / 不存在目录均 fail-closed
+mkdir -p "$TMP/mig-empty"
+rc=0; AIGICRM_MIGRATION_DIR="$TMP/mig-empty" assert_migrations_applied >/dev/null 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || fail "assert_migrations_applied: 空迁移目录应拒绝"
+rc=0; AIGICRM_MIGRATION_DIR="$TMP/mig-nope" assert_migrations_applied >/dev/null 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || fail "assert_migrations_applied: 不存在迁移目录应拒绝"
+unset -f ssh_prod_once 2>/dev/null || true
 
 # ---- ⑦ 远端脚本语法 ----
 # 远端脚本是嵌在外层脚本里的文本, 外层 bash -n 查不出它们内部的语法错误, 要到生产服务器上执行时才暴露。

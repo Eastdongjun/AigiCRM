@@ -16,7 +16,7 @@ cleanup() {
 exit_guard_install cleanup
 
 [ -f "$DOC" ] || fail 'mobile manual QA checklist is missing'
-# 【2026-12-01 C4】断言改仓库相对尾径, 不再绑定机器绝对路径(旧 /Users/dongjun/东来/项目/... 随仓库迁移作废)
+# 【2026-12-01 C4】断言改仓库相对尾径, 不再绑定机器绝对路径(旧机器绝对路径随仓库迁移作废)
 grep -Fq '02-迭代源代码/aigicrm-miniprogram' "$DOC" || fail 'QA checklist must name the real mini-program root'
 grep -Fq 'app.json' "$DOC" || fail 'QA checklist must require app.json at the imported root'
 grep -Fq 'project.config.json' "$DOC" || fail 'QA checklist must require project.config.json at the imported root'

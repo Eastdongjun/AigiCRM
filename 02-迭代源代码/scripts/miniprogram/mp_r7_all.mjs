@@ -1,9 +1,10 @@
 import automator from 'miniprogram-automator'
 import fs from 'node:fs'
+import { baseUrl, devtoolsCli, mpProjectPath } from './_env.mjs'
 const roles = JSON.parse(fs.readFileSync('/tmp/mp_roles_all.json','utf8'))
-const KEY = 'AIGICRM_TOKEN::http://111.229.37.220'
+const KEY = 'AIGICRM_TOKEN::' + baseUrl()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-const mini = await automator.launch({cliPath:'/Applications/wechatwebdevtools.app/Contents/MacOS/cli',projectPath:'/Users/dongjun/东来/Agent/05-领域/01-工程/10-项目/aigicrm/source/02-迭代源代码/aigicrm-miniprogram',port:9428,timeout:180000,trustProject:true})
+const mini = await automator.launch({cliPath: devtoolsCli(), projectPath: mpProjectPath(),port:9428,timeout:180000,trustProject:true})
 const results=[]
 async function pageData(path){await mini.reLaunch(path);await sleep(1800);const p=await mini.currentPage();let data={};try{data=await p.data()}catch(e){}return {path:p&&p.path,data}}
 try{

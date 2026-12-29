@@ -16,7 +16,7 @@
  *          「单段语音不得超过5分钟」；durationSeconds=300 → 预期放行
  *
  * 用法：FABUSHI_TEST_USER=admin FABUSHI_TEST_PASS=<测试口令> node scripts/test-fabushi-upload-limits.js [BASE_URL]
- *   BASE_URL 默认 http://111.229.37.220（测试服）
+ *   BASE_URL 从位置参数或环境变量 AIGI_BASE_URL 读取（不写死地址）
  * 凭据：必须经环境变量 FABUSHI_TEST_USER / FABUSHI_TEST_PASS 提供（禁止写入本文件，
  *   secret 扫描会拦截；测试口令见团队密码管理渠道）。
  * 清理：挂载用书目在收尾软删（deleteBook 已有独立验收）；上传文件行留 fabushi scope
@@ -24,7 +24,11 @@
  */
 'use strict';
 
-const BASE = process.argv[2] || 'http://111.229.37.220';
+const BASE = (process.argv[2] || process.env.AIGI_BASE_URL || '').replace(/\/$/, '');
+if (!BASE) {
+  console.error('缺少被测环境地址: 传位置参数 BASE_URL 或设环境变量 AIGI_BASE_URL');
+  process.exit(2);
+}
 const API = `${BASE}/api`;
 const USER = process.env.FABUSHI_TEST_USER;
 const PASS = process.env.FABUSHI_TEST_PASS;

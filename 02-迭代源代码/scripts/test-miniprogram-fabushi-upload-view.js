@@ -37,6 +37,7 @@ function route(opts) {
     return opts.success(ok(fixtures.tokenShape === 'string' ? FAKE_DOWNLOAD_TOKEN : { token: FAKE_DOWNLOAD_TOKEN }))
   }
   if (/\/fabushi\/books\/\d+\/sections$/.test(url)) return opts.success(ok({ sections: fixtures.sections || [] }))
+  if (method === 'POST' && /\/fabushi\/books\/\d+\/sections\/self$/.test(url)) return opts.success(ok({ id: 9101, reused: false }))
   if (method === 'POST' && /\/fabushi\/posts$/.test(url)) return opts.success(ok({ id: 7701 }))
   if (method === 'POST' && /\/attachments$/.test(url)) return opts.success(ok(true))
   if (/\/fabushi\/books$/.test(url)) return opts.success(ok({ records: fixtures.books || [], total: (fixtures.books || []).length }))

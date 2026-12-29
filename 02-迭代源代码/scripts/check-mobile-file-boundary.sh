@@ -97,7 +97,10 @@ grep -Fq "hasPermission('file:share')" "$PAGE" || fail 'mobile file share permis
 grep -Fq 'catchtap="openActionSheet"' "$WXML" || fail 'mobile file share action disappeared'
 grep -Fq 'class="folder-new-action"' "$WXML" || fail 'mobile file folder create action must use compact local style'
 grep -Fq '.folder-new-action' "$WXSS" || fail 'mobile file folder create compact style disappeared'
-grep -Fq 'getCustomerSimpleUsers' "$PAGE" || fail 'mobile file share user picker disappeared'
+# 【2026-12-29 P1-9】分享选人改为统一选人接口 /api/common/picker/users + 页内搜索弹层（原 showActionSheet 6 人上限，>6 静默失败）
+grep -Fq 'getPickerUsers' "$PAGE" || fail 'mobile file share user picker must use unified /api/common/picker/users'
+grep -Fq 'sharePicker.visible' "$WXML" || fail 'mobile file share picker modal disappeared'
+grep -Fq 'pickShareUser' "$PAGE" || fail 'mobile file share pick action disappeared'
 # 【2026-11-05 用户令"小程序上没有权限设置的操作,拿掉"】文件夹权限只读弹窗退役(四钉翻防复活):
 # MP 从未具备权限设置实操作, 只读弹窗名实不符; PC 文件管理「权限设置」保留(GET /acl 归 PC 专用)
 grep -Fq "file:acl:manage" "$PAGE" && fail 'mobile file folder ACL view must not revive (removed 2026-11-05, PC-only permission settings)'

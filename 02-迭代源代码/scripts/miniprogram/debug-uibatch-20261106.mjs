@@ -2,6 +2,7 @@
 // ③学分明细(真明细+新骨架) / ①文件管理选夹面板(取消无框+空态提示) / ④审批队列卡(无描边) / ⑤登录页记住勾选
 // 只读调试: 不写任何业务数据; 登录态测试后原样恢复。
 import { mkdirSync } from 'node:fs'
+import { tokenKey } from './_env.mjs'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
@@ -72,11 +73,11 @@ await new Promise((r) => setTimeout(r, 2500))
 await shot('4-approval-queue')
 
 // —— ⑤ 登录页记住勾选: 暂存 token→清登录态→进登录页截图→恢复
-const TOKEN_KEY_PREFIX = 'AIGICRM_TOKEN::'
-const saved = await mini.callWxMethod('getStorageSync', TOKEN_KEY_PREFIX + 'http://111.229.37.220')
+const TOKEN_KEY = tokenKey()
+const saved = await mini.callWxMethod('getStorageSync', TOKEN_KEY)
 console.log('saved token len:', (saved || '').length)
 if (saved) {
-  await mini.callWxMethod('removeStorageSync', TOKEN_KEY_PREFIX + 'http://111.229.37.220')
+  await mini.callWxMethod('removeStorageSync', TOKEN_KEY)
   await mini.callWxMethod('removeStorageSync', TOKEN_KEY_PREFIX + 'https://www.aigicrm.com')
 }
 await mini.reLaunch('/pages/login/index')
@@ -91,7 +92,7 @@ console.log('rememberAccount:', ld.rememberAccount, 'rememberPassword:', ld.reme
 await shot('5-login-remember')
 // 恢复登录态
 if (saved) {
-  await mini.callWxMethod('setStorageSync', TOKEN_KEY_PREFIX + 'http://111.229.37.220', saved)
+  await mini.callWxMethod('setStorageSync', TOKEN_KEY, saved)
 }
 
 mini.disconnect()

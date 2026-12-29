@@ -14,7 +14,15 @@
 # 夹具: pmxd_ 前缀(角色按权限码绑菜单:add/edit/view/delete) + U1(发起人/客户主) + U2(审批人) + extend 配置。
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-db-consistency.sh
 set -uo pipefail
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
 # 【2026-12-02】管理员账号名此前写死 admin(与文件头的 AIGI_TEST_USER 不符)
 API_USER="${AIGI_TEST_USER:-admin}"
@@ -60,6 +68,7 @@ cleanup() {
       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxd_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxd_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE_CODE');
+      DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id='$ROLE_CODE';
       DELETE FROM sys_role WHERE role_code='$ROLE_CODE';
       DELETE FROM biz_approval_config WHERE flow_name LIKE 'pmxd%';" >/dev/null
 }
@@ -72,6 +81,12 @@ RID=$(db "SELECT id FROM sys_role WHERE role_code='$ROLE_CODE'" | tail -1)
 # 菜单按权限码动态绑(不硬编码 id, 消除漂移)
 MENUS=$(db "SELECT GROUP_CONCAT(DISTINCT id) FROM sys_menu WHERE permission IN ('customer:view','customer:add','customer:edit','customer:delete','approval:view','approval:approve','approval:reject') AND status=1" | tail -1)
 db "INSERT INTO sys_role_menu (role_id, menu_id) SELECT $RID, id FROM sys_menu WHERE FIND_IN_SET(id,'$MENUS');" >/dev/null
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant（旧 sys_role.data_scope / role_perm_scope 不再反推新轨范围）
+db "INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect) VALUES
+    (1,'ROLE','$ROLE_CODE','customer:view','SELF','OWNER','ALLOW'),
+    (1,'ROLE','$ROLE_CODE','customer:edit','SELF','OWNER','ALLOW'),
+    (1,'ROLE','$ROLE_CODE','customer:delete','SELF','OWNER','ALLOW'),
+    (1,'ROLE','$ROLE_CODE','approval:view','SELF','OWNER','ALLOW');" >/dev/null
 for U in "$U1" "$U2"; do
   db "INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('$U','$HASH','$U',1,0,$G1_DEPT,$G1_DEPT);
       INSERT INTO sys_user_role (user_id, role_id) VALUES ((SELECT id FROM sys_user WHERE username='$U'), $RID);" >/dev/null

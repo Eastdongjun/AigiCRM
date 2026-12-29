@@ -6,7 +6,7 @@
 输出：summary + failures JSON；5xx 与“有权限却被 403”优先。
 """
 from __future__ import annotations
-import argparse, json, re, sys, time
+import argparse, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import jwt
@@ -142,13 +142,18 @@ def main():
 
 def parse_args_20k():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--base', default='http://111.229.37.220')
-    ap.add_argument('--secret-file', default='/tmp/jwt_secret.txt')
+    ap.add_argument('--base', default=os.environ.get('AIGI_BASE_URL', ''))
+    ap.add_argument('--secret-file', default=os.environ.get('AIGICRM_JWT_SECRET_FILE', ''))
     ap.add_argument('--users', required=True)
     ap.add_argument('--endpoints', default='docs/api/api-list.json')
     ap.add_argument('--out', default='test-results/permission-matrix/result.json')
     ap.add_argument('--workers', type=int, default=16)
-    return ap.parse_args()
+    args = ap.parse_args()
+    if not args.base:
+        ap.error('缺少 --base 或环境变量 AIGI_BASE_URL（被测环境地址）')
+    if not args.secret_file:
+        ap.error('缺少 --secret-file 或环境变量 AIGICRM_JWT_SECRET_FILE（JWT 密钥文件路径）')
+    return args
 
 
 def load_inputs_20k(args):

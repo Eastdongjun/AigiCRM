@@ -24,6 +24,8 @@ assert_file_grant_mode
 #   从测试服取回的 jar 还要过指纹门(见 [1/5] 末尾的 assert_backend_artifact), 在备份与上传之前。
 assert_release_manifest
 assert_worktree_clean
+# 【2026-12-29 P4】迁移/代码原子顺序机器断言：生产库必须先应用本次发布所带的最新迁移（先 deploy-db.sh、后 deploy-backend.sh）
+assert_migrations_applied
 
 # 【IL2·2026-10-08 审查修复】生产镜像 tag 单一来源 BACKEND_TAG 定义在 deploy-lib.sh——
 # 2026-10-08 复核遗留修复时上提：rollback.sh 回滚重建同样引用，杜绝"部署新版、回滚旧 tag"错位。

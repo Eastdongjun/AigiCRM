@@ -2,8 +2,9 @@
 # 需求-功能对齐检查（WARN 默认；ALIGNMENT_BLOCK=1 时阻断）
 # 台账与检查器在 Agent 治理工作区；本脚本只读调用，不改源码。
 set -uo pipefail
-ALIGNMENT_PROJECT="${ALIGNMENT_PROJECT:-/Users/dongjun/东来/Agent/05-领域/01-工程/10-项目/aigicrm/04-核心资产/alignment/project.yaml}"
-TRACE_PY="${TRACE_PY:-/Users/dongjun/东来/Agent/10-公共知识/01-技能/requirements-alignment/scripts/trace.py}"
+AGENT_ROOT="${AIGICRM_AGENT_ROOT:-$HOME/东来/Agent}"
+ALIGNMENT_PROJECT="${ALIGNMENT_PROJECT:-$AGENT_ROOT/05-领域/01-工程/10-项目/aigicrm/04-核心资产/alignment/project.yaml}"
+TRACE_PY="${TRACE_PY:-$AGENT_ROOT/10-公共知识/01-技能/requirements-alignment/scripts/trace.py}"
 
 if [ ! -f "$ALIGNMENT_PROJECT" ] || [ ! -f "$TRACE_PY" ]; then
   echo "⚠️  alignment 台账或 trace.py 不存在，跳过（不阻断）"

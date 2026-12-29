@@ -13,6 +13,7 @@ import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
+import { baseUrl, tokenKey } from './_env.mjs'
 
 const WS = process.env.WECHAT_AUTOMATOR_WS || 'ws://127.0.0.1:9424'
 const OUT = path.resolve('test-results/fabushi')
@@ -40,7 +41,7 @@ if (!USER || !PASS) {
 
 const evidence = {
   timestamp: new Date().toISOString(),
-  environment: 'test http://111.229.37.220',
+  environment: 'test ' + baseUrl(),
   automator: WS,
   account: USER,
   steps: {},
@@ -77,12 +78,12 @@ try {
   })
 
   // 总是用目标账号重新登录：本地可能残留已被删除/失效账号的 token 与 globalData
-  await mini.evaluate(() => {
-    try { wx.removeStorageSync('AIGICRM_TOKEN::http://111.229.37.220') } catch (e) {}
+  await mini.evaluate((key) => {
+    try { wx.removeStorageSync(key) } catch (e) {}
     const g = getApp().globalData
     g.currentUser = null
     g.permissions = []
-  })
+  }, tokenKey())
   let state = await appState()
   {
     const page = await mini.reLaunch('/pages/login/index')

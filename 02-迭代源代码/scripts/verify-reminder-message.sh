@@ -17,7 +17,15 @@
 # 夹具: pmxr_ 前缀(self 范围角色+三用户) + pmxr-c- 客户(3天后/2天后/昨天到期), 退出清理。
 # 用法: AIGI_TEST_USER=admin AIGI_TEST_PASS=... bash scripts/verify-reminder-message.sh
 set -uo pipefail
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_USER="${AIGI_TEST_USER:-admin}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS}"
 PASS=0; FAIL=0
@@ -65,6 +73,7 @@ cleanup() {
       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxr_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxr_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='$ROLE_CODE');
+      DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id='$ROLE_CODE';
       DELETE FROM sys_role WHERE role_code='$ROLE_CODE';" >/dev/null
 }
 trap cleanup EXIT
@@ -75,6 +84,9 @@ G1_DEPT=$(db "SELECT id FROM sys_dept WHERE group_id=1 AND parent_id=0 AND statu
 db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES (1,'提醒消息回归','$ROLE_CODE','矩阵07域夹具,即删','self',1);" >/dev/null
 RID=$(db "SELECT id FROM sys_role WHERE role_code='$ROLE_CODE'" | tail -1)
 db "INSERT INTO sys_role_menu (role_id, menu_id) VALUES ($RID,16);" >/dev/null
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant（旧 sys_role.data_scope / role_perm_scope 不再反推新轨范围）
+db "INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect) VALUES
+    (1,'ROLE','$ROLE_CODE','reminder:view','SELF','OWNER','ALLOW');" >/dev/null
 for U in "$U_A" "$U_B" "$U_INTR"; do
   db "INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('$U','$HASH','$U',1,0,$G1_DEPT,$G1_DEPT);
       INSERT INTO sys_user_role (user_id, role_id) VALUES ((SELECT id FROM sys_user WHERE username='$U'), $RID);" >/dev/null

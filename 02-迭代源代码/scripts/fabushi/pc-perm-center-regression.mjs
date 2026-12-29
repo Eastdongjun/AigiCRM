@@ -13,7 +13,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const BASE = 'http://111.229.37.220'
 const ROLE_ID = Number(process.env.MP_REVOKE_ROLE_ID || 102)
 const OUT = path.resolve('test-results/fabushi')
 const EVIDENCE = path.join(OUT, 'pc-perm-center-evidence-20261116.json')
@@ -22,6 +21,8 @@ const ORDER = ['fabushi:view','fabushi:create','fabushi:book:view','fabushi:book
 
 function loadEnv(p){const o={};for(const l of fs.readFileSync(p,'utf8').split(/\r?\n/)){const m=l.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.*)\s*$/);if(m)o[m[1]]=m[2].replace(/^["']|["']$/g,'')}return o}
 const env = loadEnv(path.join(os.homedir(), '.aigicrm-deploy.env'))
+const BASE = (process.env.AIGI_BASE_URL || (env.TEST_HOST ? `http://${env.TEST_HOST}` : '')).replace(/\/$/, '')
+if (!BASE) { console.error('BLOCKED: 缺少环境变量 AIGI_BASE_URL（被测环境地址）或 ~/.aigicrm-deploy.env 的 TEST_HOST'); process.exit(2) }
 const evidence = { timestamp: new Date().toISOString(), environment: BASE, roleId: ROLE_ID, steps: {}, codes: {}, errors: [] }
 function record(name, ok, detail){ evidence.steps[name]={ok,...detail}; console.log(`${ok?'PASS':'FAIL'} ${name}`, detail?JSON.stringify(detail):''); if(!ok) throw new Error(`step failed: ${name}`) }
 

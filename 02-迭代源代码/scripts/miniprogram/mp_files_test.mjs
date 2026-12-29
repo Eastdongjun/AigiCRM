@@ -1,8 +1,9 @@
 import automator from 'miniprogram-automator'
 import fs from 'node:fs'
+import { baseUrl, devtoolsCli, mpProjectPath } from './_env.mjs'
 const admin=JSON.parse(fs.readFileSync('/tmp/mp_admin_fresh.json','utf8'))
-const KEY='AIGICRM_TOKEN::http://111.229.37.220'; const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-const mini=await automator.launch({cliPath:'/Applications/wechatwebdevtools.app/Contents/MacOS/cli',projectPath:'/Users/dongjun/东来/Agent/05-领域/01-工程/10-项目/aigicrm/source/02-迭代源代码/aigicrm-miniprogram',port:9436,timeout:180000,trustProject:true})
+const KEY='AIGICRM_TOKEN::' + baseUrl(); const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const mini=await automator.launch({cliPath: devtoolsCli(), projectPath: mpProjectPath(),port:9436,timeout:180000,trustProject:true})
 try{
  await mini.evaluate(({key,token})=>{wx.setStorageSync(key,token);const a=getApp();a.globalData.currentUser=null;a.globalData.permissions=[];a.globalData.permissionRefreshPromise=null;a.onShow()},{key:KEY,token:admin.token}); await sleep(2500)
  await mini.reLaunch('/pages/files/index'); await sleep(3000)

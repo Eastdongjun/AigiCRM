@@ -12,8 +12,8 @@
 
 用法（mysql 命令通过 shell 执行，SQL 从 stdin 读入）：
   python3 scripts/fabushi/check-fabushi-book-access.py \
-    --base http://111.229.37.220 \
-    --jwt-secret-file /tmp/jwt_secret.txt --alg HS256 \
+    --base <被测环境> \
+    --jwt-secret-file <JWT密钥文件> --alg HS256 \
     --mysql 'ssh aigicrm-test "PW=$(docker inspect shared-mysql --format ...); docker exec -e MYSQL_PWD=\"$PW\" -i shared-mysql mysql -uroot -N -B aigicrm_prod_20261016"'
 
 生产同理（库名 ycmn / 容器 ycmn-mysql / --alg HS384，密钥只从 env 或文件读取，禁止写入仓库）。
@@ -117,13 +117,15 @@ def download_status(base, file_id, token):
 
 def main():
     ap = argparse.ArgumentParser(description="法布施书籍 PDF 账号级回归")
-    ap.add_argument("--base", required=True, help="被测环境，如 http://111.229.37.220 或 https://www.aigicrm.com")
+    ap.add_argument("--base", default=os.environ.get("AIGI_BASE_URL") or None, help="被测环境地址（默认读环境变量 AIGI_BASE_URL）")
     ap.add_argument("--mysql", required=True, help="执行 MySQL 查询的命令（读 stdin，-N -B 输出制表符分列）")
-    ap.add_argument("--jwt-secret-file", help="JWT 密钥文件")
+    ap.add_argument("--jwt-secret-file", default=os.environ.get("AIGICRM_JWT_SECRET_FILE") or None, help="JWT 密钥文件（默认读环境变量 AIGICRM_JWT_SECRET_FILE）")
     ap.add_argument("--jwt-secret-env", default="JWT_SECRET", help="JWT 密钥环境变量名（默认 JWT_SECRET）")
     ap.add_argument("--alg", default="HS256", choices=["HS256", "HS384", "HS512"], help="签名算法（测试服 HS256，生产 HS384）")
     ap.add_argument("--out", help="报告 JSON 输出路径")
     args = ap.parse_args()
+    if not args.base:
+        ap.error("缺少 --base 或环境变量 AIGI_BASE_URL（被测环境地址）")
 
     secret = None
     if args.jwt_secret_file:

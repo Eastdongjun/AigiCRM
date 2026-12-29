@@ -104,8 +104,9 @@ grep -q 'new Slot("file", "manage"' "$BE/module/system/service/PermReconcileServ
   && grep -q 'new Slot("file", "delete"' "$BE/module/system/service/PermReconcileService.java" \
   || fail "⑧ 对账 SLOTS 缺 file|manage / file|delete 槽(FILE-12)"
 # 【FILE-13 P2 复检三】对账 ORG 通道: file manage/delete 必须有显式 ORG 锚槽行(与 matrixDeptSet 同源)
-grep -q 'new Slot("file", "manage", false, ScopeRequest.AnchorType.ORG)' "$BE/module/system/service/PermReconcileService.java" \
-  && grep -q 'new Slot("file", "delete", false, ScopeRequest.AnchorType.ORG)' "$BE/module/system/service/PermReconcileService.java" \
+# 【PERM-CENTER-UNIFY-DELTA-20261228】槽清单扩到 27 码（Slot 第 5 参=显式码，一槽多码各一对），正则去尾括号兼容 4/5 参两种写法
+grep -q 'new Slot("file", "manage", false, ScopeRequest.AnchorType.ORG' "$BE/module/system/service/PermReconcileService.java" \
+  && grep -q 'new Slot("file", "delete", false, ScopeRequest.AnchorType.ORG' "$BE/module/system/service/PermReconcileService.java" \
   || fail "⑧ 对账槽缺 ORG 锚行(FILE-13, 否则 0 差异只覆盖 OWNER 通道)"
 pass "⑧ 复检二/三补强(null 锚兜底/生产码用例/matrixDeptSet 生产链钉/对账槽覆盖+ORG 锚行)"
 

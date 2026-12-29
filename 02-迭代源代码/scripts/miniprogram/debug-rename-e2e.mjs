@@ -2,9 +2,10 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
 const { execSync } = require('node:child_process')
+import { devtoolsCli, mpProjectPath } from './_env.mjs'
 
-const CLIPATH = '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'
-const PROJECT = '/Users/dongjun/东来/项目/02-已上线/01-AIGICRM/02-迭代源代码/aigicrm-miniprogram'
+const CLIPATH = devtoolsCli()
+const PROJECT = mpProjectPath()
 const TS = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12)
 const NEW_NAME = `重命名测试-${TS}.png`
 

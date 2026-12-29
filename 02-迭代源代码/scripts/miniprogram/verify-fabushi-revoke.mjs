@@ -16,8 +16,9 @@ import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
+import { baseUrl, tokenKey } from './_env.mjs'
 
-const BASE = 'http://111.229.37.220'
+const BASE = baseUrl()
 const WS = process.env.WECHAT_AUTOMATOR_WS || 'ws://127.0.0.1:9424'
 const ROLE_ID = Number(process.env.MP_REVOKE_ROLE_ID || 102)
 const OUT = path.resolve('test-results/fabushi')
@@ -98,12 +99,12 @@ try {
   // 2) 小程序：切到隔离账号
   mini = await automator.connect({ wsEndpoint: WS })
   mini.on('exception', (e) => evidence.errors.push(String(e && e.message ? e.message : e).slice(0, 200)))
-  await mini.evaluate(() => {
-    try { wx.removeStorageSync('AIGICRM_TOKEN::http://111.229.37.220') } catch (e) {}
+  await mini.evaluate((key) => {
+    try { wx.removeStorageSync(key) } catch (e) {}
     const g = getApp().globalData
     g.currentUser = null
     g.permissions = []
-  })
+  }, tokenKey())
   const loginPage = await mini.reLaunch('/pages/login/index')
   await loginPage.setData({ username: PROBE_USER, password: PROBE_PASS, agreed: true })
   await loginPage.callMethod('submit')

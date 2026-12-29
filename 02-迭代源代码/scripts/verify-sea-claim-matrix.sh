@@ -229,6 +229,7 @@ cleanup() {
       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'pmxs\_%');
       DELETE FROM sys_user WHERE username LIKE 'pmxs\_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code LIKE 'pmxs\_role%');
+      DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id LIKE 'pmxs\_role%';
       DELETE FROM sys_role WHERE role_code LIKE 'pmxs\_role%';" >/dev/null
 }
 trap cleanup EXIT
@@ -245,6 +246,11 @@ RID=$(db "SELECT id FROM sys_role WHERE role_code='$ROLE_CODE'" | tail -1)
 db "INSERT INTO sys_role_menu (role_id, menu_id) SELECT $RID, id FROM sys_menu WHERE status=1 AND permission IN ('approval:view','approval:approve','approval:reject','sea:view','customer:view');" >/dev/null
 NBOUND=$(db "SELECT COUNT(*) FROM sys_role_menu WHERE role_id=$RID" | tail -1)
 [ "${NBOUND:-0}" -ge 5 ] || { bad "夹具角色菜单绑定不足($NBOUND 行, 期望≥5): 码表里找不到所需权限码"; finish; exit 1; }
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant（旧 sys_role.data_scope / role_perm_scope 不再反推新轨范围）
+db "INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect) VALUES
+    (1,'ROLE','$ROLE_CODE','approval:view','SELF','OWNER','ALLOW'),
+    (1,'ROLE','$ROLE_CODE','sea:view','SELF','OWNER','ALLOW'),
+    (1,'ROLE','$ROLE_CODE','customer:view','SELF','OWNER','ALLOW');" >/dev/null
 # 五个用户: A/B=申请人, X=可见但无池级捞取权, V=有捞取权但池不可见, P=临时审批人
 for U in "$U_A" "$U_B" "$U_X" "$U_V" "$U_P"; do
   db "INSERT INTO sys_user (username, password, real_name, status, pwd_reset_required, org_id, dept_id) VALUES ('$U','$HASH','$U',1,0,$G1_DEPT,$G1_DEPT);

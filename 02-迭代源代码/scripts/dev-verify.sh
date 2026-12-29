@@ -7,6 +7,8 @@ set -u
 set -o pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+AGENT_ROOT="${AIGICRM_AGENT_ROOT:-$HOME/东来/Agent}"
+CENTRAL_RUNS="${AIGICRM_EVIDENCE_ROOT:-$AGENT_ROOT/00-治理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs}"
 MODE="${1:-help}"
 JAVA_HELPER="$ROOT/scripts/ensure-java21.sh"
 
@@ -28,7 +30,7 @@ run() {
 
 latest_evidence_run() {
   local evidence_root
-  evidence_root="/Users/dongjun/东来/Agent/00-治理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs"
+  evidence_root="$CENTRAL_RUNS"
   [ -d "$evidence_root" ] || return 0
   # Shared runs can be created by different hosts, so the run-id clock is not
   # authoritative. Use the handoff file's filesystem update time instead.
@@ -41,7 +43,7 @@ latest_evidence_run() {
 
 evidence_history() {
   local evidence_root limit
-  evidence_root="/Users/dongjun/东来/Agent/00-治理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs"
+  evidence_root="$CENTRAL_RUNS"
   limit="${1:-5}"
   [ -d "$evidence_root" ] || {
     echo "No central evidence runs found."
@@ -91,7 +93,7 @@ evidence_history() {
 
 latest_sonar_evidence_summary() {
   local evidence_root log_file local_status qg_status exit_code
-  evidence_root="/Users/dongjun/东来/Agent/00-治理/项目执行/802fad80-8665-4b11-9f9d-04b92bda4666/runs"
+  evidence_root="$CENTRAL_RUNS"
   [ -d "$evidence_root" ] || {
     echo "unavailable (no central evidence runs)"
     return 0
@@ -523,6 +525,8 @@ local_contracts() {
   run "$ROOT/scripts/check-indicator-contract.sh"
   # 【2026-11-03 统一权限中心】门面统一+收口单入口+finance:edit 拆码+公海/激励按角色 契约
   run "$ROOT/scripts/check-perm-center-contract.sh"
+  # 【2026-12-29 Phase1】权限码范围来源标注(FOLLOW/SPECIAL/NONE) + 权限中心四态显示契约
+  run "$ROOT/scripts/check-scope-source-contract.sh"
   # 【2026-11-05 产品化批】接口守卫全量覆盖(此前只抽查, 新端点漏挂守卫无人知晓)
   run "$ROOT/scripts/check-endpoint-guard-coverage.sh"
   # 【CODE-REVIEW-20261123 R1-01 防复发】租户白名单登记契约——迁移新建的 biz_* 表必须显式归类

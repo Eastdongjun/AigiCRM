@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 const require = createRequire(import.meta.url)
 const automator = require('miniprogram-automator')
+import { tokenKey } from './_env.mjs'
 const WS = process.env.WECHAT_AUTOMATOR_WS || 'ws://127.0.0.1:9424'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function env(p){const o={};for(const l of fs.readFileSync(p,'utf8').split(/\r?\n/)){const m=l.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.*)\s*$/);if(m)o[m[1]]=m[2].replace(/^["']|["']$/g,'')}return o}
@@ -11,10 +12,10 @@ const e=env(path.join(os.homedir(),'.aigicrm-deploy.env'))
 fs.mkdirSync('test-results/menu-dict',{recursive:true})
 const mini = await automator.connect({ wsEndpoint: WS })
 console.log('connected')
-await mini.evaluate(() => {
-  try { wx.removeStorageSync('AIGICRM_TOKEN::http://111.229.37.220') } catch (e) {}
+await mini.evaluate((key) => {
+  try { wx.removeStorageSync(key) } catch (e) {}
   const g = getApp().globalData; g.currentUser = null; g.permissions = []
-})
+}, tokenKey())
 const lp = await mini.reLaunch('/pages/login/index')
 await lp.setData({ username: e.HEALTH_CHECK_USER, password: e.HEALTH_CHECK_PASS, agreed: true })
 await lp.callMethod('submit')

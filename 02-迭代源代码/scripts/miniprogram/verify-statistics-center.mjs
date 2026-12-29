@@ -46,7 +46,7 @@ async function enableStatisticsDemoMode(miniProgram) {
     const app = getApp()
     app.globalData.demoMode = true
     app.globalData.currentUser = { id: 1001, realName: '自动化统计用户' }
-    app.globalData.permissions = ['statistics:view']
+    app.globalData.permissions = ['statistics:view', 'customer:view', 'file:view', 'score:view', 'approval:view', 'sea:view']
   })
 }
 

@@ -65,7 +65,16 @@ if [ "$ENV" = "prod" ]; then
 else
   # 【GL-08 2026-11-24】测试环境地址可经 SMOKE_BASE_URL 覆盖: 测试子域名启用 HTTPS 后不必改脚本;
   #   行为测试也用它把脚本指向本机假后端。
-  BASE="${SMOKE_BASE_URL:-http://111.229.37.220}"; LABEL="测试"
+  # 【2026-12-29】地址不写死：SMOKE_BASE_URL → AIGI_BASE_URL → ~/.aigicrm-deploy.env 的 TEST_HOST
+  BASE="${SMOKE_BASE_URL:-${AIGI_BASE_URL:-}}"
+  _dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+  if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+    BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+    if [ "$BASE" = "http://" ]; then BASE=""; fi
+  fi
+  unset _dep_env
+  [ -n "$BASE" ] || { echo "❌ 缺少测试环境地址：请设 SMOKE_BASE_URL 或 AIGI_BASE_URL（或 ~/.aigicrm-deploy.env 的 TEST_HOST）"; exit 2; }
+  BASE="${BASE%/}"; LABEL="测试"
 fi
 
 echo "════════ AIGICRM 冒烟测试 ($LABEL) $(date '+%H:%M:%S') ════════"

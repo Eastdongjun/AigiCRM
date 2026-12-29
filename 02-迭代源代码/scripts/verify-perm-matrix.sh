@@ -7,7 +7,15 @@
 # 依赖: ssh 别名 aigicrm-test 免密; 服务器 ~/aigicrm/.env 提供 DB_PASSWORD(不在本脚本出现)。
 set -uo pipefail
 
-BASE="${AIGI_BASE_URL:-http://111.229.37.220}"
+BASE="${AIGI_BASE_URL:-}"
+_dep_env="${AIGICRM_DEPLOY_ENV:-$HOME/.aigicrm-deploy.env}"
+if [ -z "$BASE" ] && [ -r "$_dep_env" ]; then
+  BASE="http://$(. "$_dep_env" >/dev/null 2>&1; printf '%s' "${TEST_HOST:-}")"
+  if [ "$BASE" = "http://" ]; then BASE=""; fi
+fi
+unset _dep_env
+[ -n "$BASE" ] || { echo "缺少环境变量 AIGI_BASE_URL（被测环境地址，如 http://<测试服host>）；也可在 ~/.aigicrm-deploy.env 配 TEST_HOST" >&2; exit 2; }
+BASE="${BASE%/}"
 API_USER="${AIGI_TEST_USER:-admin}"
 API_PASS="${AIGI_TEST_PASS:?缺少 AIGI_TEST_PASS(测试账号密码, 禁止硬编码)}"
 TMP_USER="perm-matrix-bot"
@@ -37,11 +45,29 @@ login_token() {
     | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data") or {}).get("token") or "")'
 }
 
+# 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：数据范围唯一来源 sys_perm_grant，
+# 且经权限中心统一保存接口（PUT /api/system/perm-center/grant）写入——真实新配置面；
+# 保存即 evictAll（GrantReader 有 30s 进程内缓存，直接改库在 TTL 内读不到新值）。
+# grant_api_save <ROLE|USER> <subjectKey> <档位(旧档位字符串/新 scope_type 均可)> [anchor=OWNER] [scopeConfigJson]
+grant_api_save() {
+  local stype="$1" skey="$2" scope="$3" anchor="${4:-OWNER}" cfg="${5:-}" body resp
+  [ -n "${AT8:-}" ] || AT8=$(login_token "$API_USER" "$API_PASS")
+  if [ -n "$cfg" ]; then
+    body="{\"subjectType\":\"$stype\",\"subjectKey\":\"$skey\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"$scope\",\"anchor\":\"$anchor\",\"scopeConfig\":$cfg}]}"
+  else
+    body="{\"subjectType\":\"$stype\",\"subjectKey\":\"$skey\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[],\"scopeRemovals\":[],\"scopes\":[{\"actionCode\":\"customer:view\",\"scopeType\":\"$scope\",\"anchor\":\"$anchor\"}]}"
+  fi
+  resp=$(curl -s -m 20 -X PUT "$BASE/api/system/perm-center/grant" -H "Authorization: Bearer $AT8" -H "Origin: $BASE" -H 'Content-Type: application/json' -d "$body")
+  case "$resp" in *'"code":200'*) return 0;; *) echo "grant_api_save 失败: $resp" >&2; return 1;; esac
+}
+
 cleanup() {
   # 【2026-11-25 修正】先删机器人名下的 pmx7 客户再删机器人: biz_customer.owner_id 外键指向 sys_user(NO ACTION),
   # 顺序反了删除用户会报 1451, 同一批后面的语句不再执行, 临时角色和菜单绑定就留下来了
   # 【2026-12-10】夹具账号在库里存在期间, 组织/岗位/规则的全局改动会给它们补上任职行(派生表 sys_employment); 删账号不删任职行, 所以放在删账号之前
   db "DELETE FROM biz_customer WHERE customer_name LIKE 'pmx7-c-%';
+      DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id IN ('perm_matrix_tmp','pmx7_stack');
+      DELETE FROM sys_perm_grant WHERE subject_type='USER' AND subject_id='${BOT_UID:-}';
       DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username='$TMP_USER');
       DELETE FROM sys_employment WHERE user_id IN (SELECT id FROM sys_user WHERE username='$TMP_USER');
       DELETE FROM sys_user WHERE username='$TMP_USER';
@@ -58,6 +84,8 @@ cleanup() {
       DELETE FROM sys_user WHERE username LIKE 'pmx7\_%';
       DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE role_code='pmx7_stack');
       DELETE FROM sys_role WHERE role_code='pmx7_stack';
+      DELETE FROM sys_org_closure WHERE descendant_id IN (SELECT id FROM sys_dept WHERE dept_name LIKE 'pmx7\_%')
+        OR ancestor_id IN (SELECT id FROM sys_dept WHERE dept_name LIKE 'pmx7\_%');
       DELETE FROM sys_dept WHERE dept_name LIKE 'pmx7\_%';" >/dev/null
 }
 trap cleanup EXIT
@@ -139,13 +167,13 @@ C0=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$BASE/api/customer/list?size=
 
 db "INSERT INTO sys_role_menu (role_id, menu_id) VALUES ($BOT_RID, $MENU_ID);
     UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+grant_api_save ROLE perm_matrix_tmp self OWNER || bad "勾选+self: 保存范围失败"
 T1=$(login_token "$TMP_USER" "$TMP_PW")
 R1=$(curl -s -m 15 "$BASE/api/customer/list?size=1" -H "Authorization: Bearer $T1" \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("code"), (d.get("data") or {}).get("total"))')
 [ "$R1" = "200 0" ] && ok "勾选+self → 200 且 total=0" || bad "勾选+self 期望 '200 0' 实得 '$R1'"
 
-db "UPDATE sys_role SET data_scope='all' WHERE id=$BOT_RID;
-    UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+grant_api_save ROLE perm_matrix_tmp all OWNER || bad "scope=all: 保存范围失败"
 T2=$(login_token "$TMP_USER" "$TMP_PW")
 TOTAL_ALL=$(curl -s -m 15 "$BASE/api/customer/list?size=1" -H "Authorization: Bearer $T2" \
   | python3 -c 'import json,sys; print((json.load(sys.stdin).get("data") or {}).get("total"))')
@@ -155,8 +183,9 @@ else
   bad "scope=all 期望>0 实得 '$TOTAL_ALL'"
 fi
 
-db "DELETE FROM sys_role_menu WHERE role_id=$BOT_RID AND menu_id=$MENU_ID;
-    UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+db "UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+curl -s -m 20 -X PUT "$BASE/api/system/perm-center/grant" -H "Authorization: Bearer $AT8" -H "Origin: $BASE" -H 'Content-Type: application/json' \
+  -d "{\"subjectType\":\"ROLE\",\"subjectKey\":\"perm_matrix_tmp\",\"expectedEpoch\":0,\"grants\":[],\"revokes\":[\"customer:view\"],\"scopes\":[]}" >/dev/null
 T3=$(login_token "$TMP_USER" "$TMP_PW")
 C3=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$BASE/api/customer/list?size=1" -H "Authorization: Bearer $T3")
 [ "$C3" = "403" ] && ok "撤销勾选 → 403" || bad "撤销期望403 实得 $C3"
@@ -168,11 +197,16 @@ ORPHAN=$(db "SELECT COUNT(*) FROM sys_role_menu rm LEFT JOIN sys_menu m ON m.id=
 # ---- 4) 权限审计批次1 负向用例: finance 对象校验 + task 参数 IDOR(需后端含 2026-09-21 批次1 修复) ----
 # 【2026-11-22 修正】菜单绑定由硬编码 id(11,41,128,136——环境菜单 id 已漂移, 136 现为 customer:date:edit)
 # 改为按权限码解析, 消除 id 漂移导致的假红
-db "UPDATE sys_role SET data_scope='self' WHERE id=$BOT_RID;
-    DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
+db "DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
     INSERT INTO sys_role_menu (role_id, menu_id) SELECT $BOT_RID, id FROM sys_menu
       WHERE menu_type=2 AND status=1 AND permission IN ('customer:view','customer:edit','task:view');
     UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+db "DELETE FROM sys_perm_grant WHERE subject_type='ROLE' AND subject_id='perm_matrix_tmp';
+    INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect) VALUES
+      (1,'ROLE','perm_matrix_tmp','customer:view','SELF','OWNER','ALLOW'),
+      (1,'ROLE','perm_matrix_tmp','customer:edit','SELF','OWNER','ALLOW'),
+      (1,'ROLE','perm_matrix_tmp','task:view','SELF','OWNER','ALLOW');" >/dev/null
+grant_api_save ROLE perm_matrix_tmp self OWNER || bad "§4: 保存范围失败"
 FT=$(login_token "$TMP_USER" "$TMP_PW")
 ADMIN_ID=$(db "SELECT id FROM sys_user WHERE username='$API_USER'" | tail -1)
 TARGET_CID=$(db "SELECT id FROM biz_customer WHERE owner_id=$ADMIN_ID AND deleted=0 LIMIT 1" | tail -1)
@@ -206,10 +240,10 @@ if [ -z "$AT" ]; then
 fi
 if [ -n "$AT" ]; then
 AC=$(curl -s -m 20 "$BASE/api/statistics/indicator-stats" -H "Authorization: Bearer $AT" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("data") or {}).get("coveredCount"))')
-db "UPDATE sys_role SET data_scope='self' WHERE id=$BOT_RID;
-    DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
+db "DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
     INSERT INTO sys_role_menu (role_id, menu_id) SELECT $BOT_RID, id FROM sys_menu WHERE id IN (21);
     UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+# 范围沿用 §4 写入的 customer:view=SELF（统计走客户可见范围）；此处菜单仅留 statistics:view，不再改 grant
 BT=$(login_token "$TMP_USER" "$TMP_PW")
 BC=$(curl -s -m 20 "$BASE/api/statistics/indicator-stats" -H "Authorization: Bearer $BT" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("data") or {}).get("coveredCount"))')
 if [ -n "$AC" ] && [ -n "$BC" ] && [ "$BC" -lt "$AC" ] 2>/dev/null; then
@@ -234,10 +268,10 @@ fi
 db "DELETE FROM biz_customer WHERE tenant_id=9901; DELETE FROM sys_dept WHERE group_id=9901; DELETE FROM sys_group WHERE id=9901;" >/dev/null
 
 # ---- 7) G4 导出负向(#13): scope=self 用户导出不得突破 view 范围(xlsx 数据量 < admin) ----
-db "UPDATE sys_role SET data_scope='self' WHERE id=$BOT_RID;
-    DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
+db "DELETE FROM sys_role_menu WHERE role_id=$BOT_RID;
     INSERT INTO sys_role_menu (role_id, menu_id) SELECT $BOT_RID, id FROM sys_menu WHERE id IN (11, 43);
     UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+grant_api_save ROLE perm_matrix_tmp self OWNER || bad "保存范围失败"
 BT2=$(login_token "$TMP_USER" "$TMP_PW")
 curl -s -m 30 -w "%{http_code} %{size_download}" "$BASE/api/customer/export" -H "Authorization: Bearer $AT2" -o /tmp/pm-admin.xlsx >/dev/null
 BOT_EXP=$(curl -s -m 30 -w "%{http_code} %{size_download}" "$BASE/api/customer/export" -H "Authorization: Bearer $BT2" -o /tmp/pm-bot.xlsx)
@@ -283,6 +317,16 @@ D_D2=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_d2'" | tail -1)
 db "INSERT INTO sys_dept (group_id, parent_id, dept_name, dept_type, status) VALUES ($TG,$D_D2,'pmx7_d21',4,1);" >/dev/null
 D_D21=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_d21'" | tail -1)
 D_D3=$(db "SELECT id FROM sys_dept WHERE dept_name='pmx7_d3'" | tail -1)
+# 【PERM-CENTER-UNIFY-DELTA-20261228】新轨的部门子树/最近锚点读 sys_org_closure（旧轨沿 parent_id 递归）；
+# 夹具部门是 SQL 直插，闭包表不会自动生成，这里按 parent_id 链补闭包行（祖先=含自身到根）
+db "INSERT IGNORE INTO sys_org_closure (ancestor_id, descendant_id, depth)
+WITH RECURSIVE up AS (
+  SELECT id AS desc_id, id AS anc_id, 0 AS depth FROM sys_dept WHERE dept_name LIKE 'pmx7\_%'
+  UNION ALL
+  SELECT up.desc_id, p.parent_id, up.depth + 1 FROM up JOIN sys_dept p ON p.id = up.anc_id
+  WHERE p.parent_id IS NOT NULL AND p.parent_id <> 0 AND up.depth < 20
+)
+SELECT anc_id, desc_id, depth FROM up;" >/dev/null
 [ -n "$D_RGN" ] && [ -n "$D_OFF" ] && [ -n "$D_D2" ] && [ -n "$D_D21" ] && [ -n "$D_D3" ] || { bad "pmx7 组织树创建失败"; echo "==> 权限矩阵回归: PASS=$PASS FAIL=$FAIL"; exit 1; }
 # 数据 owner。开关(perm.superior.see.subordinate / perm.org.leader.see.org)已于 PERM-SCOPE-DELTA-20261202 下线,
 # 可见范围只来自显式档位——下方"有下属时 self 仍只看自己"一例就是钉这一点。
@@ -317,14 +361,23 @@ mkcust rgn "$(uidof pmx7_u_rgn)"
 mkcust b2 "$(uidof pmx7_b2)"; mkcust b3 "$(uidof pmx7_b3)"; mkcust b4 "$(uidof pmx7_b4)"
 mkcust b5 "$(uidof pmx7_b5)"; mkcust b6 "$(uidof pmx7_b6)"; mkcust b7 "$(uidof pmx7_b7)"
 
-# tier_check <标签> <档位> <bot所在dept> <期望客户名csv(不带前缀)> [custom行sql] [角色data_scope覆盖]
+# tier_check <标签> <档位(旧档位字符串)> <bot所在dept> <期望客户名csv(不带前缀)> [anchor=OWNER] [user_scope]
+# 【PERM-CENTER-UNIFY-DELTA-20261228】单轨：档位写入 sys_perm_grant 的 customer:view 行（旧 sys_role.data_scope /
+# sys_role_org / role_perm_scope 已不再影响新轨范围）；MY_DEPT 系档位读 sys_employment（任职组织），故同步重建任职行。
 tier_check() {
-  local label="$1" scope="$2" botdept="$3" expected="$4" custom_sql="${5:-}" role_scope="${6:-$2}"
-  db "DELETE FROM sys_role_org WHERE role_id=$BOT_RID;
-      UPDATE sys_role SET data_scope='$role_scope' WHERE id=$BOT_RID;
-      UPDATE sys_user SET dept_id=$botdept, org_id=$botdept, manager_id=NULL WHERE id=$BOT_UID;" >/dev/null
-  [ -n "$custom_sql" ] && db "$custom_sql" >/dev/null
-  db "UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+  local label="$1" scope="$2" botdept="$3" expected="$4" anchor="${5:-OWNER}" user_scope="${6:-}"
+  local cfg=""
+  [ "$scope" = "custom" ] && cfg="[{\"orgId\":$D_OFF,\"includeChildren\":true},{\"orgId\":$D_D3,\"includeChildren\":false}]"
+  db "UPDATE sys_user SET dept_id=$botdept, org_id=$botdept, manager_id=NULL WHERE id=$BOT_UID;
+      DELETE FROM sys_employment WHERE user_id=$BOT_UID;
+      INSERT INTO sys_employment (user_id, org_id, position_id, is_primary, status) VALUES ($BOT_UID,$botdept,0,1,1);
+      DELETE FROM sys_perm_grant WHERE subject_type='USER' AND subject_id='$BOT_UID' AND action_code='customer:view';
+      UPDATE sys_user SET perm_version=perm_version+1 WHERE id=$BOT_UID;" >/dev/null
+  # 【PERM-CENTER-UNIFY-DELTA-20261228】经权限中心统一保存接口写范围（真实新配置面；保存即 evictAll 清 GrantReader 30s 缓存）
+  grant_api_save ROLE perm_matrix_tmp "$scope" "$anchor" "$cfg" || { bad "$label: 保存范围失败"; return; }
+  if [ -n "$user_scope" ]; then
+    grant_api_save USER "$BOT_UID" "$user_scope" OWNER "" || { bad "$label: 保存用户级范围失败"; return; }
+  fi
   local T=$(login_token "$TMP_USER" "$TMP_PW")
   [ -n "$T" ] || { bad "$label: 登录失败"; return; }
   local GOT=$(curl -s -m 20 "$BASE/api/customer/list?current=1&size=200&keyword=$PFX" -H "Authorization: Bearer $T" \
@@ -351,12 +404,13 @@ tier_check "region 档(本大区及以下)" region "$D_D21" "bot,d2,d21,d3,off,r
 tier_check "org 档(本部门·不含下级 d21)" org "$D_D2" "bot,d2"
 tier_check "office_only 档(本办事处·本级,不含部门里的人)" office_only "$D_D21" "bot,off"
 tier_check "region_only 档(本大区·本级,不含办事处/部门里的人)" region_only "$D_D21" "bot,rgn"
-tier_check "custom 档(off子树+d3不含子)" custom "$D_D21" "bot,d2,d21,d3,off" \
-  "INSERT INTO sys_role_org (role_id, org_id, include_children) VALUES ($BOT_RID,$D_OFF,1),($BOT_RID,$D_D3,0);"
+tier_check "custom 档(off子树+d3不含子)" custom "$D_D21" "bot,d2,d21,d3,off"
 # 多角色叠加: self(角色1) + dept(角色2) → 取最宽 dept(bot@d2: {d2,d21}∪本人)
 db "INSERT INTO sys_role (group_id, role_name, role_code, description, data_scope, status) VALUES ($TG,'pmx7叠加','pmx7_stack','七档矩阵夹具,即删','dept',1);" >/dev/null
 R2=$(db "SELECT id FROM sys_role WHERE role_code='pmx7_stack'" | tail -1)
 db "INSERT INTO sys_role_menu (role_id, menu_id) VALUES ($R2, $MENU_ID);
+    INSERT INTO sys_perm_grant (tenant_id, subject_type, subject_id, action_code, scope_type, anchor, effect)
+    VALUES (1,'ROLE','pmx7_stack','customer:view','MY_DEPT_SUB','OWNER','ALLOW');
     INSERT INTO sys_user_role (user_id, role_id) VALUES ($BOT_UID, $R2);" >/dev/null
 tier_check "叠加 self+dept→dept(取最宽)" self "$D_D2" "bot,d2,d21"
 db "DELETE FROM sys_user_role WHERE user_id=$BOT_UID AND role_id=$R2;" >/dev/null
@@ -368,32 +422,20 @@ tier_check "direct 档(本人及直接下级·第2层b3不可见)" direct "$D_D2
 # 【PERM-SCOPE-DELTA-20261202 Q1/Q2 + 20261206 R4】有下属时"仅本人"仍只看自己: 两个系统开关与"客户默认共享规则"
 # customer.auto_share 均已下线, 不再把下属链并进列表; 库里若还留着 superior=true 的旧值, 正是"后端不再读它"的反例。
 tier_check "有下属时 self 档仍只看自己(共享规则已下线)" self "$D_D21" "bot"
-# 【BUG-20261122-001 回归】用户级通配 team（R2-FABUSHI-SCOPE-001 同型配置）：
-# 角色 data_scope=self + USER */*=team，用户级覆盖路径仍须 5 层截断（b7 第6层不可见）。
-db "INSERT INTO role_perm_scope (role_code,assignee_type,assignee_key,module,action,scope_level,anchor)
-    VALUES ('','USER','$BOT_UID','*','*','team','OWNER');" >/dev/null
-tier_check "USER 通配 team(5层链,第6层b7不可见)" team "$D_D21" "bot,b2,b3,b4,b5,b6" "" self
-db "DELETE FROM role_perm_scope WHERE assignee_type='USER' AND assignee_key='$BOT_UID' AND module='*' AND action='*';" >/dev/null
+# 【BUG-20261122-001 回归】用户级授权覆盖角色级：角色 self + USER 级 customer:view=team → 用户级赢，仍须 5 层截断（b7 第6层不可见）。
+tier_check "USER 级 team 覆盖角色级 self(5层链,第6层b7不可见)" self "$D_D21" "bot,b2,b3,b4,b5,b6" "" team
 db "UPDATE sys_user SET manager_id=NULL WHERE username='pmx7_b2';" >/dev/null
 # 【PERM-SCOPE-DELTA-20261206 R2】组织管理员通道只留"管人": bot 托管办事处 off 后, self 档的客户列表仍只有自己
 # (此前档位被提升到 org_and_children = 本部门及下级 ∪ 托管组织子树, 会多出 d2/off 等同办事处的人)。
 db "INSERT INTO sys_org_admin (user_id, org_id) VALUES ($BOT_UID,$D_OFF);" >/dev/null
 tier_check "组织管理员 + self 档(托管办事处 off, 仍只看自己)" self "$D_D21" "bot"
 db "DELETE FROM sys_org_admin WHERE user_id=$BOT_UID;" >/dev/null
-# 【PERM-SCOPE-DELTA-20261202 Q2】按码行的"仅本人 + 按组织锚"(存量脏锚点, E2-S3): 角色级兜底是 region,
-# 按码行必须赢且必须按负责人解析——同部门的 d2 不可见
-db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
-    VALUES ('perm_matrix_tmp','ROLE','perm_matrix_tmp','customer','view','self','ORG');" >/dev/null
-tier_check "按码行 self/ORG(存量脏锚点)→按码赢且只看自己(同部门 d2 不可见)" self "$D_D2" "bot" "" region
-# 【PERM-SCOPE-DELTA-20261202 Q1】按码行"本部门·本级 + ORG": 本部门·不含下级(角色级兜底是 region, 按码行必须赢)
-# 先清掉上一例的按码行: 唯一键含 anchor, 同槽同锚点留两行时读取取最早一条(self/ORG 会赢)
-db "DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';" >/dev/null
-db "INSERT INTO role_perm_scope (role_code, assignee_type, assignee_key, module, action, scope_level, anchor)
-    VALUES ('perm_matrix_tmp','ROLE','perm_matrix_tmp','customer','view','org','ORG');" >/dev/null
-# ORG 锚按客户"归属组织"(dept_id)过滤: 矩阵夹具客户建表时没写 dept_id, 这里同步成负责人当前所在部门(上一例已把 bot 放到 d2)
+# 【PERM-SCOPE-DELTA-20261202 Q2】人锚档位(self/team/direct)即使带 ORG 锚也按负责人解析——同部门的 d2 不可见
+tier_check "self/ORG(人锚档位带 ORG 锚仍只看自己, 同部门 d2 不可见)" self "$D_D2" "bot" ORG
+# 【PERM-SCOPE-DELTA-20261202 Q1】ORG 锚 + 本部门·不含下级: 本部门·不含下级(客户归属部门=本人部门)
+# ORG 锚按客户"归属组织"(dept_id)过滤: 矩阵夹具客户建表时没写 dept_id, 这里同步成负责人当前所在部门
 db "UPDATE biz_customer c JOIN sys_user u ON u.id=c.owner_id SET c.dept_id=u.dept_id WHERE c.customer_name LIKE 'pmx7-c-%';" >/dev/null
-tier_check "按码行 org/ORG→本部门·不含下级(客户归属部门=本人部门), 按码赢过角色级 region" org "$D_D2" "bot,d2" "" region
-db "DELETE FROM role_perm_scope WHERE role_code='perm_matrix_tmp' OR assignee_key='perm_matrix_tmp';" >/dev/null
+tier_check "org/ORG→本部门·不含下级(客户归属部门=本人部门)" org "$D_D2" "bot,d2" ORG
 tier_check "all 档(全量fixture可见)" all "$D_D21" "bot,d2,d21,d3,off,rgn,b2,b3,b4,b5,b6,b7"
 
 echo "==> 权限矩阵回归: PASS=$PASS FAIL=$FAIL"

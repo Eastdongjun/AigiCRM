@@ -4,12 +4,12 @@
 输入：/tmp/b1_config.tsv（USER/DEPT/ROLE/UR/PERM/RPS/UORG/CUST 分段）
 输出：JSON 报告 + 控制台摘要。
 用法：
-  python3 scripts/fabushi/role_scope_matrix.py --base http://111.229.37.220 \
-    --secret-file /tmp/jwt_secret.txt --config /tmp/b1_config.tsv \
+  python3 scripts/fabushi/role_scope_matrix.py --base <被测环境> \
+    --secret-file <JWT密钥文件> --config /tmp/b1_config.tsv \
     --out test-results/role-scope/role-scope-20261121.json
 """
 from __future__ import annotations
-import argparse, json, time, urllib.request, urllib.error, jwt
+import argparse, json, os, time, urllib.request, urllib.error, jwt
 from collections import defaultdict
 
 
@@ -189,14 +189,18 @@ def http_get(base, path, token):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--base', default='http://111.229.37.220')
-    ap.add_argument('--secret-file', default='/tmp/jwt_secret.txt')
+    ap.add_argument('--base', default=os.environ.get('AIGI_BASE_URL', ''))
+    ap.add_argument('--secret-file', default=os.environ.get('AIGICRM_JWT_SECRET_FILE', ''))
     ap.add_argument('--config', default='/tmp/b1_config.tsv')
     ap.add_argument('--out', default='test-results/role-scope/role-scope-20261121.json')
     ap.add_argument('--extra', default='/tmp/b1_extra.tsv')
     ap.add_argument('--max-customers', type=int, default=60)
     ap.add_argument('--include-pool', action='store_true')
     args = ap.parse_args()
+    if not args.base:
+        ap.error('缺少 --base 或环境变量 AIGI_BASE_URL（被测环境地址）')
+    if not args.secret_file:
+        ap.error('缺少 --secret-file 或环境变量 AIGICRM_JWT_SECRET_FILE（JWT 密钥文件路径）')
     secret = open(args.secret_file).read().strip()
     users, depts, roles, user_roles, perms, rps, uorg, customers, shares = parse_config(args.config, args.extra)
     customers = [c for c in customers[:args.max_customers] if not c.get('pool')]
