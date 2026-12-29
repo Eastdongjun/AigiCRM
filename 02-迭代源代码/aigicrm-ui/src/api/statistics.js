@@ -27,3 +27,12 @@ export function getIndicatorStats() {
 export function getCustomerRankings(params) {
   return request.get('/statistics/customer-rankings', { params })
 }
+
+// 【2026-12-29 模块看板】文件看板 / 人员看板（统计页按模块展示）
+export function getFileDashboard(params) {
+  return request.get('/statistics/file-dashboard', { params })
+}
+
+export function getPersonnelDashboard() {
+  return request.get('/statistics/personnel-dashboard')
+}

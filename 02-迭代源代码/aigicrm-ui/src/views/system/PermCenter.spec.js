@@ -52,7 +52,7 @@ vi.mock('@/utils/request', () => ({
 import PermCenter from './PermCenter.vue'
 import ElementPlus from 'element-plus'
 import { useUserStore } from '@/store/user'
-import { getUserList as getUserListMock } from '@/api/system'
+import { getUserList as getUserListMock, getPermCenterPreview as getPermCenterPreviewMock } from '@/api/system'
 import request from '@/utils/request'
 import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 
@@ -63,7 +63,7 @@ const requestMock = /** @type {any} */ (request)
 
 // 【T6 2026-11-12】mount 前注入权限集(pane 门控=system:menu:view/sea:config:view/file:acl:manage);
 // 默认给三码=既有"六域齐备"用例语义不变
-const PANE_CODES = ['system:menu:view', 'sea:config:view', 'file:acl:manage']
+const PANE_CODES = ['system:menu:view', 'sea:config:view', 'file:acl:manage', 'system:role:grant']
 const mountCenter = (permissions = PANE_CODES) => {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -85,11 +85,11 @@ const openIncentivePane = async (wrapper) => {
 const buttonTexts = (wrapper) => wrapper.findAll('button').map(b => b.text())
 
 describe('权限中心(2026-11-03 门面统一)', () => {
-  it('【2026-11-10 骨架 v3】单层六域导航齐备(授权配置4域+核对审计2域), 无二级分段', () => {
+  it('【2026-11-10 骨架 v3 / PERM-CENTER-UNIFY-DELTA-20261228】单层导航齐备(授权配置5域: 含权限目录元数据 CRUD + 核对审计2域), 无二级分段', () => {
     const wrapper = mountCenter()
     const text = wrapper.text()
     const items = wrapper.findAll('.pc-nav-item').map(w => w.text())
-    expect(items).toEqual(['功能与范围', '激励授权', '公海池', '文件权限', '生效预览', '变更审计'])
+    expect(items).toEqual(['功能与范围', '权限目录', '激励授权', '公海池', '文件权限', '生效预览', '变更审计'])
     expect(text).toContain('授权配置')
     expect(text).toContain('核对与审计')
     // 收口提示: 唯一配置入口
@@ -140,6 +140,32 @@ describe('权限中心(2026-11-03 门面统一)', () => {
     expect(text).toContain('内蒙池')
     expect(text).toContain('查看分享: 开')
     expect(text).toContain('查看全部: 关')
+  })
+
+  it('生效预览: 统一文件授权表行渲染 DENY/范围/私人空间已失效', async () => {
+    /** @type {import('vitest').Mock} */ const previewMock = /** @type {any} */ (getPermCenterPreviewMock)
+    previewMock.mockResolvedValueOnce({ data: {
+      user: { userId: 87, username: 'wf1103', realName: '测试用户', roleCodes: ['06'], admin: false },
+      permissions: [], scopes: [], seaPools: [],
+      incentive: { canViewShared: true, canViewAll: false, canEdit: false, canDelete: false },
+      fileGrants: [
+        { id: 1, objectType: 'SPACE', spaceType: 'public', action: 'view', effect: 'ALLOW', scopeMode: 'ANY', subjectName: '测试用户', expired: false, ineffective: false },
+        { id: 2, objectType: 'FOLDER', folderId: 30, action: 'download', effect: 'DENY', scopeMode: 'SUBTREE', scopeOrgId: 10, subjectName: '测试用户', expired: false, ineffective: false },
+        { id: 3, objectType: 'SPACE', spaceType: 'private', action: 'delete', effect: 'ALLOW', scopeMode: 'ANY', subjectName: '测试用户', expired: false, ineffective: true },
+      ],
+    } })
+    const wrapper = mountCenter()
+    const tab = wrapper.findAll('.pc-nav-item').find(w => w.text().includes('生效预览'))
+    await tab.trigger('click')
+    await flushPromises()
+    const vm = wrapper.vm
+    vm.previewUserId = 87
+    await vm.loadPreview()
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('测试用户·public空间·view·不限')
+    expect(text).toContain('测试用户·文件夹·DENY:download·组织子树#10')
+    expect(text).toContain('⛔已失效 测试用户·private空间·delete·不限')
   })
 
   it('变更审计: 消费 rule-versions 分页表(范围配置变更入册)', async () => {

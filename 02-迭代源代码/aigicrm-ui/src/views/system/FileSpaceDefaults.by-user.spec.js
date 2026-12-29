@@ -22,7 +22,8 @@ const state = vi.hoisted(() => ({
     getUserList: vi.fn(),
     getRole: vi.fn(),
     getMenuTree: vi.fn(),
-    updateRole: vi.fn(),
+    getPermCenterSubject: vi.fn(),
+    savePermCenterGrant: vi.fn(),
   },
   message: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   box: { confirm: vi.fn() },
@@ -40,7 +41,8 @@ vi.mock('@/api/system', () => ({
   getUserList: state.api.getUserList,
   getRole: state.api.getRole,
   getMenuTree: state.api.getMenuTree,
-  updateRole: state.api.updateRole,
+  getPermCenterSubject: state.api.getPermCenterSubject,
+  savePermCenterGrant: state.api.savePermCenterGrant,
 }))
 vi.mock('@/utils/request', () => ({ default: { get: state.get } }))
 vi.mock('element-plus', () => ({ ElMessage: state.message, ElMessageBox: state.box }))

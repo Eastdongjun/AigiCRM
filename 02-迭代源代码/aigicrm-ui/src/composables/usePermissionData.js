@@ -262,6 +262,9 @@ const clearEditUsers = () => { editUserIds.value = [] }
 const clearDeleteUsers = () => { deleteUserIds.value = [] }
 const openPermDialog = async () => {
   // 每次打开从头来: 三份名单、角色、折叠区都清掉
+  // 【2026-12-29 P2】可见性两开关回到默认（原来 permForm 是模块单例，上次取消勾选会带到下一个人）
+  permForm.canViewShared = true
+  permForm.canViewAll = true
   clearUsers()
   editRoleIds.value = []
   deleteRoleIds.value = []

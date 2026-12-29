@@ -3,7 +3,7 @@
 
     <!-- 核心指标 · 深蓝主视觉带(企业级:白字统排,语义差异用小徽标表达) -->
     <!-- 【2026-10-08 UI 整改 D13】六路聚合接口加载中先渲染骨架屏,慢接口期间不再显示误导性 0 值 -->
-    <div class="hero-band" v-if="!pageLoading">
+    <div class="hero-band" v-if="canViewCustomer && !pageLoading">
       <!-- 【工作流复核确认修复】钻取统一带 tab=all(与已超期卡同口径): 否则落默认"成熟创新"页签
            叠加 devType 过滤, 数字与落地列表严重不对应(实测 264→20) -->
       <div class="hero-metric drill" role="button" tabindex="0"
@@ -52,7 +52,7 @@
       </div>
     </div>
     <!-- 骨架屏：与上方 hero-band 同形，避免首屏跳变（已超期口径 2026-10-09 统一为不含公海，与统计页一致） -->
-    <div class="hero-band hero-skeleton" v-else aria-busy="true">
+    <div class="hero-band hero-skeleton" v-else-if="canViewCustomer" aria-busy="true">
       <el-skeleton :rows="3" animated />
       <!-- 【D13 二轮】聚合超 4s 未完成时给出进行中文案，不再无限期静默停留 -->
       <div v-if="slowLoading" class="slow-tip">数据加载较慢，正在努力获取中…</div>
@@ -150,8 +150,8 @@
     </div>
 
     <!-- 每周统计 -->
-    <div class="weekchart-section" v-if="!pageLoading">
-      <div class="wchart-card">
+    <div class="weekchart-section" v-if="!pageLoading && (canViewCustomer || canViewFile)">
+      <div class="wchart-card" v-if="canViewCustomer">
         <div class="wchart-head"><span class="wch-dot c-blue"></span>本月新增客户 <span class="wchart-total">{{ weeklyCustomerTotal }}</span></div>
         <div class="hbar-list">
           <div v-for="(b,i) in weeklyCustomer" :key="'c'+i" class="hbar-row">
@@ -164,7 +164,7 @@
           </div>
         </div>
       </div>
-      <div class="wchart-card">
+      <div class="wchart-card" v-if="canViewFile">
         <div class="wchart-head"><span class="wch-dot c-green"></span>本月文件上传 <span class="wchart-total">{{ weeklyFileTotal }}</span></div>
         <div class="hbar-list">
           <div v-for="(b,i) in weeklyFile" :key="'f'+i" class="hbar-row">
@@ -179,7 +179,7 @@
       </div>
     </div>
     <!-- 骨架屏：与上方周统计卡同形 -->
-    <div class="weekchart-section" v-else>
+    <div class="weekchart-section" v-else-if="canViewCustomer || canViewFile">
       <div v-for="n in 2" :key="'sk-week-' + n" class="wchart-card" aria-busy="true">
         <el-skeleton :rows="5" animated />
       </div>
@@ -368,6 +368,9 @@ const canViewApprovals = computed(() => userStore.hasPermission(PERMISSION_CODES
 const canApprove = computed(() => userStore.hasPermission(PERMISSION_CODES.APPROVAL_APPROVE))
 const canReject = computed(() => userStore.hasPermission(PERMISSION_CODES.APPROVAL_REJECT))
 const canViewReminders = computed(() => userStore.hasPermission(PERMISSION_CODES.REMINDER_VIEW))
+// 【2026-12-29 按模块权限对应展示】工作台客户指标带/周统计按 customer:view / file:view 显隐
+const canViewCustomer = computed(() => userStore.hasPermission('customer:view'))
+const canViewFile = computed(() => userStore.hasPermission('file:view'))
 
 const loadRoleData = async () => {
   if (!isSalesRole.value) return

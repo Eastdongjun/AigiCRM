@@ -46,8 +46,11 @@ export function useIncentiveStats() {
 
   // ---- 统计 ----
   // 【2026-11-01 审计修复】激励事项数只计二级(归树批后扁平树含16个三级小类, 原口径虚高16)
-  const topIds = new Set(categories.value.filter(c => c.parentId === 0).map(c => c.id))
-  const totalCategories = computed(() => categories.value.filter(c => topIds.has(c.parentId)).length)
+  // 【2026-12-29 P2】topIds 原为 setup 时快照（categories 当时为空 → 恒空集），改在 computed 内实时计算
+  const totalCategories = computed(() => {
+    const topIds = new Set(categories.value.filter(c => c.parentId === 0).map(c => c.id))
+    return categories.value.filter(c => topIds.has(c.parentId)).length
+  })
   const shareableCount = computed(() => {
     return categories.value.filter(c => c.parentId !== 0 && c.categoryName?.includes('共享')).length
   })

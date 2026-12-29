@@ -207,7 +207,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getFolderTypeDefaults, saveFolderTypeDefault, removeFolderTypeDefault, renewFolderTypeDefault, getAclRoles, getFolderTree } from '@/api/file'
-import { getUserList, getRole, getMenuTree, updateRole } from '@/api/system'
+import { getUserList, getRole, getMenuTree, getPermCenterSubject, savePermCenterGrant } from '@/api/system'
 import { useUserStore } from '@/store/user'
 import FileGrantDialog from './FileGrantDialog.vue'
 import PersonPicker from '@/components/PersonPicker.vue'
@@ -251,8 +251,9 @@ const presetNameOf = (row) => {
 const scopeLabel = (v) => SCOPE_OPTS.value.find(o => o.value === asUnlimited(v))?.label || asUnlimited(v)
 
 // 【P4.1d 2026-11-27】对象授权只是双门之一：目标角色还须持全局功能码，否则"勾了却不显示"。
-// 码→菜单行来自 /system/menus/tree（菜单行的 permission 字段）；补勾走 PUT /system/roles
-// （SysRoleService.update 已写 role_update 权限审计），不做静默自动授权。
+// 码→菜单行来自 /system/menus/tree（菜单行的 permission 字段）；【2026-12-29 D2】补勾改走权限中心
+// 统一保存 PUT /system/perm-center/grant（旧 PUT /system/roles menuIds 已 400 停用；统一保存写 perm_center_save 审计），
+// 不做静默自动授权。
 const ACTION_GLOBAL_CODES = {
   file: {
     view: ['file:view'], upload: ['file:upload'], download: ['file:download'],
@@ -364,7 +365,7 @@ const inspectRoleCodes = async (roleIds, reqs) => {
       if (code) held.add(code)
     }
     const lacking = reqs.filter(r => !r.codes.some(c => held.has(c)))
-    if (lacking.length) missing.push({ id: roleId, name: role.roleName || `角色#${roleId}`, menuIds: role.menuIds || [], lacking })
+    if (lacking.length) missing.push({ id: roleId, roleCode: role.roleCode, name: role.roleName || `角色#${roleId}`, menuIds: role.menuIds || [], lacking })
   }
   return missing
 }
@@ -375,14 +376,28 @@ const grantMissingCodes = async (missing) => {
   let fail = 0
   const noMenu = new Set()
   for (const role of missing) {
-    const menuIds = new Set(role.menuIds)
+    const codes = []
     for (const req of role.lacking) {
-      const ids = byCode?.get(req.codes[0]) || []
-      if (!ids.length) { noMenu.add(req.codes[0]); continue }
-      ids.forEach(id => menuIds.add(id))
+      const primary = req.codes[0]
+      if (!(byCode?.get(primary) || []).length) { noMenu.add(primary); continue }
+      if (!codes.includes(primary)) codes.push(primary)
     }
+    if (!codes.length) continue
     try {
-      await updateRole(role.id, { menuIds: [...menuIds] })
+      // 【2026-12-29 D2】唯一写入口=权限中心统一保存（旧 PUT /system/roles menuIds 已停用）
+      if (!role.roleCode) { fail++; continue }
+      const subj = await getPermCenterSubject('ROLE', role.roleCode)
+      const epoch = subj?.data?.epoch
+      if (epoch == null) { fail++; continue }
+      await savePermCenterGrant({
+        subjectType: 'ROLE',
+        subjectKey: role.roleCode,
+        expectedEpoch: epoch,
+        grants: codes,
+        revokes: [],
+        scopes: [],
+        scopeRemovals: []
+      })
       ok++
     } catch (e) { fail++ }
   }
@@ -417,7 +432,7 @@ const guardGlobalCodes = async (roleIds, reqs, savedText) => {
     return
   }
   const result = await grantMissingCodes(missing)
-  if (result.fail) ElMessage.warning(`已补勾 ${result.ok} 个角色，${result.fail} 个失败；请到角色管理手动处理`)
+  if (result.fail) ElMessage.warning(`已补勾 ${result.ok} 个角色，${result.fail} 个失败；请到权限中心手动勾选`)
   else if (result.noMenu.length) ElMessage.warning(`已补勾 ${result.ok} 个角色；${result.noMenu.join(' / ')} 在菜单中不存在，无法自动补勾`)
   else ElMessage.success(`已补勾 ${result.ok} 个角色的全局功能码（已写权限审计），立即生效`)
 }
@@ -546,7 +561,8 @@ const load = async () => {
 const loadFolders = async () => {
   try {
     const flat = []
-    const walk = (nodes, type) => (nodes || []).forEach(n => { flat.push({ id: n.id, name: n.rawName || n.name, folderType: type }); walk(n.children, type) })
+    // 后端 BizFileFolderResponse 返回 folderName；兼容旧桩/旧接口的 rawName、name，避免 "公共 · undefined" 与按名搜索失效
+    const walk = (nodes, type) => (nodes || []).forEach(n => { flat.push({ id: n.id, name: n.folderName || n.rawName || n.name, folderType: type }); walk(n.children, type) })
     // 【DEC-020】定向夹只提供公共夹: 私人夹只有夹主可见, 给它配授权没有意义(后端也会拒绝)
     walk((await getFolderTree('public')).data || [], 'public')
     folderOptions.value = flat

@@ -238,29 +238,37 @@ export function useUserList() {
     editForm.officeId = officeFromPath(ids)
   }
 
+  // 【2026-12-29 P2】回显成功标记：回显失败时保存不能把未回显的 roleIds/positionIds 当"清空"提交
+  const rolesHydrated = ref(true)
+  const positionsHydrated = ref(true)
+
   async function hydrateUserDetail(row) {
     // 2026-08-08 用户级 custom 授权：拉取个人授权组织回显
     // 【WP1.1】回显改为始终拉详情: roleIds(全部角色)+orgIds(custom 授权组织)同源回填
+    rolesHydrated.value = false
     try {
       const res = await getUserById(row.id)
       const detail = res.data || {}
       if (Array.isArray(detail.roleIds) && detail.roleIds.length) editForm.roleIds = detail.roleIds
       if (row.dataScopeOverride === 'custom') editForm.orgIds = detail.orgIds || []
+      rolesHydrated.value = true
     } catch (e) {
       console.error('回显用户详情失败', row.id, e)
-      ElMessage.warning('角色/授权组织回显失败，请刷新后重试')
+      ElMessage.warning('角色/授权组织回显失败，请刷新后重试（本次保存将不会改动角色）')
     }
   }
 
   async function hydrateUserPositions(row) {
     // 【2026-08-11 岗位绑定】回显用户已绑岗位
+    positionsHydrated.value = false
     try {
       const posRes = await getUserPositions(row.id)
       editForm.positionIds = (posRes.data || []).map(p => p.id)
+      positionsHydrated.value = true
     } catch (e) {
       // 岗位回显失败不静默(禁止空 catch): 记录并提示, 避免用户误以为已绑岗位为空
       console.error('回显用户岗位失败', row.id, e)
-      ElMessage.warning('岗位回显失败，请刷新后重试')
+      ElMessage.warning('岗位回显失败，请刷新后重试（本次保存将不会改动岗位）')
     }
   }
 
@@ -275,6 +283,8 @@ export function useUserList() {
       dialogVisible.value = true
       return
     }
+    rolesHydrated.value = true
+    positionsHydrated.value = true
     Object.assign(editForm, { id: row.id, username: row.username, realName: row.realName, phone: row.phone, email: row.email || '', deptId: row.deptId, officeId: row.officeId, roleId: row.roleId, roleIds: row.roleId ? [row.roleId] : [], managerId: row.managerId || null, dataScopeOverride: row.dataScopeOverride || '', status: row.status, orgIds: row.orgIds || [], positionIds: [] })
     orgPath.value = pathOf(row.deptId)
     editForm.officeId = officeFromPath(orgPath.value)
@@ -347,12 +357,15 @@ export function useUserList() {
     saving.value = true
     try {
       if (editForm.id) {
-        await updateUser(editForm.id, editForm)
+        // 【2026-12-29 P2】回显失败的字段（角色/岗位）不提交：否则会用初值（主角色/空岗位）覆盖掉用户的次角色与全部岗位
+        const payload = { ...editForm }
+        if (!rolesHydrated.value) delete payload.roleIds
+        await updateUser(editForm.id, payload)
         // 【2026-08-11 岗位绑定】用户岗位分配独立接口(清空重建, 第一个为主岗位)
         // 【2026-11-08 审计修复】岗位选择器对非 admin 已禁用(UserFormDialog), positionIds 恒为回显原值——
         // 跳过重复指派, 避免回显岗位携带权限规则时 assignUserPositions 对非 admin 硬校验必 403
         // (updateUser 已生效却报"保存失败"的半成功态), 端态不变(岗位未改动)。
-        if (userStore.hasPermission('system:user:assign')) {
+        if (positionsHydrated.value && userStore.hasPermission('system:user:assign')) {
           await assignUserPositions(editForm.id, editForm.positionIds || [])
         }
       } else {

@@ -232,6 +232,47 @@ export function getAuditLogList(params) {
 export function getPermCenterPreview(userId) {
   return request.get('/system/perm-center/preview', { params: { userId } })
 }
+// 【PERM-CENTER-UNIFY-DELTA-20261228】权限中心单一化：模块→菜单→动作项树 / 主体状态 / 统一保存
+export function getPermCenterTree() {
+  return request.get('/system/perm-center/tree')
+}
+export function getPermCenterSubject(type, key) {
+  return request.get(`/system/perm-center/subject/${type}/${key}`)
+}
+export function savePermCenterGrant(data) {
+  return request.put('/system/perm-center/grant', data)
+}
+// 【PERM-CENTER-UNIFY-DELTA-20261228】权限目录元数据 CRUD：模块 → 菜单(资源) → 动作项（权限码）
+export function getPermMetaOverview() {
+  return request.get('/system/perm-center/meta/overview')
+}
+export function createPermMetaModule(data) {
+  return request.post('/system/perm-center/meta/module', data)
+}
+export function updatePermMetaModule(code, data) {
+  return request.put(`/system/perm-center/meta/module/${code}`, data)
+}
+export function deletePermMetaModule(code) {
+  return request.delete(`/system/perm-center/meta/module/${code}`)
+}
+export function createPermMetaMenu(data) {
+  return request.post('/system/perm-center/meta/menu', data)
+}
+export function updatePermMetaMenu(id, data) {
+  return request.put(`/system/perm-center/meta/menu/${id}`, data)
+}
+export function deletePermMetaMenu(id) {
+  return request.delete(`/system/perm-center/meta/menu/${id}`)
+}
+export function createPermMetaAction(data) {
+  return request.post('/system/perm-center/meta/action', data)
+}
+export function updatePermMetaAction(id, data) {
+  return request.put(`/system/perm-center/meta/action/${id}`, data)
+}
+export function deletePermMetaAction(id) {
+  return request.delete(`/system/perm-center/meta/action/${id}`)
+}
 // 权限变更审计时间线(append-only; 范围/锚点/激励授权/系统配置变更均入册)
 export function getRuleVersions(params) {
   return request.get('/system/rule-versions', { params })

@@ -302,7 +302,9 @@ async function doSearch(){
   const p={}
   // 主搜索框：客户名 + 关键字（相关产品）双匹配（后端 OR 组合）
   if(fCustomer.value){p.customerName=fCustomer.value;p.keyword=fCustomer.value}
-  if(fSales.value)p.salesperson=fSales.value;if(fIndustry.value)p.industry=fIndustry.value
+  // 【2026-12-29 P2】选到已有同事时按人员编号精确筛选（重名/前缀不再串）；手输姓名仍走旧 salesperson 参数
+  if(fSales.value){const pickedSales=userList.value.find(u=>u.realName===fSales.value);if(pickedSales)p.salespersonId=pickedSales.id;else p.salesperson=fSales.value}
+  if(fIndustry.value)p.industry=fIndustry.value
   if(fMainCat.value)p.mainCategoryId=fMainCat.value
   if(fDevType.value)p.devType=fDevType.value
   if(fDateRange.value?.length===2){p.startDate=fDateRange.value[0];p.endDate=fDateRange.value[1]}

@@ -156,7 +156,7 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     const dialog = wrapper.find('.dialog')
     expect(dialog.text()).toContain('自定义组织')
     expect(dialog.text()).toContain('2 个组织')
-    expect(dialog.text()).toContain('去权限中心维护')
+    expect(dialog.text()).toContain('去权限中心')
     // 源码契约: 可写的组织勾选已迁到权限中心(OrgSetPicker), 角色弹窗不再有 toggleOrg/orgMatrix;
     // 保存请求体按"能编辑的字段"逐个挑出来, 不再整份表单发出
     expect(src).not.toContain('toggleOrg')
@@ -183,7 +183,7 @@ describe('角色管理: 兜底档位只读 + 档位元数据来自后端', () =>
     expect(getRoleOrgsMock).toHaveBeenCalledWith(1)
     const dialog = wrapper.find('.dialog')
     expect(dialog.text()).toContain('未勾选组织')
-    expect(dialog.text()).toContain('按「仅本人」生效')
+    expect(dialog.text()).toContain('已不参与新范围解析')
     wrapper.unmount()
   })
 

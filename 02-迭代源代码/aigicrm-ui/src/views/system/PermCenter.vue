@@ -23,6 +23,9 @@
         <button v-if="canScopePane" class="pc-nav-item" :class="{ active: activePane === 'scope' }" @click="activePane = 'scope'">
           <el-icon><Grid /></el-icon>功能与范围
         </button>
+        <button v-if="canMetaPane" class="pc-nav-item" :class="{ active: activePane === 'meta' }" @click="activePane = 'meta'">
+          <el-icon><Files /></el-icon>权限目录
+        </button>
         <button v-if="canPositionPane" class="pc-nav-item" :class="{ active: activePane === 'position' }" @click="activePane = 'position'">
           <el-icon><Setting /></el-icon>岗位规则
         </button>
@@ -54,7 +57,18 @@
             </div>
           </div>
           <!-- 【一期 2026-11-17】锁定行的"去专项面板"直达: 子页签 emit → 切左侧导航 pane -->
-          <PermScopeManager @goto-panel="activePane = $event" />
+          <PermGrantTree @goto-panel="activePane = $event" />
+        </div>
+
+        <!-- 【PERM-CENTER-UNIFY-DELTA-20261228】权限目录元数据 CRUD：模块 → 菜单(资源) → 动作项（权限码）本身的新增/编辑/删除 -->
+        <div v-if="paneVisited.has('meta')" v-show="activePane === 'meta'">
+          <div class="pc-pane-head">
+            <div>
+              <div class="pc-pane-title">权限目录</div>
+              <div class="pc-pane-hint">模块 → 菜单 → 动作项（权限码）本身的新增 / 编辑 / 删除；「带数据范围」的动作项在「功能与范围」树里可选 11 档数据范围</div>
+            </div>
+          </div>
+          <PermMetaManager />
         </div>
 
         <div v-if="paneVisited.has('position')" v-show="activePane === 'position'">
@@ -205,9 +219,9 @@
             <div class="pc-mini-sec">文件授权（类型/夹例外）</div>
             <div class="pc-chips">
               <template v-if="preview.fileGrants?.length">
-                <el-tag v-for="g in preview.fileGrants" :key="g.objectType + (g.folderId ?? g.folderType) + g.subjectName"
-                        :type="g.ineffective ? 'info' : (g.expired ? 'danger' : 'warning')" size="small" class="pc-pill">
-                  {{ g.ineffective ? '⛔已失效 ' : (g.expired ? '⛔已过期 ' : '') }}{{ g.subjectName }}·{{ g.objectType === 'FOLDER' ? '文件夹' : (g.folderId ? '夹级' : g.folderType + '空间') }}·{{ g.perms }}{{ g.expiresAt ? '·至' + String(g.expiresAt).slice(0, 10) : '' }}
+                <el-tag v-for="g in preview.fileGrants" :key="g.id != null ? 'g' + g.id : (g.objectType + (g.folderId ?? g.folderType) + g.subjectName)"
+                        :type="g.ineffective ? 'info' : ((g.expired || String(g.effect || '').toUpperCase() === 'DENY') ? 'danger' : 'warning')" size="small" class="pc-pill">
+                  {{ g.ineffective ? '⛔已失效 ' : (g.expired ? '⛔已过期 ' : '') }}{{ g.subjectName }}·{{ fileGrantTarget(g) }}·{{ fileGrantPerm(g) }}{{ fileGrantScope(g) ? '·' + fileGrantScope(g) : '' }}{{ g.expiresAt ? '·至' + String(g.expiresAt).slice(0, 10) : '' }}
                 </el-tag>
               </template>
               <span v-else class="pc-muted">无文件类型/夹例外授权</span>
@@ -262,8 +276,9 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
-import { Grid, Medal, Location, FolderOpened, View, Notebook, Setting } from '@element-plus/icons-vue'
-import PermScopeManager from './PermScopeManager.vue'
+import { Grid, Medal, Location, FolderOpened, View, Notebook, Setting, Files } from '@element-plus/icons-vue'
+import PermGrantTree from './PermGrantTree.vue'
+import PermMetaManager from './PermMetaManager.vue'
 import PositionRulePanel from './PositionRulePanel.vue'
 import SeaConfigManager from './SeaConfigManager.vue'
 import PermGrantDialog from './PermGrantDialog.vue'
@@ -280,7 +295,8 @@ import { PICKER_PAGE_SIZE } from '@/utils/pagination'
 defineProps({ embedded: { type: Boolean, default: false } })
 
 const userStore = useUserStore()
-const canEdit = computed(() => userStore.hasPermission('system:config:edit'))
+// 【2026-12-29 P2】文件权限面板的编辑权跟随后端写接口：file:acl:manage（原来错用 system:config:edit）
+const canEdit = computed(() => userStore.hasPermission('file:acl:manage'))
 // 【INCENTIVE-SECOND-GATE-DELTA-20261216】激励专项授权的「添加授权」「撤销」认自己的码(后端 /incentive/permission/grant、
 // /{id} 同码)。原来认的是「系统配置编辑」——生产上销售总监持那个码, 等于可以给自己开「查看全部 + 编辑 + 删除」
 const canGrant = computed(() => userStore.hasPermission(PERMISSION_CODES.INCENTIVE_GRANT_MANAGE))
@@ -289,6 +305,8 @@ const canGrant = computed(() => userStore.hasPermission(PERMISSION_CODES.INCENTI
 // 功能与范围=权限树(system:menu:view) / 公海池(sea:config:view) / 文件权限(file:acl:manage)——
 // 无码藏入口而非"可见即 403"; 403 侧由 PermissionHintService 自动按注解码生成"缺少XX请去开启"文案
 const canScopePane = computed(() => userStore.hasPermission('system:menu:view'))
+// 【2026-12-29 P0-3】权限目录写接口收权到 system:role:grant（仅系统管理员类授权）；无此码不给看/改入口
+const canMetaPane = computed(() => userStore.hasPermission('system:role:grant'))
 const canPositionPane = computed(() => userStore.hasPermission('system:position:view'))
 const canSeaPane = computed(() => userStore.hasPermission('sea:config:view'))
 const canFilePane = computed(() => userStore.hasPermission('file:acl:manage'))
@@ -319,8 +337,32 @@ const scopeModelHintOf = (module) => {
     : (preview.value?.user?.scopeModelLabels?.[model] || '')
 }
 
-const searchPreviewUsers = async (query) => {
-  userSearching.value = true
+// 【2026-12-29】预览文件授权行文案：兼容旧表行(objectType/folderType/folderId/perms)与统一授权表行(effect/action/spaceType/scopeMode)
+const fileGrantTarget = (g) => {
+  // 统一授权表行带 action/effect 字段；旧表行按原口径（OBJECT 组 + folderType/folderId）展示
+  const unified = Object.prototype.hasOwnProperty.call(g, 'action') || Object.prototype.hasOwnProperty.call(g, 'effect')
+  if (unified) {
+    if (g.objectType === 'FOLDER') return '文件夹'
+    if (g.objectType === 'FILE') return '文件'
+    if (g.objectType === 'SPACE') return `${g.spaceType || g.folderType || ''}空间`
+  }
+  return g.objectType === 'FOLDER' ? '文件夹' : (g.folderId ? '夹级' : `${g.folderType || ''}空间`)
+}
+const fileGrantPerm = (g) => {
+  const perm = String(g.perms ?? g.action ?? '')
+  const denied = String(g.effect || 'ALLOW').toUpperCase() === 'DENY'
+  return denied && !perm.startsWith('DENY:') ? `DENY:${perm}` : perm
+}
+const fileGrantScope = (g) => {
+  const mode = String(g.scopeMode || '').toUpperCase()
+  if (mode === 'ANY') return '不限'
+  if (mode === 'RELATIVE') return g.scopeLevel ? `相对:${g.scopeLevel}` : ''
+  if (mode === 'EXACT') return g.scopeOrgId ? `精确组织#${g.scopeOrgId}` : ''
+  if (mode === 'SUBTREE') return g.scopeOrgId ? `组织子树#${g.scopeOrgId}` : ''
+  return ''
+}
+
+const searchPreviewUsers = async (query) => {  userSearching.value = true
   try {
     // 【FILTER-OPTIONS-DELTA-20261207】首屏一次取全（此前 20 条，人一多不搜索就找不到）；关键字远程搜索保留
     const res = await getUserList({ current: 1, size: PICKER_PAGE_SIZE, keyword: query || undefined })

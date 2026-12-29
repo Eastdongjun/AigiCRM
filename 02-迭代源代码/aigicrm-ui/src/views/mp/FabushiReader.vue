@@ -375,7 +375,9 @@ onMounted(() => {
   token.value = String(route.query.ticket || '')
   bookId.value = String(route.query.bookId || '')
   pdfFileId.value = String(route.query.pdfFileId || '')
-  title.value = decodeURIComponent(String(route.query.title || '在线阅读'))
+  // 【2026-12-29 P2】vue-router 已解码 query；再 decode 一次遇到标题含 % 会抛 URIError、onMounted 中断卡加载
+  const rawTitle = String(route.query.title || '在线阅读')
+  title.value = rawTitle.includes('%') ? (() => { try { return decodeURIComponent(rawTitle) } catch { return rawTitle } })() : rawTitle
   loadSettings()
   const s = document.createElement('script')
   s.src = 'https://res.wx.qq.com/open/js/jweixin-1.3.2.js'

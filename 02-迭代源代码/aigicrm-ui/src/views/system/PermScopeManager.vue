@@ -607,6 +607,9 @@ const orgSetLoaded = ref(false)
 const orgSetVisible = ref(false)
 const orgSetDraft = ref([])
 const orgSetSaving = ref(false)
+// 【2026-12-29 P2】orgSet 请求序号 + 弹窗目标角色：快切角色时丢弃旧响应，保存只写打开弹窗时的那个角色
+let orgSetSeq = 0
+const orgSetTargetId = ref(null)
 /** 维护集合走 PUT /system/roles/{id}/orgs, 需要 system:role:edit; 没有就只能查看 */
 const canEditOrgSet = computed(() => userStore.hasPermission('system:role:edit'))
 const orgSetTitle = computed(() => `${currentRole.value?.roleName || ''} · 自定义组织集合`)
@@ -617,11 +620,14 @@ const usesOrgSelectableTier = computed(() => {
   return Object.values(map).some(e => isOrgSelectableTier(e?.scope))
 })
 const loadOrgSet = async (role) => {
+  const seq = ++orgSetSeq
   orgSet.value = []
   orgSetLoaded.value = false
   if (!role) return
   try {
     const res = await getRoleOrgs(role.id)
+    // 【2026-12-29 P2】过期响应（已切到别的角色）丢弃，防把 A 的组织集合显示/写进 B
+    if (seq !== orgSetSeq) return
     orgSet.value = (res.data || []).map(Number)
     orgSetLoaded.value = true
   } catch { /* 读失败按"未加载"展示, 不拿上一个角色的集合充数 */ }
@@ -629,17 +635,22 @@ const loadOrgSet = async (role) => {
 const openOrgSet = () => {
   if (!currentRole.value) return
   orgSetDraft.value = [...orgSet.value]
+  orgSetTargetId.value = currentRole.value.id
   orgSetVisible.value = true
 }
 const saveOrgSet = async () => {
-  if (!currentRole.value || !canEditOrgSet.value) return
+  const targetId = orgSetTargetId.value != null ? orgSetTargetId.value : currentRole.value?.id
+  if (targetId == null || !canEditOrgSet.value) return
   orgSetSaving.value = true
   try {
-    await updateRoleOrgs(currentRole.value.id, [...orgSetDraft.value])
-    orgSet.value = [...orgSetDraft.value]
-    orgSetLoaded.value = true
+    await updateRoleOrgs(targetId, [...orgSetDraft.value])
+    // 只有弹窗打开时的角色仍是当前角色才更新页面上的集合（快切角色后不串写）
+    if (currentRole.value && currentRole.value.id === targetId) {
+      orgSet.value = [...orgSetDraft.value]
+      orgSetLoaded.value = true
+    }
     orgSetVisible.value = false
-    ElMessage.success(`${currentRole.value.roleName} 的自定义组织集合已保存并生效（${orgSet.value.length} 个组织）`)
+    ElMessage.success(`${currentRole.value?.roleName || ''} 的自定义组织集合已保存并生效（${orgSetDraft.value.length} 个组织）`)
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '自定义组织集合保存失败')
   } finally {

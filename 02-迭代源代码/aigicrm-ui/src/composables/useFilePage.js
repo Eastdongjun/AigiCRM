@@ -123,7 +123,10 @@ export function useFilePage() {
   //  - 根目录（全部文件）无 ACL：公共根目录"仅管理员可上传"（2026-11-08 与后端
   //    FileService.upload 管理员门槛对齐，非管理员无 upload），私人根目录本人全量
   //  - 选中文件夹：调 permissions 接口（管理员/本人/ACL 角色/公共兜底由后端判定）
+  // 【2026-12-29 P2】文件夹权限/文件列表请求序号：快切文件夹或页签时丢弃过期响应，防 A 的列表/权限盖到 B 上
+  let folderPermSeq = 0
   const loadFolderPerms = async () => {
+    const permSeq = ++folderPermSeq
     if (activeTab.value === 'incentive' || activeTab.value === 'shared_to_me' || activeTab.value === 'fabushi') {
       folderPerms.value = ['view', 'download']
       folderDownloadable.value = 1
@@ -147,6 +150,7 @@ export function useFilePage() {
     }
     try {
       const res = await getFolderPermissions(id)
+      if (permSeq !== folderPermSeq) return
       folderPerms.value = res.data?.perms || []
       folderDownloadable.value = res.data?.downloadable ?? 1
     } catch (e) {}
@@ -170,11 +174,14 @@ export function useFilePage() {
 
   // 【C12/D13 2026-10-08 二轮】文件列表补加载态：fetch 期间 FileTable v-loading，不再空白易误读为"暂无数据"
   const filesLoading = ref(false)
+  let fileListSeq = 0
   const loadFiles = async () => {
+    const seq = ++fileListSeq
     filesLoading.value = true
     try {
       if (activeTab.value === 'shared_to_me') {
         const res = await getSharedToMe({ ...query.value, keyword: keyword.value })
+        if (seq !== fileListSeq) return
         files.value = res.data?.records || []
         fileTotal.value = res.data?.total || 0
         return
@@ -186,12 +193,13 @@ export function useFilePage() {
         scope: activeTab.value
       }
       const res = await getFileList(params)
+      if (seq !== fileListSeq) return
       files.value = res.data?.records || []
       fileTotal.value = res.data?.total || 0
     } catch (e) {
       // 错误已由 request 拦截器提示
     } finally {
-      filesLoading.value = false
+      if (seq === fileListSeq) filesLoading.value = false
     }
   }
 

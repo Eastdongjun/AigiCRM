@@ -24,7 +24,8 @@ vi.mock('@/api/file', () => ({
 }))
 vi.mock('@/api/system', () => ({
   getUserList: vi.fn(async () => ({ data: { records: [] } })),
-  getRole: vi.fn(), getMenuTree: vi.fn(async () => ({ data: [] })), updateRole: vi.fn()
+  getRole: vi.fn(), getMenuTree: vi.fn(async () => ({ data: [] })),
+  getPermCenterSubject: vi.fn(), savePermCenterGrant: vi.fn()
 }))
 vi.mock('@/utils/request', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }))
 vi.mock('element-plus', () => ({
