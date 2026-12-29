@@ -3,7 +3,7 @@ const { getFolders, getStorageInfo, getStorageApplyInfo, getSharedToMe, getShare
 const fileCache = require('../../utils/file-cache')
 const { getCustomerRecords } = require('../../api/incentive')
 const { buildIncentiveFiles } = require('../../utils/incentive-files')
-const { getCustomerSimpleUsers } = require('../../api/customer')
+const { getPickerUsers } = require('../../api/picker')
 const { submitApproval } = require('../../api/approval')
 const { showError, showErrorWithRetry } = require('../../utils/feedback')
 const { hasPermission, requireLogin, getToken, isAdmin } = require('../../utils/auth')
@@ -288,7 +288,9 @@ function buildFileRowView(item, data) {
   // 【2026-11-10 用户令"A"】上传者本人恒可管理自己上传的文件(改名/替换/删除/分享/下载)——
   // 行级 isOwn 与后端 checkFile 本人短路同口径, 夹权不再优先于上传人
   const cu = getApp().globalData.currentUser
-  const isOwn = item.uploaderId !== undefined && item.uploaderId !== null && item.uploaderId !== '' && cu != null && String(item.uploaderId) === String(cu.id)
+  // 【2026-12-29 P1-8】/auth/info 的用户字段是 userId（没有 id）——原写 cu.id 恒 undefined → isOwn 恒 false
+  const cuId = cu != null ? (cu.userId != null ? cu.userId : cu.id) : undefined
+  const isOwn = item.uploaderId !== undefined && item.uploaderId !== null && item.uploaderId !== '' && cuId !== undefined && String(item.uploaderId) === String(cuId)
   // 行级 canDownload=false 仍然优先；再叠加当前文件夹的下载开关与 download 权限(∨ 是我传的)
   const showDownload = rowPerms
     ? (item.canDownload !== false && (rowPerms.includes('download') || isOwn))
@@ -409,7 +411,7 @@ function buildFileView(data) {
 }
 
 Page({
-  data: { keyword: '', activeTab: '公共', activeFolderId: '', activeFolderName: '', tabs: ['公共', '私人', '四项服务', '法布施', '分享给我'], tabCounts: { 公共: 0, 私人: 0, 四项服务: 0, 法布施: 0, 分享给我: 0 }, folders: [], files: [], filteredFiles: [], capacity: { used: '-', total: '-', percent: 0, hint: '存储统计加载中' }, canUpload: false, canDelete: false, canShare: false, canEditFile: false, canManageFolder: false, canDevUploadSmoke: false, uploading: false, loaded: false, loading: false, page: 1, pageSize: 10, total: 0, folderPerms: [], folderDownloadable: 1, previewing: false, dlToken: '', previewVideoPath: '', actionSheet: { visible: false, index: -1, name: '', actions: [] }, storageApplyInfo: { enabled: false, canApply: false, reason: '', used: 0, quota: 0, maxQuota: 0, allowDecrease: false }, storageApplyForm: { visible: false, submitting: false, quotaInput: '', reasonInput: '', errorText: '' }, storageApplyView: buildStorageApplyView({}), folderSelect: { visible: false, mode: 'album', folders: [], selectedId: '', selectedName: '根目录', rootLocked: false, rootLockText: '', emptyText: '当前分类暂无文件夹，将上传到根目录' }, renameModal: { visible: false, id: '', input: '' }, fileView: buildFileView({ tabs: ['公共', '私人', '四项服务', '法布施', '分享给我'], tabCounts: { 公共: 0, 私人: 0, 四项服务: 0, 法布施: 0, 分享给我: 0 }, folders: [], filteredFiles: [], activeTab: '公共', activeFolderName: '', previewVideoPath: '', total: 0 }) },
+  data: { keyword: '', activeTab: '公共', activeFolderId: '', activeFolderName: '', tabs: ['公共', '私人', '四项服务', '法布施', '分享给我'], tabCounts: { 公共: 0, 私人: 0, 四项服务: 0, 法布施: 0, 分享给我: 0 }, folders: [], files: [], filteredFiles: [], capacity: { used: '-', total: '-', percent: 0, hint: '存储统计加载中' }, canUpload: false, canDelete: false, canShare: false, canEditFile: false, canManageFolder: false, canDevUploadSmoke: false, uploading: false, loaded: false, loading: false, page: 1, pageSize: 10, total: 0, folderPerms: [], folderDownloadable: 1, previewing: false, dlToken: '', previewVideoPath: '', actionSheet: { visible: false, index: -1, name: '', actions: [] }, sharePicker: { visible: false, fileId: '', fileName: '', keyword: '', users: [], loading: false, submitting: false }, storageApplyInfo: { enabled: false, canApply: false, reason: '', used: 0, quota: 0, maxQuota: 0, allowDecrease: false }, storageApplyForm: { visible: false, submitting: false, quotaInput: '', reasonInput: '', errorText: '' }, storageApplyView: buildStorageApplyView({}), folderSelect: { visible: false, mode: 'album', folders: [], selectedId: '', selectedName: '根目录', rootLocked: false, rootLockText: '', emptyText: '当前分类暂无文件夹，将上传到根目录' }, renameModal: { visible: false, id: '', input: '' }, fileView: buildFileView({ tabs: ['公共', '私人', '四项服务', '法布施', '分享给我'], tabCounts: { 公共: 0, 私人: 0, 四项服务: 0, 法布施: 0, 分享给我: 0 }, folders: [], filteredFiles: [], activeTab: '公共', activeFolderName: '', previewVideoPath: '', total: 0 }) },
 
   setFileData(patch) {
     const nextData = { ...this.data, ...patch }
@@ -553,6 +555,8 @@ Page({
   },
 
   async loadFiles(options = {}) {
+    // 【2026-12-29 P2】请求序号在入口就递增：切到四项服务(激励)分支也要让在途的普通列表响应作废
+    const requestSeq = (this._filesReqSeq = (this._filesReqSeq || 0) + 1)
     // 【分页 2026-10-18】最近文件改为显式分页：默认回到第 1 页（筛选/上传/删除后刷新），
     // pager 翻页时显式传 page/pageSize；每次只替换当前页数据，不再触底追加。
     const requestedPage = Number(options.page)
@@ -580,7 +584,6 @@ Page({
       return this.loadIncentiveFiles(page, pageSize)
     }
     // 【M20】请求序号守卫：Tab/筛选/翻页快速切换时，慢返回的旧响应直接丢弃，防止覆盖新列表
-    const requestSeq = (this._filesReqSeq = (this._filesReqSeq || 0) + 1)
     this._filesLoading = true
     let folders = this.data.folders
     let files = []
@@ -648,6 +651,7 @@ Page({
     // 【2026-11-07 缩略图全页签】公共/私人页签此前不装 dlToken(只在四项服务路径装载), 行首缩略 URL
     //   拿不到 token 恒退化色块——渲染前 ensureDlToken(缓存 promise 秒回; 失败返空=优雅退化不阻塞列表)
     await this.ensureDlToken().catch(() => '')
+    if (requestSeq !== this._filesReqSeq) return
     // 分页替换语义：只保留当前页；flatIndex 由 buildFileView 按 filteredFiles 重新编号
     this.setFileData({ folders, files: normalizedFiles, filteredFiles: this.filterFiles(normalizedFiles), capacity, loaded: true, loading: false, page, pageSize, total: failed ? 0 : total })
     if (!failed && page === 1) this.loadTabCounts()
@@ -655,7 +659,8 @@ Page({
 
   /** 四项服务文件：一次拉取激励记录，摊平为客户/人员/时间可检索的文件行；分页与搜索均在本地完成 */
   loadIncentiveFiles(page = 1, pageSize = this.data.pageSize || 10) {
-    const requestSeq = (this._incentiveReqSeq = (this._incentiveReqSeq || 0) + 1)
+    // 【2026-12-29 P2】与 loadFiles 共用同一个请求序号（切 tab 时两类路径互相作废）
+    const requestSeq = (this._filesReqSeq = (this._filesReqSeq || 0) + 1)
     this._filesLoading = true
     this.setFileData({ loading: true, page: 1, folders: [] })
     // 【列表小图】行缩略 URL 需短时效下载 token(1h, <image> 无法带鉴权头), 与记录拉取并行
@@ -663,21 +668,24 @@ Page({
     // 【P4.1 2026-11-27】四项服务页也要行级 perms：请后端在每条记录附 fileAccess（uploaderId+perms），
     // 否则 buildFileRowView 会把本页当只读，配置了改名/删除也不出现按钮。
     return getCustomerRecords({ withFilePerms: true }).then((groups) => {
-      if (requestSeq !== this._incentiveReqSeq) return
+      if (requestSeq !== this._filesReqSeq) return
       const rows = buildIncentiveFileRows(Array.isArray(groups) ? groups : [])
       this._incentiveFileRows = rows
       // 【性能 2026-10-27】行缓存时间戳: 页内 tab 切换在 30s 窗内复用, 不再每次全量重拉
       this._incentiveRowsTs = Date.now()
       // Tab 徽标与可检索文件行同口径，避免徽标 1727、列表 1829 的错位
       this.setFileData({ tabCounts: { ...this.data.tabCounts, '四项服务': rows.length } })
-      return tokenReady.then(() => this.applyIncentiveFileFilter(page, pageSize))
+      return tokenReady.then(() => {
+        if (requestSeq !== this._filesReqSeq) return
+        this.applyIncentiveFileFilter(page, pageSize)
+      })
     }).catch((error) => {
-      if (requestSeq !== this._incentiveReqSeq) return
+      if (requestSeq !== this._filesReqSeq) return
       this._incentiveFileRows = []
       this.setFileData({ loading: false, files: [], filteredFiles: [], total: 0, page: 1 })
       showErrorWithRetry(error, '四项服务文件加载失败', () => this.loadIncentiveFiles(1, pageSize))
     }).finally(() => {
-      if (requestSeq === this._incentiveReqSeq) this._filesLoading = false
+      if (requestSeq === this._filesReqSeq) this._filesLoading = false
     })
   },
 
@@ -830,7 +838,9 @@ Page({
       fileUrl: item.fileUrl || item.url || '',
       canDownload: normalizeDownloadable(item),
       // 【MP-PERMS-001 2026-11-18】保留行级 perms，视图/按钮与 PC 同源判定
-      perms: Array.isArray(item.perms) ? item.perms : String(item.perms || '').split(',').filter(Boolean),
+      // 【2026-12-29 P1-8】服务端未给 perms（如「分享给我」行）时保留 undefined，让视图回退页级 folderPerms；不能强转成 [] 把默认权限盖掉
+      perms: Array.isArray(item.perms) ? item.perms
+        : (item.perms == null || item.perms === '' ? undefined : String(item.perms).split(',').filter(Boolean)),
       tone: extension === 'PDF' ? 'red' : extension === 'XLS' ? 'green' : 'blue',
       demoId: item.id || `file-${index}`
     }
@@ -1359,23 +1369,54 @@ Page({
     if (!this.data.canShare || this.data.activeTab === '分享给我' || this.data.activeTab === '公共' || !this.hasRowPermission(shareItem, 'share')) return
     const item = this.data.filteredFiles[event.currentTarget.dataset.index]
     if (!item || !item.id || String(item.id).startsWith('file-')) return wx.showToast({ title: '演示文件暂不可分享', icon: 'none' })
-    getCustomerSimpleUsers().then((users) => {
-      const list = Array.isArray(users) ? users.filter((user) => user.id != null) : []
-      if (!list.length) {
-        wx.showToast({ title: '暂无可分享用户', icon: 'none' })
-        return
-      }
-      wx.showActionSheet({
-        itemList: list.map((user) => user.realName || user.username || `用户${user.id}`),
-        success: (result) => {
-          const target = list[result.tapIndex]
-          if (!target) return
-          shareFileApi(item.id, [target.id]).then(() => {
-            wx.showToast({ title: '分享成功', icon: 'success' })
-          }).catch((error) => showError(error, '分享失败'))
-        }
+    this.openSharePicker(item)
+  },
+  /** 【2026-12-29 P1-9】分享选人改为页内搜索弹层：
+   *  原 wx.showActionSheet itemList 上限 6 人（>6 直接 fail 且无回调 = 点了没反应）；
+   *  选人数据改走统一选人接口 /api/common/picker/users（登录即可、带搜索分页，不再依赖 customer:view）。 */
+  openSharePicker(item) {
+    this._shareSeq = (this._shareSeq || 0) + 1
+    this.setData({ sharePicker: { visible: true, fileId: item.id, fileName: item.name || '', keyword: '', users: [], loading: true, submitting: false } })
+    this.searchShareUsers('')
+  },
+  closeSharePicker() {
+    this._shareSeq = (this._shareSeq || 0) + 1
+    this.setData({ 'sharePicker.visible': false, 'sharePicker.loading': false })
+  },
+  onShareKeywordInput(e) {
+    const keyword = (e && e.detail && e.detail.value) || ''
+    this.setData({ 'sharePicker.keyword': keyword })
+    this.searchShareUsers(keyword)
+  },
+  searchShareUsers(keyword) {
+    const seq = (this._shareSeq = (this._shareSeq || 0) + 1)
+    this.setData({ 'sharePicker.loading': true })
+    getPickerUsers({ keyword: keyword || undefined, includeSelf: false, current: 1, size: 50 }).then((res) => {
+      if (seq !== this._shareSeq) return
+      const rows = (res && (res.records || (res.data && res.data.records))) || []
+      this.setData({
+        'sharePicker.loading': false,
+        'sharePicker.users': rows.map((u) => ({ id: u.id, realName: u.realName || u.username || ('用户' + u.id), deptName: u.deptName || '' }))
       })
-    }).catch((error) => showError(error, '用户列表加载失败'))
+    }).catch((error) => {
+      if (seq !== this._shareSeq) return
+      this.setData({ 'sharePicker.loading': false, 'sharePicker.users': [] })
+      showError(error, '用户列表加载失败')
+    })
+  },
+  pickShareUser(e) {
+    const sp = this.data.sharePicker || {}
+    if (sp.submitting || !sp.fileId) return
+    const id = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id
+    if (id == null || id === '') return
+    this.setData({ 'sharePicker.submitting': true })
+    shareFileApi(sp.fileId, [Number(id)]).then(() => {
+      this.setData({ 'sharePicker.submitting': false, 'sharePicker.visible': false })
+      wx.showToast({ title: '分享成功', icon: 'success' })
+    }).catch((error) => {
+      this.setData({ 'sharePicker.submitting': false })
+      showError(error, '分享失败')
+    })
   },
   // 【需求A 2026-10-16】「⋯」/长按 → 自绘半屏操作面板;动作按权限显隐(buildFileRowView 已算好),
   // 分发复用既有处理器(合成 dataset.index 事件),权限/确认/刷新逻辑零改动

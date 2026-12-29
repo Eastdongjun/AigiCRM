@@ -109,8 +109,11 @@ Page({
     const params = { current: page, size: this.data.pageSize }
     if (this.data.status) params.status = this.data.status
     if (this.data.overdueOnly) params.overdue = true
+    // 【2026-12-29 P2】请求序号守卫：快切 tab/筛选时丢弃过期响应，防旧列表覆盖当前页
+    const seq = (this._taskListSeq = (this._taskListSeq || 0) + 1)
     this.setData({ loading: true })
     return getTaskList(params).then((res) => {
+      if (seq !== this._taskListSeq) return
       const data = res || {}
       const records = data.records || []
       this.setData({
@@ -120,6 +123,7 @@ Page({
         loading: false
       })
     }).catch((err) => {
+      if (seq !== this._taskListSeq) return
       this.setData({ loading: false })
       showError(err, '任务列表加载失败')
     })

@@ -691,7 +691,11 @@ Page({
       if (isZaidu && sectionIndex >= 0 && sections[sectionIndex]) return sections[sectionIndex].id
       return null
     }
-    resolveSectionId().catch(() => null).then((sectionId) => createFabushiPost({
+    // 【2026-12-29 P2】手动章节创建失败不再吞成 null 继续发布（原 .catch(()=>null) 会发出无章节内容却显示章节名）
+    let resolvedSectionId = null
+    resolveSectionId().then((sectionId) => {
+      resolvedSectionId = sectionId
+      return createFabushiPost({
       scopeType,
       title: isSuishi ? null : (title.trim() || null),
       content: content.trim() || null,
@@ -702,14 +706,15 @@ Page({
       attachments: attachments.map((a) => ({
         fileId: a.fileId, fileType: a.fileType, durationSeconds: a.fileType === 'audio' ? (a.durationSeconds || null) : null
       }))
-    })).then((res) => {
+      })
+    }).then((res) => {
       const id = res && (res.id || (res.data && res.data.id))
       // 成功页的一句话(原型 B5): 挂了哪本书、哪个章节、带了几段语音 / 几张图。章节在这里是拍平后的路径(如“上篇 / 第八章”)
       const counts = this.attachmentCounts()
       const pickedSection = sectionIndex >= 0 && sections[sectionIndex] ? String(sections[sectionIndex].path || '') : ''
       // 章节只有再读一本才有: 手动填的优先, 其次选中的那一节
       let sectionTitle = ''
-      if (isZaidu) sectionTitle = useManualSection ? String(manualSection).trim() : pickedSection
+      if (isZaidu && resolvedSectionId != null) sectionTitle = useManualSection ? String(manualSection).trim() : pickedSection
       const view = vm.publishSuccessView(scopeType, {
         bookTitle: isSuishi ? '' : (this.data.titles[this.data.titleIndex] || ''),
         sectionTitle,

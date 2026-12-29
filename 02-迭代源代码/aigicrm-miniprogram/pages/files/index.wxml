@@ -134,4 +134,20 @@
       <button class="btn rename-confirm" bindtap="confirmRename">确认重命名</button>
     </view>
   </view>
+
+  <!-- 【2026-12-29】分享选人弹层（搜索 + 滚动名单；替代 6 人上限的 wx.showActionSheet） -->
+  <view wx:if="{{sharePicker.visible}}" class="modal-mask share-picker-mask" catchtap="closeSharePicker">
+    <view class="card modal-card share-picker-card" catchtap="noop">
+      <view class="modal-head"><view class="modal-title">分享给谁</view><button class="text-btn" bindtap="closeSharePicker">取消</button></view>
+      <input class="input share-picker-input" value="{{sharePicker.keyword}}" bindinput="onShareKeywordInput" confirm-type="search" placeholder="搜索姓名 / 账号" />
+      <view class="share-picker-list">
+        <view wx:if="{{sharePicker.loading}}" class="folder-select-empty">加载中…</view>
+        <view wx:elif="{{sharePicker.users.length === 0}}" class="folder-select-empty">没有匹配的用户</view>
+        <view wx:for="{{sharePicker.users}}" wx:key="id" class="share-picker-item" data-id="{{item.id}}" bindtap="pickShareUser">
+          <text class="share-picker-name">{{item.realName}}</text>
+          <text wx:if="{{item.deptName}}" class="share-picker-dept">{{item.deptName}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
 </view>

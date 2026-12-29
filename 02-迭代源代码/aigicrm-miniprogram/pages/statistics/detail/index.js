@@ -81,20 +81,31 @@ function buildDetailView(state) {
   const fileDays = (state.daily && state.daily.fileDays ? state.daily.fileDays : []).map((item, index) => trendRow(item, '文件', index))
   const customerWeeks = (state.weekly && state.weekly.customerWeeks ? state.weekly.customerWeeks : []).map((item, index) => trendRow(item, '新增客户', index))
   const fileWeeks = (state.weekly && state.weekly.fileWeeks ? state.weekly.fileWeeks : []).map((item, index) => trendRow(item, '文件', index))
-  const section = state.section || 'customer'
+  // 【2026-12-29 按模块权限对应展示】各页签按对应模块查看权限显隐（默认 true：演示模式/未传参兼容旧调用）
+  const canCustomer = state.canCustomer !== false
+  const canApproval = state.canApproval !== false
+  const canSea = state.canSea !== false
+  const canTrend = state.canTrend !== false
+  const tabDefs = [
+    { key: 'customer', label: '客户', show: canCustomer },
+    { key: 'approval', label: '审批', show: canApproval },
+    { key: 'sea', label: '公海', show: canSea },
+    { key: 'activity', label: '团队动态', show: true },
+    { key: 'trend', label: '趋势', show: canTrend }
+  ].filter((t) => t.show)
+  const requested = state.section || 'customer'
+  const section = tabDefs.some((t) => t.key === requested) ? requested : (tabDefs[0] ? tabDefs[0].key : 'customer')
   // 四路数据各自独立失败: 失败面板展示错误态, 其余面板照常展示成功数据
   const loadErrors = state.loadErrors || {}
   return {
     refreshLoading: Boolean(state.loading),
     refreshText: state.loading ? '刷新中' : '刷新',
     backDisabled: Boolean(state.loading),
-    tabs: [
-      { key: 'customer', label: '客户', className: section === 'customer' ? 'stats-tab active' : 'stats-tab' },
-      { key: 'approval', label: '审批', className: section === 'approval' ? 'stats-tab active' : 'stats-tab' },
-      { key: 'sea', label: '公海', className: section === 'sea' ? 'stats-tab active' : 'stats-tab' },
-      { key: 'activity', label: '团队动态', className: section === 'activity' ? 'stats-tab active' : 'stats-tab' },
-      { key: 'trend', label: '趋势', className: section === 'trend' ? 'stats-tab active' : 'stats-tab' }
-    ],
+    canCustomer,
+    canApproval,
+    canSea,
+    canTrend,
+    tabs: tabDefs.map((t) => ({ key: t.key, label: t.label, className: section === t.key ? 'stats-tab active' : 'stats-tab' })),
     showLoading: Boolean(state.loading),
     showCustomer: !state.loading && section === 'customer',
     showApproval: !state.loading && section === 'approval',
@@ -190,7 +201,12 @@ Page({
   },
   onPullDownRefresh() { this.loadStats().finally(() => wx.stopPullDownRefresh()) },
   loadStats() {
-    this.applyState({ loading: true })
+    const demo = Boolean(getApp().globalData.demoMode)
+    const canCustomer = demo || hasPermission('customer:view')
+    const canApproval = demo || hasPermission('approval:view')
+    const canSea = demo || hasPermission('sea:view')
+    const canTrend = demo || hasPermission('customer:view') || hasPermission('file:view')
+    this.applyState({ loading: true, canCustomer, canApproval, canSea, canTrend })
     if (getApp().globalData.demoMode) {
       this.applyState({
         stats: normalizeStats({ myCustomers: 128, inProtection: 86, expiring: 8, expired: 5, todayExpiring: 2, monthNew: 12, seaStats: {}, approvalStats: { pending: 3, approvedTotal: 8, rejectedTotal: 1 } }),

@@ -816,7 +816,11 @@ Page({
       params.customerName = keyword
       params.keyword = keyword
     }
-    if (selectedUser) params.salesperson = selectedUser.realName || selectedUser.userName || selectedUser.name
+    if (selectedUser) {
+      // 【2026-12-29 P2】按人员编号精确筛选（保留姓名参数做旧后端兼容）
+      if (selectedUser.id != null) params.salespersonId = selectedUser.id
+      params.salesperson = selectedUser.realName || selectedUser.userName || selectedUser.name
+    }
     if (industry && industry !== '全部行业') params.industry = industry
     if (devType && devType !== '全部类型') params.devType = devType
     if (product && product !== '全部产品') params.product = product

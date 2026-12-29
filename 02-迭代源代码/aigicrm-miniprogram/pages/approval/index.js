@@ -217,6 +217,11 @@ Page({
   },
 
   onShow() {
+    // 【2026-12-29 P2】首次 onShow 紧跟 onLoad（权限已就绪时 onLoad 已取数）→ 跳过，避免首次进入双请求
+    if (!this._didFirstShow) {
+      this._didFirstShow = true
+      return
+    }
     if (this._loadedOnce) {
       this.applyPermissionState()
       this.loadApprovals()

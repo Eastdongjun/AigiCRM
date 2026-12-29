@@ -141,11 +141,39 @@ function buildStatsView(state = {}) {
   const protectionRate = Number(stats.protectionRate || 0)
   const pendingApprovals = Number(approvalStats.pending || 0)
   const signalTone = riskTotal > 0 ? 'warning' : (protectionRate >= 70 ? 'stable' : 'watch')
+  // 【2026-12-29 按模块权限对应展示】各模块按对应权限码显隐（默认 true：演示模式/未传参兼容旧调用）
+  const canCustomer = state.canCustomer !== false
+  const canFile = state.canFile !== false
+  const canScore = state.canScore !== false
+  const canApproval = state.canApproval !== false
+  const hasAnalysis = canCustomer || canFile
+  const noModuleAccess = !canCustomer && !canFile && !canScore && !canApproval
+  const signalRows = []
+  if (canCustomer) {
+    signalRows.push(
+      { key: 'monthNew', label: '本月新增', value: stats.monthNew || 0, tone: 'blue' },
+      { key: 'protectionRate', label: '保护率', value: `${protectionRate}%`, tone: protectionRate >= 70 ? 'green' : 'orange' },
+      { key: 'riskTotal', label: '风险合计', value: riskTotal, tone: riskTotal > 0 ? 'red' : 'green' }
+    )
+  }
+  if (canApproval) {
+    signalRows.push({ key: 'pending', label: '待审批', value: pendingApprovals, tone: pendingApprovals > 0 ? 'orange' : 'green' })
+  }
+  const signalTitle = canCustomer
+    ? (riskTotal > 0 ? '风险优先处理' : (protectionRate >= 70 ? '经营状态稳定' : '保护率待提升'))
+    : '审批待处理'
   return {
     refreshLoading: loading,
     refreshText: loading ? '刷新中' : '刷新',
     showLoading: loading,
     loadingText: '统计分析加载中...',
+    canCustomer,
+    canFile,
+    canScore,
+    canApproval,
+    hasAnalysis,
+    noModuleAccess,
+    showSignal: signalRows.length > 0,
     // 【2026-10-26 骨架合理化】heroMetrics 胶囊随 hero 压单行移除(本月新增/待审批在经营信号区重复呈现)
     yearLabel,
     deptLabel,
@@ -158,13 +186,8 @@ function buildStatsView(state = {}) {
       // 【2026-11-06 用户令骨架收口 A 案】删 subtitle(客户数/保护率/待审批 与 tiles+资产卡重复):
       // 信号卡=标题+四格动作数字; 客户数归资产卡大数字、保护期分布归雷达
       className: `stats-signal-card ${signalTone}`,
-      title: riskTotal > 0 ? '风险优先处理' : (protectionRate >= 70 ? '经营状态稳定' : '保护率待提升'),
-      rows: [
-        { key: 'monthNew', label: '本月新增', value: stats.monthNew || 0, tone: 'blue' },
-        { key: 'protectionRate', label: '保护率', value: `${protectionRate}%`, tone: protectionRate >= 70 ? 'green' : 'orange' },
-        { key: 'riskTotal', label: '风险合计', value: riskTotal, tone: riskTotal > 0 ? 'red' : 'green' },
-        { key: 'pending', label: '待审批', value: pendingApprovals, tone: pendingApprovals > 0 ? 'orange' : 'green' }
-      ]
+      title: signalTitle,
+      rows: signalRows
     },
     // 【2026-11-06 A 案】资产卡=大数字+进度条(规模唯一出处); 删 badge/红盒/chips/insights——
     // 保护率/风险合计归信号 tile、即将到期/今日到期/保护期归雷达、已超期/年度新增归业务总览
@@ -316,15 +339,21 @@ Page({
       return Promise.resolve()
     }
     this.setStatisticsData({ loading: true })
-    // 【权限门控】/score/ranking 后端要求 score:view; 自定义角色可只授 statistics:view(角色菜单可任意勾选),
-    // 无权限时直接置空, 不发必败请求、不弹 403 重试窗(与 ranking 页学分区块同口径)
+    // 【权限门控】各模块按对应查看权限码取数/展示；自定义角色可只授 statistics:view 或其中某几个模块
+    const canCustomer = hasPermission('customer:view')
+    const canFile = hasPermission('file:view')
     const canScore = hasPermission('score:view')
+    const canApproval = hasPermission('approval:view')
+    const hasAnalysis = canCustomer || canFile
+    this.setStatisticsData({ canCustomer, canFile, canScore, canApproval })
     return Promise.all([
       getDashboardData(),
-      getAnalysis(this.buildAnalysisParams()).catch((error) => {
-        showErrorWithRetry(error, '经营分析加载失败', () => this.loadStats())
-        return {}
-      }),
+      hasAnalysis
+        ? getAnalysis(this.buildAnalysisParams()).catch((error) => {
+            showErrorWithRetry(error, '经营分析加载失败', () => this.loadStats())
+            return {}
+          })
+        : Promise.resolve({}),
       canScore
         ? getScoreRanking({ type: 'personal' }).catch((error) => {
             showErrorWithRetry(error, '学分排行加载失败', () => this.loadStats())

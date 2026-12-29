@@ -217,11 +217,20 @@ Page({
     loading: false,
     canApprove: false,
     canReject: false,
-    comment: ''
+    comment: '',
+    submitting: false
   },
   setApprovalData(patch) {
     const nextApproval = Object.prototype.hasOwnProperty.call(patch, 'approval') ? patch.approval : this.data.approval
     this.setData({ ...patch, approvalView: buildApprovalView(nextApproval, { ...this.data, ...patch }) })
+  },
+  // 【2026-12-29 P2】权限派生按钮统一重算（onLoad 与权限变更回调共用，收权后按钮立即消失）
+  applyPermissionState() {
+    const demo = getApp().globalData.demoMode
+    this.setApprovalData({
+      canApprove: demo || hasPermission('approval:approve'),
+      canReject: demo || hasPermission('approval:reject')
+    })
   },
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
@@ -232,6 +241,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
+    this.applyPermissionState()
     this.loadDetail()
   },
 
@@ -243,7 +253,8 @@ Page({
         setTimeout(() => wx.navigateBack(), 500)
         return
       }
-      this.setApprovalData({ id: options.id || '', canApprove: getApp().globalData.demoMode || hasPermission('approval:approve'), canReject: getApp().globalData.demoMode || hasPermission('approval:reject') })
+      this.setApprovalData({ id: options.id || '' })
+      this.applyPermissionState()
       this.loadDetail()
       this._loadedOnce = true
     })
@@ -260,6 +271,7 @@ Page({
   onCommentInput(e) { this.setData({ comment: e.detail.value }) },
   action(type) {
     const { approval } = this.data
+    if (this.data.submitting) return
     if (!approval || !pendingStatus(approval.status) || (type === 'approve' ? !this.data.canApprove : !this.data.canReject)) return
     if (type === 'reject' && !this.data.comment.trim()) return wx.showToast({ title: '请填写驳回原因', icon: 'none' })
     if (getApp().globalData.demoMode) {
@@ -268,12 +280,13 @@ Page({
       wx.showToast({ title: type === 'approve' ? '已通过' : '已驳回', icon: 'success' })
       return
     }
+    this.setData({ submitting: true })
     const request = type === 'approve' ? approveApproval : rejectApproval
     // 【P2 修复 2026-11-02】通过时空意见传空串(原回退'移动端处理'文案, 时间线里显示误导); 驳回仍强制原因(上方校验)
     request(approval.id, { comment: this.data.comment.trim() }).then(() => {
       wx.showToast({ title: type === 'approve' ? '已通过' : '已驳回', icon: 'success' })
       setTimeout(() => wx.navigateBack(), 500)
-    }).catch((error) => showError(error, '处理失败'))
+    }).catch((error) => showError(error, '处理失败')).finally(() => this.setData({ submitting: false }))
   },
   approve() { this.action('approve') },
   reject() { this.action('reject') },
