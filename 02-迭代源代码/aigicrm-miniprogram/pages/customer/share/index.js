@@ -57,10 +57,14 @@ Page({
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
     if (!this._loadedOnce) return
-    if (!hasPermission('customer:edit')) {
-      wx.showToast({ title: '没有操作权限', icon: 'none' })
+    if (!hasPermission('customer:view')) {
+      wx.showToast({ title: '没有客户查看权限', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 300)
+      return
     }
+    // 分享页以查看为底：保留页面并重算编辑态（撤 customer:edit → 只读；与 onLoad 同口径）
+    this.applyState({ canEdit: hasPermission('customer:edit') })
+    this.load()
   },
 
   onLoad(options) {

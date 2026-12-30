@@ -151,7 +151,9 @@ grep -Fq "permissions: ['incentive:stats:view', 'incentive:rank:view']" "$MP/pag
 grep -Fq "{ key: 'incentive', title: '四项激励', subtitle: '上传、查询与统计', apps: ['incentiveUpload', 'incentiveQuery', 'incentiveStats'] }" "$MP/pages/app/index.js" || fail 'app-center 四项激励 module must host upload/query/stats together (merged 2026-11-05, aligned with PC)'
 grep -Fq "key: 'incentiveReward'" "$MP/pages/app/index.js" && fail 'app-center must not resurrect the 11-04 standalone incentiveReward group (merged 2026-11-05)'
 # F6. PC 激励统计路由=注册码 stats:view + 四项激励分组（反钉 11-04 拆码前的旧口径 incentive:view/四项服务 回潮）
-grep -Fq "meta: { title: '激励统计', parentTitle: '四项激励', icon: 'TrendCharts', permission: 'incentive:stats:view' }" "$UI/router/index.js" || fail 'PC incentive-stats route must bind incentive:stats:view under the 四项激励 group'
+# 【2026-12-30 双端对齐】统计/排行双 pane 任一码可进入(PC 路由 hasRoutePermission 支持 any-of), 与 MP incentive-panes 同口径
+grep -Fq "meta: { title: '激励统计', parentTitle: '四项激励', icon: 'TrendCharts', permissions: ['incentive:stats:view', 'incentive:rank:view'] }" "$UI/router/index.js" || fail 'PC incentive-stats route must bind incentive:stats:view or incentive:rank:view under the 四项激励 group'
+grep -Fq "hasRoutePermission" "$UI/router/index.js" || fail 'PC router must use shared hasRoutePermission helper'
 grep -Fq "activeMenu: '/incentive/stats', icon: 'Document', permission: 'incentive:stats:view'" "$UI/router/index.js" || fail 'PC incentive-stats detail route must follow stats:view (drill-down same code as page)'
 # F6b. PC 激励统计页页签按码门禁(2026-11-05 G1 修复, 与 MP F2 逐 pane 门禁同构): 三页签此前零门禁
 grep -Fq "v-if=\"canStats\" class=\"tab-item\"" "$UI/views/incentive/stats.vue" || fail 'PC stats tab 统计表 must gate by incentive:stats:view'

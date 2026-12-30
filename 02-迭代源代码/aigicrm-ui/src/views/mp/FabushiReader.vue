@@ -147,6 +147,9 @@
           <div class="rprog"><i :style="{ width: percent + '%' }" /></div>
           <span class="r-page">{{ currentPage }} / {{ totalPages }} · {{ percent }}%</span>
           <button type="button" class="pg-btn pg-btn-next" :disabled="currentPage >= totalPages" aria-label="下一页" @click="goPage(currentPage + 1)">›</button>
+          <button type="button" class="mfr-bm" :class="{ on: currentBookmarked }" :disabled="bookmarkBusy || !bookId" :aria-label="currentBookmarked ? '取消本页书签' : '给本页加书签'" @click="toggleBookmark">
+            <ElIcon><StarFilled v-if="currentBookmarked" /><Star v-else /></ElIcon>{{ currentBookmarked ? '已加书签' : '加书签' }}
+          </button>
         </div>
         <div class="mfr-tip">{{ reflowOn ? '上下滑动阅读，页码随滚动自动记录' : '左右滑动翻页 · 页码进度自动记录' }}</div>
         </div>
@@ -166,7 +169,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElIcon } from 'element-plus'
-import { ArrowLeft, Document, Lock, RefreshRight, Warning } from '@element-plus/icons-vue'
+import { ArrowLeft, Document, Lock, RefreshRight, Star, StarFilled, Warning } from '@element-plus/icons-vue'
 import { useFabushiPdfReader } from '@/composables/useFabushiPdfReader'
 import {
   READER_BACKDROPS, READER_LIMITS, layoutLabel, lineHeightRatio, normalizeReaderSettings, readingPercent, readerCssVars, storageKey
@@ -209,6 +212,58 @@ const {
   progress: false, // 票据模式: 进度由容器代传, 本页不直连 progress API
   initialPage: resolveInitialPage()
 })
+
+// 【2026-12-30 Phase 5】阅读器页码书签（按书、本人维度）：H5 用短时阅读票访问本人书签接口，主 JWT 不离开小程序
+const bookmarks = ref([])
+const bookmarkBusy = ref(false)
+const currentBookmarked = computed(() => bookmarks.value.some((item) => Number(item.page) === Number(currentPage.value)))
+
+function readerHeaders(extra) {
+  return Object.assign({ Authorization: 'Bearer ' + String(token.value || '') }, extra || {})
+}
+
+async function readerRequest(url, options) {
+  const res = await fetch(url, options)
+  let body = null
+  try { body = await res.json() } catch (_) { body = null }
+  if (!res.ok || (body && body.code && body.code !== 200)) {
+    throw new Error((body && body.message) || '书签请求失败')
+  }
+  return body && body.data
+}
+
+async function loadBookmarks() {
+  if (!bookId.value || typeof fetch !== 'function') return
+  try {
+    const data = await readerRequest(`/api/fabushi/bookmarks?bookId=${encodeURIComponent(bookId.value)}`, { headers: readerHeaders() })
+    bookmarks.value = Array.isArray(data) ? data : []
+  } catch (_) {
+    bookmarks.value = [] // 书签拉取失败不阻断阅读
+  }
+}
+
+async function toggleBookmark() {
+  if (bookmarkBusy.value || !bookId.value || !currentPage.value) return
+  bookmarkBusy.value = true
+  const page = Number(currentPage.value) || 1
+  const hit = bookmarks.value.find((item) => Number(item.page) === page)
+  try {
+    if (hit) {
+      await readerRequest(`/api/fabushi/bookmarks/${hit.id}`, { method: 'DELETE', headers: readerHeaders() })
+    } else {
+      await readerRequest('/api/fabushi/bookmarks', {
+        method: 'POST',
+        headers: readerHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ bookId: Number(bookId.value) || bookId.value, page })
+      })
+    }
+    await loadBookmarks()
+  } catch (_) {
+    // 书签操作失败不打断阅读（页码与书页保持原样）
+  } finally {
+    bookmarkBusy.value = false
+  }
+}
 
 const LIMITS = READER_LIMITS
 const backdrops = READER_BACKDROPS
@@ -386,6 +441,7 @@ onMounted(() => {
   document.head.appendChild(s)
   // 不在微信里（没有阅读票可用）就不去加载电子书，只显示提示
   if (isWechat && token.value && pdfFileId.value) {
+    loadBookmarks()
     // 文本层探测必须在 PDF doc 就绪后（先注册 watcher 再 load，避免 immediate 时 stop 还在 TDZ）
     const stopProbe = watch(state, (v) => {
       if (v === 'ready') { stopProbe(); probeTextLayer() }
@@ -507,4 +563,7 @@ function onTouchEnd(e) {
 .rprog i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2364d8, #10b981); }
 .r-page { color: var(--mf-text); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mfr-tip { margin-top: 8px; color: var(--mf-good); font-size: 10px; text-align: center; }
+.mfr-bm { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 1px solid var(--mf-btn-line); border-radius: 8px; background: var(--mf-btn); color: #fff; font-size: 10px; font-weight: 700; font-family: inherit; white-space: nowrap; }
+.mfr-bm.on { background: rgba(250, 204, 21, .24); border-color: rgba(250, 204, 21, .65); color: #fde68a; }
+.mfr-bm:disabled { opacity: .4; }
 </style>

@@ -1,0 +1,38 @@
+<view class="hl-page">
+  <view class="hl-head">
+    <view>
+      <view class="hl-title">我的书摘</view>
+      <view class="hl-sub">{{view.summaryText}}</view>
+    </view>
+    <button class="hl-back" bindtap="goBack">返回</button>
+  </view>
+
+  <view class="card hl-search-card">
+    <input class="hl-input" placeholder="搜书名或备注" value="{{keyword}}" bindinput="onKeywordInput" confirm-type="search" />
+    <button wx:if="{{keyword}}" class="hl-clear" bindtap="clearKeyword">清空</button>
+  </view>
+
+  <view wx:if="{{loading}}" class="card hl-empty">加载中...</view>
+  <block wx:else>
+    <block wx:for="{{view.rows}}" wx:key="key">
+      <view wx:if="{{item.isGroup}}" class="card hl-group-head">
+        <text class="hl-book">《{{item.bookTitle}}》</text>
+        <text class="hl-count">{{item.countText}}</text>
+        <text wx:if="{{item.bookId}}" class="hl-link" data-book-id="{{item.bookId}}" bindtap="openBook">继续阅读 ›</text>
+      </view>
+      <view wx:else class="card hl-item">
+        <view class="hl-item-main">
+          <text class="hl-page-no">{{item.pageText}}</text>
+          <text class="hl-note">{{item.noteText}}</text>
+          <text class="hl-time">{{item.timeText}}</text>
+        </view>
+        <button class="hl-del" data-id="{{item.id}}" bindtap="removeBookmark">删除</button>
+      </view>
+    </block>
+    <view wx:if="{{view.showEmpty}}" class="card hl-empty">
+      <view class="hl-empty-title">{{view.emptyText}}</view>
+      <view class="hl-empty-sub">打开任意一本电子书，翻到想记的那一页，点「加书签」即可按书归集。</view>
+    </view>
+    <view wx:if="{{view.showNoMatch}}" class="card hl-empty">{{view.noMatchText}}</view>
+  </block>
+</view>

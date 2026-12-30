@@ -75,6 +75,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -186,6 +187,7 @@ async function load() {
   }
 }
 
+usePermissionRefresh(load)
 onMounted(load)
 </script>
 

@@ -83,6 +83,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -197,6 +198,7 @@ async function markProcessed() {
   }
 }
 
+usePermissionRefresh(load)
 onMounted(load)
 </script>
 

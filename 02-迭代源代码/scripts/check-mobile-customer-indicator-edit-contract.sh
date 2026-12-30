@@ -43,6 +43,9 @@ require_line "option.className" "$WXML"
 require_line "indicatorView.submitLoading" "$WXML"
 require_line "indicatorView.submitText" "$WXML"
 require_line "bindtap=\"selectScore\"" "$WXML"
+# 【2026-12-29 双端权限同步】onPermissionChanged 与 onLoad 同口径：客户详情指标编辑= customer:view+customer:edit（不是 statistics:view）
+require_line "if (!hasPermission('customer:view') || !hasPermission('customer:edit'))" "$PAGE"
+! grep -Fq "hasPermission('statistics:view')" "$PAGE" || fail 'customer indicator edit must not gate on statistics:view'
 ! grep -Fq "{{loading}}" "$WXML" || fail 'indicator edit WXML must not bind raw loading state directly'
 ! grep -Fq "{{saving}}" "$WXML" || fail 'indicator edit WXML must not bind raw saving state directly'
 ! grep -Fq "item.value === score" "$WXML" || fail 'indicator edit WXML must not compute active score classes'

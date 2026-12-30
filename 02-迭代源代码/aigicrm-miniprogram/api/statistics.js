@@ -28,4 +28,13 @@ function getCustomerRankings(params) {
   return request({ url: '/api/statistics/customer-rankings', data: params || {} })
 }
 
-module.exports = { getIndicatorStats, getDashboardData, getAnalysis, getTeamActivities, getDailyStats, getWeeklyStats, getCustomerRankings }
+// 【2026-12-30 双端对齐】PC 统计分析页 10 看板：文件看板 / 人员看板
+function getFileDashboard(params) {
+  return request({ url: '/api/statistics/file-dashboard', data: params || {} })
+}
+
+function getPersonnelDashboard() {
+  return request({ url: '/api/statistics/personnel-dashboard' })
+}
+
+module.exports = { getIndicatorStats, getDashboardData, getAnalysis, getTeamActivities, getDailyStats, getWeeklyStats, getCustomerRankings, getFileDashboard, getPersonnelDashboard }

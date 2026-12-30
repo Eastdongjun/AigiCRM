@@ -481,6 +481,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElIcon } from 'element-plus'
@@ -908,6 +909,7 @@ const switchHero = () => {
   heroBookId.value = list[(index + 1) % list.length].id
 }
 
+usePermissionRefresh(() => Promise.all([loadShelf(), loadAwaken(), loadRecords(), loadSettings(), loadPersonal(), loadHighlightCount(), loadMonthRecords()]))
 onMounted(async () => {
   await Promise.all([loadShelf(), loadAwaken(), loadRecords(), loadSettings(), loadPersonal(), loadHighlightCount(), loadMonthRecords()])
 })

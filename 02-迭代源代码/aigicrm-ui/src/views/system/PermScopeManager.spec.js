@@ -513,7 +513,8 @@ describe('PermScopeManager 自定义组织集合入口（PERM-SCOPE-DELTA-202612
   })
 
   it('R3c 没有 system:role:edit: 只能查看, 弹窗里没有保存按钮, 也不会写接口', async () => {
-    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['admin'])
+    // 【2026-12-30 双端对齐】admin 角色走全权限旁路；验证无码只读须用非 admin 角色
+    const wrapper = await mountWithPermissions(['system:config:view', 'system:scope:grant'], ['05'])
     const vm = /** @type {any} */ (wrapper.vm)
     expect(wrapper.text()).toContain('查看')
     vm.openOrgSet()

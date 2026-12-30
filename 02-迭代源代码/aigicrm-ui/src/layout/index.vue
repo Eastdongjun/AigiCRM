@@ -245,6 +245,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { startPermSocket, stopPermSocket } from '@/utils/perm-socket'
 import { applyDocumentTitle } from '@/utils/document-title'
+import { hasRoutePermission } from '@/router/access'
 import { changePassword } from '@/api/system'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 
@@ -401,8 +402,7 @@ const resetInactivityTimer = () => {
  *  正在输入（或页面声明 dirty）→ 只提示不跳，避免丢未保存内容。 */
 const handlePermissionChanged = () => {
   userStore.refreshBadges()
-  const needPerm = route.meta.permission
-  if (!needPerm || userStore.hasPermission(needPerm)) return
+  if (hasRoutePermission(route.meta, userStore)) return
   const el = document.activeElement
   const editing = window['__aigicrmFormDirty'] === true
     || (el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
@@ -439,12 +439,11 @@ onMounted(async () => {
   try {
     await userStore.fetchUserInfo()
     // 【2026-11-12 裁决A】dashboard:view 退役, 工作台兜底判断与路由门禁同改 statistics:view
-    if (route.path === '/dashboard' && !userStore.hasPermission('statistics:view')) {
+    if (route.path === '/dashboard' && !hasRoutePermission(route.meta, userStore)) {
       router.replace(firstAccessiblePath())
     }
     // 路由级权限守卫：直接输 URL 访问无权限页面 → 跳回首页（菜单已隐藏的页面此处兜底）
-    const needPerm = route.meta.permission
-    if (needPerm && !userStore.hasPermission(needPerm)) {
+    if (!hasRoutePermission(route.meta, userStore)) {
       ElMessage.warning('没有访问权限')
       router.replace(firstAccessiblePath())
     }

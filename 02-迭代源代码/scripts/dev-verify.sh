@@ -695,6 +695,7 @@ local_contracts() {
   run "$ROOT/scripts/check-sea-delete-contract.sh"
   run "$ROOT/scripts/check-mobile-feedback-contract.sh"
   run "$ROOT/scripts/check-mobile-statistics-contract.sh"
+  run "$ROOT/scripts/check-mobile-fabushi-contract.sh"
   run "$ROOT/scripts/check-local-statistics-fixture.sh"
   run "$ROOT/scripts/check-statistics-scope-contract.sh"
   run python3 "$ROOT/scripts/check-feature-audit-contract.py"
@@ -725,6 +726,10 @@ local_contracts() {
   run node "$ROOT/scripts/test-miniprogram-data-scope-label.js"
   run node "$ROOT/scripts/test-miniprogram-reminder-list.js"
   run node "$ROOT/scripts/test-miniprogram-statistics-page.js"
+  run node "$ROOT/scripts/test-miniprogram-home-dashboard.js"
+  run node "$ROOT/scripts/test-miniprogram-task-form.js"
+  run node "$ROOT/scripts/test-miniprogram-approval-phase3.js"
+  run node "$ROOT/scripts/test-miniprogram-customer-detail-phase4.js"
   # 【BUG-MP-TABBAR-PERM-RACE-20261127】冷启动权限回填竞态: 未回填时 tabBar 不置灰/页面守卫不踢人,
   #   回填后按真实权限收敛; 另钉 selected 滞留时的路由去重与"无在途时主动补拉"。
   run node "$ROOT/scripts/test-miniprogram-tabbar-perm.js"
@@ -749,6 +754,7 @@ local_contracts() {
   #   画面是否画对(版式、配色)不在这两个测试里, 靠开发者工具里逐屏截图与原型并排核对。
   run node "$ROOT/scripts/test-miniprogram-fabushi-view-model.js"
   run node "$ROOT/scripts/test-miniprogram-fabushi-home.js"
+  run node "$ROOT/scripts/test-miniprogram-fabushi-highlights.js"
   #   同一批里的另外三页: 认知广场(A2: “全部”分区 / 服务端搜索 / “只看未读”的前端过滤与连取 / ⋯ 菜单 / 按书浏览选书面板 / 应答晚到不覆盖)、
   #   按书浏览(A3: 书头卡 / 成员行 / 三种排列 / 分页, 这一页此前没有测试)、书目浏览(A5: 行内展开版本链 / 提交书目表单的校验与载荷)。
   run node "$ROOT/scripts/test-miniprogram-fabushi-feed.js"

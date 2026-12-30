@@ -143,4 +143,37 @@ grep -q 'resolveModuleUsers(user, "file", "view")' "$service" || { echo "FAIL: f
 ! grep -q 'customerService.getCurrentScopeUserIds()' "$service" || { echo "FAIL: retired statistics-slot call still present (WP1.5 单一源)" >&2; exit 1; }
 grep -q "visibleUserIds" "$service" || { echo "FAIL: team activities do not constrain visible user ids" >&2; exit 1; }
 
+# 【2026-12-30 双端对齐】PC 统计分析页 10 模块看板：API wrapper / 页面取数 / WXML 视图 / 权限门控
+for fn in getFileDashboard getPersonnelDashboard; do
+  grep -q "$fn" "$api" || { echo "FAIL: mobile statistics API wrapper is missing $fn" >&2; exit 1; }
+done
+grep -q "'/api/statistics/file-dashboard'" "$api" || { echo "FAIL: mobile file dashboard API route is miswired" >&2; exit 1; }
+grep -q "'/api/statistics/personnel-dashboard'" "$api" || { echo "FAIL: mobile personnel dashboard API route is miswired" >&2; exit 1; }
+overview="$ROOT/aigicrm-miniprogram/pages/statistics/index.js"
+overview_wxml="$ROOT/aigicrm-miniprogram/pages/statistics/index.wxml"
+for fn in getFileDashboard getPersonnelDashboard getFabushiDashboard getSeaStatistics getApprovalStatistics getTaskStatistics getPendingCount getExpiringList getCategoryStats getScoreboard getRankingStats switchDashboard DASHBOARDS visibleDashTabs; do
+  grep -q "$fn" "$overview" || { echo "FAIL: statistics overview does not wire $fn for 10-module dashboards" >&2; exit 1; }
+done
+grep -q "incentive:stats:view" "$overview" || { echo "FAIL: statistics overview incentive stats permission gate is missing" >&2; exit 1; }
+grep -q "incentive:rank:view" "$overview" || { echo "FAIL: statistics overview incentive rank permission gate is missing" >&2; exit 1; }
+grep -q "fabushi:stats:view" "$overview" || { echo "FAIL: statistics overview fabushi permission gate is missing" >&2; exit 1; }
+grep -q "system:user:view" "$overview" || { echo "FAIL: statistics overview personnel permission gate is missing" >&2; exit 1; }
+grep -q "reminder:view" "$overview" || { echo "FAIL: statistics overview reminder permission gate is missing" >&2; exit 1; }
+for label in 客户看板 文件看板 四项激励看板 法布施看板 人员看板 学分看板 公海看板 审批看板 任务看板 提醒看板; do
+  grep -q "$label" "$overview" || { echo "FAIL: statistics overview missing dashboard label $label" >&2; exit 1; }
+done
+grep -q "statsView.dashboardTabs" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no 10-module dashboard tabs" >&2; exit 1; }
+grep -q "switchDashboard" "$overview_wxml" || { echo "FAIL: statistics overview WXML tab switching is not wired" >&2; exit 1; }
+grep -q "statsView.fileDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no file dashboard view" >&2; exit 1; }
+grep -q "statsView.incentiveDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no incentive dashboard view" >&2; exit 1; }
+grep -q "statsView.fabushiDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no fabushi dashboard view" >&2; exit 1; }
+grep -q "statsView.personnelDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no personnel dashboard view" >&2; exit 1; }
+grep -q "statsView.scoreDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no score dashboard view" >&2; exit 1; }
+grep -q "statsView.seaDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no sea dashboard view" >&2; exit 1; }
+grep -q "statsView.approvalDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no approval dashboard view" >&2; exit 1; }
+grep -q "statsView.taskDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no task dashboard view" >&2; exit 1; }
+grep -q "switchFabushiPeriod" "$overview" || { echo "FAIL: statistics overview fabushi period switch missing" >&2; exit 1; }
+grep -q "switchFabushiPeriod" "$overview_wxml" || { echo "FAIL: statistics overview WXML fabushi period switch missing" >&2; exit 1; }
+grep -q "statsView.reminderDash" "$overview_wxml" || { echo "FAIL: statistics overview WXML has no reminder dashboard view" >&2; exit 1; }
+
 echo "PASS: mobile team-activity statistics contract is aligned."

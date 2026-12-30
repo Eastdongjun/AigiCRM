@@ -33,6 +33,12 @@
     </view>
   </view>
 
+  <view wx:if="{{detailView.isArchived}}" class="card customer-section-card archived-notice-card">
+    <view class="section-title">已归档</view>
+    <view class="muted">{{detailView.archivedNoticeText}}</view>
+    <button wx:if="{{detailView.showRestoreSection}}" class="btn customer-action-btn" bindtap="restoreCurrentCustomer">恢复客户</button>
+  </view>
+
   <view wx:if="{{detailView.hasDetail}}" class="card customer-section-card">
     <view class="section-title">备注</view>
     <view class="muted">{{detailView.remarkText}}</view>
@@ -145,6 +151,36 @@
       <view wx:for="{{detailView.indicatorRows}}" wx:key="key" class="indicator-detail-row"><text>{{item.label}}</text><text>{{item.valueText}}</text></view>
     </view>
     <button wx:if="{{detailView.showIndicatorEditAction}}" class="btn customer-action-btn" bindtap="openIndicatorForm">编辑六项指标</button>
+  </view>
+
+  <view wx:if="{{detailView.showIncentiveSection}}" class="card customer-section-card">
+    <view class="customer-section-head">
+      <view class="section-title">四项服务</view>
+      <text class="customer-section-score">{{detailView.incentiveCountText}}</text>
+    </view>
+    <view wx:for="{{detailView.incentiveRows}}" wx:key="key" class="customer-incentive-row">
+      <view class="customer-incentive-head">
+        <text class="customer-incentive-category">{{item.categoryText}}</text>
+        <text class="customer-incentive-score">{{item.scoreText}}</text>
+      </view>
+      <view class="muted">{{item.metaText}}</view>
+      <view wx:if="{{item.detailText}}" class="customer-incentive-detail">{{item.detailText}}</view>
+    </view>
+    <view wx:if="{{detailView.showIncentiveEmpty}}" class="muted">{{detailView.incentiveEmptyText}}</view>
+  </view>
+
+  <view wx:if="{{detailView.showEventsSection}}" class="card customer-section-card">
+    <view class="section-title">生命线</view>
+    <view wx:for="{{detailView.eventRows}}" wx:key="key" class="customer-event-row">
+      <view class="customer-event-head">
+        <text class="customer-event-type">{{item.typeLabel}}</text>
+        <text class="muted">{{item.dateText}}</text>
+      </view>
+      <view class="customer-event-detail">{{item.detailText}}</view>
+      <view wx:if="{{item.showChange}}" class="muted">{{item.changeText}}</view>
+      <view class="customer-event-meta muted">{{item.metaText}}</view>
+    </view>
+    <view wx:if="{{detailView.showEventsEmpty}}" class="muted">{{detailView.eventsEmptyText}}</view>
   </view>
 
   <view wx:if="{{detailView.showReleaseSection}}" class="card customer-section-card">

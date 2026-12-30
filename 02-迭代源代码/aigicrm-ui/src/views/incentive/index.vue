@@ -41,6 +41,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { provide, onMounted } from 'vue'
 import { Box } from '@element-plus/icons-vue'
 import { useIncentiveUpload, IncentiveUploadKey } from '@/composables/useIncentiveUpload'
@@ -61,6 +62,7 @@ const {
   loadCategories, loadIndustries, loadPermission, loadUsers, loadDeptTree,
 } = upload
 
+usePermissionRefresh(() => { loadCategories(); loadIndustries(); loadPermission(); loadUsers(); loadDeptTree() })
 onMounted(() => {
   loadCategories()
   loadIndustries()

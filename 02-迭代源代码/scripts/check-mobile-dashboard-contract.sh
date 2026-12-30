@@ -54,11 +54,28 @@ grep -q "@PreAuthorize(\"hasAuthority('statistics:view')\")" "$backend" || { ech
 grep -q "countExpiringTodayByScope" "$service" || { echo "FAIL: dashboard today-expiring does not use scope-aware count" >&2; exit 1; }
 grep -q "dashboard.view.*已实现" "$manifest" || { echo "FAIL: dashboard manifest status is stale" >&2; exit 1; }
 grep -Fq '| 工作台 | View dashboard | `GET /api/statistics/dashboard` | `statistics:view` | Current user/org/group scope inside service | Read/statistics | Yes | Implemented |' "$ROOT/docs/function-permission-matrix.md" || { echo "FAIL: dashboard matrix mobile status is stale" >&2; exit 1; }
-grep -Fq '| Home | `pages/home/index` | Authenticated plus `statistics:view` for dashboard cards | `/api/auth/info`, `/api/statistics/dashboard`, reminder pending/expiring APIs | Shows user, role, dashboard cards and quick entries when permitted |' "$ROOT/docs/function-permission-matrix.md" || { echo "FAIL: home mobile page matrix row is stale" >&2; exit 1; }
+grep -Fq '| Home | `pages/home/index` | Authenticated; `statistics:view` (dashboard/team/weekly), `customer:view` (customer hero/chart/weekly), `file:view` (file weekly), `task:view`, `reminder:view`, `approval:view` plus `approval:approve`/`approval:reject`, `incentive:read-stats` | `/api/auth/info`, `/api/statistics/dashboard`, `/api/statistics/weekly-stats`, `/api/statistics/team-activities`, `/api/incentive/read-stats`, `/api/task/statistics`, approval list/statistics/approve/reject, reminder pending/expiring/list APIs | Shows user, role, customer dashboard/weekly stats, read stats, team activities, approval summary with direct actions, reminder panel and quick entries when permitted; each block loads and degrades independently |' "$ROOT/docs/function-permission-matrix.md" || { echo "FAIL: home mobile page matrix row is stale" >&2; exit 1; }
 grep -q 'verify:mobile-shell' "$automator_package" || { echo "FAIL: mobile shell DevTools automator script is not exposed" >&2; exit 1; }
 grep -q 'verifyHomePage' "$automator_script" || { echo "FAIL: mobile shell DevTools automator does not verify home dashboard" >&2; exit 1; }
 grep -q 'hm-chart-row' "$automator_script" || { echo "FAIL: mobile shell DevTools automator does not assert dashboard chart rows" >&2; exit 1; }
 grep -q '今日到期' "$automator_script" || { echo "FAIL: mobile shell DevTools automator does not assert today-expiring dashboard metric" >&2; exit 1; }
 grep -q 'home dashboard cards must be hidden without dashboard/statistics permission' "$automator_script" || { echo "FAIL: mobile shell DevTools automator does not assert dashboard permission hiding" >&2; exit 1; }
 grep -q 'mobile-shell-home.png' "$automator_script" || { echo "FAIL: mobile shell DevTools automator does not capture home dashboard evidence" >&2; exit 1; }
+# 【2026-12-30 双端对齐 Phase 2.2】首页工作台补齐块：权限门控 + 独立请求 + 归一化 WXML
+for token in getWeeklyStats getTeamActivities getReadStats getApprovalList getApprovalStatistics getReminderList; do
+  grep -q "$token" "$page" || { echo "FAIL: mobile home does not wire $token" >&2; exit 1; }
+done
+for gate in "hasPermission('task:view')" "hasPermission('reminder:view')" "hasPermission('approval:view')" "hasPermission('approval:approve')" "hasPermission('approval:reject')" "hasPermission('incentive:read-stats')" "hasPermission('customer:view')" "hasPermission('file:view')"; do
+  grep -Fq "$gate" "$page" || { echo "FAIL: mobile home missing permission gate $gate" >&2; exit 1; }
+done
+HOME_WXML="$ROOT/aigicrm-miniprogram/pages/home/index.wxml"
+wxml="$HOME_WXML"
+for token in 'homeView.showWeeklySection' 'homeView.showReadStats' 'homeView.showApproval' 'homeView.showTeamActivities' 'homeView.showReminderPanel' 'approveHome' 'rejectHome'; do
+  grep -q "$token" "$wxml" || { echo "FAIL: mobile home WXML missing $token" >&2; exit 1; }
+done
+for token in buildWeeklyBars buildApprovalRows showWeeklySection showReadStats showApproval showTeamActivities showReminderPanel; do
+  grep -q "$token" "$page" || { echo "FAIL: mobile home normalized view missing $token" >&2; exit 1; }
+done
+grep -q "test-miniprogram-home-dashboard.js" "$ROOT/scripts/dev-verify.sh" || { echo "FAIL: home dashboard unit test is not wired into dev-verify" >&2; exit 1; }
+
 echo "PASS: mobile dashboard data, permission, API, and manifest contract is aligned."

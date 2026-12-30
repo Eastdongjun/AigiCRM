@@ -10,6 +10,10 @@
     <view class="task-stat ok"><view class="task-stat-num">{{stats.completedThisMonth || 0}}</view><view class="task-stat-label">本月完成</view></view>
   </view>
 
+  <view wx:if="{{canManage}}" class="task-toolbar">
+    <button class="task-create-btn" bindtap="openCreate">新建任务</button>
+  </view>
+
   <scroll-view class="task-tabs" scroll-x>
     <view wx:for="{{tabs}}" wx:key="key" class="task-tab {{status === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onTabTap">{{item.label}}</view>
   </scroll-view>
@@ -37,6 +41,7 @@
       <button size="mini" class="task-btn primary" data-index="{{index}}" bindtap="openComplete">完成</button>
       <button size="mini" class="task-btn" data-index="{{index}}" bindtap="openCancel">取消</button>
       <button size="mini" class="task-btn" data-index="{{index}}" bindtap="openTransfer">转交</button>
+      <button size="mini" class="task-btn" data-index="{{index}}" bindtap="openEdit">编辑</button>
     </view>
   </view>
 
@@ -70,6 +75,30 @@
     </scroll-view>
     <view class="task-modal-actions">
       <button size="mini" class="task-btn" bindtap="closeTransfer">取消</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{formVisible}}" class="task-mask" catchtap="closeForm">
+  <view class="task-modal" catchtap="noop">
+    <view class="task-modal-title">{{formMode === 'edit' ? '编辑任务' : '新建任务'}}</view>
+    <input class="task-input" placeholder="任务标题（必填）" value="{{formTitle}}" bindinput="onFormTitleInput" maxlength="200" />
+    <view class="task-form-label">责任人（当前：{{formAssigneeText}}）</view>
+    <input class="task-input" placeholder="搜索责任人" value="{{formAssigneeKeyword}}" bindinput="onFormAssigneeInput" />
+    <scroll-view class="task-assignee-list" scroll-y>
+      <view wx:for="{{filteredFormAssignees}}" wx:key="id" class="task-assignee" data-index="{{index}}" bindtap="selectFormAssignee">
+        <text>{{item.realName}}</text>
+        <text class="task-assignee-sub">{{item.username}}</text>
+      </view>
+      <view wx:if="{{!filteredFormAssignees.length}}" class="task-empty small">暂无可选责任人</view>
+    </scroll-view>
+    <picker mode="date" value="{{formDueDate}}" bindchange="onFormDueDateChange">
+      <view class="task-form-date">{{formDueDateText}}</view>
+    </picker>
+    <textarea class="task-textarea" value="{{formDetail}}" placeholder="任务详情（可选）" bindinput="onFormDetailInput" maxlength="1000" />
+    <view class="task-modal-actions">
+      <button size="mini" class="task-btn" bindtap="closeForm">取消</button>
+      <button size="mini" class="task-btn primary" loading="{{submitting}}" bindtap="submitForm">{{formMode === 'edit' ? '保存修改' : '创建任务'}}</button>
     </view>
   </view>
 </view>

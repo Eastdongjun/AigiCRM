@@ -30,7 +30,7 @@
 .fb-page .lib-hint { font-size: 21rpx; color: var(--mp-ink3); }
 
 /* ===== 书架页签(C1 / C2) ===== */
-.fb-page .shelf-head { display: flex; justify-content: flex-end; margin-bottom: 14rpx; }
+.fb-page .shelf-head { display: flex; justify-content: flex-end; gap: 12rpx; margin-bottom: 14rpx; }
 .fb-page .shelf-head + .current-card .cover { width: 88rpx; height: 120rpx; }
 .fb-page .group-scroll { width: 100%; margin-bottom: 16rpx; white-space: nowrap; }
 .fb-page .group-row { display: inline-flex; gap: 10rpx; }
@@ -56,3 +56,5 @@
 .fb-page .stats-month .cal-title { font-size: 27rpx; font-weight: 800; color: var(--mp-ink); }
 .fb-page .stats-month .mini-action.disabled { opacity: .4; }
 .fb-page .month-days-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21rpx; color: var(--mp-ink3); }
+
+.fb-page .period-tabs { margin: 6rpx 0 14rpx; }

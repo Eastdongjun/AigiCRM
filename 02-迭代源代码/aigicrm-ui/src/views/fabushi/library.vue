@@ -129,6 +129,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -422,6 +423,7 @@ const doSubmit = async () => {
   }
 }
 
+usePermissionRefresh(() => Promise.all([loadCategories(), loadAllBooks()]))
 onMounted(async () => {
   await Promise.all([loadCategories(), loadAllBooks()])
   // 路由带 ?bookId=（认知广场「书目详情」）：定位到这本书——搜索框带上书名（列表只剩这一书名），

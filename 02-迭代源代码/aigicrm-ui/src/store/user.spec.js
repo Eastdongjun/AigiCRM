@@ -25,6 +25,17 @@ describe('user store', () => {
     expect(store.hasPermission('customer:delete')).toBe(false)
   })
 
+  it('admin 角色拥有全部权限（与小程序/后端 admin 旁路同口径）', () => {
+    const store = useUserStore()
+    store.username = 'admin'
+    store.roles = ['admin']
+    store.permissions = new Set()
+    expect(store.hasPermission('incentive:rank:view')).toBe(true)
+    store.username = 'u'
+    store.roles = ['06']
+    expect(store.hasPermission('incentive:rank:view')).toBe(false)
+  })
+
   it('fetchUserInfo 将后端权限数组转为 Set', async () => {
     getUserInfo.mockResolvedValue({ data: {
       userId: 1, username: 'admin', realName: '管理员', avatar: '',

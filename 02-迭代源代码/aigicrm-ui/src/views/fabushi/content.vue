@@ -136,6 +136,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
@@ -304,6 +305,7 @@ const doRestore = async (row) => {
   } finally { actionLoading.value = false }
 }
 
+usePermissionRefresh(() => Promise.all([loadData(), loadCounts(), loadBooks()]))
 onMounted(async () => { await Promise.all([loadData(), loadCounts(), loadBooks()]) })
 </script>
 

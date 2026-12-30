@@ -60,6 +60,7 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
+    this.setData({ canCreate: hasPermission('fabushi:create') })
     this.loadBooks()
   },
 

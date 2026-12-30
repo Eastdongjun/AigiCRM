@@ -67,6 +67,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getMyFabushiBookmarks, removeFabushiBookmark } from '@/api/fabushi'
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { usePagedList } from '@/composables/usePagedList'
 import '@/assets/fabushi-v8.css'
 
@@ -133,7 +134,7 @@ async function remove(h) {
   }
 }
 
-onMounted(async () => {
+const loadBookmarks = async () => {
   try {
     const { data } = await getMyFabushiBookmarks()
     items.value = data || []
@@ -142,7 +143,10 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}
+
+usePermissionRefresh(loadBookmarks)
+onMounted(loadBookmarks)
 </script>
 
 <style scoped>

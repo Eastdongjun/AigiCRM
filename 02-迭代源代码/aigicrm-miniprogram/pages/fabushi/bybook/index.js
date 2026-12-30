@@ -91,7 +91,13 @@ Page({
   },
 
   onPermissionChanged() {
+    if (getApp().globalData.demoMode) return
     if (!this._loadedOnce) return
+    if (!hasPermission('fabushi:view')) {
+      wx.showToast({ title: '没有法布施查看权限', icon: 'none' })
+      setTimeout(() => wx.navigateBack(), 300)
+      return
+    }
     this.applyPermissionState()
     this.loadPosts(true)
   },

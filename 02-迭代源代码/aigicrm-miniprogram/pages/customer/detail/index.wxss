@@ -380,3 +380,19 @@
 .extend-inline-btn { margin: 0; padding: 4rpx 18rpx; height: auto; line-height: 1.6; border-radius: 999rpx;
   background: #e8f1ff; color: #1d4fd7; font-size: 22rpx; font-weight: 700; border: 1rpx solid #c7dcfb; flex-shrink: 0; }
 .extend-inline-btn::after { border: none; }
+
+/* 【2026-12-30 双端对齐 Phase 4.1】已归档提示 / 四项服务 / 生命线 */
+.archived-notice-card { border-color: #fde68a; background: #fffbeb; }
+.archived-notice-card .customer-action-btn { margin-top: 16rpx; }
+.customer-incentive-row { padding: 16rpx 0; border-bottom: 1rpx solid #edf2f7; }
+.customer-incentive-row:last-child { border-bottom: 0; }
+.customer-incentive-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.customer-incentive-category { color: #1e293b; font-size: 26rpx; font-weight: 700; }
+.customer-incentive-score { color: #2563eb; font-size: 26rpx; font-weight: 800; }
+.customer-incentive-detail { margin-top: 6rpx; color: #475569; font-size: 24rpx; line-height: 1.5; }
+.customer-event-row { padding: 16rpx 0; border-bottom: 1rpx solid #edf2f7; }
+.customer-event-row:last-child { border-bottom: 0; }
+.customer-event-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.customer-event-type { padding: 4rpx 14rpx; border-radius: 999rpx; background: #e3eeff; color: #1d4ed8; font-size: 21rpx; font-weight: 700; }
+.customer-event-detail { margin-top: 10rpx; color: #1e293b; font-size: 25rpx; line-height: 1.5; }
+.customer-event-meta { margin-top: 8rpx; font-size: 22rpx; }

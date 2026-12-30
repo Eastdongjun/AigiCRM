@@ -245,6 +245,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, ref, watch } from 'vue'
 // 【2026-11-26】ElIcon 在这里显式引入、模板里写 <ElIcon>：挂载冒烟测试（paged-list-mount.spec.js）里没有全局注册，
 // 模板自动解析的 <el-icon> 会报 “Failed to resolve component”。
@@ -554,6 +555,7 @@ const handlePdfChosen = async (evt) => {
   } finally { pdfUploading.value = false }
 }
 
+usePermissionRefresh(() => Promise.all([loadDicts(), loadAll()]).then(() => loadData()))
 onMounted(async () => { await Promise.all([loadDicts(), loadAll()]); await loadData() })
 </script>
 

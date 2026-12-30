@@ -292,13 +292,20 @@ function buildFileRowView(item, data) {
   const cuId = cu != null ? (cu.userId != null ? cu.userId : cu.id) : undefined
   const isOwn = item.uploaderId !== undefined && item.uploaderId !== null && item.uploaderId !== '' && cuId !== undefined && String(item.uploaderId) === String(cuId)
   // 行级 canDownload=false 仍然优先；再叠加当前文件夹的下载开关与 download 权限(∨ 是我传的)
-  const showDownload = rowPerms
+  // 【2026-12-29】补全局码 file:download（与 PC FileTable / 后端 /api/file/download-token 同口径）
+  const canDownloadGlobal = getApp().globalData.demoMode || hasPermission('file:download')
+  const showDownload = canDownloadGlobal && (rowPerms
     ? (item.canDownload !== false && (rowPerms.includes('download') || isOwn))
-    : ((item.canDownload !== false && downloadable && folderPerms.includes('download')) || isOwn)
+    : ((item.canDownload !== false && downloadable && folderPerms.includes('download')) || isOwn))
   // 【2026-10-26 用户令"三个点不需要替换"】替换入口从操作面板移除(详情页与后端 API 不动)
   // 【2026-11-17】法布施文件删除走独立权限码；普通文件仍走 file:delete
-  const fabushiDelete = data.activeTab === '法布施' && hasPermission('fabushi:file:delete')
-  const showDelete = Boolean(data.canDelete && canMutateOwnTab && (actionPerms.includes('delete') || isOwn || fabushiDelete))
+  // 【2026-12-30 双端对齐】按 Tab 取权限；旧夹具未给 canDeleteFile/canDeleteFabushi 时回退 data.canDelete
+  const canDeleteForTab = data.activeTab === '法布施'
+    ? (data.canDeleteFabushi === undefined ? data.canDelete : data.canDeleteFabushi)
+    : (data.canDeleteFile === undefined ? data.canDelete : data.canDeleteFile)
+  const showDelete = data.activeTab === '法布施'
+    ? Boolean(canDeleteForTab && canMutateOwnTab && (rowPerms ? rowPerms.includes('delete') : true))
+    : Boolean(canDeleteForTab && canMutateOwnTab && (actionPerms.includes('delete') || isOwn))
   const showShare = Boolean(data.canShare && canMutateOwnTab && data.activeTab !== '公共' && (actionPerms.includes('share') || isOwn))
   // 【需求A】行内按钮全部收进「⋯」半屏面板;打开保留为整行首选操作(点行=打开)
   const sheetActions = [{ key: 'open', label: '打开' }]
@@ -486,6 +493,8 @@ Page({
   },
 
   canDownloadItem(item) {
+    // 【2026-12-29】全局码前置：与 PC FileTable、后端 download-token（file:download）同口径
+    if (!(getApp().globalData.demoMode || hasPermission('file:download'))) return false
     // 【T2-MP】下载防御同步行级优先(行 perms 有判定时不再受页级夹开关/夹词误拦)
     if (Array.isArray(item && item.perms)) return item.perms.includes('download') && item.canDownload !== false
     if (this.data.folderDownloadable === 0 || !this.hasFolderPermission('download')) return false
@@ -519,7 +528,15 @@ Page({
     } catch (_) { /* API missing or unavailable → fail-closed */ }
     const isLocalApi = /^https?:\/\/(127\.0\.0\.1|localhost|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(apiBaseUrl)
     const canDevUploadSmoke = !globalData.demoMode && isLocalApi && isDevelopEnv
-    this.setFileData({ canUpload: globalData.demoMode || isAdmin() || hasPermission('file:upload'), canDelete: !globalData.demoMode && (isAdmin() || hasPermission('file:delete') || hasPermission('fabushi:file:delete')), canShare: !globalData.demoMode && (isAdmin() || hasPermission('file:share')), canEditFile: globalData.demoMode || isAdmin() || hasPermission('file:edit'), canManageFolder: globalData.demoMode || isAdmin() || hasPermission('file:folder:manage'), canDevUploadSmoke })
+    // 【2026-12-29】文件夹细码对齐后端/PC：create/rename/delete 各自 OR folder:manage（不再只认 manage）
+    const folderAdmin = globalData.demoMode || isAdmin()
+    const canCreateFolder = folderAdmin || hasPermission('file:folder:create') || hasPermission('file:folder:manage')
+    const canRenameFolder = folderAdmin || hasPermission('file:folder:rename') || hasPermission('file:folder:manage')
+    const canDeleteFolder = folderAdmin || hasPermission('file:folder:delete') || hasPermission('file:folder:manage')
+    const canManageFolder = canCreateFolder || canRenameFolder || canDeleteFolder
+    const canDeleteFile = !globalData.demoMode && (isAdmin() || hasPermission('file:delete'))
+    const canDeleteFabushi = !globalData.demoMode && (isAdmin() || hasPermission('fabushi:file:delete'))
+    this.setFileData({ canUpload: globalData.demoMode || isAdmin() || hasPermission('file:upload'), canDeleteFile, canDeleteFabushi, canDelete: !globalData.demoMode && (isAdmin() || hasPermission('file:delete') || hasPermission('fabushi:file:delete')), canShare: !globalData.demoMode && (isAdmin() || hasPermission('file:share')), canEditFile: globalData.demoMode || isAdmin() || hasPermission('file:edit'), canCreateFolder, canRenameFolder, canDeleteFolder, canManageFolder, canDevUploadSmoke })
     this._permVersion = permissionRefresh.getVersion()
     this.loadFiles()
     this.loadStorageApplyInfo()
@@ -974,6 +991,7 @@ Page({
     if (this.data.activeTab !== '公共' && this.data.activeTab !== '私人') {
       return wx.showToast({ title: '当前分类不支持文件夹', icon: 'none' })
     }
+    if (!this.data.canCreateFolder) return wx.showToast({ title: '没有新建文件夹权限', icon: 'none' })
     if (getApp().globalData.demoMode) return wx.showToast({ title: '演示模式不可新建文件夹', icon: 'none' })
     wx.showModal({
       title: '新建文件夹',
@@ -1002,8 +1020,9 @@ Page({
     // 【2026-11-05 用户令】权限设置入口撤除(MP 无 ACL 设置实操作), 菜单只留 重命名/删除
     const dataset = event.currentTarget.dataset || {}
     const actions = []
-    actions.push({ key: 'rename', label: '重命名' })
-    actions.push({ key: 'delete', label: '删除' })
+    if (this.data.canRenameFolder) actions.push({ key: 'rename', label: '重命名' })
+    if (this.data.canDeleteFolder) actions.push({ key: 'delete', label: '删除' })
+    if (!actions.length) return wx.showToast({ title: '没有文件夹管理权限', icon: 'none' })
     wx.showActionSheet({
       itemList: actions.map((item) => item.label),
       success: (result) => {
@@ -1017,12 +1036,13 @@ Page({
   },
   openFolderEdit(event) {
     // 【F1】只提交真实名(rawName): 列表 name 可能带「· 」层级前缀, 前缀仅用于视图
+    if (!this.data.canRenameFolder) return wx.showToast({ title: '没有文件夹重命名权限', icon: 'none' })
     const dataset = event.currentTarget.dataset || {}
     const name = dataset.rawName ? dataset.rawName : (dataset.name || '')
     wx.navigateTo({ url: `/pages/files/folder-form/index?id=${dataset.id}&name=${encodeURIComponent(name)}` })
   },
   removeFolder(event) {
-    if (!this.data.canManageFolder) return wx.showToast({ title: '没有文件夹管理权限', icon: 'none' })
+    if (!this.data.canDeleteFolder) return wx.showToast({ title: '没有文件夹删除权限', icon: 'none' })
     const id = event.currentTarget.dataset.id
     const name = event.currentTarget.dataset.name || '该文件夹'
     if (!id) return
@@ -1256,7 +1276,10 @@ Page({
   },
   removeFile(event) {
     const delItem = this.findFile(event)
-    if (!this.data.canDelete || !this.hasRowPermission(delItem, 'delete')) return wx.showToast({ title: '没有文件删除权限', icon: 'none' })
+    const canDeleteForTab = this.data.activeTab === '法布施'
+      ? (this.data.canDeleteFabushi === undefined ? this.data.canDelete : this.data.canDeleteFabushi)
+      : (this.data.canDeleteFile === undefined ? this.data.canDelete : this.data.canDeleteFile)
+    if (!canDeleteForTab || !this.hasRowPermission(delItem, 'delete')) return wx.showToast({ title: '没有文件删除权限', icon: 'none' })
     const item = delItem
     if (!item || !item.id || String(item.id).startsWith('file-')) return wx.showToast({ title: '演示文件暂不可删除', icon: 'none' })
     wx.showModal({

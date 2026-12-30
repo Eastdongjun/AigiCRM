@@ -214,4 +214,26 @@ grep -Fq '@GetMapping("/claim-records")' "$SEA_CONTROLLER" || fail 'backend clai
 SEA_CLAIM_SERVICE="$ROOT/aigicrm-backend/src/main/java/com/aigicrm/module/sea/service/SeaClaimRecordService.java"
 grep -Fq 'BizApproval::getApprovalType' "$SEA_CLAIM_SERVICE" || fail 'backend claim records must filter approval type'
 
+# 【2026-12-30 双端对齐 Phase 3.2】节点转交 + 延期审批通过并调整天数
+grep -Fq "transferApprovalNode" "$API" || fail 'mobile approval API wrapper is missing transferApprovalNode'
+grep -Fq "/nodes/\${nodeId}/transfer" "$API" || fail 'mobile approval transfer route is miswired'
+grep -Fq "payload.extendDays = String(extendDays)" "$API" || fail 'mobile approveApproval must forward extendDays'
+grep -Fq "transferApprovalNode" "$DETAIL" || fail 'mobile approval detail does not call transferApprovalNode'
+grep -Fq "hasPermission('approval:transfer')" "$DETAIL" || fail 'mobile approval detail transfer permission gate is missing'
+grep -Fq "hasPermission('approval:approve')" "$DETAIL" || fail 'mobile approval detail approve permission gate is missing'
+grep -Fq "showTransferAction" "$DETAIL" || fail 'mobile approval detail node transfer action is not normalized'
+grep -Fq "showTransferAction" "$DETAIL_WXML" || fail 'mobile approval detail WXML does not render node transfer action'
+grep -Fq "openExtendApprove" "$DETAIL" || fail 'mobile approval detail extend approve entry is missing'
+grep -Fq "confirmExtendApprove" "$DETAIL_WXML" || fail 'mobile approval detail WXML extend approve confirm is missing'
+grep -Fq "通过并延期" "$DETAIL" || fail 'mobile approval detail extend approve label is missing'
+grep -Fq "extendDays: String(days)" "$DETAIL" || fail 'mobile approval detail must submit adjusted extendDays'
+grep -Fq "transferVisible" "$DETAIL_WXML" || fail 'mobile approval detail WXML transfer modal is missing'
+grep -Fq "extendVisible" "$DETAIL_WXML" || fail 'mobile approval detail WXML extend modal is missing'
+grep -Fq "approval-transfer-action" "$DETAIL_WXSS" || fail 'mobile approval detail transfer action style is missing'
+grep -Fq "approval-modal-actions" "$DETAIL_WXSS" || fail 'mobile approval detail modal style is missing'
+grep -Fq "createTask" "$ROOT/aigicrm-miniprogram/pages/task/index.js" || fail 'mobile task page create entry is missing'
+grep -Fq "updateTask" "$ROOT/aigicrm-miniprogram/pages/task/index.js" || fail 'mobile task page update entry is missing'
+grep -Fq "hasPermission('task:manage')" "$ROOT/aigicrm-miniprogram/pages/task/index.js" || fail 'mobile task manage gate is missing'
+grep -Fq "getReminderDetail" "$ROOT/aigicrm-miniprogram/api/reminder.js" || fail 'mobile reminder detail wrapper is missing'
+
 echo 'PASS: mobile approval submission contract is aligned.'

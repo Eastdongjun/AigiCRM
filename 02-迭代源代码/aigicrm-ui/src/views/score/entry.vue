@@ -113,6 +113,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -190,6 +191,7 @@ const handleExport = async () => {
 }
 
 watch(period, loadGrid)
+usePermissionRefresh(() => { loadDicts(); loadGrid() })
 onMounted(() => { loadDicts(); loadGrid() })
 </script>
 

@@ -38,8 +38,8 @@ Page({
     if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时跳过, 避免误踢/双拉。
     if (!this._loadedOnce) return
-    if (!hasPermission('statistics:view')) {
-      wx.showToast({ title: '没有操作权限', icon: 'none' })
+    if (!hasPermission('customer:view') || !hasPermission('customer:edit')) {
+      wx.showToast({ title: '没有指标编辑权限', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 300)
     }
   },

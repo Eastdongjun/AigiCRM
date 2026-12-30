@@ -176,7 +176,9 @@ export const useUserStore = defineStore('user', {
       } catch (e) {}
     },
     hasPermission(permission) {
-      return this.permissions.has(permission)
+      // 【2026-12-30 双端对齐】admin 旁路与小程序 utils/auth.hasPermission、后端 admin 语义一致；
+      // 测试服 admin /auth/info.permissions 已是全码，此处只兜底新码尚未绑到 admin 角色的窗口期。
+      return this.isAdmin() || this.permissions.has(permission)
     },
     /** 某模块当前生效的范围码(按权限码配置; 未下发时回退角色级 dataScope, 再回退后端兜底档位) */
     moduleScope(module) {

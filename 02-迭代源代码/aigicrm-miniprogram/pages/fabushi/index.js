@@ -1,7 +1,7 @@
 const { hasPermission, requireLogin } = require('../../utils/auth')
 const { isAuthReady, ensurePermissionsReady } = require('../../utils/permission-ready')
 const {
-  getFabushiPersonalStats, getFabushiBooks, getFabushiPosts, getFabushiShelf,
+  getFabushiPersonalStats, getFabushiDashboard, getFabushiTeamStats, getFabushiBooks, getFabushiPosts, getFabushiShelf,
   getFabushiMonthly, getFabushiAwakenStatus, updateFabushiShelf,
   batchFabushiShelf, getFabushiShelfGroups, createFabushiShelfGroup, renameFabushiShelfGroup, deleteFabushiShelfGroup,
   getFabushiSettings, toggleFabushiLike
@@ -74,6 +74,48 @@ const monthDaysRows = (ranking) => (ranking || []).map((row) => ({
 /** 月份(YYYY-MM) → 「2026年12月」 */
 const monthTitle = (key) => /^\d{4}-\d{2}$/.test(key) ? `${Number(key.slice(0, 4))}年${Number(key.slice(5))}月` : key
 
+/** 【2026-12-30 Phase 5】法布施统计看板（与 PC /fabushi/stats 同接口同口径，CSV 导出保持 PC-only） */
+const buildDashboardView = (dashboard, period) => {
+  const d = dashboard && typeof dashboard === 'object' ? dashboard : {}
+  const periodKey = d.period === 'month' ? 'month' : (period === 'month' ? 'month' : 'week')
+  const ranking = (Array.isArray(d.ranking) ? d.ranking : []).slice(0, 5)
+  const maxRead = Math.max(1, ...ranking.map((row) => Number(row.readCount) || 0))
+  return {
+    periodKey,
+    periodName: periodKey === 'month' ? '本月' : '本周',
+    memberCountText: Number(d.memberCount) === -1 ? '全集团' : `${Math.max(0, Number(d.memberCount) || 0)} 人`,
+    todayReadUsers: Number(d.todayReadUsers) || 0,
+    periodReadUsers: Number(d.periodReadUsers) || 0,
+    periodCoverageText: d.periodCoveragePct == null ? '—' : `${d.periodCoveragePct}%`,
+    dailyGoalText: d.dailyGoalRate == null ? '—' : `${d.dailyGoalRate}%`,
+    periodPosts: Number(d.periodPosts) || 0,
+    periodLikes: Number(d.periodLikes) || 0,
+    periodComments: Number(d.periodComments) || 0,
+    rankingRows: ranking.map((row, index) => ({
+      key: row.userId || `rank-${index}`,
+      rank: index + 1,
+      userName: row.userName || '成员',
+      deptName: row.deptName || '',
+      readCount: Number(row.readCount) || 0,
+      readPct: Math.round((Number(row.readCount) || 0) * 100 / maxRead)
+    })),
+    rankingEmpty: ranking.length === 0
+  }
+}
+
+const buildTeamStatsView = (team) => {
+  const t = team && typeof team === 'object' ? team : {}
+  const memberCount = Number(t.memberCount)
+  return {
+    memberText: memberCount === -1 ? '全集团' : `${Math.max(0, memberCount || 0)} 人`,
+    totalPosts: Number(t.totalPosts) || 0,
+    likesTotal: Number(t.likesTotal) || 0,
+    commentsTotal: Number(t.commentsTotal) || 0,
+    todayReadUsers: Number(t.todayReadUsers) || 0,
+    coverageText: t.coveragePct == null ? '—' : `${t.coveragePct}%`
+  }
+}
+
 Page({
   data: {
     canCreate: false,
@@ -114,6 +156,9 @@ Page({
     statsMonth: vm.monthKey(),
     statsMonthLabel: monthTitle(vm.monthKey()),
     statsCanNext: false,
+    fabushiPeriod: 'week',
+    fabushiDashboardView: buildDashboardView({}, 'week'),
+    fabushiTeamView: buildTeamStatsView({}),
     monthDaysAll: [],
     monthDaysRows: [],
     monthDaysTotal: 0,
@@ -385,6 +430,17 @@ Page({
       this.setData({ stats: { scope: 'personal', memberCount: 0 } })
       return
     }
+    const period = this.data.fabushiPeriod
+    const dashSeq = (this._dashSeq = (this._dashSeq || 0) + 1)
+    getFabushiDashboard(period).then((res) => {
+      if (dashSeq !== this._dashSeq) return
+      this.setData({ fabushiDashboardView: buildDashboardView(res || {}, period) })
+    }).catch(() => {
+      if (dashSeq === this._dashSeq) this.setData({ fabushiDashboardView: buildDashboardView({}, period) })
+    })
+    getFabushiTeamStats().then((res) => {
+      this.setData({ fabushiTeamView: buildTeamStatsView(res || {}) })
+    }).catch(() => {})
     const month = this.data.statsMonth
     const seq = (this._statsSeq = (this._statsSeq || 0) + 1)
     getFabushiMonthly(month).then((res) => {
@@ -456,6 +512,13 @@ Page({
     this.setData({ stats: { ...this.data.stats, scope: e.currentTarget.dataset.scope } })
   },
 
+  onStatsPeriod(e) {
+    const period = e.currentTarget.dataset.period === 'month' ? 'month' : 'week'
+    if (period === this.data.fabushiPeriod) return
+    this.setData({ fabushiPeriod: period })
+    this.loadStats()
+  },
+
   onTab(e) {
     const value = e.currentTarget.dataset.value
     this.setData({ activeTab: value, selected: [], manageMode: false })
@@ -498,6 +561,7 @@ Page({
   goFeed() { wx.navigateTo({ url: '/pages/fabushi/feed/index' }) },
   goSettings() { wx.navigateTo({ url: '/pages/fabushi/settings/index' }) },
   goRecords() { wx.navigateTo({ url: '/pages/fabushi/records/index' }) },
+  goHighlights() { wx.navigateTo({ url: '/pages/fabushi/highlights/index' }) },
   goUpload(e) {
     const scope = (e && e.currentTarget && e.currentTarget.dataset.scope) || 'songdu'
     wx.navigateTo({ url: `/pages/fabushi/upload/index?scope=${scope}` })

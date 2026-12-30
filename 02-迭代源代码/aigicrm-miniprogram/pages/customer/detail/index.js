@@ -1,4 +1,5 @@
-const { deleteCustomer, getCustomer, getCustomerContacts, getCustomerLogs, getCustomerIndicator, getCustomerStageAmounts, saveCustomerRelationship, releaseCustomer, archiveCustomer } = require('../../../api/customer')
+const { deleteCustomer, getCustomer, getCustomerContacts, getCustomerLogs, getCustomerIndicator, getCustomerStageAmounts, getCustomerEvents, restoreCustomer, saveCustomerRelationship, releaseCustomer, archiveCustomer } = require('../../../api/customer')
+const { getRecords: getIncentiveRecords } = require('../../../api/incentive')
 const { submitApproval } = require('../../../api/approval')
 const { hasPermission, requireLogin, isAdmin } = require('../../../utils/auth')
 const { whenPermissionsReady } = require('../../../utils/permission-ready')
@@ -144,12 +145,55 @@ function buildLogView(item) {
   }
 }
 
+const EVENT_TYPE_LABELS = {
+  created: '建档',
+  invoice_adv: '开票推进',
+  invoice_manual: '人工维护开票日',
+  extend: '延期',
+  released: '释放进公海',
+  claimed: '捞取',
+  transferred: '转移'
+}
+
+function buildEventView(item, index) {
+  const oldValue = item.oldValue || ''
+  const newValue = item.newValue || ''
+  const changes = []
+  if (oldValue) changes.push(`变更前：${oldValue}`)
+  if (newValue) changes.push(`变更后：${newValue}`)
+  return {
+    key: item.id || `event-${index}`,
+    typeLabel: EVENT_TYPE_LABELS[item.eventType] || item.eventType || '事件',
+    dateText: item.eventDate || '-',
+    detailText: item.detail || '-',
+    showChange: Boolean(oldValue || newValue),
+    changeText: changes.join(' · '),
+    metaText: `${item.createdByName || '系统'} · ${item.createdAt || ''}`.trim()
+  }
+}
+
+function buildCustomerIncentiveView(item, index) {
+  return {
+    key: item.id || `incentive-${index}`,
+    categoryText: item.categoryName || item.category || '未分类',
+    scoreText: `+${toNumber(item.score)}分`,
+    metaText: [item.period, item.userName, item.createdAt].filter(Boolean).join(' · '),
+    detailText: [item.specificProduct ? `具体产品：${item.specificProduct}` : '', item.preInstallQuestion || item.remark || ''].filter(Boolean).join(' · ')
+  }
+}
+
 function buildDetailView(data) {
   const detail = data.detail || null
   const loading = Boolean(data.loading)
   const indicator = data.indicator || {}
   const contacts = (data.contacts || []).map(buildContactView)
   const logs = (data.logs || []).map(buildLogView)
+  const events = (data.events || []).map(buildEventView)
+  const eventsError = Boolean(data.eventsError)
+  const incentiveRecords = (data.incentiveRecords || []).map(buildCustomerIncentiveView)
+  const incentiveError = Boolean(data.incentiveError)
+  const canViewIncentive = Boolean(data.canViewIncentive)
+  const isArchived = Boolean(detail && detail.status === 'archived')
   // 【裁决 2026-10-10】判定金额源=阶段总额摘要(后端一处算好), 逐笔 invoiceSummary 不再参与判定
   const coreSummary = buildIndicatorSummary(data.stageSummary, indicator)
   const hasDetail = Boolean(detail)
@@ -193,6 +237,18 @@ function buildDetailView(data) {
     // 【闭环 2026-10-09 用户反馈】归档入口: 有开票/回款的客户不允许删除(议题五.3),停止跟进走归档;
     // 与释放同权限口径(canEdit),已归档客户不再显示(MP 默认口径列表也不会拉到归档客户,防御性判 status)
     showArchiveSection: hasDetail && !fromSea && canEdit && detail && detail.status !== 'archived',
+    isArchived,
+    showRestoreSection: hasDetail && canEdit && isArchived,
+    archivedNoticeText: '该客户已归档：默认隐藏、不参与统计与到期提醒；恢复后回到正常状态。',
+    showIncentiveSection: hasDetail && canViewIncentive,
+    incentiveRows: incentiveRecords,
+    incentiveCountText: `共 ${incentiveRecords.length} 条`,
+    showIncentiveEmpty: hasDetail && canViewIncentive && incentiveRecords.length === 0,
+    incentiveEmptyText: incentiveError ? '四项服务记录加载失败，请稍后重试' : '该客户暂无四项服务记录',
+    showEventsSection: hasDetail,
+    eventRows: events,
+    showEventsEmpty: hasDetail && events.length === 0,
+    eventsEmptyText: eventsError ? '生命线加载失败，请稍后重试' : '暂无生命线事件',
     showDeleteSection: hasDetail && canDelete,
     // 删除按钮对公海客户隐藏；危险区保留说明，指向公海管理/捞取回私海（普通客户不受影响）
     showDeleteButton: hasDetail && canDelete && !isSeaCustomer,
@@ -289,6 +345,11 @@ Page({
     canDelete: false,
     canViewFinance: false,
     canViewContacts: false,
+    canViewIncentive: false,
+    events: [],
+    eventsError: false,
+    incentiveRecords: [],
+    incentiveError: false,
     detailView: buildDetailView({ detail: null, contacts: [], logs: [], stageSummary: {}, indicator: {} })
   },
 
@@ -305,6 +366,7 @@ Page({
       canDelete: !demoMode && hasPermission(PERMISSION_CODES.CUSTOMER_DELETE),
       canViewFinance: demoMode || hasPermission(PERMISSION_CODES.FINANCE_VIEW),
       canViewContacts: demoMode || hasPermission(PERMISSION_CODES.CONTACT_VIEW),
+      canViewIncentive: demoMode || hasPermission(PERMISSION_CODES.INCENTIVE_VIEW),
       relationshipOptionsView: buildRelationshipOptions(this.data.relationshipOptions, this.data.indicator, demoMode || hasPermission(PERMISSION_CODES.CUSTOMER_EDIT))
     })
   },
@@ -417,6 +479,14 @@ Page({
           coreType: 'core'
         },
         indicator,
+        events: [
+          { id: 1, eventType: 'created', eventDate: '2026-01-01', detail: '客户建档', createdByName: '张三', createdAt: '2026-01-01 09:00:00' }
+        ],
+        eventsError: false,
+        incentiveRecords: this.data.canViewIncentive ? [
+          { id: 1, categoryName: '技术交流', score: 10, period: '2026全年', userName: '张三', createdAt: '2026-08-12 10:00:00', specificProduct: '示例产品' }
+        ] : [],
+        incentiveError: false,
         relationshipOptionsView: buildRelationshipOptions(this.data.relationshipOptions, indicator, this.data.canEdit),
         indicatorSummary: buildIndicatorSummary(
           {
@@ -433,7 +503,7 @@ Page({
     }
 
     this.setDetailData({ loading: true })
-    getCustomer(this.data.id).then((detail) => {
+    return getCustomer(this.data.id).then((detail) => {
       this.setDetailData({ detail: normalizeDetail(detail || {}) })
       // 【C6】四路并发各自 settle：任一失败只降级对应区块，其余成功数据照常落稿
       const contactsRequest = this.data.canViewContacts
@@ -443,13 +513,19 @@ Page({
       const stageRequest = this.data.canViewFinance
         ? settleRequest(getCustomerStageAmounts(this.data.id))
         : Promise.resolve({ ok: true, value: {} })
+      const eventsRequest = settleRequest(getCustomerEvents(this.data.id))
+      const incentiveRequest = this.data.canViewIncentive
+        ? settleRequest(getIncentiveRecords({ customerId: this.data.id }))
+        : Promise.resolve({ ok: true, value: [] })
       return Promise.all([
         contactsRequest,
         settleRequest(getCustomerLogs(this.data.id)),
         stageRequest,
-        settleRequest(getCustomerIndicator(this.data.id))
+        settleRequest(getCustomerIndicator(this.data.id)),
+        eventsRequest,
+        incentiveRequest
       ])
-    }).then(([contactsResult, logsResult, stageResult, indicatorResult]) => {
+    }).then(([contactsResult, logsResult, stageResult, indicatorResult, eventsResult, incentiveResult]) => {
       const emptyStage = { rows: [], coreType: '', baseYear: 0, annualInvoiceAmount: 0, annualPaymentAmount: 0 }
       const failedSections = []
       // 失败区块用一条错误行占位：wxml 无独立错误态字段，复用现有行渲染且不再误显"暂无"
@@ -470,6 +546,12 @@ Page({
       this.setDetailData({
         contacts,
         logs,
+        events: eventsResult.ok ? (Array.isArray(eventsResult.value) ? eventsResult.value : []) : [],
+        eventsError: !eventsResult.ok,
+        incentiveRecords: this.data.canViewIncentive && incentiveResult.ok && Array.isArray(incentiveResult.value)
+          ? incentiveResult.value
+          : [],
+        incentiveError: this.data.canViewIncentive && !incentiveResult.ok,
         stageSummary,
         stageError: !stageResult.ok,
         indicator: normalizedIndicator,
@@ -521,7 +603,7 @@ Page({
     if (!this.data.id || !hasPermission(PERMISSION_CODES.CUSTOMER_EDIT)) return wx.showToast({ title: '没有归档权限', icon: 'none' })
     wx.showModal({
       title: '归档客户',
-      content: `归档后“${(this.data.detail && this.data.detail.customerName) || '该客户'}”默认隐藏、不参与统计与提醒；如需恢复请在电脑端客户列表勾选“显示已归档”操作。确认归档？`,
+      content: `归档后“${(this.data.detail && this.data.detail.customerName) || '该客户'}”默认隐藏、不参与统计与提醒；可在已归档列表中打开详情恢复。确认归档？`,
       success: (res) => {
         if (!res.confirm) return
         if (getApp().globalData.demoMode) return wx.showToast({ title: '归档已提交', icon: 'success' })
@@ -529,6 +611,26 @@ Page({
           wx.showToast({ title: '客户已归档', icon: 'success' })
           setTimeout(() => this.goBack(), 300)
         }).catch((error) => showError(error, '归档失败'))
+      }
+    })
+  },
+
+  restoreCurrentCustomer() {
+    if (!this.data.id || !this.data.canEdit) return wx.showToast({ title: '没有恢复权限', icon: 'none' })
+    if (!this.data.detail || this.data.detail.status !== 'archived') return
+    wx.showModal({
+      title: '恢复客户',
+      content: '确认将该已归档客户恢复到正常状态？恢复后重新参与统计与到期提醒。',
+      success: (res) => {
+        if (!res.confirm) return
+        if (getApp().globalData.demoMode) {
+          this.setDetailData({ detail: { ...this.data.detail, status: 'normal', statusLabel: '正常' } })
+          return wx.showToast({ title: '客户已恢复', icon: 'success' })
+        }
+        restoreCustomer(this.data.id).then(() => {
+          wx.showToast({ title: '客户已恢复', icon: 'success' })
+          this.loadDetail()
+        }).catch((error) => showError(error, '恢复失败'))
       }
     })
   },

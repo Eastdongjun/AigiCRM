@@ -303,6 +303,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -645,6 +646,7 @@ const onPublished = async () => {
   await Promise.all([loadPosts(), loadCounts(), loadAwaken()])
 }
 
+usePermissionRefresh(() => { refreshFileToken(); return Promise.all([loadPosts(), loadCounts(), loadBooks(), loadAwaken(), loadRemind(), loadEditions()]) })
 onMounted(async () => {
   // 【BUGFIX 2026-11-23】下载 token 必须早于内容渲染：原来与 loadPosts 并列在 Promise.all 里，
   // 谁先完成不确定，图片/语音会用 token= 空串发请求拿到 401（首屏偶发图片不显示）。

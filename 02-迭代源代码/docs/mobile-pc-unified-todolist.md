@@ -65,6 +65,7 @@ Make PC and mobile share the same backend data, account identity, permission mod
 - [ ] Live QA only: verify same user sees the same allowed customer set on PC and mobile.
 - [~] ~~Complete mobile and PC file preview/download entry for customer-related files.~~ **2026-09-13 作废并移除**（小程序为公司内部使用、不面向客户 ⇒ 不需要"按客户关联文件"）：PC 客户详情文件 Tab、小程序客户文件入口与关联/解除、后端端点与服务、关联表（V2026.09.13.5 迁移）均已删除。原设计见已作废的 ADR `permission/adr-20260909-customer-file-association.md`。
 - [x] Add tests or manual QA evidence for customer access boundaries.
+- [x] Mobile customer detail adds life events (`GET /api/customer/{id}/events`), gated customer incentive records (`incentive:view`, no request when absent), and archived restore (`customer:edit`, aligned with PC `restoreCustomer`); mobile customer list adds a "show archived" toggle. Batch release/archive/delete and import/export stay PC-only (2026-12-30).
 
 ## P3 Manual QA Checklist
 
@@ -97,6 +98,7 @@ Make PC and mobile share the same backend data, account identity, permission mod
 - [x] Reuse backend permission and ownership checks.
 - [ ] Live QA only: verify PC and mobile approval state synchronize after action.
 - [x] Add audit-log evidence for mobile approval actions. The mobile approval contract now checks approve/reject routes and the backend persistence of node action, comment, and operatedAt; `ApprovalApproveRejectSecurityTest` covers the service behavior.
+- [x] Mobile approval detail adds node transfer (`approval:transfer`, pending/waiting nodes only, backend `transferNode` guard) and "approve with adjusted extend days" for extend approvals (`approval:approve`, 1–3650 days, default application snapshot value); permission revocation closes open dialogs and blocks submission (2026-12-30).
 
 ## P5 Manual QA Checklist
 
@@ -128,6 +130,29 @@ Make PC and mobile share the same backend data, account identity, permission mod
 - [ ] Add WeChat openid/unionid binding only after account/password login is stable.
 - [ ] Add bind, unbind, and duplicate-binding protection.
 - [ ] Add account recovery behavior when WeChat identity is unbound.
+
+## P5b Task And Reminder Workflow
+
+- [x] Mobile task page adds create/edit forms (`POST /api/task`, `PUT /api/task/{id}`, `task:manage` only) with title, assignee picker, due date and detail; duplicate submit prevented and revocation closes the form (2026-12-30).
+- [x] Mobile reminder detail uses `getReminderDetail` API wrapper instead of a raw request (2026-12-30).
+- [ ] Live QA only: create/edit a task on mobile with `task:manage`, refresh PC and confirm the same task fields; confirm users without `task:manage` see no create/edit controls.
+
+## P6b Fabushi And Statistics Workflow
+
+- [x] Mobile statistics page reaches PC parity with 10 module dashboards (customer/file/incentive/fabushi/personnel/score/sea/approval/task/reminder), permission-driven tabs, lazy per-tab requests, year/dept filters, and fabushi week/month period switch; no-module access shows empty state without requests (2026-12-30).
+- [x] Mobile home workbench adds read-stats card, weekly customer/file stats, team activities, approval summary with direct approve/reject (permission-gated), and pending reminders panel; each block loads and degrades independently (2026-12-30).
+- [x] Mobile reader H5 adds page bookmark toggle (per-book, personal) via short-lived reader ticket (`scope=download∧scene=fabushi-reader`, bookmarks path only; main JWT never enters H5); backend `JwtAuthFilter` narrows ticket access to bookmark paths (2026-12-30).
+- [x] Mobile adds "我的书摘" page (`pages/fabushi/highlights/index`) grouping bookmarks by book with search, delete, and continue-reading navigation; entry from Fabushi shelf tab (2026-12-30).
+- [x] Mobile Fabushi stats tab adds PC dashboard period switch (week/month), member Top5, and team cumulative (`getFabushiDashboard` / `getFabushiTeamStats`); existing monthly report remains (2026-12-30).
+- [x] PC-only boundary explicitly retained and contract-checked (`scripts/check-mobile-fabushi-contract.sh`): Fabushi CSV exports (`fabushi:stats:export`), book management (`fabushi:book:manage`), content management (`fabushi:content:manage`).
+
+## Retained PC-only High-Risk Boundaries (2026-12-30)
+
+- System administration: users, roles, positions, org/dept, config, logs, recycle bin, permission center.
+- Customer/sea/file imports and exports; customer batch release/archive/delete.
+- File ACL/type-default/download-setting mutation, file recycle bin restore/purge, version history/rollback, replace file, batch download/delete.
+- Incentive category config; score entry/config/export; sea import/config/export; approval config.
+- Fabushi CSV exports, book management, content management.
 
 ## P8 Quality And Release Gates
 

@@ -8,12 +8,16 @@
 
   <view wx:if="{{statsView.showLoading}}" class="card loading-card">{{statsView.loadingText}}</view>
 
-  <view wx:if="{{statsView.noModuleAccess}}" class="card empty-state compact-empty">
-    <view class="empty-icon">⌁</view>
-    <text>当前账号未开通客户 / 文件 / 学分 / 审批模块的查看权限</text>
+  <view wx:if="{{statsView.showDashTabs}}" class="stats-dash-tabs">
+    <view wx:for="{{statsView.dashboardTabs}}" wx:key="key" class="stats-dash-tab {{item.key === statsView.activeDash ? 'active' : ''}}" data-key="{{item.key}}" bindtap="switchDashboard">{{item.label}}</view>
   </view>
 
-  <view wx:if="{{statsView.hasAnalysis}}" class="card stats-filter-card">
+  <view wx:if="{{statsView.noModuleAccess}}" class="card empty-state compact-empty">
+    <view class="empty-icon">⌁</view>
+    <text>当前账号未开通任何统计看板的查看权限</text>
+  </view>
+
+  <view wx:if="{{statsView.showFilters}}" class="card stats-filter-card">
     <view class="stats-filter-head">
       <view>
         <view class="stats-filter-title">分析筛选</view>
@@ -22,13 +26,13 @@
       <text>当前口径</text>
     </view>
     <view class="stats-filter-row">
-      <picker mode="selector" range="{{yearOptions}}" value="{{selectedYearIndex}}" bindchange="chooseYear">
+      <picker wx:if="{{statsView.showYearFilter}}" mode="selector" range="{{yearOptions}}" value="{{selectedYearIndex}}" bindchange="chooseYear">
         <view class="stats-filter-chip">
           <text>{{statsView.filterChips[0].label}}</text>
           <view>{{statsView.filterChips[0].value}}⌄</view>
         </view>
       </picker>
-      <picker mode="selector" range="{{deptOptions}}" range-key="label" value="{{selectedDeptIndex}}" bindchange="chooseDept">
+      <picker wx:if="{{statsView.showDeptFilter}}" mode="selector" range="{{deptOptions}}" range-key="label" value="{{selectedDeptIndex}}" bindchange="chooseDept">
         <view class="stats-filter-chip">
           <text>{{statsView.filterChips[1].label}}</text>
           <view>{{statsView.filterChips[1].value}}⌄</view>
@@ -37,7 +41,7 @@
     </view>
   </view>
 
-  <view wx:if="{{statsView.showSignal}}" class="{{statsView.signalSummary.className}}">
+  <view wx:if="{{statsView.showSignal && (statsView.activeDash === 'customer' || statsView.activeDash === 'approval')}}" class="{{statsView.signalSummary.className}}">
     <view class="stats-signal-head">
       <view>
         <text>经营信号</text>
@@ -54,8 +58,9 @@
     </view>
   </view>
 
+  <!-- ==================== 客户看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'customer'}}">
   <!-- 【2026-11-06 A 案】资产卡=大数字+进度条(规模唯一出处); badge/红盒/chips/insights 删除(数字归信号卡/雷达/业务总览) -->
-  <block wx:if="{{statsView.canCustomer}}">
   <view class="stats-primary-card">
     <view class="stats-primary-top">
       <view>
@@ -81,12 +86,10 @@
       <view wx:for="{{statsView.analysisTiles}}" wx:key="label" class="stats-tile {{item.tone}}"><view>{{item.value}}</view><text>{{item.label}}</text></view>
     </view>
   </view>
-  </block>
 
-  <block wx:if="{{statsView.hasAnalysis}}">
   <view class="stats-section-head"><text>月度趋势</text><button class="text-btn" bindtap="openDetail">明细</button></view>
   <view class="stats-trend-grid">
-    <view wx:if="{{statsView.canCustomer}}" class="card stats-trend-card">
+    <view class="card stats-trend-card">
       <view class="trend-card-head">
         <text>月度新增客户</text>
         <text>{{statsView.monthlyCustomer.totalText}}</text>
@@ -102,27 +105,8 @@
       </view>
       <view class="trend-foot">{{statsView.monthlyCustomer.footText}}</view>
     </view>
-
-    <view wx:if="{{statsView.canFile}}" class="card stats-trend-card">
-      <view class="trend-card-head">
-        <text>月度文件上传</text>
-        <text>{{statsView.monthlyFile.totalText}}</text>
-      </view>
-      <view class="trend-bars">
-        <view wx:for="{{statsView.monthlyFile.bars}}" wx:key="label" class="trend-bar-col">
-          <view class="trend-bar-value">{{item.value}}</view>
-          <view class="trend-bar-track">
-            <view class="trend-bar-fill file" style="height: {{item.height}}%;"></view>
-          </view>
-          <view class="trend-bar-label">{{item.label}}</view>
-        </view>
-      </view>
-      <view class="trend-foot">{{statsView.monthlyFile.footText}}</view>
-    </view>
   </view>
-  </block>
 
-  <block wx:if="{{statsView.canCustomer}}">
   <view class="stats-section-head"><text>客户状态分布</text><button class="text-btn" bindtap="openDetail">客户</button></view>
   <view class="card stats-status-card">
     <view wx:for="{{statusRows}}" wx:key="key" class="status-row">
@@ -168,30 +152,7 @@
     </block>
     <view wx:if="{{statsView.showOfficeEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无办事处对比</text></view>
   </view>
-  </block>
 
-  <block wx:if="{{statsView.canScore}}">
-  <view class="stats-section-head"><text>人员学分 Top5</text><button class="text-btn" bindtap="openDetail">排行</button></view>
-  <view class="card stats-score-card">
-    <block wx:for="{{statsView.scoreRows}}" wx:key="id">
-      <view class="score-row">
-        <view class="{{item.rankClass}}">{{item.rank}}</view>
-        <text class="score-name">{{item.realName}}</text>
-        <text class="score-value">{{item.scoreText}}</text>
-      </view>
-    </block>
-    <view wx:if="{{statsView.showScoreEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无学分数据</text></view>
-  </view>
-  </block>
-
-  <block wx:if="{{statsView.canApproval}}">
-  <view class="stats-section-head"><text>审批摘要</text><button class="text-btn" bindtap="openDetail">明细</button></view>
-  <view class="stats-approval-card">
-    <view wx:for="{{statsView.approvalRows}}" wx:key="label" class="{{item.className}}"><text>{{item.value}}</text><view>{{item.label}}</view></view>
-  </view>
-  </block>
-
-  <block wx:if="{{statsView.canCustomer}}">
   <view class="stats-section-head"><text>到期预警</text><button class="text-btn" bindtap="openDetail">全部</button></view>
   <view class="card stats-warning-card">
     <block wx:for="{{statsView.expiringRows}}" wx:key="id">
@@ -201,6 +162,255 @@
       </view>
     </block>
     <view wx:if="{{statsView.showExpiringEmpty}}" class="empty-state compact-empty"><view class="empty-icon">✓</view><text>暂无到期预警</text></view>
+  </view>
+  </block>
+
+  <!-- ==================== 文件看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'file'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">文件看板</view>
+    <view class="stats-dash-sub">文件规模 / 月度上传 / 空间分布 / 上传人排行</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fileDash.totalFiles}}</view><text class="stats-metric-label">文件总数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fileDash.totalSizeText}}</view><text class="stats-metric-label">文件总大小</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fileDash.yearUploaded}}</view><text class="stats-metric-label">{{statsView.yearLabel}}年上传</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fileDash.monthUploaded}}</view><text class="stats-metric-label">本月上传</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>月度趋势</text><button class="text-btn" bindtap="openDetail">明细</button></view>
+  <view class="stats-trend-grid">
+    <view class="card stats-trend-card">
+      <view class="trend-card-head">
+        <text>月度文件上传</text>
+        <text>{{statsView.monthlyFile.totalText}}</text>
+      </view>
+      <view class="trend-bars">
+        <view wx:for="{{statsView.monthlyFile.bars}}" wx:key="label" class="trend-bar-col">
+          <view class="trend-bar-value">{{item.value}}</view>
+          <view class="trend-bar-track">
+            <view class="trend-bar-fill file" style="height: {{item.height}}%;"></view>
+          </view>
+          <view class="trend-bar-label">{{item.label}}</view>
+        </view>
+      </view>
+      <view class="trend-foot">{{statsView.monthlyFile.footText}}</view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>空间分布</text><button class="text-btn" bindtap="openDetail">文件</button></view>
+  <view class="card">
+    <view wx:for="{{statsView.fileDash.spaceRows}}" wx:key="key" class="stats-bar-row">
+      <view class="stats-bar-head"><text>{{item.label}}</text><text>{{item.count}}</text></view>
+      <view class="stats-bar-track"><view class="stats-bar-fill" style="width: {{item.pct}}%;"></view></view>
+    </view>
+    <view wx:if="{{statsView.fileDash.showSpaceEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无空间数据</text></view>
+  </view>
+
+  <view class="stats-section-head"><text>上传人 Top</text><button class="text-btn" bindtap="openDetail">全部</button></view>
+  <view class="card">
+    <view wx:for="{{statsView.fileDash.uploaderRows}}" wx:key="userId" class="stats-bar-row">
+      <view class="stats-bar-head"><text>{{item.index}}. {{item.realName}}</text><text>{{item.count}}</text></view>
+      <view class="stats-bar-track"><view class="stats-bar-fill amber" style="width: {{item.pct}}%;"></view></view>
+    </view>
+    <view wx:if="{{statsView.fileDash.showUploaderEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无上传记录</text></view>
+  </view>
+  </block>
+
+  <!-- ==================== 四项激励看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'incentive'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">四项激励看板</view>
+    <view class="stats-dash-sub">{{statsView.yearLabel}}年 · 激励统计与个人排行</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.incentiveDash.totalFiles}}</view><text class="stats-metric-label">文件总数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.incentiveDash.totalScore}}</view><text class="stats-metric-label">总学分</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.incentiveDash.totalPre}}</view><text class="stats-metric-label">安装前</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.incentiveDash.totalMid}}</view><text class="stats-metric-label">安装中</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.incentiveDash.totalPost}}</view><text class="stats-metric-label">安装后</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>四项激励 · 个人排行 Top5</text><button class="text-btn" bindtap="openDetail">明细</button></view>
+  <view class="card">
+    <view class="stats-rank-head"><text>{{statsView.yearLabel}}全年</text><text>{{statsView.incentiveDash.rankingCountText}}</text></view>
+    <view wx:for="{{statsView.incentiveDash.rankingRows}}" wx:key="key" class="stats-rank-row">
+      <view class="stats-rank-index">{{item.index}}</view>
+      <view class="stats-rank-main">
+        <view class="stats-rank-name">{{item.realName}} <text class="stats-rank-sub">{{item.officeName}}</text></view>
+        <view class="stats-bar-track"><view class="stats-bar-fill" style="width: {{item.pct}}%;"></view></view>
+      </view>
+      <view class="stats-rank-value">{{item.scoreText}}<text class="stats-rank-sub">{{item.extraText}}</text></view>
+    </view>
+    <view wx:if="{{statsView.incentiveDash.showEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无激励排行数据</text></view>
+  </view>
+  </block>
+
+  <!-- ==================== 法布施看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'fabushi'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">法布施看板</view>
+    <view class="stats-dash-sub">{{statsView.fabushiDash.periodName}} · 阅读 / 发布 / 互动</view>
+    <view class="stats-period-tabs">
+      <view class="stats-period-tab {{fabushiPeriod === 'week' ? 'active' : ''}}" data-period="week" bindtap="switchFabushiPeriod">本周</view>
+      <view class="stats-period-tab {{fabushiPeriod === 'month' ? 'active' : ''}}" data-period="month" bindtap="switchFabushiPeriod">本月</view>
+    </view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.todayReadUsers}}</view><text class="stats-metric-label">今日已读人数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.periodReadUsers}}</view><text class="stats-metric-label">周期已读人数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.coverageText}}</view><text class="stats-metric-label">覆盖率</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.periodPosts}}</view><text class="stats-metric-label">新增内容</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.periodLikes}}</view><text class="stats-metric-label">木鱼</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.fabushiDash.periodComments}}</view><text class="stats-metric-label">评论</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>法布施 · 成员榜 Top5</text><button class="text-btn" bindtap="openDetail">明细</button></view>
+  <view class="card">
+    <view class="stats-rank-head"><text>按阅读</text><text>{{statsView.fabushiDash.periodName}}</text></view>
+    <view wx:for="{{statsView.fabushiDash.memberRows}}" wx:key="key" class="stats-rank-row">
+      <view class="stats-rank-index">{{item.index}}</view>
+      <view class="stats-rank-main">
+        <view class="stats-rank-name">{{item.userName}} <text class="stats-rank-sub">{{item.deptName}}</text></view>
+        <view class="stats-bar-track"><view class="stats-bar-fill" style="width: {{item.pct}}%;"></view></view>
+      </view>
+      <view class="stats-rank-value">{{item.readText}}<text class="stats-rank-sub">{{item.extraText}}</text></view>
+    </view>
+    <view wx:if="{{statsView.fabushiDash.showEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>本周期暂无成员阅读数据</text></view>
+  </view>
+  </block>
+
+  <!-- ==================== 人员看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'personnel'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">人员看板</view>
+    <view class="stats-dash-sub">人员规模 / 在职状态 / 部门与角色分布</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.totalUsers}}</view><text class="stats-metric-label">人员总数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.activeUsers}}</view><text class="stats-metric-label">在职</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.disabledUsers}}</view><text class="stats-metric-label">停用</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.monthNewUsers}}</view><text class="stats-metric-label">本月新增</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.deptCount}}</view><text class="stats-metric-label">部门数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.personnelDash.positionCount}}</view><text class="stats-metric-label">岗位数</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>部门分布</text><button class="text-btn" bindtap="openDetail">人员</button></view>
+  <view class="card">
+    <view wx:for="{{statsView.personnelDash.deptRows}}" wx:key="key" class="stats-bar-row">
+      <view class="stats-bar-head"><text>{{item.label}}</text><text>{{item.count}}</text></view>
+      <view class="stats-bar-track"><view class="stats-bar-fill" style="width: {{item.pct}}%;"></view></view>
+    </view>
+    <view wx:if="{{statsView.personnelDash.showDeptEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无部门数据</text></view>
+  </view>
+
+  <view class="stats-section-head"><text>角色分布</text><button class="text-btn" bindtap="openDetail">角色</button></view>
+  <view class="card">
+    <view wx:for="{{statsView.personnelDash.roleRows}}" wx:key="key" class="stats-bar-row">
+      <view class="stats-bar-head"><text>{{item.label}}</text><text>{{item.count}}</text></view>
+      <view class="stats-bar-track"><view class="stats-bar-fill amber" style="width: {{item.pct}}%;"></view></view>
+    </view>
+    <view wx:if="{{statsView.personnelDash.showRoleEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无角色数据</text></view>
+  </view>
+  </block>
+
+  <!-- ==================== 学分看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'score'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">学分看板</view>
+    <view class="stats-dash-sub">{{statsView.yearLabel}}全年 · 学分参与与个人排行</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.scoreDash.participantCount}}</view><text class="stats-metric-label">参与人数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.scoreDash.deptCount}}</view><text class="stats-metric-label">参与部门</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.scoreDash.topScore}}</view><text class="stats-metric-label">最高学分</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.scoreDash.totalItemCount}}</view><text class="stats-metric-label">文件总数</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>人员学分 Top5</text><button class="text-btn" bindtap="openDetail">排行</button></view>
+  <view class="card stats-score-card">
+    <block wx:for="{{statsView.scoreRows}}" wx:key="id">
+      <view class="score-row">
+        <view class="{{item.rankClass}}">{{item.rank}}</view>
+        <text class="score-name">{{item.realName}}</text>
+        <text class="score-value">{{item.scoreText}}</text>
+      </view>
+    </block>
+    <view wx:if="{{statsView.showScoreEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>本周期暂无学分记录</text></view>
+    <view wx:if="{{statsView.scoreDash.topScoreNameText}}" class="stats-dash-foot">{{statsView.scoreDash.topScoreNameText}}</view>
+  </view>
+  </block>
+
+  <!-- ==================== 公海看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'sea'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">公海看板</view>
+    <view class="stats-dash-sub">公海池客户状态</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.seaDash.total}}</view><text class="stats-metric-label">公海客户总数</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.seaDash.newThisMonth}}</view><text class="stats-metric-label">本月入池</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.seaDash.pendingApproval}}</view><text class="stats-metric-label">待审批</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.seaDash.claimedThisMonth}}</view><text class="stats-metric-label">本月捞取</text></view>
+    </view>
+  </view>
+  </block>
+
+  <!-- ==================== 审批看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'approval'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">审批看板</view>
+    <view class="stats-dash-sub">审批流转概览</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.pending}}</view><text class="stats-metric-label">待我审批</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.reviewing}}</view><text class="stats-metric-label">范围内进行中</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.mine}}</view><text class="stats-metric-label">我提交的</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.approvedTotal}}</view><text class="stats-metric-label">已通过</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.rejectedTotal}}</view><text class="stats-metric-label">已驳回</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.approvedThisMonth}}</view><text class="stats-metric-label">本月通过</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.approvalDash.rejectedThisMonth}}</view><text class="stats-metric-label">本月驳回</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>审批摘要</text><button class="text-btn" bindtap="openDetail">明细</button></view>
+  <view class="stats-approval-card">
+    <view wx:for="{{statsView.approvalRows}}" wx:key="label" class="{{item.className}}"><text>{{item.value}}</text><view>{{item.label}}</view></view>
+  </view>
+  </block>
+
+  <!-- ==================== 任务看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'task'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">任务看板</view>
+    <view class="stats-dash-sub">我的任务待办概览</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.taskDash.pending}}</view><text class="stats-metric-label">待办任务</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.taskDash.todayDue}}</view><text class="stats-metric-label">今日到期</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.taskDash.overdue}}</view><text class="stats-metric-label">已逾期</text></view>
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.taskDash.completedThisMonth}}</view><text class="stats-metric-label">本月完成</text></view>
+    </view>
+  </view>
+  </block>
+
+  <!-- ==================== 提醒看板 ==================== -->
+  <block wx:if="{{statsView.activeDash === 'reminder'}}">
+  <view class="stats-dash-hero">
+    <view class="stats-dash-title">提醒看板</view>
+    <view class="stats-dash-sub">待处理提醒与即将到期客户</view>
+    <view class="stats-metric-grid">
+      <view class="stats-metric"><view class="stats-metric-value">{{statsView.reminderDash.pending}}</view><text class="stats-metric-label">待处理提醒</text></view>
+    </view>
+  </view>
+
+  <view class="stats-section-head"><text>即将到期客户</text><button class="text-btn" bindtap="openDetail">最近 5 条</button></view>
+  <view class="card">
+    <view wx:for="{{statsView.reminderDash.rows}}" wx:key="key" class="stats-rank-row">
+      <view class="stats-rank-index">{{item.index}}</view>
+      <view class="stats-rank-main">
+        <view class="stats-rank-name">{{item.customerName}}</view>
+        <view class="stats-rank-sub">{{item.remainingText}}</view>
+      </view>
+    </view>
+    <view wx:if="{{statsView.reminderDash.showEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无即将到期客户</text></view>
   </view>
   </block>
 

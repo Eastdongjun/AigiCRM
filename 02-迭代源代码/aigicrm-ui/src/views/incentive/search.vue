@@ -190,6 +190,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ref, computed, onMounted } from 'vue'
 import { getCategoryTree } from '@/api/incentive'
 import { getDictData } from '@/api/system'
@@ -347,6 +348,7 @@ async function loadOrgs(){try{const res=await cachedGet('depts',()=>request.get(
   const fixed=filtered.map(d=>({...d,parentId:rootIds.has(d.parentId)?d.parentId:0}))
   orgTree.value=build(fixed)}catch(e){}}
 
+usePermissionRefresh(() => { loadCats(); loadDevTypes(); loadIndustries(); loadUsers(); loadOrgs(); doSearch() })
 onMounted(()=>{loadCats();loadDevTypes();loadIndustries();loadUsers();loadOrgs();doSearch()})
 </script>
 

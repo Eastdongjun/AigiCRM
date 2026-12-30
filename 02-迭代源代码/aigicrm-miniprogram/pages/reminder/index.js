@@ -1,11 +1,8 @@
-const { getReminderList, getExpiringList, getPendingCount, processReminder, ensureExpiring } = require('../../api/reminder')
-// 【S3】提醒详情接口（GET /api/reminder/{id}）在 api/reminder.js 中无封装；
-// 该文件不在本域可改范围，页面直接复用既有请求层，避免越权修改共享 api 模块
-const request = require('../../utils/request')
+const { getReminderList, getExpiringList, getReminderDetail, getPendingCount, processReminder, ensureExpiring } = require('../../api/reminder')
 const { submitApproval } = require('../../api/approval')
 const { getDepts, getScopeUsers } = require('../../api/system')
 const { reminderRecords } = require('../../data/demo')
-const { hasPermission, requireLogin, isAdmin } = require('../../utils/auth')
+const { hasPermission, requireLogin } = require('../../utils/auth')
 const { whenPermissionsReady } = require('../../utils/permission-ready')
 const { showError } = require('../../utils/feedback')
 const { isProcessed, markProcessed } = require('../../utils/demo-reminders')
@@ -240,11 +237,10 @@ Page({
         return
       }
       this.loadFilters()
-      // 【2026-09-22 缺陷修复】ensure-expiring 后端已收紧为 admin-only(P1-09 批次): 普通用户调用必 403,
-      // 且此前 403 也会触发 request.js 踢登录——非 admin 打开提醒页会被登出。到期提醒由服务端
-      // CustomerExpireTask 每晚生成兜底, 客户端补生成仅 admin 有意义; demo 档不发真实请求
+      // 【2026-12-29 权限对齐】ensure-expiring 后端守卫=reminder:ensure（admin 经 hasPermission 旁路恒真）；
+      // 与 PC 提醒页同口径，仅持码者触发客户端补生成，demo 档不发真实请求
       const app = getApp()
-      const catchUp = app.globalData.demoMode || !isAdmin() ? Promise.resolve() : ensureExpiring().catch(() => {})
+      const catchUp = app.globalData.demoMode || !hasPermission('reminder:ensure') ? Promise.resolve() : ensureExpiring().catch(() => {})
       catchUp.finally(() => this.refresh())
       this._loadedOnce = true
     })
@@ -433,7 +429,7 @@ Page({
     const reminderId = item.reminderId || item.id
     if (!reminderId) return
     const requestSeq = (this._detailReqSeq = (this._detailReqSeq || 0) + 1)
-    request({ url: '/api/reminder/' + reminderId }).then((payload) => {
+    getReminderDetail(reminderId).then((payload) => {
       if (requestSeq !== this._detailReqSeq || !payload) return
       const current = this.data.selectedReminder
       // 用户已关闭/切换详情时丢弃迟到的详情响应

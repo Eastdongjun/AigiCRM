@@ -1,4 +1,5 @@
-const { approveApproval, getApprovalDetail, rejectApproval } = require('../../../api/approval')
+const { approveApproval, getApprovalDetail, rejectApproval, transferApprovalNode } = require('../../../api/approval')
+const { getCustomerSimpleUsers } = require('../../../api/customer')
 const { approvalRecords } = require('../../../data/demo')
 const { hasPermission, requireLogin } = require('../../../utils/auth')
 const { whenPermissionsReady } = require('../../../utils/permission-ready')
@@ -126,12 +127,17 @@ function normalize(item) {
   }
 }
 
-function buildNodeView(node, index) {
+function nodePending(status) {
+  return ['pending', 'waiting', 'PENDING', 'WAITING'].includes(String(status || ''))
+}
+
+function buildNodeView(node, index, state = {}, approval = null) {
   const order = node.nodeOrder || index + 1
   const approverName = node.approverName || '审批人'
   const statusText = node.statusLabel || nodeStatusText(node.status, node.action)
   const actionText = node.action ? ` ${node.action}` : ''
   const operatedAtText = node.operatedAt ? ` ${node.operatedAt}` : ''
+  const ended = approval && ['approved', 'rejected'].includes(approval.status)
   return {
     ...node,
     key: node.id || `${order}-${approverName}`,
@@ -139,6 +145,8 @@ function buildNodeView(node, index) {
     statusText: `${statusText}${actionText}${operatedAtText}`,
     // 【PR-03 残余 2026-09-19】审批人已停用/删除的待办节点:卡单可见性提示(后端 approverInvalid)
     showApproverInvalid: Boolean(node.approverInvalid),
+    // 【2026-12-30 双端对齐】管理员手动转交（approval:transfer，仅待办节点且审批未结束）
+    showTransferAction: Boolean(state.canTransfer && node.id != null && nodePending(node.status) && !ended),
     commentText: node.comment || '暂无意见'
   }
 }
@@ -185,7 +193,7 @@ function buildApprovalView(approval, state = {}) {
     // 【延期B 2026-10-17】延期单展示申请天数;调整入口在电脑端(小程序通过=按当前天数)
     showExtendDays: approval.type === 'extend',
     extendDaysText: approval.extendDays != null
-      ? `${approval.extendDays} 天（如需调整天数请在电脑端审批）`
+      ? `${approval.extendDays} 天（通过时可调整）`
       : '以系统配置为准',
     // 【D1-A】storage 单: 当前配额 → 申请配额 + 申请理由; 无余键时折叠「申请补充」
     showStorageQuota: Boolean(storageApply && storageApply.showQuota),
@@ -198,9 +206,10 @@ function buildApprovalView(approval, state = {}) {
     createdAtText: approval.createdAt || '-',
     updatedAtText: approval.updatedAt || '-',
     typeText: approval.typeLabel || approvalTypeLabel(approval.type),
+    approveActionText: approval.type === 'extend' ? '通过并延期' : '通过',
     showCustomerAction: Boolean(approval.customerId),
     reasonText: approval.reason || '暂无说明',
-    nodes: (approval.nodes || []).map(buildNodeView),
+    nodes: (approval.nodes || []).map((node, index) => buildNodeView(node, index, state, approval)),
     showNodes: Boolean(approval.nodes && approval.nodes.length),
     showRejectReason: showRejectAction,
     showRejectAction,
@@ -217,8 +226,21 @@ Page({
     loading: false,
     canApprove: false,
     canReject: false,
+    canTransfer: false,
     comment: '',
-    submitting: false
+    submitting: false,
+    extendVisible: false,
+    extendDays: '',
+    extendComment: '同意',
+    transferVisible: false,
+    transferNode: null,
+    transferNodeText: '',
+    transferUsers: [],
+    transferKeyword: '',
+    filteredTransferUsers: [],
+    transferTargetId: null,
+    transferTargetText: '',
+    transferSubmitting: false
   },
   setApprovalData(patch) {
     const nextApproval = Object.prototype.hasOwnProperty.call(patch, 'approval') ? patch.approval : this.data.approval
@@ -227,10 +249,19 @@ Page({
   // 【2026-12-29 P2】权限派生按钮统一重算（onLoad 与权限变更回调共用，收权后按钮立即消失）
   applyPermissionState() {
     const demo = getApp().globalData.demoMode
-    this.setApprovalData({
-      canApprove: demo || hasPermission('approval:approve'),
-      canReject: demo || hasPermission('approval:reject')
-    })
+    const canApprove = demo || hasPermission('approval:approve')
+    const canReject = demo || hasPermission('approval:reject')
+    const canTransfer = demo || hasPermission('approval:transfer')
+    const patch = { canApprove, canReject, canTransfer }
+    if (!canApprove && this.data.extendVisible) patch.extendVisible = false
+    if (!canTransfer && this.data.transferVisible) {
+      patch.transferVisible = false
+      patch.transferNode = null
+      patch.transferNodeText = ''
+      patch.transferUsers = []
+      patch.filteredTransferUsers = []
+    }
+    this.setApprovalData(patch)
   },
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
@@ -288,12 +319,126 @@ Page({
       setTimeout(() => wx.navigateBack(), 500)
     }).catch((error) => showError(error, '处理失败')).finally(() => this.setData({ submitting: false }))
   },
-  approve() { this.action('approve') },
+  approve() {
+    const approval = this.data.approval
+    if (!approval || !pendingStatus(approval.status) || !this.data.canApprove) return
+    if (approval.type === 'extend') return this.openExtendApprove()
+    return this.action('approve')
+  },
   reject() { this.action('reject') },
+
+  openExtendApprove() {
+    const approval = this.data.approval
+    if (!approval || !this.data.canApprove || this.data.submitting) return
+    if (!pendingStatus(approval.status)) return
+    const days = approval.extendDays != null ? approval.extendDays : 360
+    this.setData({ extendVisible: true, extendDays: String(days), extendComment: '同意' })
+  },
+  onExtendDaysInput(e) { this.setData({ extendDays: e.detail.value }) },
+  onExtendCommentInput(e) { this.setData({ extendComment: e.detail.value }) },
+  closeExtend() {
+    if (this.data.submitting) return
+    this.setData({ extendVisible: false })
+  },
+  confirmExtendApprove() {
+    const approval = this.data.approval
+    if (!approval || !this.data.canApprove || this.data.submitting) return Promise.resolve()
+    const days = Number(this.data.extendDays)
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      wx.showToast({ title: '延期天数须在 1~3650 天之间', icon: 'none' })
+      return Promise.resolve()
+    }
+    const comment = (this.data.extendComment || '').trim()
+    if (!comment) {
+      wx.showToast({ title: '请填写审批意见', icon: 'none' })
+      return Promise.resolve()
+    }
+    if (getApp().globalData.demoMode) {
+      this.setApprovalData({ approval: normalize({ ...approval, status: 'approved' }) })
+      this.setData({ extendVisible: false })
+      wx.showToast({ title: '审批通过', icon: 'success' })
+      return Promise.resolve()
+    }
+    this.setData({ submitting: true })
+    return approveApproval(approval.id, { comment, extendDays: String(days) }).then(() => {
+      wx.showToast({ title: '审批通过', icon: 'success' })
+      this.setData({ extendVisible: false })
+      setTimeout(() => wx.navigateBack(), 500)
+    }).catch((error) => showError(error, '处理失败')).finally(() => this.setData({ submitting: false }))
+  },
+
+  openTransfer(e) {
+    const nodeId = e.currentTarget.dataset.id
+    const approval = this.data.approval
+    if (!approval || !this.data.canTransfer || nodeId == null) return Promise.resolve()
+    const node = (approval.nodes || []).find((item) => String(item.id) === String(nodeId))
+    if (!node || !nodePending(node.status)) return Promise.resolve()
+    const finish = (users) => {
+      const list = (Array.isArray(users) ? users : [])
+        .filter((u) => u && u.id != null)
+        .map((u) => ({ id: u.id, realName: u.realName || u.username || `用户#${u.id}`, username: u.username || '' }))
+      this.setData({
+        transferVisible: true,
+        transferNode: node,
+        transferNodeText: `${node.nodeOrder || '-'}. ${node.approverName || '审批人'}`,
+        transferUsers: list,
+        transferKeyword: '',
+        filteredTransferUsers: list,
+        transferTargetId: null,
+        transferTargetText: ''
+      })
+    }
+    if (getApp().globalData.demoMode) {
+      finish([{ id: 1, realName: '张三', username: 'zhangsan' }, { id: 2, realName: '李四', username: 'lisi' }])
+      return Promise.resolve()
+    }
+    return getCustomerSimpleUsers().then(finish).catch((error) => showError(error, '审批人列表加载失败'))
+  },
+  onTransferKeywordInput(e) {
+    const keyword = (e.detail.value || '').trim()
+    const list = keyword
+      ? this.data.transferUsers.filter((u) => String(u.realName || '').indexOf(keyword) >= 0 || String(u.username || '').indexOf(keyword) >= 0)
+      : this.data.transferUsers
+    this.setData({ transferKeyword: keyword, filteredTransferUsers: list })
+  },
+  selectTransferTarget(e) {
+    const user = this.data.filteredTransferUsers[Number(e.currentTarget.dataset.index)]
+    if (!user || this.data.transferSubmitting) return
+    this.setData({ transferTargetId: user.id, transferTargetText: user.realName })
+  },
+  closeTransfer() {
+    if (this.data.transferSubmitting) return
+    this.setData({ transferVisible: false, transferNode: null, transferNodeText: '', transferUsers: [], filteredTransferUsers: [], transferTargetId: null, transferTargetText: '' })
+  },
+  confirmTransfer() {
+    const approval = this.data.approval
+    const node = this.data.transferNode
+    if (!approval || !node || !this.data.canTransfer || this.data.transferSubmitting) return Promise.resolve()
+    if (this.data.transferTargetId == null || this.data.transferTargetId === '') {
+      wx.showToast({ title: '请选择新的审批人', icon: 'none' })
+      return Promise.resolve()
+    }
+    if (getApp().globalData.demoMode) {
+      const nodes = (approval.nodes || []).map((item) => String(item.id) === String(node.id)
+        ? normalizeApprovalNode({ ...item, approverId: this.data.transferTargetId, approverName: this.data.transferTargetText })
+        : item)
+      this.setApprovalData({ approval: { ...approval, nodes } })
+      this.setData({ transferVisible: false, transferNode: null, transferNodeText: '', transferUsers: [], filteredTransferUsers: [], transferTargetId: null, transferTargetText: '' })
+      wx.showToast({ title: '已转交', icon: 'success' })
+      return Promise.resolve()
+    }
+    this.setData({ transferSubmitting: true })
+    return transferApprovalNode(approval.id, node.id, Number(this.data.transferTargetId)).then(() => {
+      wx.showToast({ title: '已转交', icon: 'success' })
+      this.setData({ transferVisible: false, transferNode: null, transferNodeText: '', transferUsers: [], filteredTransferUsers: [], transferTargetId: null, transferTargetText: '' })
+      return this.loadDetail()
+    }).catch((error) => showError(error, '转交失败')).finally(() => this.setData({ transferSubmitting: false }))
+  },
   openCustomer() {
     const approval = this.data.approval
     if (!approval || !approval.customerId) return wx.showToast({ title: '未关联客户', icon: 'none' })
     wx.navigateTo({ url: `/pages/customer/detail/index?id=${approval.customerId}&from=approval` })
   },
-  goBack() { wx.navigateBack() }
+  goBack() { wx.navigateBack() },
+  noop() {}
 })

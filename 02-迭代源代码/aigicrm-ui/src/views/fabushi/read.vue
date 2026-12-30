@@ -183,6 +183,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 // 【2026-11-16 P3】PC 阅读器升级为 H5 PDF.js 页码级（对齐 MP）：
 // iframe+#page 只能"跳到"某页、无法知道读者停在哪页；改为 canvas 单页渲染 + 翻页自动回传
 // 进度 + 打开时按 lastPage 续读。渲染/进度逻辑与 MP 共用 useFabushiPdfReader（口径单源）。
@@ -529,6 +530,7 @@ async function downloadPdf() {
   })
 }
 
+usePermissionRefresh(() => loadBook())
 onMounted(() => {
   loadBook()
   window.addEventListener('keydown', onKeydown)

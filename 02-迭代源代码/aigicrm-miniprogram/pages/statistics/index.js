@@ -1,6 +1,12 @@
-const { getAnalysis, getDashboardData } = require('../../api/statistics')
-const { getScoreRanking } = require('../../api/score')
+const { getAnalysis, getDashboardData, getFileDashboard, getPersonnelDashboard } = require('../../api/statistics')
+const { getScoreRanking, getRankingStats } = require('../../api/score')
 const { getScopeDepts } = require('../../api/system')
+const { getCategoryStats, getScoreboard } = require('../../api/incentive')
+const { getFabushiDashboard } = require('../../api/fabushi')
+const { getSeaStatistics } = require('../../api/sea')
+const { getApprovalStatistics } = require('../../api/approval')
+const { getTaskStatistics } = require('../../api/task')
+const { getPendingCount, getExpiringList } = require('../../api/reminder')
 const { requireLogin, hasPermission } = require('../../utils/auth')
 const { whenPermissionsReady } = require('../../utils/permission-ready')
 const { showErrorWithRetry } = require('../../utils/feedback')
@@ -119,6 +125,40 @@ function buildIndustryRows(analysis = {}) {
   }))
 }
 
+// 【2026-12-30 双端对齐】PC 统计分析页 10 个模块看板（顺序/权限码与 PC statistics/index.vue 同源）
+const DASHBOARDS = [
+  { key: 'customer', label: '客户看板', permissions: ['customer:view'] },
+  { key: 'file', label: '文件看板', permissions: ['file:view'] },
+  { key: 'incentive', label: '四项激励看板', permissions: ['incentive:stats:view', 'incentive:rank:view'] },
+  { key: 'fabushi', label: '法布施看板', permissions: ['fabushi:stats:view'] },
+  { key: 'personnel', label: '人员看板', permissions: ['system:user:view'] },
+  { key: 'score', label: '学分看板', permissions: ['score:view'] },
+  { key: 'sea', label: '公海看板', permissions: ['sea:view'] },
+  { key: 'approval', label: '审批看板', permissions: ['approval:view'] },
+  { key: 'task', label: '任务看板', permissions: ['task:view'] },
+  { key: 'reminder', label: '提醒看板', permissions: ['reminder:view'] }
+]
+const YEAR_FILTER_DASHES = ['customer', 'file', 'incentive', 'score']
+const DEPT_FILTER_DASHES = ['customer', 'file']
+
+function formatSize(bytes) {
+  const n = Number(bytes || 0)
+  if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${n} B`
+}
+
+function barPct(value, max) {
+  const m = Number(max || 0)
+  if (m <= 0) return 0
+  return Math.min(100, Math.round((Number(value || 0) / m) * 1000) / 10)
+}
+
+function visibleDashTabs(flags, demo) {
+  return DASHBOARDS.filter((d) => demo || d.permissions.some((code) => flags[code])).map((d) => ({ key: d.key, label: d.label }))
+}
+
 function buildTrendState(analysis = {}, selectedYear) {
   return {
     monthlyCustomerSummary: buildMonthlySummary(analysis.monthlyCustomers || [], selectedYear),
@@ -131,7 +171,7 @@ function buildTrendState(analysis = {}, selectedYear) {
 function buildStatsView(state = {}) {
   const stats = state.stats || {}
   const analysis = state.analysis || {}
-  const approvalStats = stats.approvalStats || {}
+  const approvalStats = state.approvalStats || stats.approvalStats || {}
   const yearOptions = state.yearOptions || YEAR_OPTIONS
   const deptOptions = state.deptOptions || []
   const loading = Boolean(state.loading)
@@ -146,8 +186,130 @@ function buildStatsView(state = {}) {
   const canFile = state.canFile !== false
   const canScore = state.canScore !== false
   const canApproval = state.canApproval !== false
+  const canIncentive = Boolean(state.canIncentive)
+  const canFabushi = Boolean(state.canFabushi)
+  const canPersonnel = Boolean(state.canPersonnel)
+  const canSea = Boolean(state.canSea)
+  const canTask = Boolean(state.canTask)
+  const canReminder = Boolean(state.canReminder)
   const hasAnalysis = canCustomer || canFile
-  const noModuleAccess = !canCustomer && !canFile && !canScore && !canApproval
+  const dashboardTabs = Array.isArray(state.dashboardTabs) ? state.dashboardTabs : []
+  const activeDash = state.activeDash || (dashboardTabs[0] && dashboardTabs[0].key) || ''
+  const showYearFilter = state.showYearFilter !== undefined ? Boolean(state.showYearFilter) : YEAR_FILTER_DASHES.includes(activeDash)
+  const showDeptFilter = state.showDeptFilter !== undefined ? Boolean(state.showDeptFilter) : DEPT_FILTER_DASHES.includes(activeDash)
+  const showFilters = state.showFilters !== undefined ? Boolean(state.showFilters) : YEAR_FILTER_DASHES.includes(activeDash)
+  const noModuleAccess = state.noModuleAccess !== undefined
+    ? Boolean(state.noModuleAccess)
+    : (!canCustomer && !canFile && !canScore && !canApproval && !canIncentive && !canFabushi && !canPersonnel && !canSea && !canTask && !canReminder && !dashboardTabs.length)
+  // ---- 各模块看板归一化（WXML 只消费视图字段，不写回退/分支） ----
+  const fileRaw = state.fileDashboard || {}
+  const fileTotal = Number(fileRaw.totalFiles || 0)
+  const fileSpaceRows = (fileRaw.spaceCounts || []).map((s) => ({ key: s.key, label: s.label || s.key, count: Number(s.count || 0), pct: barPct(s.count, fileTotal) }))
+  const uploaderMax = Math.max(1, ...(fileRaw.topUploaders || []).map((u) => Number(u.count || 0)))
+  const fileUploaderRows = (fileRaw.topUploaders || []).map((u, i) => ({ userId: u.userId, index: i + 1, realName: u.realName || ('用户#' + (u.userId || i)), count: Number(u.count || 0), pct: barPct(u.count, uploaderMax) }))
+  const fileDash = {
+    totalFiles: fileTotal,
+    totalSizeText: formatSize(fileRaw.totalSize),
+    yearUploaded: Number(fileRaw.yearUploaded || 0),
+    monthUploaded: Number(fileRaw.monthUploaded || 0),
+    spaceRows: fileSpaceRows,
+    uploaderRows: fileUploaderRows,
+    showSpaceEmpty: fileSpaceRows.length === 0,
+    showUploaderEmpty: fileUploaderRows.length === 0
+  }
+  const incStats = state.incentiveCategoryStats || {}
+  const incRanking = Array.isArray(state.incentiveRanking) ? state.incentiveRanking : []
+  const incTop = incRanking.slice(0, 5)
+  const incMax = Math.max(1, ...incTop.map((r) => Number(r.totalScore || 0)))
+  const incentiveDash = {
+    totalFiles: Number(incStats.totalFiles || 0),
+    totalScore: Number(incStats.totalScore || 0),
+    totalPre: Number(incStats.totalPre || 0),
+    totalMid: Number(incStats.totalMid || 0),
+    totalPost: Number(incStats.totalPost || 0),
+    rankingRows: incTop.map((r, i) => ({
+      key: r.userId || ('inc-' + i), index: i + 1, realName: r.realName || ('用户#' + (r.userId || i)),
+      officeName: r.officeName || '', scoreText: `${Number(r.totalScore || 0)} 分`,
+      extraText: `${Number(r.recordCount || 0)} 条`, pct: barPct(r.totalScore, incMax)
+    })),
+    showEmpty: incTop.length === 0,
+    rankingCountText: `共 ${incRanking.length} 人`
+  }
+  const fab = state.fabushiDashboard || {}
+  const fabTop = (fab.ranking || []).slice(0, 5)
+  const fabMax = Math.max(1, ...fabTop.map((m) => Number(m.readCount || 0)))
+  const fabushiPeriod = state.fabushiPeriod === 'month' ? 'month' : 'week'
+  const fabushiDash = {
+    period: fabushiPeriod,
+    periodName: fabushiPeriod === 'month' ? '本月' : '本周',
+    todayReadUsers: Number(fab.todayReadUsers || 0),
+    periodReadUsers: Number(fab.periodReadUsers || 0),
+    coverageText: fab.coveragePct == null ? '—' : `${fab.coveragePct}%`,
+    periodPosts: Number(fab.periodPosts || 0),
+    periodLikes: Number(fab.periodLikes || 0),
+    periodComments: Number(fab.periodComments || 0),
+    memberRows: fabTop.map((m, i) => ({
+      key: m.userId || ('fab-' + i), index: i + 1, userName: m.userName || ('成员#' + (m.userId || i)),
+      deptName: m.deptName || '', readText: `${Number(m.readCount || 0)} 次`, pct: barPct(m.readCount, fabMax),
+      extraText: `发布 ${Number(m.postCount || 0)} · 木鱼 ${Number(m.likesReceived || 0)}`
+    })),
+    showEmpty: fabTop.length === 0
+  }
+  const personnelRaw = state.personnelDashboard || {}
+  const pDept = personnelRaw.deptDistribution || []
+  const pRole = personnelRaw.roleDistribution || []
+  const pDeptMax = Math.max(1, ...pDept.map((d) => Number(d.count || 0)))
+  const pRoleMax = Math.max(1, ...pRole.map((r) => Number(r.count || 0)))
+  const personnelDash = {
+    totalUsers: Number(personnelRaw.totalUsers || 0),
+    activeUsers: Number(personnelRaw.activeUsers || 0),
+    disabledUsers: Number(personnelRaw.disabledUsers || 0),
+    monthNewUsers: Number(personnelRaw.monthNewUsers || 0),
+    deptCount: Number(personnelRaw.deptCount || 0),
+    positionCount: Number(personnelRaw.positionCount || 0),
+    deptRows: pDept.map((d, i) => ({ key: d.deptId || ('dept-' + i), label: d.deptName || '未命名部门', count: Number(d.count || 0), pct: barPct(d.count, pDeptMax) })),
+    roleRows: pRole.map((r, i) => ({ key: r.roleName || ('role-' + i), label: r.roleName || '未命名角色', count: Number(r.count || 0), pct: barPct(r.count, pRoleMax) })),
+    showDeptEmpty: pDept.length === 0,
+    showRoleEmpty: pRole.length === 0
+  }
+  const scoreDashRaw = state.scoreStats || {}
+  const scoreTopRaw = Array.isArray(state.scoreTop5) ? state.scoreTop5 : []
+  const scoreMax = Math.max(1, ...scoreTopRaw.map((r) => Number(r.totalScore || 0)))
+  const scoreDash = {
+    participantCount: Number(scoreDashRaw.participantCount || 0),
+    deptCount: Number(scoreDashRaw.deptCount || 0),
+    topScore: Number(scoreDashRaw.topScore || 0),
+    totalItemCount: Number(scoreDashRaw.totalItemCount || 0),
+    rankingRows: scoreTopRaw.map((r, i) => ({
+      key: r.userId || ('score-' + i), index: i + 1, realName: r.realName || ('人员#' + (r.userId || i)),
+      officeName: r.officeName || '', scoreText: `${Number(r.totalScore || 0)} 分`,
+      extraText: `${Number(r.itemCount || 0)} 个文件`, pct: barPct(r.totalScore, scoreMax)
+    })),
+    showEmpty: scoreTopRaw.length === 0,
+    topScoreNameText: scoreDashRaw.topScoreName ? `最高 ${scoreDashRaw.topScoreName}` : ''
+  }
+  const seaRaw = state.seaStats || stats.seaStats || {}
+  const seaDash = {
+    total: Number(seaRaw.total || 0), newThisMonth: Number(seaRaw.newThisMonth || 0),
+    pendingApproval: Number(seaRaw.pendingApproval || 0), claimedThisMonth: Number(seaRaw.claimedThisMonth || 0)
+  }
+  const approvalDash = {
+    pending: Number(approvalStats.pending || 0), reviewing: Number(approvalStats.reviewing || 0),
+    mine: Number(approvalStats.mine || 0), approvedTotal: Number(approvalStats.approvedTotal ?? (approvalStats.approvedThisMonth || 0)),
+    rejectedTotal: Number(approvalStats.rejectedTotal ?? (approvalStats.rejectedThisMonth || 0)),
+    approvedThisMonth: Number(approvalStats.approvedThisMonth || 0), rejectedThisMonth: Number(approvalStats.rejectedThisMonth || 0)
+  }
+  const taskRaw = state.taskStats || {}
+  const taskDash = {
+    pending: Number(taskRaw.pending || 0), todayDue: Number(taskRaw.todayDue || 0),
+    overdue: Number(taskRaw.overdue || 0), completedThisMonth: Number(taskRaw.completedThisMonth || 0)
+  }
+  const reminderRaw = state.reminderStats || {}
+  const reminderRows = (reminderRaw.rows || []).slice(0, 5).map((r, i) => ({
+    key: r.id || r.customerId || ('rem-' + i), index: i + 1, customerName: r.customerName || '客户',
+    remainingText: r.remainingDays != null ? `剩余 ${r.remainingDays} 天` : ''
+  }))
+  const reminderDash = { pending: Number(reminderRaw.pending || 0), rows: reminderRows, showEmpty: reminderRows.length === 0 }
   const signalRows = []
   if (canCustomer) {
     signalRows.push(
@@ -171,8 +333,29 @@ function buildStatsView(state = {}) {
     canFile,
     canScore,
     canApproval,
+    canIncentive,
+    canFabushi,
+    canPersonnel,
+    canSea,
+    canTask,
+    canReminder,
+    dashboardTabs,
+    activeDash,
+    showDashTabs: dashboardTabs.length > 0,
+    showFilters,
+    showYearFilter,
+    showDeptFilter,
     hasAnalysis,
     noModuleAccess,
+    fileDash,
+    incentiveDash,
+    fabushiDash,
+    personnelDash,
+    scoreDash,
+    seaDash,
+    approvalDash,
+    taskDash,
+    reminderDash,
     showSignal: signalRows.length > 0,
     // 【2026-10-26 骨架合理化】heroMetrics 胶囊随 hero 压单行移除(本月新增/待审批在经营信号区重复呈现)
     yearLabel,
@@ -244,6 +427,29 @@ Page({
     deptOptions: [{ id: '', deptName: '全部部门', label: '全部部门' }],
     selectedDeptIndex: 0,
     deptId: '',
+    dashboardTabs: [],
+    activeDash: '',
+    fabushiPeriod: 'week',
+    canCustomer: true,
+    canFile: true,
+    canScore: true,
+    canApproval: true,
+    canIncentive: false,
+    canFabushi: false,
+    canPersonnel: false,
+    canSea: false,
+    canTask: false,
+    canReminder: false,
+    fileDashboard: {},
+    incentiveCategoryStats: {},
+    incentiveRanking: [],
+    fabushiDashboard: {},
+    personnelDashboard: {},
+    scoreStats: {},
+    seaStats: {},
+    approvalStats: {},
+    taskStats: {},
+    reminderStats: {},
     analysis: { totalCustomers: 0, yearNew: 0, inProtection: 0, expiring: 0, expired: 0, todayExpiring: 0 },
     monthlyCustomerSummary: buildMonthlySummary([]),
     monthlyFileSummary: buildMonthlySummary([]),
@@ -305,8 +511,9 @@ Page({
     this.loadStats().finally(() => wx.stopPullDownRefresh())
   },
 
-  loadStats() {
-    if (getApp().globalData.demoMode) {
+  async loadStats() {
+    const demo = Boolean(getApp().globalData.demoMode)
+    if (demo) {
       const demoAnalysis = {
         totalCustomers: 128,
         yearNew: 36,
@@ -316,60 +523,150 @@ Page({
         todayExpiring: 2,
         industryStats: { 制造业: 52, 能源: 31, 金融: 18, 政务: 12 },
         monthlyCustomers: [2, 4, 3, 5, 4, 6, 3, 5, 4, 2, 1, 0],
-        monthlyFiles: [8, 12, 9, 14, 11, 16, 10, 13, 12, 7, 5, 3]
-      }
-      this.setStatisticsData({
-        stats: enrichDashboardStats({ myCustomers: 128, inProtection: 86, expiring: 8, expired: 5, todayExpiring: 2, monthNew: 12, seaStats: {}, approvalStats: { pending: 3, approvedTotal: 8, rejectedTotal: 1 } }, demoAnalysis),
-        analysis: demoAnalysis,
-        ...buildTrendState(demoAnalysis),
+        monthlyFiles: [8, 12, 9, 14, 11, 16, 10, 13, 12, 7, 5, 3],
         officeComparison: [
           { officeName: '华东办事处', customerCount: 46, monthNew: 7, activeRate: 82.6 },
           { officeName: '北方办事处', customerCount: 31, monthNew: 4, activeRate: 77.4 },
           { officeName: '华南办事处', customerCount: 24, monthNew: 3, activeRate: 70.8 }
-        ],
-        scoreTop5: [
-          { realName: '张三', totalScore: 96 },
-          { realName: '李四', totalScore: 88 },
-          { realName: '王五', totalScore: 76 },
-          { realName: '赵六', totalScore: 63 },
-          { realName: '钱七', totalScore: 58 }
-        ],
-        expiringDetails: []
+        ]
+      }
+      const dashboardTabs = DASHBOARDS.map((d) => ({ key: d.key, label: d.label }))
+      const activeDash = dashboardTabs.some((d) => d.key === this.data.activeDash) ? this.data.activeDash : 'customer'
+      this.setStatisticsData({
+        stats: enrichDashboardStats({ myCustomers: 128, inProtection: 86, expiring: 8, expired: 5, todayExpiring: 2, monthNew: 12, seaStats: { total: 12, newThisMonth: 4, pendingApproval: 2, claimedThisMonth: 5 }, approvalStats: { pending: 3, reviewing: 1, mine: 2, approvedTotal: 8, rejectedTotal: 1, approvedThisMonth: 4, rejectedThisMonth: 1 } }, demoAnalysis),
+        analysis: demoAnalysis,
+        ...buildTrendState(demoAnalysis),
+        officeComparison: demoAnalysis.officeComparison.slice(0, 3),
+        scoreTop5: [{ realName: '张三', totalScore: 96 }, { realName: '李四', totalScore: 88 }, { realName: '王五', totalScore: 76 }, { realName: '赵六', totalScore: 63 }, { realName: '钱七', totalScore: 58 }],
+        expiringDetails: [],
+        canCustomer: true, canFile: true, canScore: true, canApproval: true,
+        canIncentive: true, canFabushi: true, canPersonnel: true, canSea: true, canTask: true, canReminder: true,
+        dashboardTabs, activeDash,
+        noModuleAccess: false,
+        showFilters: YEAR_FILTER_DASHES.includes(activeDash),
+        showYearFilter: YEAR_FILTER_DASHES.includes(activeDash),
+        showDeptFilter: DEPT_FILTER_DASHES.includes(activeDash),
+        fileDashboard: { totalFiles: 48, totalSize: 268435456, yearUploaded: 36, monthUploaded: 6, monthly: demoAnalysis.monthlyFiles, spaceCounts: [{ key: 'public', label: '公共空间', count: 20 }, { key: 'private', label: '私人空间', count: 12 }, { key: 'incentive', label: '四项服务', count: 10 }, { key: 'fabushi', label: '法布施', count: 6 }], topUploaders: [{ userId: 1, realName: '张三', count: 12 }, { userId: 2, realName: '李四', count: 8 }] },
+        incentiveCategoryStats: { totalFiles: 18, totalScore: 620, totalPre: 90, totalMid: 260, totalPost: 270 },
+        incentiveRanking: [{ userId: 1, realName: '张三', officeName: '华东办', totalScore: 96, recordCount: 6 }, { userId: 2, realName: '李四', officeName: '北方办', totalScore: 88, recordCount: 5 }],
+        fabushiDashboard: { todayReadUsers: 12, periodReadUsers: 26, coveragePct: 86, periodPosts: 8, periodLikes: 32, periodComments: 11, ranking: [{ userId: 1, userName: '张三', deptName: '华东办', readCount: 18, postCount: 3, likesReceived: 9 }] },
+        personnelDashboard: { totalUsers: 29, activeUsers: 27, disabledUsers: 2, monthNewUsers: 1, deptCount: 6, positionCount: 8, deptDistribution: [{ deptId: 1, deptName: '华东大区', count: 12 }, { deptId: 2, deptName: '北方大区', count: 9 }], roleDistribution: [{ roleName: '销售员', count: 20 }, { roleName: '销售总监', count: 4 }] },
+        scoreStats: { participantCount: 20, deptCount: 5, topScore: 96, totalItemCount: 36, topScoreName: '张三' },
+        seaStats: { total: 12, newThisMonth: 4, pendingApproval: 2, claimedThisMonth: 5 },
+        approvalStats: { pending: 3, reviewing: 1, mine: 2, approvedTotal: 8, rejectedTotal: 1, approvedThisMonth: 4, rejectedThisMonth: 1 },
+        taskStats: { pending: 5, todayDue: 1, overdue: 0, completedThisMonth: 7 },
+        reminderStats: { pending: 3, rows: [{ id: 1, customerName: '示例客户A', remainingDays: 12 }] }
       })
       return Promise.resolve()
     }
     this.setStatisticsData({ loading: true })
-    // 【权限门控】各模块按对应查看权限码取数/展示；自定义角色可只授 statistics:view 或其中某几个模块
-    const canCustomer = hasPermission('customer:view')
-    const canFile = hasPermission('file:view')
-    const canScore = hasPermission('score:view')
-    const canApproval = hasPermission('approval:view')
-    const hasAnalysis = canCustomer || canFile
-    this.setStatisticsData({ canCustomer, canFile, canScore, canApproval })
-    return Promise.all([
-      getDashboardData(),
-      hasAnalysis
-        ? getAnalysis(this.buildAnalysisParams()).catch((error) => {
-            showErrorWithRetry(error, '经营分析加载失败', () => this.loadStats())
-            return {}
-          })
-        : Promise.resolve({}),
-      canScore
-        ? getScoreRanking({ type: 'personal' }).catch((error) => {
-            showErrorWithRetry(error, '学分排行加载失败', () => this.loadStats())
-            return []
-          })
-        : Promise.resolve([])
-    ]).then(([data, analysis, ranking]) => this.setStatisticsData({
-      stats: enrichDashboardStats(data || {}, analysis || {}),
-      analysis: analysis || {},
-      ...buildTrendState(analysis || {}, this.data.yearOptions[this.data.selectedYearIndex] || String(CURRENT_YEAR)),
-      officeComparison: ((analysis && analysis.officeComparison) || []).slice(0, 3),
-      scoreTop5: (ranking || []).slice(0, 5),
-      expiringDetails: (data && data.expiringDetails) || []
-    }))
-      .catch((error) => showErrorWithRetry(error, '统计加载失败', () => this.loadStats()))
-      .finally(() => this.setStatisticsData({ loading: false }))
+    const flags = {
+      'customer:view': hasPermission('customer:view'),
+      'file:view': hasPermission('file:view'),
+      'incentive:stats:view': hasPermission('incentive:stats:view'),
+      'incentive:rank:view': hasPermission('incentive:rank:view'),
+      'fabushi:stats:view': hasPermission('fabushi:stats:view'),
+      'system:user:view': hasPermission('system:user:view'),
+      'score:view': hasPermission('score:view'),
+      'sea:view': hasPermission('sea:view'),
+      'approval:view': hasPermission('approval:view'),
+      'task:view': hasPermission('task:view'),
+      'reminder:view': hasPermission('reminder:view')
+    }
+    const canCustomer = flags['customer:view']
+    const canFile = flags['file:view']
+    const canIncentive = flags['incentive:stats:view'] || flags['incentive:rank:view']
+    const canFabushi = flags['fabushi:stats:view']
+    const canPersonnel = flags['system:user:view']
+    const canScore = flags['score:view']
+    const canSea = flags['sea:view']
+    const canApproval = flags['approval:view']
+    const canTask = flags['task:view']
+    const canReminder = flags['reminder:view']
+    const dashboardTabs = visibleDashTabs(flags, false)
+    const activeDash = dashboardTabs.some((d) => d.key === this.data.activeDash) ? this.data.activeDash : ((dashboardTabs[0] && dashboardTabs[0].key) || '')
+    const showFilters = YEAR_FILTER_DASHES.includes(activeDash)
+    const patch = {
+      canCustomer, canFile, canIncentive, canFabushi, canPersonnel, canScore, canSea, canApproval, canTask, canReminder,
+      dashboardTabs, activeDash, noModuleAccess: dashboardTabs.length === 0,
+      showFilters, showYearFilter: showFilters, showDeptFilter: DEPT_FILTER_DASHES.includes(activeDash)
+    }
+    this.setStatisticsData(patch)
+    const safe = (promise, label) => Promise.resolve(promise).catch((error) => {
+      showErrorWithRetry(error, label, () => this.loadStats())
+      return null
+    })
+    try {
+      const year = this.data.yearOptions[this.data.selectedYearIndex] || String(CURRENT_YEAR)
+      const params = this.buildAnalysisParams()
+      const period = `${year}全年`
+      let dataPatch = {}
+      if (activeDash === 'customer') {
+        const [baseData, analysis] = await Promise.all([safe(getDashboardData(), '统计加载失败'), safe(getAnalysis(params), '经营分析加载失败')])
+        const safeAnalysis = analysis || {}
+        dataPatch = {
+          stats: enrichDashboardStats(baseData || {}, safeAnalysis),
+          analysis: safeAnalysis,
+          ...buildTrendState(safeAnalysis, year),
+          officeComparison: ((safeAnalysis && safeAnalysis.officeComparison) || []).slice(0, 3),
+          expiringDetails: (baseData && baseData.expiringDetails) || []
+        }
+      } else if (activeDash === 'file') {
+        const fileDashboard = await safe(getFileDashboard(params), '文件看板加载失败')
+        const f = fileDashboard || {}
+        dataPatch = { fileDashboard: f, monthlyFileSummary: buildMonthlySummary(f.monthly || [], year) }
+      } else if (activeDash === 'incentive') {
+        const [categoryStats, scoreboard] = await Promise.all([
+          canIncentive && flags['incentive:stats:view'] ? safe(getCategoryStats({ period }), '激励统计加载失败') : Promise.resolve(null),
+          safe(getScoreboard({ period }), '激励排行加载失败')
+        ])
+        dataPatch = { incentiveCategoryStats: categoryStats || {}, incentiveRanking: Array.isArray(scoreboard) ? scoreboard : [] }
+      } else if (activeDash === 'fabushi') {
+        dataPatch = { fabushiDashboard: (await safe(getFabushiDashboard(this.data.fabushiPeriod === 'month' ? 'month' : 'week'), '法布施看板加载失败')) || {} }
+      } else if (activeDash === 'personnel') {
+        dataPatch = { personnelDashboard: (await safe(getPersonnelDashboard(), '人员看板加载失败')) || {} }
+      } else if (activeDash === 'score') {
+        const [stats, ranking] = await Promise.all([
+          safe(getRankingStats({ period }), '学分统计加载失败'),
+          safe(getScoreRanking({ type: 'personal', period }), '学分排行加载失败')
+        ])
+        dataPatch = { scoreStats: stats || {}, scoreTop5: Array.isArray(ranking) ? ranking : [] }
+      } else if (activeDash === 'sea') {
+        dataPatch = { seaStats: (await safe(getSeaStatistics(), '公海看板加载失败')) || {} }
+      } else if (activeDash === 'approval') {
+        dataPatch = { approvalStats: (await safe(getApprovalStatistics(), '审批看板加载失败')) || {} }
+      } else if (activeDash === 'task') {
+        dataPatch = { taskStats: (await safe(getTaskStatistics(), '任务看板加载失败')) || {} }
+      } else if (activeDash === 'reminder') {
+        const [pending, expiring] = await Promise.all([
+          safe(getPendingCount(), '提醒看板加载失败'),
+          safe(getExpiringList({ current: 1, size: 5 }), '到期客户加载失败')
+        ])
+        const rows = Array.isArray(expiring) ? expiring : ((expiring && (expiring.records || expiring.rows || expiring.list)) || [])
+        dataPatch = { reminderStats: { pending: Number(pending || 0), rows } }
+      }
+      this.setStatisticsData(dataPatch)
+    } catch (error) {
+      showErrorWithRetry(error, '统计加载失败', () => this.loadStats())
+    } finally {
+      this.setStatisticsData({ loading: false })
+    }
+  },
+
+  switchFabushiPeriod(e) {
+    const period = e.currentTarget.dataset.period === 'month' ? 'month' : 'week'
+    if (period === this.data.fabushiPeriod) return Promise.resolve()
+    this.setStatisticsData({ fabushiPeriod: period })
+    return this.loadStats()
+  },
+
+  switchDashboard(e) {
+    const key = e.currentTarget.dataset.key
+    if (!key || key === this.data.activeDash) return
+    const allowed = (this.data.dashboardTabs || []).some((item) => item.key === key)
+    if (!allowed) return Promise.resolve()
+    this.setStatisticsData({ activeDash: key })
+    return this.loadStats()
   },
 
   buildAnalysisParams() {

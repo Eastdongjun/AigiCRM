@@ -314,6 +314,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, onMounted, ref, watch } from 'vue'
 import { usePagedList } from '@/composables/usePagedList'
 import { useRouter } from 'vue-router'
@@ -533,6 +534,7 @@ const exportMonthly = async () => {
   })
 }
 
+usePermissionRefresh(() => { loadData(); loadMonthly() })
 onMounted(() => {
   freshTime.value = nowLabel()
   loadData()

@@ -134,21 +134,28 @@ ALLOW = {
 MP_ALLOW = {
     'approval/detail/index.wxml': (
         [("showRejectAction", "MP 审批按钮: canApprove/canReject 推导+后端守卫兜底(注记#1)"),
-         ("showApproveAction", "MP 审批按钮: 同上推导")],
+         ("showApproveAction", "MP 审批按钮: 同上推导"),
+         ("confirmExtendApprove", "MP 延期审批通过弹窗: 入口按 approval:approve 推导+后端 approve 守卫"),
+         ("confirmTransfer", "MP 节点转交弹窗: 入口按 approval:transfer 推导+后端 transferNode 守卫")],
         "MP 审批详情"),
     'approval/index.wxml': (
         [("showRejectAction", "MP 审批列表按钮: 同上推导"),
          ("showApproveAction", "MP 审批列表按钮: 同上推导")],
         "MP 审批列表"),
     'customer/detail/index.wxml': (
-        [("showDeleteButton", "客户删除按钮: 权限推导(2026-11-04 实测他人记录无删除钮)")],
-        "MP 客户详情删除"),
+        [("showDeleteButton", "客户删除按钮: 权限推导(2026-11-04 实测他人记录无删除钮)"),
+         ("showRestoreSection", "归档客户恢复按钮: 按 customer:edit + 已归档状态推导+后端 restore 守卫")],
+        "MP 客户详情删除/恢复"),
     'customer/filter/index.wxml': (
         [("reset", RESET_FILTER_VIEW_OP)],
         "MP 客户筛选"),
     'customer/index.wxml': (
         [("showReset", RESET_FILTER_VIEW_OP)],
         "MP 客户列表"),
+    'fabushi/highlights/index.wxml': (
+        [("clearKeyword", CLEAR_FILTER_VIEW_OP),
+         ("removeBookmark", "删除本人书摘: 页面按 fabushi:view 进入, 服务端 FabushiBookmarkService.remove 校验本人归属")],
+        "MP 我的书摘"),
     'incentive/detail/index.wxml': (
         [("previewLoading", "本人/授权记录的附件预览"),
          ("showDeleteAction", "本人/授权记录删除(权限推导)")],

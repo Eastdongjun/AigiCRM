@@ -1,12 +1,15 @@
 const { loadCurrentUser } = require('../../api/auth')
-const { getExpiringList, getPendingCount } = require('../../api/reminder')
-const { getDashboardData } = require('../../api/statistics')
-const { homeCards, reminderRecords } = require('../../data/demo')
+const { getExpiringList, getPendingCount, getReminderList } = require('../../api/reminder')
+const { getDashboardData, getTeamActivities, getWeeklyStats } = require('../../api/statistics')
+const { getReadStats } = require('../../api/incentive')
+const { approveApproval, getApprovalList, getApprovalStatistics, rejectApproval } = require('../../api/approval')
+const { homeCards, reminderRecords, approvalRecords } = require('../../data/demo')
 const { hasPermission, requireLogin } = require('../../utils/auth')
 const { isAuthReady, ensurePermissionsReady } = require('../../utils/permission-ready')
 const permissionRefresh = require('../../utils/permission-refresh')
 // 【字面量收敛第一批 2026-11-12】权限码走生成物单源(statistics:view 两处保留字面量供 dashboard 契约钉)
 const { PERMISSION_CODES } = require('../../generated/permission-codes')
+const { approvalTypeLabel, pendingStatus } = require('../../utils/label-maps')
 const { showError } = require('../../utils/feedback')
 const { getTaskStatistics } = require('../../api/task')
 // 系统名称跟着系统配置走（2026-12-18：和年份无关）
@@ -21,6 +24,41 @@ function formatToday(date = new Date()) {
   }
 }
 
+function formatRelativeTime(time) {
+  if (!time) return ''
+  const raw = String(time)
+  const iso = raw.endsWith('Z') ? raw : (raw.includes('T') ? `${raw}Z` : `${raw.replace(' ', 'T')}Z`)
+  const ts = new Date(iso).getTime()
+  if (!Number.isFinite(ts)) return raw
+  const diff = Math.max(0, Date.now() - ts)
+  const minutes = Math.floor(diff / 60000)
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return `${minutes}分钟前`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}小时前`
+  const days = Math.floor(hours / 24)
+  if (days === 1) return '昨天'
+  if (days < 7) return `${days}天前`
+  return new Date(ts).toLocaleDateString()
+}
+
+function reminderTypeText(type) {
+  const key = String(type || '').toLowerCase()
+  const labels = {
+    expiring: '到期提醒',
+    expire: '到期提醒',
+    protect_expiring: '到期提醒',
+    invoice: '开票提醒',
+    invoice_overdue: '开票超期提醒',
+    invoice_never: '待首次开票提醒',
+    share_to: '客户已分享给你',
+    share_by: '你分享了客户',
+    share_owner: '你的客户被分享',
+    follow: '跟进提醒'
+  }
+  return labels[key] || (type ? String(type) : '提醒')
+}
+
 function buildExpiringRow(item, index) {
   return {
     ...item,
@@ -30,12 +68,110 @@ function buildExpiringRow(item, index) {
   }
 }
 
+function buildWeeklyBars(items) {
+  const list = Array.isArray(items) ? items : []
+  const max = Math.max(1, ...list.map((item) => Number(item && item.value) || 0))
+  return list.map((item, index) => {
+    const value = Number(item && item.value) || 0
+    const label = (item && item.label) || `W${index + 1}`
+    return {
+      key: `${label}-${index}`,
+      label,
+      value,
+      valueText: String(value),
+      width: `${Math.round((value / max) * 1000) / 10}%`,
+      currentClass: label === '本周' ? 'is-current' : ''
+    }
+  })
+}
+
+function buildApprovalSummaryRows(summary = {}) {
+  return [
+    { key: 'pending', label: '待我审批', valueText: String(Number(summary.pending) || 0) },
+    { key: 'mine', label: '我发起的', valueText: String(Number(summary.mine) || 0) },
+    { key: 'approvedThisMonth', label: '本月通过', valueText: String(Number(summary.approvedThisMonth) || 0) },
+    { key: 'rejectedThisMonth', label: '本月驳回', valueText: String(Number(summary.rejectedThisMonth) || 0) }
+  ]
+}
+
+function buildApprovalRows(items, state = {}) {
+  return (Array.isArray(items) ? items : []).slice(0, 3).map((item, index) => {
+    const status = item.status || item.approvalStatus || 'pending'
+    const type = item.type || item.approvalType || 'unknown'
+    const isPending = pendingStatus(status)
+    const isCurrentApprover = item.currentApprover !== false
+    const showApprove = Boolean(state.canApprove && isPending && isCurrentApprover)
+    const showReject = Boolean(state.canReject && isPending && isCurrentApprover)
+    return {
+      key: item.id || `approval-${index}`,
+      id: item.id,
+      titleText: `${approvalTypeLabel(type)} · ${item.customerName || '—'}`,
+      metaText: `${item.applicantName || item.createByName || item.creatorName || '申请人'} · ${formatRelativeTime(item.createdAt)}`,
+      showApprove,
+      showReject,
+      showActions: showApprove || showReject
+    }
+  })
+}
+
 function buildHomeView(state = {}) {
   const expiringRows = (state.expiring || []).map(buildExpiringRow)
+  const reminderRows = (state.pendingReminders || []).map((item, index) => {
+    const type = item.type || item.reminderType || 'follow'
+    return {
+      key: item.id || item.reminderId || `reminder-${index}`,
+      id: item.id || item.reminderId,
+      customerId: item.customerId,
+      titleText: item.customerName || (item.customer && item.customer.customerName) || item.title || '未命名提醒',
+      metaText: `${reminderTypeText(type)} · ${formatRelativeTime(item.createdAt || item.createTime)}`,
+      descText: item.content || item.remark || ''
+    }
+  })
+  const activityRows = (state.teamActivities || []).map((item, index) => ({
+    key: `activity-${index}`,
+    titleText: item.title || '团队动态',
+    metaText: [item.user, item.dept, formatRelativeTime(item.time)].filter(Boolean).join(' · ')
+  }))
+  const weeklyCustomerRows = buildWeeklyBars(state.weeklyCustomer)
+  const weeklyFileRows = buildWeeklyBars(state.weeklyFile)
+  const weeklyCustomerTotal = weeklyCustomerRows.reduce((total, item) => total + item.value, 0)
+  const weeklyFileTotal = weeklyFileRows.reduce((total, item) => total + item.value, 0)
+  const readRaw = state.readStats || {}
+  const readCount = Number(readRaw.myReadCount) || 0
+  const readTotal = Number(readRaw.myReadTotal) || 0
+  const showWeeklyCustomer = Boolean(state.canViewCustomer && weeklyCustomerRows.length)
+  const showWeeklyFile = Boolean(state.canViewFile && weeklyFileRows.length)
+  const showReadStats = Boolean(state.canViewReadStats)
+  const showApproval = Boolean(state.canViewApproval)
+  const approvalRows = buildApprovalRows(state.approvalList, state)
+  const showTeamActivities = Boolean(state.canViewTeam)
+  const showReminderPanel = Boolean(state.canViewReminder)
   return {
     expiringRows,
     expiringCountText: String(expiringRows.length),
-    showExpiringEmpty: expiringRows.length === 0
+    showExpiringEmpty: expiringRows.length === 0,
+    reminderRows,
+    showReminderEmpty: reminderRows.length === 0,
+    showReminderPanel,
+    activityRows,
+    showActivityEmpty: activityRows.length === 0,
+    showTeamActivities,
+    weeklyCustomerRows,
+    weeklyFileRows,
+    weeklyCustomerTotalText: String(weeklyCustomerTotal),
+    weeklyFileTotalText: String(weeklyFileTotal),
+    showWeeklyCustomer,
+    showWeeklyFile,
+    showWeeklySection: showWeeklyCustomer || showWeeklyFile,
+    readStats: {
+      readText: `${readCount}/${readTotal}`,
+      hintText: '本月激励资料阅读（重复打开计一次）'
+    },
+    showReadStats,
+    approvalSummaryRows: buildApprovalSummaryRows(state.approvalSummary),
+    approvalRows,
+    showApproval,
+    showApprovalEmpty: approvalRows.length === 0
   }
 }
 
@@ -68,6 +204,23 @@ function buildOverview(cards) {
   }
 }
 
+function emptyHomePatch() {
+  return {
+    cards: [],
+    overview: buildOverview([]),
+    taskSummary: '',
+    pendingCount: 0,
+    expiring: [],
+    pendingReminders: [],
+    weeklyCustomer: [],
+    weeklyFile: [],
+    readStats: {},
+    teamActivities: [],
+    approvalSummary: {},
+    approvalList: []
+  }
+}
+
 Page({
   data: {
     cards: homeCards,
@@ -79,7 +232,23 @@ Page({
     pendingCount: 0,
     taskSummary: '',
     expiring: [],
+    pendingReminders: [],
+    weeklyCustomer: [],
+    weeklyFile: [],
+    readStats: {},
+    teamActivities: [],
+    approvalSummary: {},
+    approvalList: [],
     canViewDashboard: false,
+    canViewCustomer: false,
+    canViewFile: false,
+    canViewTask: false,
+    canViewReminder: false,
+    canViewApproval: false,
+    canApprove: false,
+    canReject: false,
+    canViewReadStats: false,
+    canViewTeam: false,
     showDashboardCards: false,
     today: formatToday(),
     overview: buildOverview(homeCards),
@@ -96,8 +265,39 @@ Page({
     const app = getApp()
     this.setData({ appName: app.globalData.appName || brandName() })
     if (app.globalData.demoMode) {
-      this.setData({ userName: '张三', userInitial: '张', orgName: '晋蒙业务部', roleName: '业务员', canViewDashboard: true, showDashboardCards: true })
-      this.applyState({ pendingCount: reminderRecords.length, expiring: reminderRecords.filter((item) => item.expireDate) })
+      const demoApprovals = approvalRecords.slice(0, 3)
+      this.applyState({
+        userName: '张三',
+        userInitial: '张',
+        orgName: '晋蒙业务部',
+        roleName: '业务员',
+        canViewDashboard: true,
+        canViewCustomer: true,
+        canViewFile: true,
+        canViewTask: true,
+        canViewReminder: true,
+        canViewApproval: true,
+        canApprove: true,
+        canReject: true,
+        canViewReadStats: true,
+        canViewTeam: true,
+        showDashboardCards: true,
+        pendingCount: reminderRecords.filter((item) => item.status === 'pending').length,
+        expiring: reminderRecords.filter((item) => item.expireDate),
+        pendingReminders: reminderRecords.filter((item) => item.status === 'pending' && !item.expireDate),
+        weeklyCustomer: [
+          { label: 'W1', value: 2 }, { label: 'W2', value: 4 }, { label: 'W3', value: 3 }, { label: '本周', value: 5 }
+        ],
+        weeklyFile: [
+          { label: 'W1', value: 6 }, { label: 'W2', value: 9 }, { label: 'W3', value: 7 }, { label: '本周', value: 8 }
+        ],
+        readStats: { myReadCount: 12, myReadTotal: 15 },
+        teamActivities: [
+          { title: '新增客户 · 山西晋能集团中阳煤业', user: '张三', dept: '晋蒙业务部', time: '2026-09-05T10:30:00' }
+        ],
+        approvalSummary: { pending: 1, mine: 2, approvedThisMonth: 3, rejectedThisMonth: 1 },
+        approvalList: demoApprovals
+      })
       return
     }
     this.loadHomeData()
@@ -154,12 +354,38 @@ Page({
   loadHomeData() {
     // 【2026-11-12 裁决A】统计单键统一: dashboard:view 退役, 统计卡片门禁仅看 statistics:view
     const canViewDashboard = hasPermission('statistics:view')
-    this.setData({ canViewDashboard, showDashboardCards: canViewDashboard, cards: [], overview: buildOverview([]) })
+    const canViewCustomer = hasPermission('customer:view')
+    const canViewFile = hasPermission('file:view')
+    const canViewTask = hasPermission('task:view')
+    const canViewReminder = hasPermission('reminder:view')
+    const canViewApproval = hasPermission('approval:view')
+    const canApprove = hasPermission('approval:approve')
+    const canReject = hasPermission('approval:reject')
+    const canViewReadStats = hasPermission('incentive:read-stats')
+    const canViewTeam = canViewDashboard
+    const showDashboardCards = canViewDashboard && canViewCustomer
+    const seq = (this._homeReqSeq = (this._homeReqSeq || 0) + 1)
+    const isCurrent = () => seq === this._homeReqSeq
+    this.applyState({
+      ...emptyHomePatch(),
+      canViewDashboard,
+      canViewCustomer,
+      canViewFile,
+      canViewTask,
+      canViewReminder,
+      canViewApproval,
+      canApprove,
+      canReject,
+      canViewReadStats,
+      canViewTeam,
+      showDashboardCards
+    })
     // 【PM4 2026-10-07】各请求收进 tasks 并聚合返回: 下拉刷新(onPullDownRefresh)用它收尾
     // stopPullDownRefresh;各链路自带 catch(错误已在各自分支处理), 聚合结果恒 resolve
     const tasks = []
-    if (canViewDashboard) {
+    if (showDashboardCards) {
       tasks.push(getDashboardData().then((dashboard) => {
+        if (!isCurrent()) return
         this.applyState({ showDashboardCards: true, cards: [
           [dashboard.myCustomers || 0, '我的客户'],
           [dashboard.inProtection || 0, '在保护期'],
@@ -168,14 +394,42 @@ Page({
           [dashboard.todayExpiring || 0, '今日到期']
         ] })
       }).catch((error) => {
+        if (!isCurrent()) return
         this.setData({ showDashboardCards: false })
         showError(error, '看板数据加载失败')
       }))
     }
 
-    // 【PR-10 前端】我的待办任务数量(首页显示,不加底部菜单)
-    if (!getApp().globalData.demoMode) {
+    if (canViewDashboard && (canViewCustomer || canViewFile)) {
+      tasks.push(getWeeklyStats().then((payload) => {
+        if (!isCurrent()) return
+        const weekly = payload || {}
+        this.applyState({
+          weeklyCustomer: canViewCustomer ? (weekly.customerWeeks || []) : [],
+          weeklyFile: canViewFile ? (weekly.fileWeeks || []) : []
+        })
+      }).catch((error) => {
+        if (!isCurrent()) return
+        this.applyState({ weeklyCustomer: [], weeklyFile: [] })
+        showError(error, '周统计加载失败')
+      }))
+    }
+
+    if (canViewDashboard) {
+      tasks.push(getTeamActivities().then((rows) => {
+        if (!isCurrent()) return
+        this.applyState({ teamActivities: Array.isArray(rows) ? rows : [] })
+      }).catch((error) => {
+        if (!isCurrent()) return
+        this.applyState({ teamActivities: [] })
+        showError(error, '团队动态加载失败')
+      }))
+    }
+
+    // 【PR-10 前端】我的待办任务数量(首页显示,不加底部菜单)；后端要求 task:view
+    if (canViewTask) {
       tasks.push(getTaskStatistics().then((stats) => {
+        if (!isCurrent()) return
         const pending = (stats && stats.pending) || 0
         const overdue = (stats && stats.overdue) || 0
         this.setData({
@@ -183,10 +437,14 @@ Page({
             ? (overdue > 0 ? `待办 ${pending} 件(逾期 ${overdue})` : `待办 ${pending} 件`)
             : ''
         })
-      }).catch(() => this.setData({ taskSummary: '' })))
+      }).catch(() => {
+        if (!isCurrent()) return
+        this.setData({ taskSummary: '' })
+      }))
     }
 
-    tasks.push(loadCurrentUser().then((user) => {
+    const userPromise = loadCurrentUser().then((user) => {
+      if (!isCurrent()) return user
       const userName = user.realName || user.username || '当前用户'
       this.setData({
         userName,
@@ -194,13 +452,113 @@ Page({
         orgName: user.deptName || '',
         roleName: user.roleName || ''
       })
+      return user
     }).catch((error) => {
+      if (!isCurrent()) return null
       this.setData({ userName: '未登录', userInitial: '未' })
       showError(error, '用户信息加载失败')
-    }))
-    tasks.push(getPendingCount().then((count) => this.setData({ pendingCount: count || 0 })).catch((error) => showError(error, '提醒数量加载失败')))
-    tasks.push(getExpiringList({ current: 1, size: 5 }).then((page) => this.applyState({ expiring: (page.records || page.list || page.rows || []).slice(0, 5) })).catch((error) => showError(error, '到期提醒加载失败')))
+      return null
+    })
+    tasks.push(userPromise)
+
+    if (canViewReadStats) {
+      tasks.push(userPromise.then((user) => {
+        if (!isCurrent() || !user) return null
+        return getReadStats().then((rows) => {
+          if (!isCurrent()) return
+          const userId = user.id
+          const list = Array.isArray(rows) ? rows : []
+          const mine = list.find((row) => String(row.userId) === String(userId)) || {}
+          this.applyState({
+            readStats: {
+              myReadCount: Number(mine.readCount) || 0,
+              myReadTotal: Number(mine.publishedCount) || 0
+            }
+          })
+        }).catch((error) => {
+          if (!isCurrent()) return
+          this.applyState({ readStats: {} })
+          showError(error, '阅读统计加载失败')
+        })
+      }))
+    }
+
+    if (canViewReminder) {
+      tasks.push(getPendingCount().then((count) => {
+        if (isCurrent()) this.setData({ pendingCount: count || 0 })
+      }).catch((error) => {
+        if (isCurrent()) {
+          this.setData({ pendingCount: 0 })
+          showError(error, '提醒数量加载失败')
+        }
+      }))
+      tasks.push(getExpiringList({ current: 1, size: 5 }).then((page) => {
+        if (!isCurrent()) return
+        this.applyState({ expiring: (page.records || page.list || page.rows || []).slice(0, 5) })
+      }).catch((error) => {
+        if (isCurrent()) showError(error, '到期提醒加载失败')
+      }))
+      tasks.push(getReminderList({ current: 1, size: 5, status: 'pending' }).then((page) => {
+        if (!isCurrent()) return
+        this.applyState({ pendingReminders: (page.records || page.list || page.rows || []).slice(0, 5) })
+      }).catch((error) => {
+        if (isCurrent()) showError(error, '待处理提醒加载失败')
+      }))
+    }
+
+    if (canViewApproval) {
+      tasks.push(getApprovalStatistics().then((stats) => {
+        if (isCurrent()) this.applyState({ approvalSummary: stats || {} })
+      }).catch((error) => {
+        if (isCurrent()) {
+          this.applyState({ approvalSummary: {} })
+          showError(error, '审批统计加载失败')
+        }
+      }))
+      tasks.push(getApprovalList({ current: 1, size: 3, tab: 'pending' }).then((page) => {
+        if (!isCurrent()) return
+        const rows = (page && (page.records || page.list || page.rows)) || []
+        this.applyState({ approvalList: rows.slice(0, 3) })
+      }).catch((error) => {
+        if (isCurrent()) {
+          this.applyState({ approvalList: [] })
+          showError(error, '待审批加载失败')
+        }
+      }))
+    }
     return Promise.all(tasks)
+  },
+
+  handleHomeApproval(e, action) {
+    const id = e.currentTarget.dataset.id
+    const item = (this.data.approvalList || []).find((row) => String(row.id) === String(id))
+    if (!item) return Promise.resolve()
+    if (action === 'approve' && !this.data.canApprove) return Promise.resolve()
+    if (action === 'reject' && !this.data.canReject) return Promise.resolve()
+    if (getApp().globalData.demoMode) {
+      const approvalList = (this.data.approvalList || []).filter((row) => String(row.id) !== String(id))
+      this.applyState({ approvalList })
+      wx.showToast({ title: action === 'approve' ? '已通过' : '已驳回', icon: 'success' })
+      return Promise.resolve()
+    }
+    const request = action === 'approve' ? approveApproval : rejectApproval
+    return request(id, {}).then(() => {
+      wx.showToast({ title: action === 'approve' ? '已通过' : '已驳回', icon: 'success' })
+      return this.loadHomeData()
+    }).catch((error) => showError(error, action === 'approve' ? '审批失败' : '驳回失败'))
+  },
+
+  approveHome(e) {
+    return this.handleHomeApproval(e, 'approve')
+  },
+
+  rejectHome(e) {
+    return this.handleHomeApproval(e, 'reject')
+  },
+
+  openApprovalDetail(e) {
+    const id = e.currentTarget.dataset.id
+    if (id) wx.navigateTo({ url: `/pages/approval/detail/index?id=${id}` })
   },
 
   openTask() {

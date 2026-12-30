@@ -1,4 +1,10 @@
 {
+  "networkTimeout": {
+    "request": 30000,
+    "connect": 30000,
+    "uploadFile": 600000,
+    "downloadFile": 600000
+  },
   "usingComponents": {
     "pager": "/components/pager/index"
   },
@@ -55,6 +61,7 @@
     "pages/fabushi/detail/index",
     "pages/fabushi/settings/index",
     "pages/fabushi/records/index",
+    "pages/fabushi/highlights/index",
     "pages/fabushi/reader/index",
     "pages/fabushi/uploader/index",
     "pages/fabushi/image-editor/index"

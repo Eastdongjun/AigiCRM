@@ -7,6 +7,10 @@ function getReminderList(params) {
 function getExpiringList(params) {
   return request({ url: '/api/reminder/expiring-list', data: params || {} })
 }
+// 【2026-12-30 双端对齐 Phase 3.3】提醒详情包装（PC getReminderDetail 同端点）
+function getReminderDetail(id) {
+  return request({ url: '/api/reminder/' + id })
+}
 
 function ensureExpiring() {
   return request({ url: '/api/reminder/ensure-expiring', method: 'POST' })
@@ -23,6 +27,7 @@ function getPendingCount() {
 module.exports = {
   getReminderList,
   getExpiringList,
+  getReminderDetail,
   ensureExpiring,
   processReminder,
   getPendingCount

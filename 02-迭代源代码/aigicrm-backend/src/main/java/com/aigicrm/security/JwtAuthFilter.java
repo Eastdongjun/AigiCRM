@@ -24,6 +24,7 @@ import java.util.Date;
 public class JwtAuthFilter extends OncePerRequestFilter {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_DOWNLOAD = "download";
+    private static final String SCENE_FABUSHI_READER = "fabushi-reader";
 
 
     private final JwtTokenProvider jwtTokenProvider;
@@ -92,7 +93,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String scope = jwtTokenProvider.getScopeFromToken(token);
         if (scope == null) return false; // 主 JWT
         return switch (scope) {
-            case LIT_DOWNLOAD -> !isDownloadPath(request);
+            case LIT_DOWNLOAD -> !isDownloadPath(request) && !isReaderBookmarkPath(token, request);
             case "upload" -> !isUploadPath(request);
             case "ws" -> !isWsPath(request);
             default -> true; // 未知流转票不建立会话(fail-closed)
@@ -108,6 +109,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (jwtTokenProvider.getScopeFromToken(token) == null) return false;
         String parentJti = jwtTokenProvider.getParentJtiFromToken(token);
         return parentJti != null && jwtTokenProvider.isBlacklisted(parentJti);
+    }
+
+    /** 【2026-12-30 Phase 5】法布施阅读器票据(scope=download∧scene=fabushi-reader)仅额外放行本人书签读写:
+     *  书签接口仍按当前用户权限二次校验(fabushi:view), 主 JWT 不进 H5; 其余 download 票一律不放行。 */
+    private boolean isReaderBookmarkPath(String token, HttpServletRequest request) {
+        if (!SCENE_FABUSHI_READER.equals(jwtTokenProvider.getSceneFromToken(token))) return false;
+        String uri = request.getRequestURI();
+        if (!"/api/fabushi/bookmarks".equals(uri) && !uri.startsWith("/api/fabushi/bookmarks/")) return false;
+        String method = request.getMethod();
+        return "GET".equalsIgnoreCase(method) || "POST".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method);
     }
 
     /** H5 票据上传端点：上传票只能用于这两个 permitAll 端点，不能当会话 Bearer。 */

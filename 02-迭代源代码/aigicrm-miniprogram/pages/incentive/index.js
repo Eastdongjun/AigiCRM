@@ -678,6 +678,24 @@ Page({
   onPermissionChanged() {
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时交给 onLoad 统一取数, 避免双拉。
     if (!this._loadedOnce) return
+    if (!getApp().globalData.demoMode) {
+      const mode = this._tabMode || 'query'
+      if (mode === 'stats') {
+        const canPanes = incentivePanes.computeStatsPanes(hasPermission, false)
+        const firstAllowed = incentivePanes.firstAllowedStatsPane(canPanes)
+        if (!firstAllowed) {
+          wx.showToast({ title: '没有统计排行权限', icon: 'none' })
+          wx.switchTab({ url: '/pages/home/index' })
+          return
+        }
+        const activeTab = canPanes[this.data.activeTab] ? this.data.activeTab : firstAllowed
+        this.setData({ canStatsPanes: canPanes, tabs: buildTabs(activeTab, mode, canPanes), activeTab })
+      } else if (!hasPermission(PERMISSION_CODES.INCENTIVE_VIEW)) {
+        wx.showToast({ title: '没有四项服务查看权限', icon: 'none' })
+        wx.switchTab({ url: '/pages/home/index' })
+        return
+      }
+    }
     this.applyPermissionState()
     this.loadRecords();
   },

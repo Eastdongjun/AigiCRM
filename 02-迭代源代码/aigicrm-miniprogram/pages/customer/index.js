@@ -61,7 +61,8 @@ function buildCustomerView(data) {
     summaryText: `全部 ${countValue(0)} · 我的 ${countValue(1)} · 共享 ${countValue(2)}`,
     filterText: `${data.filter || '全部'}⌄`,
     statusFilterText: `${(((data.statusFilters || []).find((item) => item.value === (data.statusFilter || '')) || {}).label) || '全部状态'}⌄`,
-    showReset: Boolean(data.keyword || data.filter !== '全部' || data.statusFilter || data.hasAdvancedFilter),
+    archivedToggleText: data.showArchived ? '隐藏已归档' : '显示已归档',
+    showReset: Boolean(data.keyword || data.filter !== '全部' || data.statusFilter || data.showArchived || data.hasAdvancedFilter),
     countText: `共 ${total} 家`,
     showLoading: isLoading,
     pagerLoading: isLoading,
@@ -101,6 +102,7 @@ Page({
       { label: '已到期', value: 'expired' }
     ],
     advancedFilter: emptyAdvancedFilter(),
+    showArchived: false,
     hasAdvancedFilter: false,
     customerView: buildCustomerView({ customers: [], countCards: [], filter: '全部', keyword: '', hasAdvancedFilter: false, loading: false })
   },
@@ -136,8 +138,14 @@ Page({
   },
 
   onPermissionChanged() {
+    if (getApp().globalData.demoMode) return
     // 【BUG-MP-TABBAR-PERM-RACE-20261127 第二批】冷启动回填也会触发本回调: 页面未初始化时交给 onLoad 统一取数, 避免双拉。
     if (!this._loadedOnce) return
+    if (!hasPermission('customer:view')) {
+      wx.showToast({ title: '没有客户查看权限', icon: 'none' })
+      setTimeout(() => wx.switchTab({ url: '/pages/home/index' }), 300)
+      return
+    }
     this.applyPermissionState()
     this.loadCounts(); this.loadCustomers();
   },
@@ -170,8 +178,18 @@ Page({
   openAdvancedFilter() { wx.navigateTo({ url: '/pages/customer/filter/index' }) },
 
   resetFilters() {
-    this.setCustomerData({ keyword: '', filter: '全部', statusFilter: '', advancedFilter: emptyAdvancedFilter(), hasAdvancedFilter: false })
+    this.setCustomerData({ keyword: '', filter: '全部', statusFilter: '', showArchived: false, advancedFilter: emptyAdvancedFilter(), hasAdvancedFilter: false })
     this.loadCustomers()
+  },
+
+  toggleShowArchived() {
+    this.setCustomerData({ showArchived: !this.data.showArchived })
+    this.loadCustomers()
+  },
+
+  withArchivedParam(params) {
+    if (this.data.showArchived && !params.status) params.status = 'include_archived'
+    return params
   },
 
   chooseFilter(e) {
@@ -226,7 +244,7 @@ Page({
       const advanced = this.data.advancedFilter || {}
       const demoProtectLabels = { active: ['保护期'], expiring: ['预警'], expired: ['超期'] }
       const protectLabels = demoProtectLabels[this.data.statusFilter || advanced.protect]
-      const filtered = rows.filter((item) => (!keyword || `${item.name}${item.industry}${item.ownerName}`.toLowerCase().includes(keyword)) && (this.data.filter === '全部' || item.devType === this.data.filter) && (!statusLabels || statusLabels.includes(item.statusLabel || item.status || '')) && (!advanced.industry || item.industry === advanced.industry) && (!protectLabels || protectLabels.includes(item.statusLabel || item.status || '')) && (!advanced.province || (item.province || '').includes(advanced.province)) && (!advanced.city || (item.city || '').includes(advanced.city)))
+      const filtered = rows.filter((item) => (this.data.showArchived || item.status !== 'archived') && (!keyword || `${item.name}${item.industry}${item.ownerName}`.toLowerCase().includes(keyword)) && (this.data.filter === '全部' || item.devType === this.data.filter) && (!statusLabels || statusLabels.includes(item.statusLabel || item.status || '')) && (!advanced.industry || item.industry === advanced.industry) && (!protectLabels || protectLabels.includes(item.statusLabel || item.status || '')) && (!advanced.province || (item.province || '').includes(advanced.province)) && (!advanced.city || (item.city || '').includes(advanced.city)))
       // 演示模式无服务端分页：对本地过滤结果做客户端分页（total=过滤结果数）
       const paged = paginate(filtered, targetPage, size)
       this.setCustomerData({
@@ -250,7 +268,7 @@ Page({
     const requestSeq = (this._custReqSeq = (this._custReqSeq || 0) + 1)
     // 先同步页码/页大小，分页条立即反映用户操作；总数等响应回来再更新
     this.setCustomerData({ loading: true, page: targetPage, pageSize: size })
-    const params = { current: targetPage, size, ...buildCustomerFilterParams(this.data) }
+    const params = this.withArchivedParam({ current: targetPage, size, ...buildCustomerFilterParams(this.data) })
     getCustomerList(params).then((payload) => {
       if (requestSeq !== this._custReqSeq) return // 已被更新请求取代, 旧响应整体丢弃
       const rows = normalizePage(payload).map(normalizeCustomer)
@@ -290,7 +308,7 @@ Page({
   /** 列表请求参数拼装(含分页)。筛选条件拼装同源 shared.buildCustomerFilterParams(D27 单一出处)；
    *  保留为页面方法：DevTools 自动化 verify-customer-center.mjs 通过 callMethod('buildCustomerParams') 驱动。 */
   buildCustomerParams() {
-    return { current: this.data.page, size: this.data.pageSize, ...buildCustomerFilterParams(this.data) }
+    return this.withArchivedParam({ current: this.data.page, size: this.data.pageSize, ...buildCustomerFilterParams(this.data) })
   },
 
   openDetail(e) {

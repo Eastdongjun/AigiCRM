@@ -78,10 +78,17 @@ module.exports = Object.assign(module.exports, {
   getFabushiReadToday, getFabushiUploadTicket, getFabushiReaderTicket,
 })
 
+// 【2026-12-30 双端对齐 Phase 5】团队累计统计（PC getFabushiTeamStats 同端点）
+function getFabushiTeamStats() { return request({ url: '/api/fabushi/stats/team' }) }
+// 【2026-12-30 双端对齐 Phase 5】阅读器页码书签 / 我的书摘（与 PC 同端点同权限 fabushi:view）
+function getFabushiBookmarks(bookId) { return request({ url: '/api/fabushi/bookmarks', data: { bookId } }) }
+function getMyFabushiBookmarks() { return request({ url: '/api/fabushi/bookmarks/mine' }) }
+function addFabushiBookmark(data) { return request({ url: '/api/fabushi/bookmarks', method: 'POST', data }) }
+function removeFabushiBookmark(id) { return request({ url: `/api/fabushi/bookmarks/${id}`, method: 'DELETE' }) }
 function getFabushiDashboard(period) {
   return request({ url: '/api/fabushi/stats/dashboard', data: { period: period || 'week' } })
 }
-module.exports = Object.assign(module.exports, { getFabushiDashboard })
+module.exports = Object.assign(module.exports, { getFabushiDashboard, getFabushiTeamStats, getFabushiBookmarks, getMyFabushiBookmarks, addFabushiBookmark, removeFabushiBookmark })
 
 // 【2026-11-16 P3】月度报告简报(month=YYYY-MM, 缺省当月): 汇总+环比+部门进度
 function getFabushiMonthly(month) {

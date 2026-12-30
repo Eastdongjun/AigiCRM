@@ -221,6 +221,51 @@ describe('小程序在线阅读按原型 v7 的 B1', () => {
     expect(vm(wrapper).settings.crop).toBe(0)
   })
 
+  it('页码书签：阅读器内按当前页加书签 / 取消书签（本人、按书）；失败不打断阅读', async () => {
+    const store = { bookmarks: [] }
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = (options.method || 'GET').toUpperCase()
+      if (method === 'GET' && url.startsWith('/api/fabushi/bookmarks?bookId=')) {
+        return { ok: true, json: async () => ({ code: 200, data: store.bookmarks }) }
+      }
+      if (method === 'POST' && url === '/api/fabushi/bookmarks') {
+        const body = JSON.parse(options.body || '{}')
+        store.bookmarks = [{ id: 88, bookId: body.bookId, page: body.page, note: null }]
+        return { ok: true, json: async () => ({ code: 200, data: store.bookmarks[0] }) }
+      }
+      if (method === 'DELETE' && url === '/api/fabushi/bookmarks/88') {
+        store.bookmarks = []
+        return { ok: true, json: async () => ({ code: 200, data: null }) }
+      }
+      return { ok: false, status: 404, json: async () => ({ code: 404, message: 'not found' }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const wrapper = await mountReader()
+      const bm = () => wrapper.find('.mfr-bm')
+      expect(fetchMock).toHaveBeenCalledWith('/api/fabushi/bookmarks?bookId=3', expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer ticket-for-test' })
+      }))
+      expect(bm().text()).toContain('加书签')
+      expect(bm().classes()).not.toContain('on')
+      await bm().trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/fabushi/bookmarks', expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ bookId: 3, page: 36 })
+      }))
+      expect(bm().text()).toContain('已加书签')
+      expect(bm().classes()).toContain('on')
+      await bm().trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/fabushi/bookmarks/88', expect.objectContaining({ method: 'DELETE' }))
+      expect(bm().text()).toContain('加书签')
+      expect(bm().classes()).not.toContain('on')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('图标不用表情符号；评审标注没有做成界面文案', () => {
     const src = readFileSync('src/views/mp/FabushiReader.vue', 'utf-8')
     const template = src.slice(0, src.indexOf('<script'))

@@ -60,6 +60,29 @@ class JwtAuthFilterTest {
     }
 
     @Test
+    void readerTicket_bookmarksAllowed_otherPathsRejected() {
+        JwtTokenProvider p = provider();
+        JwtAuthFilter f = filterWith(p);
+        String reader = p.generateTransferToken(42L, null, "download", "fabushi-reader", 60L);
+        Boolean bookmarksGet = ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", reader,
+                new MockHttpServletRequest("GET", "/api/fabushi/bookmarks"));
+        assertFalse(Boolean.TRUE.equals(bookmarksGet), "阅读器票可读书签");
+        Boolean bookmarksPost = ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", reader,
+                new MockHttpServletRequest("POST", "/api/fabushi/bookmarks"));
+        assertFalse(Boolean.TRUE.equals(bookmarksPost), "阅读器票可加书签");
+        Boolean bookmarksDelete = ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", reader,
+                new MockHttpServletRequest("DELETE", "/api/fabushi/bookmarks/9"));
+        assertFalse(Boolean.TRUE.equals(bookmarksDelete), "阅读器票可删自己的书签");
+        Boolean otherPath = ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", reader,
+                new MockHttpServletRequest("GET", "/api/customer/list"));
+        assertTrue(Boolean.TRUE.equals(otherPath), "阅读器票不得访问书签以外接口");
+        String plainDownload = p.generateDownloadToken(42L);
+        Boolean plainBookmarks = ReflectionTestUtils.invokeMethod(f, "isScopedTokenMisused", plainDownload,
+                new MockHttpServletRequest("GET", "/api/fabushi/bookmarks"));
+        assertTrue(Boolean.TRUE.equals(plainBookmarks), "普通下载票不得访问书签接口");
+    }
+
+    @Test
     void downloadPath_mainJwt_rejected() {
         JwtTokenProvider p = provider();
         JwtAuthFilter f = filterWith(p);

@@ -42,7 +42,10 @@
   <view wx:if="{{approvalView.showNodes}}" class="card approval-detail-card">
     <view class="form-section-title">审批节点</view>
     <view wx:for="{{approvalView.nodes}}" wx:key="key" class="approval-node-row">
-      <text>{{item.titleText}}</text>
+      <view class="approval-node-head">
+        <text>{{item.titleText}}</text>
+        <button wx:if="{{item.showTransferAction}}" class="approval-transfer-action" data-id="{{item.id}}" bindtap="openTransfer">转交</button>
+      </view>
       <text>{{item.statusText}}</text>
       <!-- PR-03: 审批人已停用/删除的待办节点 → 卡单提示(处置需管理员,引擎不自动跳过) -->
       <text wx:if="{{item.showApproverInvalid}}" class="approval-node-invalid">审批人已停用，需管理员在电脑端审批中心「转交」处理</text>
@@ -56,8 +59,43 @@
 
   <view wx:if="{{approvalView.showActions}}" class="approval-detail-actions">
     <button wx:if="{{approvalView.showRejectAction}}" class="approval-reject-action" bindtap="reject">驳回</button>
-    <button wx:if="{{approvalView.showApproveAction}}" class="approval-approve-action" bindtap="approve">通过</button>
+    <button wx:if="{{approvalView.showApproveAction}}" class="approval-approve-action" bindtap="approve">{{approvalView.approveActionText}}</button>
   </view>
 
   <view wx:if="{{approvalView.showEmpty}}" class="card muted">暂无审批详情</view>
+</view>
+
+<view wx:if="{{extendVisible}}" class="approval-modal-mask" catchtap="closeExtend">
+  <view class="approval-modal" catchtap="noop">
+    <view class="approval-modal-title">延期审批</view>
+    <view class="approval-modal-sub">{{approvalView.titleText}}</view>
+    <view class="approval-form-label">延期天数（1~3650，默认取申请值）</view>
+    <input class="approval-modal-input" type="number" value="{{extendDays}}" bindinput="onExtendDaysInput" placeholder="延期天数" />
+    <view class="approval-form-label">审批意见</view>
+    <textarea class="polished-textarea compact-textarea" value="{{extendComment}}" bindinput="onExtendCommentInput" placeholder="审批意见" maxlength="500"></textarea>
+    <view class="approval-modal-actions">
+      <button class="approval-modal-btn" bindtap="closeExtend">取消</button>
+      <button class="approval-modal-btn primary" loading="{{submitting}}" bindtap="confirmExtendApprove">通过并延期</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{transferVisible}}" class="approval-modal-mask" catchtap="closeTransfer">
+  <view class="approval-modal" catchtap="noop">
+    <view class="approval-modal-title">转交审批节点</view>
+    <view class="approval-modal-sub">当前审批人：{{transferNodeText}}</view>
+    <input class="approval-modal-input" placeholder="搜索审批人" value="{{transferKeyword}}" bindinput="onTransferKeywordInput" />
+    <scroll-view class="approval-transfer-list" scroll-y>
+      <view wx:for="{{filteredTransferUsers}}" wx:key="id" class="approval-transfer-row" data-index="{{index}}" bindtap="selectTransferTarget">
+        <text>{{item.realName}}</text>
+        <text class="approval-transfer-sub">{{item.username}}</text>
+      </view>
+      <view wx:if="{{!filteredTransferUsers.length}}" class="approval-transfer-empty">暂无可选审批人</view>
+    </scroll-view>
+    <view wx:if="{{transferTargetText}}" class="approval-transfer-selected">已选：{{transferTargetText}}</view>
+    <view class="approval-modal-actions">
+      <button class="approval-modal-btn" bindtap="closeTransfer">取消</button>
+      <button class="approval-modal-btn primary" loading="{{transferSubmitting}}" bindtap="confirmTransfer">确认转交</button>
+    </view>
+  </view>
 </view>

@@ -198,6 +198,8 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | 工作台 | Daily stats | `GET /api/statistics/daily-stats` | `statistics:view` | Role/org scope | Read/statistics | Yes | Implemented |
 | 工作台 | Weekly stats | `GET /api/statistics/weekly-stats` | `statistics:view` | Role/org scope | Read/statistics | Yes | Implemented |
 | 工作台 | Indicator stats | `GET /api/statistics/indicator-stats` | `statistics:view` | Role/org scope | Read/statistics | Yes | Implemented |
+| 工作台 | File dashboard | `GET /api/statistics/file-dashboard` | `statistics:view`; service checks `file:view` | File scope (module `file:view`) | Read/statistics | Yes | Implemented |
+| 工作台 | Personnel dashboard | `GET /api/statistics/personnel-dashboard` | `statistics:view`; service checks `system:user:view` | Group dept/user scope | Read/statistics | Yes | Implemented |
 
 ## Customer Management
 
@@ -219,6 +221,9 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | 客户详情 | View shares | `GET /api/customer/{id}/shares` | `customer:view` | Same customer visibility | Read | Yes | Implemented |
 | 客户详情 | Add/remove share | `POST /api/customer/{id}/shares`, `DELETE /api/customer/{id}/shares/{userId}` | `customer:edit` | Same customer edit boundary | Share mutation | Yes | Implemented |
 | 客户详情 | Release/return to sea | `POST /api/customer/{id}/release` | `customer:edit` | Same customer edit boundary and sea config match | Status mutation | Yes | Implemented |
+| 客户详情 | View life events | `GET /api/customer/{id}/events` | `customer:view` | Same customer visibility | Read | Yes | Implemented |
+| 客户详情 | Restore archived customer | `POST /api/customer/{id}/restore` | `customer:edit` | Same customer edit boundary | Status mutation | Yes | Implemented |
+| 客户详情 | View customer incentive records | `GET /api/incentive/records?customerId=` | `incentive:view` | Incentive share visibility/customer visibility | Read | Yes | Implemented |
 | 客户联系人 | View contacts | `GET /api/customer/{id}/contacts` | `customer:view` + `contact:view` | Same customer visibility; backend returns empty data without contact permission | Read | Yes | Implemented |
 | 客户联系人 | Add contact | `POST /api/customer/{id}/contacts` | `customer:edit` | Same customer edit boundary | Create | Yes | Implemented |
 | 客户联系人 | Edit/delete contacts | `PUT/DELETE /api/customer/{id}/contacts...` | `customer:edit` | Same customer edit boundary | Update/Delete | Yes | Implemented |
@@ -235,13 +240,13 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 
 | Menu/Page | Button/Action | API | Permission | Data Scope | Operation Type | PC | Mobile |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 文件管理 | Get download token | `GET /api/file/download-token` | Token/session path | Current authenticated user | Read token | Yes | Yes |
+| 文件管理 | Get download token | `GET /api/file/download-token` | `file:download` | Current authenticated user + download permission | Read token | Yes | Yes |
 | 文件管理 | Folder tree | `GET /api/file/folders` | `file:view` | Backend folder ACL and visible folders | Read | Yes | Implemented |
 | 文件管理 | File list/search | `GET /api/file/list` | `file:view` | Backend folder/file ACL, shared files | Read | Yes | Yes |
 | 文件管理 | Upload file | `POST /api/file/upload` | `file:upload` | Folder upload permission and service ACL | Upload/Create | Yes | Implemented |
-| 文件管理 | Create folder | `POST /api/file/folders` | `file:folder:manage` | Parent folder permission | Create | Yes | Implemented |
-| 文件管理 | Rename/update folder | `PUT /api/file/folders/{id}` | `file:folder:manage` | Folder owner/ACL | Update | Yes | Implemented |
-| 文件管理 | Delete folder | `DELETE /api/file/folders/{id}` | `file:folder:manage` | Folder owner/ACL | Delete | Yes | Implemented |
+| 文件管理 | Create folder | `POST /api/file/folders` | `file:folder:create` or `file:folder:manage` | Parent folder permission | Create | Yes | Implemented |
+| 文件管理 | Rename/update folder | `PUT /api/file/folders/{id}` | `file:folder:rename` or `file:folder:manage` | Folder owner/ACL | Update | Yes | Implemented |
+| 文件管理 | Delete folder | `DELETE /api/file/folders/{id}` | `file:folder:delete` or `file:folder:manage` | Folder owner/ACL | Delete | Yes | Implemented |
 | 文件管理 | Delete file | `DELETE /api/file/{id}` | `file:delete` | File owner/ACL | Delete | Yes | Implemented |
 | 文件管理 | Replace file | `POST /api/file/{id}/replace` | `file:edit` | File owner/ACL | Replace | Yes | Implemented (MP 无替换 UI 为有意现状, 2026-11-05 翻案恢复仅 PC 行内入口) |
 | 文件管理 | Storage stats | `GET /api/file/storage` | `file:view` | Current user/tenant | Read/statistics | Yes | Implemented |
@@ -285,7 +290,7 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | 提醒管理 | Expiring customer list | `GET /api/reminder/expiring-list` | `reminder:view` | Customer data scope | Read | Yes | Implemented |
 | 提醒管理 | Reminder list | `GET /api/reminder/list` | `reminder:view` | Current user/customer scope | Read | Yes | Implemented |
 | 提醒管理 | Pending count | `GET /api/reminder/pending-count` | `reminder:view` | Current user scope | Read/statistics | Yes | Implemented |
-| 提醒管理 | Ensure expiring reminders | `POST /api/reminder/ensure-expiring` | `reminder:view` | Customer data scope | Batch create/check | Yes | No first release |
+| 提醒管理 | Ensure expiring reminders | `POST /api/reminder/ensure-expiring` | `reminder:ensure` | Customer data scope | Batch create/check | Yes | Implemented (PC/小程序同码，admin 旁路) |
 | 提醒管理 | Process reminder | `POST /api/reminder/{id}/process` | `reminder:view` | Current user/reminder scope | Status mutation | Yes | Implemented |
 
 ## Public Sea
@@ -311,6 +316,8 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | 审批管理 | Approval list/tabs | `GET /api/approval/list` | `approval:view` | Current user as applicant/approver, tab/type/dept scope in service | Read | Yes | Yes |
 | 审批管理 | Submit approval | `POST /api/approval/submit` | `approval:view` | Customer/action-specific service validation | Create | Yes | Implemented |
 | 审批管理 | Approve | `POST /api/approval/{id}/approve` | `approval:approve` | Current approver node/approval service check | Status mutation | Yes | Yes |
+| 审批管理 | Approve extend with adjusted days | `POST /api/approval/{id}/approve` | `approval:approve` | Current approver node; `extendDays` 1~3650 only for extend approvals | Status mutation | Yes | Implemented |
+| 审批管理 | Transfer approval node | `PUT /api/approval/{id}/nodes/{nodeId}/transfer` | `approval:transfer` | Pending/waiting node in non-terminal approval; target active user | Update | Yes | Implemented |
 | 审批管理 | Reject | `POST /api/approval/{id}/reject` | `approval:reject` | Current approver node/approval service check | Status mutation | Yes | Yes |
 | 审批管理 | Statistics | `GET /api/approval/statistics` | `approval:view` | Current user approval scope | Read/statistics | Yes | Yes |
 | 审批配置 | Config list | `GET /api/approval/config/list` | `system:config:view` | Config/admin scope | Read | Yes | No |
@@ -322,6 +329,7 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 统计分析 | Analysis | `GET /api/statistics/analysis` | `statistics:view` | Role/org/group scope | Read/statistics | Yes | Implemented |
 | 统计分析 | Team activities | `GET /api/statistics/team-activities` | `statistics:view` | Role/org/group scope | Read/statistics | Yes | Implemented |
+| 统计分析 | Module dashboards | `GET /api/statistics/analysis`, `/file-dashboard`, `/personnel-dashboard`, `/incentive/category-stats`, `/incentive/scoreboard`, `/fabushi/stats/dashboard`, `/score/ranking*`, `/sea/statistics`, `/approval/statistics`, `/task/statistics`, `/reminder/pending-count`, `/reminder/expiring-list` | `statistics:view` + each module's view code (`customer:view`, `file:view`, `incentive:stats:view` or `incentive:rank:view`, `fabushi:stats:view`, `system:user:view`, `score:view`, `sea:view`, `approval:view`, `task:view`, `reminder:view`) | Per-module scope; module unavailable returns empty/zero | Read/statistics | Yes | Implemented (10 module dashboards; PC/MP same permission codes) |
 | 统计排行 | Customer rankings | `GET /api/statistics/customer-rankings` | `statistics:view` | Role/org/group/customer scope | Read/statistics | Yes | Implemented |
 | 核心客户六项指标 | Indicator overview | `GET /api/statistics/indicator-stats` | `statistics:view` | Role/org/customer scope | Read/statistics | Yes | Yes |
 
@@ -371,14 +379,17 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 | Mobile Page | Menu/Entry | Permission | APIs | Notes |
 | --- | --- | --- | --- | --- |
 | Login | `pages/login/index` | Public | `/api/auth/login`, `/api/auth/info` | Existing account/password first; WeChat binding later |
-| Home | `pages/home/index` | Authenticated plus `statistics:view` for dashboard cards | `/api/auth/info`, `/api/statistics/dashboard`, reminder pending/expiring APIs | Shows user, role, dashboard cards and quick entries when permitted |
+| Home | `pages/home/index` | Authenticated; `statistics:view` (dashboard/team/weekly), `customer:view` (customer hero/chart/weekly), `file:view` (file weekly), `task:view`, `reminder:view`, `approval:view` plus `approval:approve`/`approval:reject`, `incentive:read-stats` | `/api/auth/info`, `/api/statistics/dashboard`, `/api/statistics/weekly-stats`, `/api/statistics/team-activities`, `/api/incentive/read-stats`, `/api/task/statistics`, approval list/statistics/approve/reject, reminder pending/expiring/list APIs | Shows user, role, customer dashboard/weekly stats, read stats, team activities, approval summary with direct actions, reminder panel and quick entries when permitted; each block loads and degrades independently |
 | Mobile Shell | `pages/app/index` | Authenticated and per-entry permission gates from `/api/auth/info` | No extra business API; navigates to registered mobile pages | Mobile counterpart of the PC left menu/application navigation; hides unauthorized app entries |
-| Customer | `pages/customer/index` | `customer:view`, plus action permissions | `/api/customer/list`, `/api/customer/{id}`, `/api/customer/list/counts`, customer form/share/log/contact/finance/indicator APIs | List/detail/counts, scoped create/edit/delete, share/release, logs, contacts create/edit/delete, finance create/delete, relationship score and six indicators are implemented; import/export stay PC-first |
+| Customer | `pages/customer/index` | `customer:view`, plus action permissions | `/api/customer/list`, `/api/customer/{id}`, `/api/customer/list/counts`, customer form/share/log/contact/finance/indicator/events/restore APIs, `/api/incentive/records?customerId=` | List/detail/counts, scoped create/edit/delete, share/release, logs, contacts create/edit/delete, finance create/delete, relationship score, six indicators, life events, gated customer incentive records and archived restore are implemented; archived list toggle supported; batch release/archive/delete and import/export stay PC-first |
 | File | `pages/files/index` | `file:view`, plus action permissions | `/api/file/list`, `/api/file/download-token`, `/api/file/upload`, folder/share/storage/shared-to-me APIs | Unified file center; preview/download/upload/share/replace/delete/folder management/storage/shared-to-me are implemented; folder ACL read popup removed 2026-11-05 (PC keeps permission settings); ACL mutation stays PC-first |
 | Incentive | `pages/incentive/index` | `incentive:view`, optional `incentive:add`, `incentive:read-stats`, `incentive:read-ranking:view` | `/api/incentive/customer-records`, `/records`, `/records/{id}/read`, `/read-stats`, `/read-ranking`, `/category-stats`, `/score/customer/{id}` | Query/detail/upload/edit/delete, file preview/download, read-state, read stats/ranking, category stats and customer score are implemented; category config stays PC-first |
-| Approval | `pages/approval/index` | `approval:view`, optional `approval:approve`, `approval:reject` | `/api/approval/list`, `/approve`, `/reject`, `/statistics` | Action buttons hidden without permissions; backend remains final guard |
+| Approval | `pages/approval/index` | `approval:view`, optional `approval:approve`, `approval:reject`, `approval:transfer` | `/api/approval/list`, `/approve` (supports `extendDays` for extend approvals), `/reject`, `/statistics`, `/nodes/{nodeId}/transfer` | Action buttons hidden without permissions; node transfer gated by `approval:transfer`, extend-days approve dialog gated by `approval:approve`; backend remains final guard |
 | Public Sea | `pages/sea/index` | `sea:view`, optional `sea:claim` and row edit/delete grant | `/api/sea/list`, `/statistics`, `/configs/visible`, `/claim-records`, shared approval submit and customer edit route | List/stats/pool selector, claim approval submission, claim records, permitted edit route and row delete are implemented; import/config stay PC-first |
 | Score | `pages/ranking/index` | `score:view`, legacy `score:ranking` menu-compatible, or `statistics:view` for customer rankings | `/api/score/ranking`, `/api/score/ranking/stats`, `/api/statistics/customer-rankings` | Personal/dept score ranking, period filter, stats and customer ranking drilldown are implemented; score entry/config/export stay PC-first |
+| Task | `pages/task/index` | `task:view`, optional `task:manage` | `/api/task/list`, `/statistics`, `POST /api/task`, `PUT /api/task/{id}`, complete/cancel/transfer | List/stats and create/edit/complete/cancel/transfer (gated by `task:manage`); selected user picker and date picker aligned with PC |
+| Statistics | `pages/statistics/index` | `statistics:view` plus each module view code | `/api/statistics/analysis`, `/file-dashboard`, `/personnel-dashboard`, `/statistics/weekly-stats`, `/team-activities`, module statistics APIs | 10 module dashboards (customer/file/incentive/fabushi/personnel/score/sea/approval/task/reminder) with permission-driven tabs and year/dept/period filters |
+| Fabushi | `pages/fabushi/index`, `pages/fabushi/highlights/index` | `fabushi:view`, optional `fabushi:create`, `fabushi:stats:view` | `/api/fabushi/*`, bookmarks/mine, stats/dashboard, stats/team, stats/monthly, reader-ticket | Reader page bookmarks, my highlights page, stats dashboard with week/month switch and team cumulative, existing monthly report; CSV export and book/content management stay PC-first |
 
 ## Operation Type Legend
 
@@ -397,6 +408,7 @@ Legend: `V` view, `C` create, `U` update, `D` delete, `I` import, `E` export, `A
 ## Known Review Items Before Final Release
 
 - Some backend endpoints intentionally rely on service-layer checks instead of method-level `@PreAuthorize`, for example incentive own-record edit/delete and sea pool delete. Keep tests around these paths.
+- Permission tree `scopeSource` (`TIER/FOLLOW/POOL/GRANT/SELF/ADMIN/FLOW/NONE`) is exposed by `/api/system/perm-center/tree`; non-TIER entries are read-only labels and `saveGrant` rejects client-supplied scopes for them (2026-12-30 Phase 1).
 - File mutation permissions are split by V22: `file:upload`, `file:edit`, `file:delete`, `file:share`, and `file:folder:manage`; V22 inherits bindings from existing `file:view` roles before controller enforcement changes.
 - Score controller and PC route permissions were rechecked: ranking reads use `score:view`; score item management and batch entry remain separately gated by `score:manage` and `score:entry`.
 - Mobile public sea executes claim/edit/delete only through backend-returned capability flags and service-layer permission checks.

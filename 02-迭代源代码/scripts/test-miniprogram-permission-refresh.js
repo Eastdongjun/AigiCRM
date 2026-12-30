@@ -92,6 +92,27 @@ assert.equal(switched.pop(), '/pages/home/index', '撤权当前页必须 switchT
 page.route = 'pages/customer/index'
 pr.markChanged('revoke-unmapped-page')
 assert.equal(switched.length, 0, '未登记页面码的页面不误踢')
+// 【2026-12-30 双端对齐】激励 query/stats 分流与三榜并集的页面级撤权
+page.route = 'pages/incentive/index'
+page._tabMode = 'query'
+app.globalData.permissions = ['incentive:stats:view']
+pr.markChanged('revoke-incentive-query')
+assert.equal(switched.pop(), '/pages/home/index', '激励 query 页无 incentive:view 时应退出（即使有 stats:view）')
+page._tabMode = 'stats'
+app.globalData.permissions = ['incentive:rank:view']
+pr.markChanged('incentive-stats-rank-only')
+assert.equal(switched.length, 0, '激励 stats 页持 rank:view 不应被误踢')
+app.globalData.permissions = []
+pr.markChanged('incentive-stats-none')
+assert.equal(switched.pop(), '/pages/home/index', '激励 stats 页 stats+rank 全无时应退出')
+page._tabMode = undefined
+page.route = 'pages/ranking/index'
+app.globalData.permissions = ['score:view']
+pr.markChanged('ranking-score-only')
+assert.equal(switched.length, 0, '排行页持任一榜码不应被误踢')
+app.globalData.permissions = []
+pr.markChanged('ranking-none')
+assert.equal(switched.pop(), '/pages/home/index', '排行页三榜码全无时应退出')
 page.route = undefined
 
 console.log('PASS: 权限刷新总线（版本递增/页面通知/文件缓存清理/撤权踢回首页）、admin 兜底与 TabBar 权限门禁')

@@ -248,6 +248,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -514,6 +515,7 @@ const formatRelativeTime = (time) => {
   return new Date(timeStr).toLocaleDateString()
 }
 
+usePermissionRefresh(() => { loadData(); loadRoleData(); if (userStore.hasPermission(PERMISSION_CODES.TASK_VIEW)) loadTaskStats() })
 onMounted(() => {
   loadData(); loadRoleData()
   // 【体检 P1 2026-10-12】/api/task/statistics 要求 task:view, 无权限角色(如行政05)此前

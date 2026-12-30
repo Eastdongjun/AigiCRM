@@ -37,6 +37,7 @@ function route(opts) {
   if (/\/fabushi\/shelf\/groups/.test(url)) return opts.success(ok(pick('groups', [])))
   if (/\/fabushi\/shelf(\?|$)/.test(url)) return opts.success(ok(pick('shelf', { records: [], groups: [] })))
   if (/\/fabushi\/records/.test(url)) return opts.success(ok({ days: [], readDays: 0, readCount: 0 }))
+  if (/\/fabushi\/stats\/team/.test(url)) return opts.success(ok(pick('team', {})))
   if (/\/fabushi\/stats\/dashboard/.test(url)) return opts.success(ok(pick('dashboard', {})))
   if (/\/fabushi\/stats\/monthly/.test(url)) {
     // 月报的夹具也可以给函数 (请求参数) => 返回值
@@ -522,6 +523,33 @@ async function run() {
     const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
     assert.ok(wxml.includes('<text class="me-num">{{personal.commentsReceived || 0}}</text><text class="me-label">收评论</text>'), '「收评论」读的是收到的评论')
     assert.equal(wxml.includes('{{personal.myComments'), false, '页面上不再拿「我发出的评论」当数显示')
+  })
+
+  // 【2026-12-30 Phase 5】统计页签补 PC 法布施看板：周期切换（本周/本月）+ 团队累计（getFabushiTeamStats）
+  await check('统计页签补法布施周期看板与团队累计: getFabushiDashboard(week/month) / getFabushiTeamStats, 页面归一化展示', async () => {
+    fixtures = {
+      settings: { reminderEnabled: 0 }, monthly: { ranking: [], memberCount: 5 },
+      dashboard: { period: 'week', memberCount: 5, todayReadUsers: 2, periodReadUsers: 4, periodCoveragePct: 80, dailyGoalRate: 50, periodPosts: 3, periodLikes: 6, periodComments: 1,
+        ranking: [{ userId: 1, userName: '甲', deptName: '一部', readCount: 4 }, { userId: 2, userName: '乙', deptName: '二部', readCount: 2 }] },
+      team: { memberCount: 5, totalPosts: 10, likesTotal: 20, commentsTotal: 5, todayReadUsers: 2, coveragePct: 40 }
+    }
+    const page = open()
+    await settle()
+    page.onTab(tap('stats'))
+    await settle()
+    const v = page.data.fabushiDashboardView
+    assert.deepEqual({ period: v.periodName, people: v.periodReadUsers, cov: v.periodCoverageText, rows: v.rankingRows.length, pct: v.rankingRows[0].readPct },
+      { period: '本周', people: 4, cov: '80%', rows: 2, pct: 100 })
+    assert.deepEqual({ posts: page.data.fabushiTeamView.totalPosts, likes: page.data.fabushiTeamView.likesTotal, comments: page.data.fabushiTeamView.commentsTotal },
+      { posts: 10, likes: 20, comments: 5 })
+    const dashCalls = () => requests.filter((r) => /\/fabushi\/stats\/dashboard/.test(r.url))
+    assert.deepEqual(dashCalls().at(-1).data, { period: 'week' })
+    page.onStatsPeriod({ currentTarget: { dataset: { period: 'month' } } })
+    await settle()
+    assert.deepEqual(dashCalls().at(-1).data, { period: 'month' }, '切本月重新拉看板')
+    const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'aigicrm-miniprogram', 'pages', 'fabushi', 'index.wxml'), 'utf-8')
+    assert.ok(wxml.includes('bindtap="onStatsPeriod"') && wxml.includes('fabushiDashboardView') && wxml.includes('fabushiTeamView'), '统计页签模板接入周期看板与团队累计')
+    assert.ok(wxml.includes('bindtap="goHighlights"'), '书架页签有「我的书摘」入口')
   })
 
   console.log(`PASS: test-miniprogram-fabushi-home (${passed} 条)`)

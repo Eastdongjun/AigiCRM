@@ -72,15 +72,17 @@
   </view>
   <!-- 【FILE-FABU-FOLDER-001】法布施 tab 只读浏览系统夹: 隐藏管理卡(系统夹禁删改禁建子夹) -->
   <view wx:if="{{canManageFolder && fileView.showFolderCard && activeTab !== '法布施'}}" class="files-manage-card">
-    <view class="files-manage-head"><text>文件夹管理</text><button class="folder-new-action" bindtap="openFolderForm">＋ 新建</button></view>
-    <block wx:if="{{fileView.showManageFolders}}">
-      <view wx:for="{{fileView.folders}}" wx:key="id" class="folder-manage-row">
-        <view class="folder-manage-icon"><view class="folder-icon"></view></view>
-        <text class="folder-manage-name">{{item.name}}</text>
-        <view class="folder-manage-more" data-id="{{item.id}}" data-name="{{item.name}}" data-raw-name="{{item.rawName}}" catchtap="openFolderActions">···</view>
-      </view>
+    <view class="files-manage-head"><text>文件夹管理</text><button wx:if="{{canCreateFolder}}" class="folder-new-action" bindtap="openFolderForm">＋ 新建</button></view>
+    <block wx:if="{{canRenameFolder || canDeleteFolder}}">
+      <block wx:if="{{fileView.showManageFolders}}">
+        <view wx:for="{{fileView.folders}}" wx:key="id" class="folder-manage-row">
+          <view class="folder-manage-icon"><view class="folder-icon"></view></view>
+          <text class="folder-manage-name">{{item.name}}</text>
+          <view class="folder-manage-more" data-id="{{item.id}}" data-name="{{item.name}}" data-raw-name="{{item.rawName}}" catchtap="openFolderActions">···</view>
+        </view>
+      </block>
+      <view wx:if="{{fileView.showManageEmpty}}" class="muted">暂无可管理文件夹</view>
     </block>
-    <view wx:if="{{fileView.showManageEmpty}}" class="muted">暂无可管理文件夹</view>
   </view>
   <!-- 【2026-11-05 用户令】文件夹权限只读弹窗退役(MP 无权限设置实操作), PC 权限设置保留 -->
   <!-- 【D1-A 2026-10-18】申请扩容弹窗: 当前配额/上限 + 申请后总配额(GB) + 理由, 页面内自定义样式 -->

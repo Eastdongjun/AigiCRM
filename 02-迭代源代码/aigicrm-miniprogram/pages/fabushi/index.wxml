@@ -182,6 +182,7 @@
   <!-- 书架页签(原型 C1 / C2): 继续阅读大卡 + 状态页签 + 封面网格; “管理”进入编辑模式 -->
   <block wx:if="{{activeTab === 'shelf'}}">
     <view class="shelf-head">
+      <view class="mini-action secondary" bindtap="goHighlights">我的书摘</view>
       <view class="mini-action {{manageMode ? 'warn' : ''}}" bindtap="toggleManage">{{manageMode ? '完成' : '管理'}}</view>
     </view>
     <view wx:if="{{!manageMode && readingBook}}" class="card current-card" bindtap="goReadReading">
@@ -268,6 +269,38 @@
     </view>
 
     <block wx:if="{{stats.scope === 'team' && canViewStats}}">
+      <!-- 【2026-12-30 Phase 5】PC 法布施看板：本周/本月周期看板 + 团队累计（导出保持 PC-only） -->
+      <view class="card stats-list-card">
+        <view class="stats-card-title">周期看板<text class="card-hint">{{fabushiDashboardView.periodName}} · {{fabushiDashboardView.memberCountText}}</text></view>
+        <view class="stats-tabs period-tabs">
+          <view class="stats-tab {{fabushiPeriod === 'week' ? 'active' : ''}}" data-period="week" bindtap="onStatsPeriod">本周</view>
+          <view class="stats-tab {{fabushiPeriod === 'month' ? 'active' : ''}}" data-period="month" bindtap="onStatsPeriod">本月</view>
+        </view>
+        <view class="stats-grid">
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.todayReadUsers}}</text><text class="stats-label">今日已读人数</text></view>
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.periodReadUsers}}</text><text class="stats-label">{{fabushiDashboardView.periodName}}已读人数</text></view>
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.periodCoverageText}}</text><text class="stats-label">阅读覆盖率</text></view>
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.periodPosts}}</text><text class="stats-label">{{fabushiDashboardView.periodName}}发布内容</text></view>
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.periodLikes}}</text><text class="stats-label">木鱼</text></view>
+          <view class="stats-tile"><text class="stats-num">{{fabushiDashboardView.periodComments}}</text><text class="stats-label">评论</text></view>
+        </view>
+        <view class="stats-card-title">成员榜 · {{fabushiDashboardView.periodName}}（Top5）</view>
+        <view wx:for="{{fabushiDashboardView.rankingRows}}" wx:key="key" class="stats-list-row {{index === fabushiDashboardView.rankingRows.length - 1 ? 'last' : ''}}">
+          <view class="row-main">
+            <text class="rank-no {{index < 3 ? 'top' : ''}}">{{item.rank}}</text>
+            <text class="row-name">{{item.userName}}</text>
+            <view class="rank-bar"><view class="rank-fill" style="width: {{item.readPct}}%;"></view></view>
+          </view>
+          <text class="row-val">{{item.readCount}}</text>
+        </view>
+        <view wx:if="{{fabushiDashboardView.rankingEmpty}}" class="card-hint">本周期暂无阅读 / 发布数据</view>
+      </view>
+      <view class="card stats-list-card">
+        <view class="stats-card-title">团队累计<text class="card-hint">{{fabushiTeamView.memberText}} · 今日已读 {{fabushiTeamView.todayReadUsers}}</text></view>
+        <view class="stats-list-row"><text class="row-main-text">累计内容</text><text class="row-val">{{fabushiTeamView.totalPosts}}</text></view>
+        <view class="stats-list-row"><text class="row-main-text">累计木鱼</text><text class="row-val">{{fabushiTeamView.likesTotal}}</text></view>
+        <view class="stats-list-row last"><text class="row-main-text">累计评论</text><text class="row-val">{{fabushiTeamView.commentsTotal}}</text></view>
+      </view>
       <!-- 原型 C5 的四格: 三类各多少条 + 被复诵多少次(由成员榜逐行加出来) -->
       <view class="stats-grid">
         <view class="stats-tile"><text class="stats-num">{{teamTotals.songdu}}<text class="stats-unit">条</text></text><text class="stats-label">本月每日诵读</text></view>

@@ -28,7 +28,7 @@ Page({
   },
   onPermissionChanged() {
     if (getApp().globalData.demoMode) return
-    if (!(typeof hasPermission === 'function' && hasPermission('file:folder:manage'))) {
+    if (!(typeof hasPermission === 'function' && (hasPermission('file:folder:rename') || hasPermission('file:folder:manage')))) {
       wx.showToast({ title: '没有文件管理权限', icon: 'none' })
       setTimeout(() => wx.navigateBack(), 300)
       return
@@ -41,7 +41,7 @@ Page({
     whenAuthReady().then(() => this.initPage(options))
   },
   initPage(options = {}) {
-    if (!getApp().globalData.demoMode && !hasPermission('file:folder:manage')) { wx.showToast({ title: '没有文件夹管理权限', icon: 'none' }); wx.navigateBack(); return }
+    if (!getApp().globalData.demoMode && !(hasPermission('file:folder:rename') || hasPermission('file:folder:manage'))) { wx.showToast({ title: '没有文件夹管理权限', icon: 'none' }); wx.navigateBack(); return }
     this.applyState({ id: options.id || '', name: options.name ? decodeURIComponent(options.name) : '' })
     // 【D36】导航栏标题与页面模式保持一致（json 里为同名兜底）
     wx.setNavigationBarTitle({ title: this.data.folderFormView.titleText })

@@ -101,6 +101,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ref, computed, onMounted, watch } from 'vue'
 import { getIndicatorStats } from '@/api/statistics'
 import { pageSizes } from '@/utils/pagination'
@@ -126,6 +127,7 @@ const loadData = async () => {
   try { const r = await getIndicatorStats(); data.value = r.data || {} } catch {}
   finally { loading.value = false }
 }
+usePermissionRefresh(loadData)
 onMounted(loadData)
 
 // 测试钩子: vitest 直驱分页状态(jsdom 下 el-pagination 按钮不渲染, 无法走 DOM 交互)

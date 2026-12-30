@@ -262,3 +262,52 @@ page { background: #f5f5f7; }
 }
 .hm-warning-meta { margin-top: 6rpx; font-size: 19rpx; color: #86868b; }
 .hm-warning-arrow { flex-shrink: 0; font-size: 28rpx; color: #c7c7cc; font-weight: 600; }
+
+/* ---------- 【2026-12-30 双端对齐】工作台新增信息块：阅读统计 / 周统计 / 审批 / 团队动态 / 待处理提醒 ---------- */
+.hm-read-card { padding: 26rpx 28rpx; }
+.hm-read-label { font-size: 21rpx; color: #86868b; }
+.hm-read-value { margin-top: 8rpx; font-size: 40rpx; font-weight: 800; color: #1d1d1f; }
+.hm-read-sub { display: block; margin-top: 8rpx; font-size: 19rpx; color: #86868b; }
+
+.hm-week-grid { display: flex; flex-direction: column; gap: 18rpx; }
+.hm-week-card { padding: 22rpx 24rpx; }
+.hm-week-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14rpx; }
+.hm-week-title { font-size: 25rpx; font-weight: 700; color: #1d1d1f; }
+.hm-week-total { font-size: 24rpx; font-weight: 800; color: #1d4ed8; }
+.hm-week-row { display: flex; align-items: center; gap: 14rpx; padding: 8rpx 0; }
+.hm-week-label { width: 74rpx; flex-shrink: 0; font-size: 20rpx; color: #86868b; }
+.hm-week-label.is-current { color: #1d4ed8; font-weight: 700; }
+.hm-week-track { flex: 1; height: 14rpx; border-radius: 999rpx; background: #f0f0f3; overflow: hidden; }
+.hm-week-fill { height: 100%; min-width: 4rpx; border-radius: 999rpx; }
+.hm-week-fill.customer { background: linear-gradient(90deg, #1d4ed8, #60a5fa); }
+.hm-week-fill.file { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.hm-week-value { width: 46rpx; flex-shrink: 0; text-align: right; font-size: 21rpx; font-weight: 700; color: #1d1d1f; }
+
+.hm-approval-card { padding: 22rpx 24rpx; }
+.hm-approval-summary { display: flex; gap: 12rpx; padding-bottom: 18rpx; border-bottom: 1rpx solid #f2f2f4; }
+.hm-approval-stat { flex: 1; text-align: center; }
+.hm-approval-num { display: block; font-size: 30rpx; font-weight: 800; color: #1d1d1f; }
+.hm-approval-label { display: block; margin-top: 6rpx; font-size: 18rpx; color: #86868b; }
+.hm-approval-row { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 0; border-bottom: 1rpx solid #f2f2f4; }
+.hm-approval-row:last-child { border-bottom: none; }
+.hm-approval-info { flex: 1; min-width: 0; }
+.hm-approval-title { font-size: 23rpx; font-weight: 650; color: #1d1d1f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-approval-meta { margin-top: 6rpx; font-size: 18rpx; color: #86868b; }
+.hm-approval-actions { display: flex; gap: 10rpx; flex-shrink: 0; }
+.hm-approval-btn { padding: 8rpx 18rpx; border-radius: 999rpx; font-size: 19rpx; font-weight: 700; }
+.hm-approval-btn.approve { background: #e3eeff; color: #1d4ed8; }
+.hm-approval-btn.reject { background: #fee2e2; color: #b91c1c; }
+
+.hm-activity-card { padding: 8rpx 24rpx; }
+.hm-activity-row { display: flex; gap: 14rpx; padding: 18rpx 0; }
+.hm-activity-row + .hm-activity-row { border-top: 1rpx solid #f2f2f4; }
+.hm-activity-dot { width: 10rpx; height: 10rpx; margin-top: 12rpx; border-radius: 50%; background: #2563eb; flex-shrink: 0; }
+.hm-activity-main { flex: 1; min-width: 0; }
+.hm-activity-title { font-size: 23rpx; color: #1d1d1f; font-weight: 600; }
+.hm-activity-meta { margin-top: 6rpx; font-size: 18rpx; color: #86868b; }
+
+.hm-reminders { padding: 8rpx 24rpx; }
+.hm-reminder-row { padding: 18rpx 0; }
+.hm-reminder-row + .hm-reminder-row { border-top: 1rpx solid #f2f2f4; }
+.hm-reminder-title { font-size: 23rpx; font-weight: 650; color: #1d1d1f; }
+.hm-reminder-meta { margin-top: 6rpx; font-size: 18rpx; color: #86868b; }

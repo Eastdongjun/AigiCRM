@@ -1,7 +1,7 @@
 const { requireLogin, hasPermission } = require('../../utils/auth')
 const { whenPermissionsReady } = require('../../utils/permission-ready')
 const { showError } = require('../../utils/feedback')
-const { getTaskList, getTaskStatistics, completeTask, cancelTask, transferTask } = require('../../api/task')
+const { getTaskList, getTaskStatistics, createTask, updateTask, completeTask, cancelTask, transferTask } = require('../../api/task')
 const { getCustomerSimpleUsers } = require('../../api/customer')
 
 const STATUS_TABS = [
@@ -10,6 +10,30 @@ const STATUS_TABS = [
   { key: 'completed', label: '已完成' },
   { key: 'cancelled', label: '已取消' }
 ]
+
+function normalizeUserList(users, currentUser) {
+  const list = (Array.isArray(users) ? users : [])
+    .filter((u) => u && u.id != null)
+    .map((u) => ({
+      id: u.id,
+      realName: u.realName || u.username || `用户#${u.id}`,
+      username: u.username || ''
+    }))
+  if (currentUser && currentUser.id != null && !list.some((u) => String(u.id) === String(currentUser.id))) {
+    list.unshift({
+      id: currentUser.id,
+      realName: currentUser.realName || currentUser.username || '我',
+      username: currentUser.username || ''
+    })
+  }
+  return list
+}
+
+function filterUsers(list, keyword) {
+  const key = String(keyword || '').trim()
+  if (!key) return list
+  return list.filter((u) => String(u.realName || '').indexOf(key) >= 0 || String(u.username || '').indexOf(key) >= 0)
+}
 
 Page({
   data: {
@@ -33,7 +57,19 @@ Page({
     transferVisible: false,
     assignees: [],
     assigneeKeyword: '',
-    filteredAssignees: []
+    filteredAssignees: [],
+    formVisible: false,
+    formMode: 'create',
+    editingId: null,
+    formTitle: '',
+    formDetail: '',
+    formAssigneeId: null,
+    formAssigneeText: '',
+    formDueDate: '',
+    formDueDateText: '选择截止日期（可选）',
+    formAssigneeKeyword: '',
+    formAssignees: [],
+    filteredFormAssignees: []
   },
 
   onLoad() {
@@ -58,7 +94,9 @@ Page({
         setTimeout(() => wx.navigateBack(), 300)
         return
       }
-      this.setData({ canManage: hasPermission('task:manage') })
+      const canManage = hasPermission('task:manage')
+      this.setData({ canManage })
+      if (!canManage && this.data.formVisible) this.forceCloseForm()
     })
   },
 
@@ -70,7 +108,9 @@ Page({
       setTimeout(() => wx.navigateBack(), 300)
       return
     }
-    this.setData({ canManage: hasPermission('task:manage') })
+    const canManage = hasPermission('task:manage')
+    this.setData({ canManage })
+    if (!canManage && this.data.formVisible) this.forceCloseForm()
     this.loadStats()
     this.loadList(true)
   },
@@ -126,6 +166,165 @@ Page({
       if (seq !== this._taskListSeq) return
       this.setData({ loading: false })
       showError(err, '任务列表加载失败')
+    })
+  },
+
+  forceCloseForm() {
+    this.setData({
+      formVisible: false,
+      formMode: 'create',
+      editingId: null,
+      formTitle: '',
+      formDetail: '',
+      formAssigneeId: null,
+      formAssigneeText: '',
+      formDueDate: '',
+      formDueDateText: '选择截止日期（可选）',
+      formAssigneeKeyword: '',
+      formAssignees: [],
+      filteredFormAssignees: []
+    })
+  },
+
+  loadFormAssignees(preselectId) {
+    const currentUser = getApp().globalData.currentUser || {}
+    const finish = (users) => {
+      const list = normalizeUserList(users, currentUser)
+      const selectedId = preselectId != null ? preselectId : this.data.formAssigneeId
+      const selected = list.find((u) => String(u.id) === String(selectedId))
+      this.setData({
+        formAssignees: list,
+        filteredFormAssignees: filterUsers(list, this.data.formAssigneeKeyword),
+        formAssigneeId: selected ? selected.id : (selectedId != null ? selectedId : null),
+        formAssigneeText: selected ? selected.realName : this.data.formAssigneeText
+      })
+    }
+    if (getApp().globalData.demoMode) {
+      finish([
+        { id: 1, realName: '张三', username: 'zhangsan' },
+        { id: 2, realName: '李四', username: 'lisi' }
+      ])
+      return Promise.resolve()
+    }
+    return getCustomerSimpleUsers().then(finish).catch((err) => {
+      showError(err, '责任人列表加载失败')
+      finish([])
+    })
+  },
+
+  openCreate() {
+    if (!this.data.canManage) return
+    const currentUser = getApp().globalData.currentUser || {}
+    const assigneeId = currentUser.id != null ? currentUser.id : null
+    this.setData({
+      formVisible: true,
+      formMode: 'create',
+      editingId: null,
+      formTitle: '',
+      formDetail: '',
+      formAssigneeId: assigneeId,
+      formAssigneeText: assigneeId != null ? (currentUser.realName || currentUser.username || '我') : '',
+      formDueDate: '',
+      formDueDateText: '选择截止日期（可选）',
+      formAssigneeKeyword: '',
+      formAssignees: [],
+      filteredFormAssignees: []
+    })
+    return this.loadFormAssignees(assigneeId)
+  },
+
+  openEdit(e) {
+    if (!this.data.canManage) return Promise.resolve()
+    const task = this.data.tasks[Number(e.currentTarget.dataset.index)]
+    if (!task || task.status !== 'pending') return Promise.resolve()
+    this.setData({
+      formVisible: true,
+      formMode: 'edit',
+      editingId: task.id,
+      formTitle: task.title || '',
+      formDetail: task.detail || '',
+      formAssigneeId: task.assigneeId != null ? task.assigneeId : null,
+      formAssigneeText: task.assigneeName || '',
+      formDueDate: task.dueDate || '',
+      formDueDateText: task.dueDate || '选择截止日期（可选）',
+      formAssigneeKeyword: '',
+      formAssignees: [],
+      filteredFormAssignees: []
+    })
+    return this.loadFormAssignees(task.assigneeId)
+  },
+
+  onFormTitleInput(e) { this.setData({ formTitle: e.detail.value }) },
+  onFormDetailInput(e) { this.setData({ formDetail: e.detail.value }) },
+  onFormDueDateChange(e) {
+    const value = e.detail.value || ''
+    this.setData({ formDueDate: value, formDueDateText: value || '选择截止日期（可选）' })
+  },
+  onFormAssigneeInput(e) {
+    const keyword = (e.detail.value || '').trim()
+    this.setData({ formAssigneeKeyword: keyword, filteredFormAssignees: filterUsers(this.data.formAssignees, keyword) })
+  },
+  selectFormAssignee(e) {
+    const user = this.data.filteredFormAssignees[Number(e.currentTarget.dataset.index)]
+    if (!user || this.data.submitting) return
+    this.setData({ formAssigneeId: user.id, formAssigneeText: user.realName })
+  },
+  closeForm() {
+    if (this.data.submitting) return
+    this.forceCloseForm()
+  },
+  submitForm() {
+    if (!this.data.canManage || this.data.submitting) return Promise.resolve()
+    const title = (this.data.formTitle || '').trim()
+    if (!title) {
+      wx.showToast({ title: '请填写任务标题', icon: 'none' })
+      return Promise.resolve()
+    }
+    if (this.data.formAssigneeId == null || this.data.formAssigneeId === '') {
+      wx.showToast({ title: '请选择责任人', icon: 'none' })
+      return Promise.resolve()
+    }
+    const payload = {
+      title,
+      detail: this.data.formDetail || '',
+      assigneeId: Number(this.data.formAssigneeId),
+      dueDate: this.data.formDueDate || null
+    }
+    const editingId = this.data.editingId
+    if (getApp().globalData.demoMode) {
+      if (editingId) {
+        const tasks = this.data.tasks.map((item) => String(item.id) === String(editingId)
+          ? { ...item, title: payload.title, detail: payload.detail, assigneeId: payload.assigneeId, assigneeName: this.data.formAssigneeText, dueDate: payload.dueDate || '' }
+          : item)
+        this.setData({ tasks })
+        wx.showToast({ title: '任务已更新', icon: 'success' })
+      } else {
+        const newTask = {
+          id: `demo-${Date.now()}`,
+          title: payload.title,
+          detail: payload.detail,
+          assigneeId: payload.assigneeId,
+          assigneeName: this.data.formAssigneeText,
+          dueDate: payload.dueDate || '',
+          status: 'pending'
+        }
+        this.setData({ tasks: [newTask, ...this.data.tasks], total: this.data.total + 1 })
+        wx.showToast({ title: '任务已创建', icon: 'success' })
+      }
+      this.forceCloseForm()
+      return Promise.resolve()
+    }
+    this.setData({ submitting: true })
+    const action = editingId ? updateTask(editingId, payload) : createTask(payload)
+    return action.then(() => {
+      wx.showToast({ title: editingId ? '任务已更新' : '任务已创建', icon: 'success' })
+      this.setData({ submitting: false })
+      this.forceCloseForm()
+      this.loadStats()
+      this.loadList(true)
+    }).catch((err) => {
+      this.setData({ submitting: false })
+      showError(err, editingId ? '任务更新失败' : '任务创建失败')
     })
   },
 

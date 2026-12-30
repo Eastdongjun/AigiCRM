@@ -47,6 +47,9 @@ function saveCustomerIndicator(id, data) { return request({ url: '/api/customer/
 /** 【裁决 2026-10-10 + 2026-11-03 双门槛配置化】开票回款阶段总额(半年/全年录入制): 返回
  *  { rows, baseYear, annualInvoiceAmount, annualPaymentAmount, coreType, coreMinorWan, coreMajorWan }，
  *  判定口径后端一处算好(真核心/争核心/非核心)，门槛数字一并回传(管理员可改)，前端只消费不复刻 */
+// 【2026-12-30 双端对齐 Phase 4.1】客户生命线事件 / 已归档恢复（与 PC 同端点同权限）
+function getCustomerEvents(id) { return request({ url: '/api/customer/' + id + '/events' }) }
+function restoreCustomer(id) { return request({ url: '/api/customer/' + id + '/restore', method: 'POST' }) }
 function getCustomerStageAmounts(id) { return request({ url: '/api/customer/' + id + '/stage-amounts' }) }
 function saveCustomerStageAmount(id, data) { return request({ url: '/api/customer/' + id + '/stage-amounts', method: 'POST', data }) }
 function saveCustomerRelationship(id, score) { return request({ url: '/api/customer/' + id + '/relationship', method: 'PUT', data: { score } }) }
@@ -83,6 +86,8 @@ module.exports = {
   getCustomerIndicator,
   saveCustomerIndicator,
   getCustomerStageAmounts,
+  getCustomerEvents,
+  restoreCustomer,
   saveCustomerStageAmount,
   saveCustomerRelationship,
   releaseCustomer,

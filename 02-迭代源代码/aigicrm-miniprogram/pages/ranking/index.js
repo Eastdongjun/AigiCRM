@@ -273,6 +273,20 @@ Page({
   },
 
   onPermissionChanged() {
+    // 【2026-12-30 双端对齐】权限变化后重算三榜并集；全无权退出，当前页签/单榜撤权则回退到首个有权页签
+    const demo = Boolean(getApp().globalData.demoMode)
+    const canTabs = rankingTabs.computeCanTabs(hasPermission, demo)
+    const firstAllowed = rankingTabs.firstAllowedTab(canTabs)
+    if (!firstAllowed) {
+      wx.showToast({ title: '没有排行查看权限', icon: 'none' })
+      wx.switchTab({ url: '/pages/home/index' })
+      return
+    }
+    let scope = this.data.scope || ''
+    if (scope && !canTabs[scope]) scope = ''
+    let rankTab = this.data.rankTab
+    if (!canTabs[rankTab] || (scope && rankTab !== scope)) rankTab = scope || firstAllowed
+    this.setRankingData({ canTabs, rankTab, scope })
     this.loadRanking();
   },
 

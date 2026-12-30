@@ -86,4 +86,23 @@ function createPage() {
   assert.ok(!actions2.includes('delete'), '无行级 perms 时不得出现删除')
 }
 
-console.log('PASS: files scope smoke — 四tab映射/真实模式不做文字二次筛/演示模式保留/上传门控/四项服务行级 perms')
+// ⑤ 【2026-12-30 双端对齐】删除按 Tab 分码：普通 tab 认 file:delete，法布施 tab 认 fabushi:file:delete
+{
+  demoMode = false
+  const page = createPage()
+  const row = { id: 2001, name: 'a.jpg', type: 'JPG', uploaderId: 9, perms: ['view', 'delete'] }
+  page.data.activeTab = '公共'
+  page.data.canDeleteFile = true
+  page.data.canDeleteFabushi = false
+  page.setFileData({ files: [row], filteredFiles: [row], page: 1, pageSize: 10, total: 1 })
+  assert.ok(page.data.fileView.files[0].sheetActions.some((x) => x.key === 'delete'), '公共 tab 持 file:delete 应显示删除')
+  page.data.activeTab = '法布施'
+  page.setFileData({ files: [row], filteredFiles: [row], page: 1, pageSize: 10, total: 1 })
+  assert.ok(!page.data.fileView.files[0].sheetActions.some((x) => x.key === 'delete'), '法布施 tab 仅有 file:delete 不应显示删除')
+  page.data.canDeleteFile = false
+  page.data.canDeleteFabushi = true
+  page.setFileData({ files: [row], filteredFiles: [row], page: 1, pageSize: 10, total: 1 })
+  assert.ok(page.data.fileView.files[0].sheetActions.some((x) => x.key === 'delete'), '法布施 tab 持 fabushi:file:delete 应显示删除')
+}
+
+console.log('PASS: files scope smoke — 四tab映射/真实模式不做文字二次筛/演示模式保留/上传门控/四项服务行级 perms/Tab分码删除')

@@ -6,9 +6,16 @@ const fileCache = require('./file-cache')
 const { hasPermission } = require('./auth')
 
 // 【P4.3】当前页所需页面级码；撤权后立即离开（表单页的保存提示由页面自身 onPermissionChanged 处理）。
+// 值可为单码、码数组（any-of）或函数(page)→单码/码数组（页面模式相关，如激励 query/stats 分流）。
 const PAGE_PERMISSION = {
   'pages/incentive/home/index': 'incentive:view',
+  'pages/incentive/index': (page) => {
+    const mode = (page && page._tabMode) || (page && page.data && page.data.tabMode) || 'query'
+    return mode === 'stats' ? ['incentive:stats:view', 'incentive:rank:view'] : ['incentive:view']
+  },
+  'pages/ranking/index': ['score:view', 'statistics:view', 'incentive:stats:view', 'incentive:rank:view'],
   'pages/fabushi/index': 'fabushi:view',
+  'pages/fabushi/highlights/index': 'fabushi:view',
   'pages/statistics/index': 'statistics:view',
   'pages/reminder/index': 'reminder:view',
   'pages/task/index': 'task:view',
@@ -49,8 +56,11 @@ function enforceCurrentPage() {
   if (!globalData || globalData.demoMode || !globalData.permissionsLoaded) return
   const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
   const current = pages && pages.length ? pages[pages.length - 1] : null
-  const required = current && PAGE_PERMISSION[current.route]
-  if (!required || hasPermission(required)) return
+  let required = current && PAGE_PERMISSION[current.route]
+  if (typeof required === 'function') required = required(current)
+  if (!required) return
+  const perms = Array.isArray(required) ? required : [required]
+  if (perms.some((permission) => hasPermission(permission))) return
   try {
     wx.showToast({ title: '权限已更新，返回首页', icon: 'none' })
     wx.switchTab({ url: '/pages/home/index' })

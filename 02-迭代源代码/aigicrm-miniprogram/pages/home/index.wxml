@@ -3,7 +3,7 @@
        顶部再压缩。结构=居中品牌头(无卡) + 深蓝薄数据卡(问候一行+三格预警一行)。
        .hm-hero 类名保留在薄卡上——verify-mobile-shell 以 .hm-brand/.hm-hero 取文本断言。 -->
   <view class="hm-head">
-    <view class="hm-bell" bindtap="openReminder">
+    <view wx:if="{{canViewReminder}}" class="hm-bell" bindtap="openReminder">
       <view class="hm-bell-icon"></view>
       <view wx:if="{{pendingCount}}" class="hm-bell-dot">{{pendingCount}}</view>
     </view>
@@ -19,7 +19,7 @@
       <text class="hm-hero-greet">{{today.greeting}}，{{userName}}</text>
       <text class="hm-hero-date">{{today.date}} {{today.weekday}}</text>
     </view>
-    <view class="hm-hero-stats">
+    <view wx:if="{{showDashboardCards}}" class="hm-hero-stats">
       <view class="hm-stat"><text class="hm-stat-value">{{overview.warnText}}</text><text class="hm-stat-label">即将到期</text></view>
       <view class="hm-stat-sep"></view>
       <view class="hm-stat"><text class="hm-stat-value">{{overview.expiredText}}</text><text class="hm-stat-label">已超期</text></view>
@@ -29,6 +29,43 @@
   </view>
 
   <view wx:if="{{taskSummary}}" class="hm-task" bindtap="openTask"><text class="hm-task-dot"></text><text>{{taskSummary}}</text></view>
+
+  <view wx:if="{{homeView.showReadStats}}" class="hm-section">
+    <view class="card hm-read-card">
+      <view class="hm-read-main">
+        <text class="hm-read-label">我的阅读完成</text>
+        <view class="hm-read-value">{{homeView.readStats.readText}}</view>
+        <text class="hm-read-sub">{{homeView.readStats.hintText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{homeView.showWeeklySection}}" class="hm-section">
+    <view class="hm-section-head">
+      <view class="hm-head-left">
+        <text class="hm-section-title">本周统计</text>
+        <text class="hm-section-sub">本月新增客户与文件上传</text>
+      </view>
+    </view>
+    <view class="hm-week-grid">
+      <view wx:if="{{homeView.showWeeklyCustomer}}" class="card hm-week-card">
+        <view class="hm-week-head"><text class="hm-week-title">本月新增客户</text><text class="hm-week-total">{{homeView.weeklyCustomerTotalText}}</text></view>
+        <view wx:for="{{homeView.weeklyCustomerRows}}" wx:key="key" class="hm-week-row">
+          <text class="hm-week-label {{item.currentClass}}">{{item.label}}</text>
+          <view class="hm-week-track"><view class="hm-week-fill customer {{item.currentClass}}" style="width: {{item.width}};"></view></view>
+          <text class="hm-week-value">{{item.valueText}}</text>
+        </view>
+      </view>
+      <view wx:if="{{homeView.showWeeklyFile}}" class="card hm-week-card">
+        <view class="hm-week-head"><text class="hm-week-title">本月文件上传</text><text class="hm-week-total">{{homeView.weeklyFileTotalText}}</text></view>
+        <view wx:for="{{homeView.weeklyFileRows}}" wx:key="key" class="hm-week-row">
+          <text class="hm-week-label {{item.currentClass}}">{{item.label}}</text>
+          <view class="hm-week-track"><view class="hm-week-fill file {{item.currentClass}}" style="width: {{item.width}};"></view></view>
+          <text class="hm-week-value">{{item.valueText}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
 
   <view wx:if="{{showDashboardCards}}" class="hm-section">
     <view class="hm-section-head">
@@ -74,7 +111,65 @@
     </view>
   </view>
 
-  <view class="hm-section">
+  <view wx:if="{{homeView.showApproval}}" class="hm-section">
+    <view class="hm-section-head">
+      <text class="hm-section-title">审批</text>
+      <text class="hm-link" bindtap="openApproval">全部 ›</text>
+    </view>
+    <view class="card hm-approval-card">
+      <view class="hm-approval-summary">
+        <view wx:for="{{homeView.approvalSummaryRows}}" wx:key="key" class="hm-approval-stat">
+          <text class="hm-approval-num">{{item.valueText}}</text>
+          <text class="hm-approval-label">{{item.label}}</text>
+        </view>
+      </view>
+      <view wx:for="{{homeView.approvalRows}}" wx:key="key" class="hm-approval-row">
+        <view class="hm-approval-info" data-id="{{item.id}}" bindtap="openApprovalDetail">
+          <view class="hm-approval-title">{{item.titleText}}</view>
+          <view class="hm-approval-meta">{{item.metaText}}</view>
+        </view>
+        <view wx:if="{{item.showActions}}" class="hm-approval-actions">
+          <text wx:if="{{item.showApprove}}" class="hm-approval-btn approve" data-id="{{item.id}}" bindtap="approveHome">通过</text>
+          <text wx:if="{{item.showReject}}" class="hm-approval-btn reject" data-id="{{item.id}}" bindtap="rejectHome">驳回</text>
+        </view>
+      </view>
+      <view wx:if="{{homeView.showApprovalEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无待审批</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{homeView.showTeamActivities}}" class="hm-section">
+    <view class="hm-section-head">
+      <text class="hm-section-title">团队动态</text>
+    </view>
+    <view class="card hm-activity-card">
+      <view wx:for="{{homeView.activityRows}}" wx:key="key" class="hm-activity-row">
+        <view class="hm-activity-dot"></view>
+        <view class="hm-activity-main">
+          <view class="hm-activity-title">{{item.titleText}}</view>
+          <view class="hm-activity-meta">{{item.metaText}}</view>
+        </view>
+      </view>
+      <view wx:if="{{homeView.showActivityEmpty}}" class="empty-state compact-empty"><view class="empty-icon">⌁</view><text>暂无团队动态</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{homeView.showReminderPanel}}" class="hm-section">
+    <view class="hm-section-head">
+      <text class="hm-section-title">待处理提醒</text>
+      <text class="hm-link" bindtap="openReminder">全部 ›</text>
+    </view>
+    <view class="card hm-reminders">
+      <view wx:for="{{homeView.reminderRows}}" wx:key="key" class="hm-reminder-row">
+        <view class="hm-reminder-main">
+          <view class="hm-reminder-title">{{item.titleText}}</view>
+          <view class="hm-reminder-meta">{{item.metaText}}</view>
+        </view>
+      </view>
+      <view wx:if="{{homeView.showReminderEmpty}}" class="empty-state compact-empty"><view class="empty-icon">✓</view><text>暂无待处理提醒</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{canViewReminder}}" class="hm-section">
     <view class="hm-section-head">
       <text class="hm-section-title">到期预警</text>
       <view class="hm-section-right">

@@ -111,6 +111,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Back } from '@element-plus/icons-vue'
@@ -165,6 +166,7 @@ const getStatusType = (s) => statusOf(APPROVAL_STATUS, s).type
 // 【D6 2026-10-04】与 sea/index.vue 共用 useTableHeight（容器实测 + ResizeObserver）
 const { tableWrapRef, tableHeight } = useTableHeight()
 
+usePermissionRefresh(loadData)
 onMounted(() => {
   loadData()
 })

@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isTokenValid, clearToken } from '@/utils/token'
 import { applyDocumentTitle } from '@/utils/document-title'
-import { firstAccessiblePath } from './access'
+import { firstAccessiblePath, hasRoutePermission } from './access'
 
 const routes = [
   {
@@ -127,7 +127,8 @@ const routes = [
         // 【2026-11-04 逐功能建码+拆组归位】激励统计=四项激励模块: 菜单节点(sys_menu /incentive/stats)已改绑
         // incentive:stats:view(V2026.11.04.1), 此处路由守卫同步归位(存量角色已由迁移回填, 无人失权);
         // parentTitle 四项服务→四项激励(侧栏拆组 V2026.11.04.2, 面包屑与侧栏高亮组同词)
-        meta: { title: '激励统计', parentTitle: '四项激励', icon: 'TrendCharts', permission: 'incentive:stats:view' }
+        // 【2026-12-30 双端对齐】统计/排行双 pane：与 PC 页面 canStats/canRank、小程序 incentive-panes 一致，任一码可进入
+        meta: { title: '激励统计', parentTitle: '四项激励', icon: 'TrendCharts', permissions: ['incentive:stats:view', 'incentive:rank:view'] }
       },
       {
         // 【2026-09-13】激励统计表格行的下钻明细页（子页面）；侧边栏来自后端菜单树，本路由不会出现在菜单里
@@ -429,7 +430,7 @@ const ensureUserLoaded = async (userStore, next) => {
 }
 
 const checkRoutePermission = (to, userStore, next) => {
-  if (!to.meta.permission || userStore.hasPermission(to.meta.permission)) return true
+  if (hasRoutePermission(to.meta, userStore)) return true
   const fallback = firstAccessiblePath(routes, userStore)
   next(to.path === fallback ? '/403' : fallback)
   return false

@@ -202,6 +202,7 @@
 </template>
 
 <script setup>
+import { usePermissionRefresh } from '@/composables/usePermissionRefresh'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 // ElIcon 显式引入：paged-list-mount.spec.js 没有给 <el-icon> 这种自动引入的标签准备桩，写 <el-icon> 会报“解析不了组件”的警告
@@ -661,6 +662,7 @@ const submitComment = async () => {
 }
 
 // 进页面：先照常取详情；从认知广场的操作菜单链过来时，再按 ?focus= 落到评论输入框 / “我要复诵”
+usePermissionRefresh(() => loadDetail())
 onMounted(async () => {
   await loadDetail()
   await applyRouteFocus()

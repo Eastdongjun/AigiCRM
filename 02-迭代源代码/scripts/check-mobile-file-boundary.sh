@@ -231,6 +231,12 @@ grep -Fq 'bindtap="openFolderForm"' "$WXML" || fail 'mobile file folder create U
 grep -Fq "label: '重命名'" "$PAGE" || fail 'mobile file folder rename action disappeared'
 grep -Fq "label: '删除'" "$PAGE" || fail 'mobile file folder delete action disappeared'
 grep -Fq "hasPermission('file:folder:manage')" "$PAGE" || fail 'mobile file folder permission gate (create+manage) disappeared'
+# 【2026-12-29 双端权限同步】文件夹 create/rename/delete 细码（后端 any-of + PC 同口径）与下载全局码 file:download
+grep -Fq "hasPermission('file:folder:create')" "$PAGE" || fail 'mobile file folder create code gate disappeared'
+grep -Fq "hasPermission('file:folder:rename')" "$PAGE" || fail 'mobile file folder rename code gate disappeared'
+grep -Fq "hasPermission('file:folder:delete')" "$PAGE" || fail 'mobile file folder delete code gate disappeared'
+grep -Fq "hasPermission('file:download')" "$PAGE" || fail 'mobile file download global code gate disappeared'
+grep -Fq "hasPermission('file:folder:rename')" "$FOLDER_FORM" || fail 'mobile folder-form rename code gate disappeared'
 # 【2026-10-07 钉随代码】D36: 创建分支自 folder-form 移除(口径不符且无入口), 创建=files 页 showModal+createFolder
 grep -Fq 'createFolder' "$PAGE" || fail 'mobile file folder create API disappeared'
 grep -Fq '新建文件夹' "$PAGE" || fail 'mobile file folder create copy moved to files page'
