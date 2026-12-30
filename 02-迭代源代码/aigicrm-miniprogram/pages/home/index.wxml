@@ -32,7 +32,7 @@
 
   <view wx:if="{{homeView.showReadStats}}" class="hm-section">
     <view class="card hm-read-card">
-      <view class="hm-read-main">
+      <view>
         <text class="hm-read-label">我的阅读完成</text>
         <view class="hm-read-value">{{homeView.readStats.readText}}</view>
         <text class="hm-read-sub">{{homeView.readStats.hintText}}</text>
@@ -160,7 +160,7 @@
     </view>
     <view class="card hm-reminders">
       <view wx:for="{{homeView.reminderRows}}" wx:key="key" class="hm-reminder-row">
-        <view class="hm-reminder-main">
+        <view>
           <view class="hm-reminder-title">{{item.titleText}}</view>
           <view class="hm-reminder-meta">{{item.metaText}}</view>
         </view>
