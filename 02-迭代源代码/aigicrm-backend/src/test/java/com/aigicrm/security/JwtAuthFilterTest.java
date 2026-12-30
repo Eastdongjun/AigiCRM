@@ -160,6 +160,36 @@ class JwtAuthFilterTest {
         assertEquals(401, resp.getStatus(), "改密后早于改密时刻签发的 token 必须 401");
     }
 
+    /** 【AUTH-01 2026-12-30】同一秒内改密：DB 级 pwd_changed_at 按毫秒精度比对，旧 token 也必须 401。 */
+    @Test
+    void passwordChangedInSameSecondAsTokenIssued_returns401() throws Exception {
+        JwtTokenProvider p = provider();
+        UserDetailsService uds = mock(UserDetailsService.class);
+        JwtAuthFilter f = new JwtAuthFilter(p, uds);
+
+        String token = p.generateToken(1L, "admin", false);
+        io.jsonwebtoken.Claims claims = io.jsonwebtoken.Jwts.parser()
+                .verifyWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .build().parseSignedClaims(token).getPayload();
+        Object iatMsClaim = claims.get("iat_ms");
+        long issuedMs = iatMsClaim instanceof Number n ? n.longValue() : claims.getIssuedAt().getTime();
+
+        com.aigicrm.security.SecurityUser su = new com.aigicrm.security.SecurityUser();
+        su.setUserId(1L);
+        su.setUsername("admin");
+        // 改密时刻与签发同一毫秒（必然同一秒）
+        su.setPwdChangedAt(java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(issuedMs), java.time.ZoneId.of("Asia/Shanghai")));
+        when(uds.loadUserByUsername("1")).thenReturn(su);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/customer/list");
+        req.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        f.doFilter(req, resp, new MockFilterChain());
+
+        assertEquals(401, resp.getStatus(), "同秒内改密后旧 token 必须 401（旧实现按秒取整会误放行）");
+    }
+
     /** 【2026-08-14 安全 P0】改密早于签发（改密后新登录）→ 正常放行 */
     @Test
     void passwordChangedBeforeTokenIssued_passesThrough() throws Exception {

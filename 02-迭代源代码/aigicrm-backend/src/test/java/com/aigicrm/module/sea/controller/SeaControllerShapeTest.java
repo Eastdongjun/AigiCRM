@@ -28,7 +28,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -194,15 +193,14 @@ class SeaControllerShapeTest {
     }
 
     @Test
-    void createConfig_withABlankOrMissingName_isStillHandedToTheService() {
-        // 既有行为：「公海池名称不能为空」是编辑时才拦的，新建不拦、原样交给服务
-        ControllerJsonPins.sendJson(mockMvc, post(BASE + "/configs"), "{\"poolName\":\"  \"}");
-        ControllerJsonPins.sendJson(mockMvc, post(BASE + "/configs"), "{}");
+    void createConfig_withABlankOrMissingName_isRejectedBeforeReachingTheService() {
+        // 【SEA-01 2026-12-30】新建与编辑同口径：空名称/无名称都应 400，不建池
+        ControllerJsonPins.assertRejected(ControllerJsonPins.sendJson(mockMvc, post(BASE + "/configs"), "{\"poolName\":\"  \"}"),
+                "公海池名称不能为空");
+        ControllerJsonPins.assertRejected(ControllerJsonPins.sendJson(mockMvc, post(BASE + "/configs"), "{}"),
+                "公海池名称不能为空");
 
-        ArgumentCaptor<BizSeaConfig> sent = ArgumentCaptor.forClass(BizSeaConfig.class);
-        verify(seaConfigService, times(2)).create(sent.capture());
-        assertEquals("  ", sent.getAllValues().get(0).getPoolName(), "名称只有空格的新建应原样交给服务");
-        assertNull(sent.getAllValues().get(1).getPoolName(), "没给名称的新建应原样交给服务");
+        verifyNoInteractions(seaConfigService);
     }
 
     @Test

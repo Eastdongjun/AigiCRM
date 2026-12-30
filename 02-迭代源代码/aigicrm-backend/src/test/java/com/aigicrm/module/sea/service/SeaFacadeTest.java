@@ -74,19 +74,34 @@ class SeaFacadeTest {
     }
 
     @Test
-    void createConfig_handsTheServiceTheRequestTurnedBackIntoTheEntity_blankNameOrNot() {
+    void createConfig_handsTheServiceTheRequestTurnedBackIntoTheEntity() {
         SeaConfigRequest named = request();
-        SeaConfigRequest nameless = request();
-        nameless.setPoolName("  ");
 
         facade.createConfig(named);
-        facade.createConfig(nameless);
 
         ArgumentCaptor<BizSeaConfig> captor = ArgumentCaptor.forClass(BizSeaConfig.class);
-        verify(seaConfigService, times(2)).create(captor.capture());
-        List<BizSeaConfig> sent = captor.getAllValues();
-        assertEquals(AppJson.tree(named), AppJson.tree(sent.get(0)), "服务应收到和请求体一样的实体");
-        assertEquals(AppJson.tree(nameless), AppJson.tree(sent.get(1)), "新建不拦空白的池名：原样交给服务（既有行为）");
+        verify(seaConfigService, times(1)).create(captor.capture());
+        assertEquals(AppJson.tree(named), AppJson.tree(captor.getValue()), "服务应收到和请求体一样的实体");
+    }
+
+    /** 【SEA-01 2026-12-30】新建与编辑同口径：池名为空/空白/无请求体一律 400，不进服务。 */
+    @Test
+    void createConfig_refusesBlankOrMissingPoolNameBeforeReachingTheService() {
+        SeaConfigRequest spaces = request();
+        spaces.setPoolName("  ");
+        BusinessException blank = assertThrows(BusinessException.class, () -> facade.createConfig(spaces));
+        assertEquals(400, blank.getCode(), "池名只有空白：业务码");
+        assertEquals("公海池名称不能为空", blank.getMessage(), "池名只有空白：文案");
+
+        SeaConfigRequest missing = request();
+        missing.setPoolName(null);
+        BusinessException missingEx = assertThrows(BusinessException.class, () -> facade.createConfig(missing));
+        assertEquals(400, missingEx.getCode(), "没给池名：业务码");
+        assertEquals("公海池名称不能为空", missingEx.getMessage(), "没给池名：文案");
+
+        BusinessException bodyMissing = assertThrows(BusinessException.class, () -> facade.createConfig(null));
+        assertEquals(400, bodyMissing.getCode(), "没有请求体：业务码");
+        verifyNoInteractions(seaConfigService);
     }
 
     @Test

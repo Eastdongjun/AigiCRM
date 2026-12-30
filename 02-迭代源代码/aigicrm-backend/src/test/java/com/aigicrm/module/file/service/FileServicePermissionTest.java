@@ -87,6 +87,8 @@ class FileServicePermissionTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), BizFileShare.class);
         // 【V2026.11.14.1】deleteFolder 软删的 LambdaUpdateWrapper 需要 BizFileFolder lambda 缓存
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), BizFileFolder.class);
+        // 【FILE-01 2026-12-30】replaceFile 先过 FileEvidenceGuard(激励佐证查询)需 BizIncentiveRecord lambda 缓存
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), BizIncentiveRecord.class);
     }
 
     @AfterEach
@@ -890,6 +892,21 @@ class FileServicePermissionTest {
             // 【2026-10-09 配额原子化】存储差额改 DB 端原子增减: delta = 25 - 10 = +15
             verify(userMapper).adjustStorageUsed(1L, 15L);
             verify(userMapper, never()).updateById(any(SysUser.class));
+        }
+    }
+
+    /** 【FILE-01 2026-12-30】替换不能把浏览器 MIME(常 >20 字符)写进 file_type varchar(20)：与上传同口径存扩展名。 */
+    @Test
+    void replaceFile_withLongMimeContentType_storesExtensionNotRawMime() {
+        when(fileMapper.selectById(9L)).thenReturn(aReplaceableFile());
+        String longMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        MultipartFile mf = new MockMultipartFile("file", "新报告.docx", longMime, "NEW".getBytes(StandardCharsets.UTF_8));
+        try (MockedStatic<SecurityUtils> m = mockStatic(SecurityUtils.class)) {
+            m.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            when(folderPermissionService.checkFile(9L, FolderPermissionService.P_REPLACE, 1L)).thenReturn(true);
+            BizFile result = svc.replaceFile(9L, mf);
+            assertEquals("DOCX", result.getFileType(), "替换后的 file_type 应存扩展名(与上传同口径)，不得写入超长 MIME");
+            assertTrue(result.getFileType().length() <= 20, "file_type 必须能放进 varchar(20)");
         }
     }
 

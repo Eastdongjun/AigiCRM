@@ -22,6 +22,8 @@ public class JwtTokenProvider {
     // P0-5 batch A: duplicated string literals (Sonar java:S1192)
     private static final String LIT_USERNAME = "username";
     private static final String LIT_CURRENTGROUPID = "currentGroupId";
+    /** 【AUTH-01 2026-12-30】签发时刻毫秒精度声明：JWT 标准 iat 只到秒，同秒改密无法区分新旧 token */
+    private static final String CLAIM_IAT_MS = "iat_ms";
 
 
     @Value("${jwt.secret}")
@@ -77,6 +79,7 @@ public class JwtTokenProvider {
                 .subject(String.valueOf(userId))
                 .claim(LIT_USERNAME, username)
                 .issuedAt(now)
+                .claim(CLAIM_IAT_MS, now.getTime())
                 .expiration(expiryDate);
         if (currentGroupId != null) {
             builder.claim(LIT_CURRENTGROUPID, currentGroupId);
@@ -232,6 +235,7 @@ public class JwtTokenProvider {
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_SCOPE, "download")
                 .issuedAt(now)
+                .claim(CLAIM_IAT_MS, now.getTime())
                 .expiration(new Date(now.getTime() + DOWNLOAD_TOKEN_TTL_MS))
                 .signWith(getSigningKey());
         if (parentJti != null && !parentJti.isBlank()) {
@@ -259,6 +263,7 @@ public class JwtTokenProvider {
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_SCOPE, scope)
                 .issuedAt(now)
+                .claim(CLAIM_IAT_MS, now.getTime())
                 .expiration(new Date(now.getTime() + ttlMinutes * 60_000L))
                 .signWith(getSigningKey());
         if (parentJti != null && !parentJti.isBlank()) {
@@ -315,17 +320,17 @@ public class JwtTokenProvider {
         } catch (Exception e) {
             return true;
         }
-        Date iat = claims.getIssuedAt();
+        Long issuedMs = issuedAtMs(claims);
         // 【G3 2026-09-21 fail-closed】无 iat 无法证明签发晚于改密时刻——自身签发恒有 iat,
         // 缺失即外来/伪造 token, 按已失效拒绝(原 return false 属逃逸改密撤销的旁路)
-        if (iat == null) return true;
+        if (issuedMs == null) return true;
         try {
             Object changedAt = redisTemplate.opsForValue().get(PWD_CHANGED_PREFIX + userId);
             if (changedAt == null) return false;
             long changed = Long.parseLong(String.valueOf(changedAt));
-            // 【修复 2026-08-10 P3-05】changed 毫秒精度 vs iat 秒精度: 下取整到秒, 防"改密后同秒内新登录被误判失效"
-            changed = changed / 1000 * 1000;
-            return iat.getTime() < changed;
+            // 【AUTH-01 2026-12-30】毫秒精度比对（不再下取整到秒）：同秒改密旧 token 失效；
+            // 新 token 的 iat_ms 晚于改密毫秒 → 同秒内新登录不被误判。历史 token 无 iat_ms 时退回 iat 秒值(秒初)。
+            return issuedMs <= changed;
         } catch (Exception e) {
             log.warn("isInvalidatedByPasswordChange Redis 检查失败，回查 DB pwd_changed_at: {}", e.getMessage());
         }
@@ -335,12 +340,28 @@ public class JwtTokenProvider {
                     "SELECT pwd_changed_at FROM sys_user WHERE id=? AND deleted=0",
                     java.time.LocalDateTime.class, userId);
             if (dbChanged == null) return false;
-            long changedMs = dbChanged.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    / 1000 * 1000;
-            return iat.getTime() < changedMs;
+            long changedMs = dbChanged.atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
+            return issuedMs <= changedMs;
         } catch (Exception dbEx) {
             log.error("isInvalidatedByPasswordChange DB 回查失败(改密撤销状态未知，按失效拒绝): {}", dbEx.getMessage());
             return true;
+        }
+    }
+
+    /** 从 claims 取签发毫秒：优先 iat_ms；历史 token 退回 iat(秒精度)；都缺失返回 null。 */
+    private static Long issuedAtMs(Claims claims) {
+        Object iatMs = claims.get(CLAIM_IAT_MS);
+        if (iatMs instanceof Number n) return n.longValue();
+        Date iat = claims.getIssuedAt();
+        return iat == null ? null : iat.getTime();
+    }
+
+    /** token 的签发毫秒时刻（解析失败返回 null；用于 DB 级改密撤销校验）。 */
+    public Long getIssuedAtMsFromToken(String token) {
+        try {
+            return issuedAtMs(getClaims(token));
+        } catch (Exception e) {
+            return null;
         }
     }
 

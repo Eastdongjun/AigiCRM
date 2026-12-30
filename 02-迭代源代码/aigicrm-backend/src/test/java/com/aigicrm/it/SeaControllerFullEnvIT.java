@@ -208,20 +208,15 @@ class SeaControllerFullEnvIT extends AbstractControllerFullEnvIT {
     }
 
     @Test
-    void createConfig_withABlankOrMissingName_createsThePoolAnyway_today() throws Exception {
-        // 既有缺陷（2026-12-12 登记）：「公海池名称不能为空」是 2026-11-08 给编辑加的，新建没有加——
-        // 名称只有空格、甚至完全没给，都能建成一个池（名称那一列允许为空）。
-        // 要补的话另起变更单；补上之后这条要改成：两种都是 400「公海池名称不能为空」、库里不写。
+    void createConfig_withABlankOrMissingName_isRejected_andNothingIsWritten() throws Exception {
+        // 【SEA-01 2026-12-30】新建与编辑同口径：名称只有空格 / 完全没给都是 400，库里不写
         long newest = appJdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM biz_sea_config", Long.class);
 
-        assertOk(call(manager, json(post(BASE + "/configs"), Map.of("poolName", "  "))), "名称只有空格的新建");
-        assertOk(call(manager, json(post(BASE + "/configs"), Map.of())), "没给名称的新建");
-
-        for (Long id : appJdbc.queryForList("SELECT id FROM biz_sea_config WHERE id > ?", Long.class, newest)) {
-            fx.cleanupLater("biz_sea_config", id);
-        }
-        assertEquals(2L, count("SELECT COUNT(*) FROM biz_sea_config WHERE id > ? AND (pool_name = '  ' OR pool_name IS NULL)", newest),
-                "两个没有名字的池都建成了");
+        assertBusinessError(call(manager, json(post(BASE + "/configs"), Map.of("poolName", "  "))),
+                400, 400, null, "公海池名称不能为空", "名称只有空格的新建");
+        assertBusinessError(call(manager, json(post(BASE + "/configs"), Map.of())),
+                400, 400, null, "公海池名称不能为空", "没给名称的新建");
+        assertEquals(0L, count("SELECT COUNT(*) FROM biz_sea_config WHERE id > ?", newest), "两个没有名字的新建都不落库");
     }
 
     @Test

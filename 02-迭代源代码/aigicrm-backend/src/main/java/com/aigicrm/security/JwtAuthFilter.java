@@ -139,16 +139,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 && !isPasswordResetWhitelistPath(request);
     }
 
-    /** 改密撤销 DB 级校验: 秒级精度取整比对, 时区固定 Asia/Shanghai 与 MySQL DATETIME 一致。 */
+    /** 改密撤销 DB 级校验: 毫秒精度比对（AUTH-01），时区固定 Asia/Shanghai 与 MySQL DATETIME 一致。 */
     private boolean isTokenOlderThanPasswordChange(String token, UserDetails userDetails) {
         if (!(userDetails instanceof com.aigicrm.security.SecurityUser su) || su.getPwdChangedAt() == null) {
             return false;
         }
-        Date iat = jwtTokenProvider.getIssuedAtFromToken(token);
-        long changedSec = su.getPwdChangedAt()
-                .atZone(java.time.ZoneId.of("Asia/Shanghai")).toEpochSecond();
+        Long issuedMs = jwtTokenProvider.getIssuedAtMsFromToken(token);
+        long changedMs = su.getPwdChangedAt()
+                .atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
         // 【G3 2026-09-21 fail-closed】iat 缺失(无法证明晚于改密)同样拒绝, 堵住无 iat token 逃逸 DB 级撤销
-        return iat == null || iat.getTime() < changedSec * 1000L;
+        return issuedMs == null || issuedMs <= changedMs;
     }
 
     /** 【PR-22 活体验证 2026-09-19 归属撤销 fail-closed】claim 失效但仍有其他集团→回退最小集团；无归属→null。 */

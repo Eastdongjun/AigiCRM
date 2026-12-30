@@ -47,8 +47,9 @@ public class SeaFacade {
         return toResponses(seaConfigService.listVisible());
     }
 
-    /** 新建：原样交给服务。控制器原来在这里不校验（「池名不能为空」是编辑时才有的那道），这里也不加 */
+    /** 新建：与编辑同口径校验池名（【SEA-01 2026-12-30】空/空白名称不得落库）。 */
     public void createConfig(SeaConfigRequest config) {
+        requirePoolName(config);
         seaConfigService.create(toEntity(config));
     }
 
@@ -57,12 +58,17 @@ public class SeaFacade {
      * 编号取路径上的
      */
     public void updateConfig(Long id, SeaConfigRequest config) {
-        if (config == null || config.getPoolName() == null || config.getPoolName().isBlank()) {
-            throw new BusinessException(400, "公海池名称不能为空");
-        }
+        requirePoolName(config);
         BizSeaConfig entity = toEntity(config);
         entity.setId(id);
         seaConfigService.update(entity);
+    }
+
+    /** 【SEA-01 2026-12-30】池名必填：null/空白/无请求体统一 400，新建与编辑共用。 */
+    private static void requirePoolName(SeaConfigRequest config) {
+        if (config == null || config.getPoolName() == null || config.getPoolName().isBlank()) {
+            throw new BusinessException(400, "公海池名称不能为空");
+        }
     }
 
     /** 下面四个是转换。null 进 null 出；公开静态，钉直接调它们 */

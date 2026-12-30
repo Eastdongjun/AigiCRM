@@ -708,11 +708,11 @@ public class SysUserService {
             throw new BusinessException(403, LIT_X);
         }
         // 【2026-08-14 安全 P0】随机临时口令 + 首登强制改密 + DB 级改密时刻(旧 token 立即失效)。
-        // 截断到秒：避免 MySQL DATETIME(0) 四舍五入进位导致同秒 token 误判（与 changePassword 同因）
+        // 【AUTH-01 2026-12-30】pwd_changed_at 升为 DATETIME(3)：截断到毫秒，同秒改密旧 token 也能失效
         String tempPassword = generateRandomPassword();
         user.setPassword(passwordEncoder.encode(tempPassword));
         user.setPwdResetRequired(1);
-        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         userMapper.updateById(user);
         // 【修复 2026-08-10 P2-13】改密后旧 token 立即失效(含"记住我"7 天 token)；DB pwd_changed_at 兜底
         jwtTokenProvider.markPasswordChanged(userId);
@@ -731,9 +731,9 @@ public class SysUserService {
         com.aigicrm.common.security.PasswordPolicy.validate(newPassword);
         user.setPassword(passwordEncoder.encode(newPassword));
         // 【2026-08-14 安全 P0】DB 级改密时刻(旧 token 失效依据) + 清除首登强制改密标记。
-        // 截断到秒：MySQL DATETIME(0) 对小数秒**四舍五入**，不截断会把改密时刻进位到下一秒，
-        // 导致同秒签发的 token 被误判"早于改密"而 401（测试服实测复现）
-        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        // 【AUTH-01 2026-12-30】pwd_changed_at 升为 DATETIME(3)：截断到毫秒，同秒改密旧 token 也能失效，
+        // 且同秒内改密后新登录的 token（iat_ms 更晚）不被误判
+        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         user.setPwdResetRequired(0);
         userMapper.updateById(user);
         // 【修复 2026-08-10 P2-13】改密后旧 token 立即失效

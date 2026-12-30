@@ -82,6 +82,64 @@ class PermissionSecurityFixTest {
         assertFalse(p.isInvalidatedByPasswordChange(token), "改密前签发的 token 不受影响");
     }
 
+    /** 【AUTH-01 2026-12-30】同一秒内改密：旧 token 必须失效；改密后（同秒）新签发 token 仍有效。 */
+    @SuppressWarnings("unchecked")
+    @Test
+    void passwordChangedInSameSecond_invalidatesOldToken_butNotNewToken() throws Exception {
+        RedisTemplate<String, Object> redis = mock(RedisTemplate.class);
+        JwtTokenProvider p = new JwtTokenProvider(redis, mock(JdbcTemplate.class));
+        ReflectionTestUtils.setField(p, "secret", SECRET);
+        ReflectionTestUtils.setField(p, "expiration", 7200000L);
+        ReflectionTestUtils.setField(p, "rememberExpiration", 86400000L);
+        org.springframework.data.redis.core.ValueOperations<String, Object> valueOps =
+                mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(valueOps);
+
+        String oldToken = p.generateToken(7L, "user7", false);
+        io.jsonwebtoken.Claims oldClaims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .build().parseSignedClaims(oldToken).getPayload();
+        Object iatMsClaim = oldClaims.get("iat_ms");
+        long oldIssuedMs = iatMsClaim instanceof Number n ? n.longValue() : oldClaims.getIssuedAt().getTime();
+
+        // 改密时刻 = 旧 token 签发同一毫秒（必然同秒）→ 旧 token 必须失效
+        when(valueOps.get("jwt:pwd-changed:7")).thenReturn(String.valueOf(oldIssuedMs));
+        assertTrue(p.isInvalidatedByPasswordChange(oldToken), "同秒(同毫秒)改密后旧 token 必须失效");
+
+        // 等毫秒推进后签发新 token：签发时刻晚于改密时刻 → 不得误判失效
+        while (System.currentTimeMillis() <= oldIssuedMs) Thread.sleep(1);
+        String newToken = p.generateToken(7L, "user7", false);
+        assertFalse(p.isInvalidatedByPasswordChange(newToken), "改密后新签发的 token 即使仍在同一秒也应有效");
+    }
+
+    /** 【AUTH-01 2026-12-30】Redis 故障回查 DB：pwd_changed_at 毫秒精度比对，同秒改密旧 token 仍须失效。 */
+    @SuppressWarnings("unchecked")
+    @Test
+    void passwordChangedInSameSecond_whenRedisDown_fallsBackToDbMillis() {
+        RedisTemplate<String, Object> redis = mock(RedisTemplate.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JwtTokenProvider p = new JwtTokenProvider(redis, jdbc);
+        ReflectionTestUtils.setField(p, "secret", SECRET);
+        ReflectionTestUtils.setField(p, "expiration", 7200000L);
+        ReflectionTestUtils.setField(p, "rememberExpiration", 86400000L);
+        org.springframework.data.redis.core.ValueOperations<String, Object> valueOps =
+                mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get(anyString())).thenThrow(new RuntimeException("redis down"));
+
+        String token = p.generateToken(7L, "user7", false);
+        io.jsonwebtoken.Claims claims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .build().parseSignedClaims(token).getPayload();
+        Object iatMsClaim = claims.get("iat_ms");
+        long issuedMs = iatMsClaim instanceof Number n ? n.longValue() : claims.getIssuedAt().getTime();
+        java.time.LocalDateTime dbChanged = java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(issuedMs), java.time.ZoneId.of("Asia/Shanghai"));
+        when(jdbc.queryForObject(anyString(), eq(java.time.LocalDateTime.class), eq(7L))).thenReturn(dbChanged);
+
+        assertTrue(p.isInvalidatedByPasswordChange(token), "Redis 不可用时 DB pwd_changed_at 毫秒比对也必须让同秒旧 token 失效");
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     void isBlacklisted_redisDown_fallsBackToDb() {
@@ -379,8 +437,8 @@ class PermissionSecurityFixTest {
         assertNotEquals("123456", temp, "重置口令必须随机，禁止硬编码默认口令");
         assertEquals(1, existing.getPwdResetRequired(), "重置后必须首登强制改密");
         assertNotNull(existing.getPwdChangedAt(), "重置必须写改密时刻(DB 级旧 token 撤销依据)");
-        assertEquals(0, existing.getPwdChangedAt().getNano(),
-                "改密时刻必须截断到秒——MySQL DATETIME(0) 四舍五入会进位到下一秒，误杀同秒签发的 token");
+        assertEquals(0, existing.getPwdChangedAt().getNano() % 1_000_000,
+                "改密时刻截断到毫秒——MySQL DATETIME(3) 精确保存毫秒，不四舍五入进位到下一秒（AUTH-01）");
     }
 
     /** 【2026-08-14 评审 P1·静默提权】编辑用户只回插其**当前已绑定**的激励角色：

@@ -196,7 +196,10 @@ public class FileService {
             // 保留旧 URL 会指向已删除文件（M-2②：originalFilename==null 时同样更新）
             file.setOssUrl(newOssUrl);
             file.setFileSize(newFile.getSize());
-            file.setFileType(newFile.getContentType());
+            // 【FILE-01 2026-12-30】file_type 是 varchar(20)，与上传同口径存扩展名（大写），
+            // 不能写浏览器 MIME（application/vnd.openxmlformats-officedocument... 远超 20 字符会 400）
+            String storedExt = FileNames.extOf(newKey);
+            file.setFileType(storedExt == null ? "" : storedExt.toUpperCase(Locale.ROOT));
             file.setVersion((file.getVersion() == null ? 0 : file.getVersion()) + 1);
             file.setReplaceBy(userId);
             file.setReplacedAt(LocalDateTime.now());

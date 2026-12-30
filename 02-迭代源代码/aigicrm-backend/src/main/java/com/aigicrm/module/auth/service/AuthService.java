@@ -547,8 +547,8 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         // 【2026-08-15 安全审计 H2】忘记密码与 changePassword/管理员重置同口径: 落库 DB 级改密时刻,
         // 使 JwtAuthFilter 的 pwd_changed_at 撤销校验覆盖本路径(此前仅 Redis 撤销, fail-open + TTL 到期后旧 token 复活)。
-        // 截断到秒: 防 MySQL DATETIME(0) 四舍五入进位, 同秒签发 token 被误判早于改密(SysUserService 同因)
-        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        // 【AUTH-01 2026-12-30】pwd_changed_at 已升为 DATETIME(3)：截断到毫秒，同秒改密旧 token 也能精确失效
+        user.setPwdChangedAt(java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
         userMapper.updateById(user);
         // 【修复 2026-08-10 P2-13】忘记密码重置后旧 token 立即失效
         jwtTokenProvider.markPasswordChanged(user.getId());
