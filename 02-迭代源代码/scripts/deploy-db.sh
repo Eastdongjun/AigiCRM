@@ -146,8 +146,11 @@ ssh_prod "
   if [ \"\$MIGRATE_RC\" -ne 0 ]; then
     echo \"❌ Flyway 迁移失败(rc=\$MIGRATE_RC):\"; echo \"\$OUT\" | tail -8; exit 1
   fi
-  if echo \"\$OUT\" | grep -qiE 'error|failed|did not follow the filename convention|No migrations found'; then
-    echo '❌ Flyway 迁移失败:'; echo \"\$OUT\" | grep -iE 'error|failed|did not follow the filename convention|No migrations found' | head -5; exit 1
+  # 【r21 生产演练 2026-12-31】MySQL 对 INSERT IGNORE 等语句会经 Flyway 打 WARNING: DB: ... Error Code: 1062，
+  # 迁移本身成功(rc=0 且 Successfully applied)；失败关键词判定必须剔除 WARNING: DB: 行，防误报阻断已成功的迁移。
+  MIG_ERR_LINES=\$(echo \"\$OUT\" | grep -v '^WARNING: DB:' | grep -iE 'error|failed|did not follow the filename convention|No migrations found' || true)
+  if [ -n \"\$MIG_ERR_LINES\" ]; then
+    echo '❌ Flyway 迁移失败:'; echo \"\$MIG_ERR_LINES\" | head -5; exit 1
   fi
   echo \"\$OUT\" | grep -E 'Migrating|Successfully|Version|Current version' | head -10
   echo '迁移执行完成'

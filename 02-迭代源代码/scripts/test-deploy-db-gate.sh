@@ -18,4 +18,20 @@ simulate_validate 1 'Flyway Community Edition ... Successfully validated ... che
   && echo "PASS: 用例2 checksum 预期失败放行" || { echo "FAIL: 用例2 误拒"; FAIL=1; }
 # 用例3: 成功(rc=0)
 simulate_validate 0 'Successfully validated' && echo "PASS: 用例3 成功放行" || { echo "FAIL: 用例3 误拒"; FAIL=1; }
+# 用例4-6: migrate 输出失败判定（与 deploy-db.sh 同规则：剔除 WARNING: DB: 行后不得含失败关键词）
+simulate_migrate_output() {  # $1=out
+  local OUT="$1" MIG_ERR_LINES
+  MIG_ERR_LINES="$(echo "$OUT" | grep -v '^WARNING: DB:' | grep -iE 'error|failed|did not follow the filename convention|No migrations found' || true)"
+  [ -z "$MIG_ERR_LINES" ] || { echo "❌ Flyway 迁移失败: $MIG_ERR_LINES"; return 1; }
+  return 0
+}
+# 用例4: MySQL/Flyway 警告里的 Error Code: 1062（INSERT IGNORE 重复键）不得误判为迁移失败
+simulate_migrate_output $'WARNING: DB: Duplicate entry \'fabushi:file:delete\' for key \'sys_permission_meta.PRIMARY\' (SQL State:  - Error Code: 1062)\nMigrating schema `ycmn` to version "2026.12.29.2"\nSuccessfully applied 19 migrations' \
+  && echo "PASS: 用例4 Flyway DB 警告不误杀" || { echo "FAIL: 用例4 误判警告为失败"; FAIL=1; }
+# 用例5: 真正的 ERROR 行必须拒绝
+simulate_migrate_output $'Migrating schema `ycmn` to version "2026.12.29.2"\nERROR: Migration failed' \
+  && { echo "FAIL: 用例5 真错误未拒"; FAIL=1; } || echo "PASS: 用例5 真错误被拒"
+# 用例6: 非法文件名伪成功必须拒绝
+simulate_migrate_output 'WARNING: 1 SQL migrations were detected but not run because they did not follow the filename convention' \
+  && { echo "FAIL: 用例6 伪成功未拒"; FAIL=1; } || echo "PASS: 用例6 伪成功被拒"
 exit $FAIL
